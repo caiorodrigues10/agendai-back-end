@@ -66,7 +66,12 @@ export class UpdatePageThemeUseCase {
       variantColors: PageThemeVariantColors,
       variantLabel: "escura" | "clara",
     ): void => {
-      const failing = failingContrastChecks(evaluateThemeContrast(variantColors));
+      // O destaque pode ter <3:1 contra o tema: a interface pública aplica um
+      // fallback legível e o editor mostra apenas um aviso. Texto e texto do
+      // botão continuam bloqueando o salvamento.
+      const failing = failingContrastChecks(evaluateThemeContrast(variantColors)).filter(
+        (check) => check.key !== "accent-surface" && check.key !== "accent-background",
+      );
       if (failing.length > 0) {
         const detail = failing
           .map(

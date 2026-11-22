@@ -238,7 +238,7 @@ export async function barbershopsRoutes(app: FastifyInstance) {
   // ─── Tema da página pública (aparência) ───────────────────────────────────
   //
   // GET    /barbershops/:id/page-theme  (público, cache 60s; data null = padrão)
-  // PUT    /barbershops/:id/page-theme  (dono; valida contraste WCAG AA)
+  // PUT    /barbershops/:id/page-theme  (dono; valida contraste de texto WCAG AA)
   // POST   /barbershops/:id/page-theme/cover  (multipart campo "cover"; legado/fallback)
   // POST   /barbershops/:id/uploads/sign      (dono; credenciais p/ upload direto ao Cloudinary)
   // POST   /barbershops/:id/page-theme/cover/confirm (dono; valida recurso no Cloudinary e grava)

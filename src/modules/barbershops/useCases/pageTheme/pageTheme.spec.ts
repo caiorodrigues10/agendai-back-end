@@ -88,11 +88,22 @@ describe("UpdatePageThemeUseCase", () => {
     expect(await repo.findPageTheme(shopId)).toMatchObject({ coverFocalX: 46, coverFocalY: 4 });
   });
 
+  it("aceita destaque com pouco contraste e mantém as falhas de texto bloqueantes", async () => {
+    const { repo, shopId, owner } = await createRepoWithShop();
+    const useCase = new UpdatePageThemeUseCase(repo);
+
+    const lowContrastAccent = { ...validBody, accentColor: "#080808" };
+    const theme = await useCase.execute(shopId, lowContrastAccent, owner);
+
+    expect(theme.accentColor).toBe("#080808");
+    expect(await repo.findPageTheme(shopId)).toMatchObject({ accentColor: "#080808" });
+  });
+
   it("rejeita contraste reprovado com 400 e não grava", async () => {
     const { repo, shopId, owner } = await createRepoWithShop();
     const useCase = new UpdatePageThemeUseCase(repo);
 
-    const bad = { ...validBody, backgroundColor: "#FFFFFF", surfaceColor: "#FFFFFF" };
+    const bad = { ...validBody, accentColor: "#080808", backgroundColor: "#FFFFFF", surfaceColor: "#FFFFFF" };
     await expect(useCase.execute(shopId, bad, owner)).rejects.toMatchObject({ statusCode: 400 });
     expect(await repo.findPageTheme(shopId)).toBeNull();
   });
