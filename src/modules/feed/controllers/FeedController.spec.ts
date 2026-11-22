@@ -11,7 +11,7 @@ import { FeedController } from "./FeedController";
 
 const salonId = "11111111-1111-4111-8111-111111111111";
 const postId = "22222222-2222-4222-8222-222222222222";
-const row = { id: postId, barbershopId: salonId, type: "HAIRCUT", title: "Bastidores", content: "Conheça nosso salão", imageUrl: "cover.png", videoUrl: "reel.mp4", format: "PORTRAIT", _count: { comments: 3 }, likes: 7, status: "PUBLISHED", postMode: "BOTH", createdAt: new Date(), scheduledFor: null, publishedAt: new Date(), ctaText: null, author: { name: "Equipe" } };
+const row = { id: postId, barbershopId: salonId, type: "HAIRCUT", title: "Bastidores", content: "Conheça nosso salão", imageUrl: "cover.png", videoUrl: "reel.mp4", format: "PORTRAIT", _count: { comments: 3 }, likes: 7, status: "PUBLISHED", postMode: "BOTH", createdAt: new Date(), scheduledFor: null, publishedAt: new Date(), primaryMediaId: "media-primary", secondaryMediaId: "media-secondary", ctaText: null, author: { name: "Equipe" } };
 const reply = () => ({ status: vi.fn().mockReturnThis(), send: vi.fn() }) as unknown as FastifyReply;
 
 describe("public feed regressions", () => {
@@ -19,7 +19,7 @@ describe("public feed regressions", () => {
   it("preserves video, format and real comment count in public profiles", async () => {
     const res = reply();
     await new FeedController().list({ query: { barbershopId: salonId } } as unknown as FastifyRequest, res);
-    expect(res.send).toHaveBeenCalledWith({ success: true, data: [expect.objectContaining({ videoUrl: "reel.mp4", format: "portrait", commentsCount: 3 })] });
+    expect(res.send).toHaveBeenCalledWith({ success: true, data: [expect.objectContaining({ videoUrl: "reel.mp4", format: "portrait", commentsCount: 3, primaryMediaId: "media-primary", secondaryMediaId: "media-secondary" })] });
     expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ barbershopId: salonId, status: "PUBLISHED", barbershop: { active: true }, AND: expect.any(Array) }) }));
   });
   it("does not expose drafts through public likes", async () => {

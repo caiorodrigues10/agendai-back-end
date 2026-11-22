@@ -29,6 +29,8 @@ const feedSelect = {
   status: true,
   scheduledFor: true,
   publishedAt: true,
+  primaryMediaId: true,
+  secondaryMediaId: true,
   postMode: true,
   ctaText: true,
   author: { select: { name: true } },
@@ -49,6 +51,8 @@ type FeedRow = {
   status: "DRAFT" | "SCHEDULED" | "PUBLISHED";
   scheduledFor: Date | null;
   publishedAt: Date | null;
+  primaryMediaId: string | null;
+  secondaryMediaId: string | null;
   postMode: "QUEUE" | "APPOINTMENTS" | "BOTH";
   ctaText: string | null;
   author: { name: string } | null;
@@ -78,6 +82,8 @@ function toResponse(post: FeedRow) {
     status: post.status.toLowerCase(),
     scheduledFor: post.scheduledFor ? post.scheduledFor.getTime() : undefined,
     publishedAt: post.publishedAt ? post.publishedAt.getTime() : undefined,
+    primaryMediaId: post.primaryMediaId ?? undefined,
+    secondaryMediaId: post.secondaryMediaId ?? undefined,
     postMode: post.postMode.toLowerCase(),
     ctaText: post.ctaText ?? undefined,
   };
