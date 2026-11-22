@@ -5,83 +5,85 @@
 > Cuidado com o kind `property`: chaves de objeto podem ser contrato JSON ou campo Prisma (Fase 4 com alias/@@map) — revisar ocorrência a ocorrência, sem rename cego.
 > **Ordem = volume (maior primeiro), não a ordem de refactor** (a ordem das fases está no relatório/PR da Fase 0).
 
-- Arquivos varridos: **1395**
-- Ocorrências: **11917** (17 pastas, 58 arquivos, 2358 identificadores, 3228 chaves de propriedade, 3220 comentários, 2757 títulos de teste, 279 strings de log)
-- Áreas com ocorrências: **68**
+- Arquivos varridos: **1494**
+- Ocorrências: **12875** (17 pastas, 58 arquivos, 2441 identificadores, 3440 chaves de propriedade, 3535 comentários, 3067 títulos de teste, 317 strings de log)
+- Áreas com ocorrências: **70**
 
 ## Resumo por área (priorizado por volume)
 
 | # | Área | Pastas | Arquivos | Identificadores | Propriedades | Comentários | Títulos de teste | Strings de log | Total |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | `modules/dataImport` | 1 | 16 | 437 | 780 | 657 | 358 | 8 | **2257** |
-| 2 | `shared` | 0 | 7 | 195 | 145 | 508 | 448 | 111 | **1414** |
-| 3 | `modules/admin` | 0 | 0 | 125 | 278 | 90 | 167 | 3 | **663** |
-| 4 | `tests` | 0 | 2 | 127 | 267 | 54 | 181 | 2 | **633** |
+| 2 | `shared` | 0 | 7 | 253 | 250 | 559 | 507 | 111 | **1687** |
+| 3 | `tests` | 0 | 2 | 134 | 353 | 64 | 261 | 3 | **817** |
+| 4 | `modules/admin` | 0 | 0 | 125 | 278 | 90 | 172 | 3 | **668** |
 | 5 | `modules/whatsappOwnerBot` | 0 | 0 | 149 | 89 | 242 | 120 | 19 | **619** |
-| 6 | `modules/barbershops` | 0 | 0 | 53 | 69 | 143 | 150 | 2 | **417** |
-| 7 | `modules/fiado` | 1 | 14 | 149 | 32 | 98 | 70 | 0 | **364** |
-| 8 | `scripts` | 0 | 2 | 107 | 98 | 55 | 21 | 56 | **339** |
-| 9 | `modules/posts` | 0 | 0 | 43 | 58 | 128 | 104 | 4 | **337** |
-| 10 | `modules/auth` | 0 | 0 | 19 | 67 | 103 | 107 | 21 | **317** |
+| 6 | `modules/barbershops` | 0 | 0 | 53 | 69 | 148 | 151 | 2 | **423** |
+| 7 | `modules/auth` | 0 | 0 | 19 | 69 | 161 | 143 | 21 | **413** |
+| 8 | `scripts` | 0 | 2 | 110 | 99 | 56 | 26 | 86 | **379** |
+| 9 | `modules/fiado` | 1 | 14 | 149 | 32 | 98 | 70 | 0 | **364** |
+| 10 | `modules/posts` | 0 | 0 | 43 | 58 | 128 | 104 | 4 | **337** |
 | 11 | `modules/cases` | 0 | 0 | 49 | 82 | 116 | 51 | 1 | **299** |
 | 12 | `modules/payments` | 0 | 0 | 29 | 91 | 74 | 77 | 13 | **284** |
-| 13 | `modules/dataExport` | 1 | 8 | 50 | 21 | 161 | 28 | 3 | **272** |
-| 14 | `modules/appointments` | 0 | 0 | 38 | 43 | 91 | 89 | 2 | **263** |
-| 15 | `modules/queue` | 2 | 6 | 72 | 56 | 64 | 57 | 1 | **258** |
-| 16 | `modules/products` | 0 | 0 | 67 | 94 | 28 | 63 | 3 | **255** |
-| 17 | `modules/clients` | 0 | 0 | 38 | 64 | 60 | 64 | 3 | **229** |
-| 18 | `modules/expenses` | 0 | 0 | 25 | 15 | 94 | 71 | 0 | **205** |
-| 19 | `modules/whatsappAi` | 0 | 0 | 3 | 28 | 46 | 94 | 10 | **181** |
-| 20 | `modules/organizations` | 0 | 0 | 75 | 39 | 37 | 26 | 2 | **179** |
-| 21 | `modules/users` | 1 | 2 | 32 | 38 | 40 | 47 | 0 | **160** |
-| 22 | `modules/crm` | 1 | 1 | 46 | 96 | 9 | 5 | 0 | **158** |
-| 23 | `modules/commissions` | 0 | 0 | 25 | 36 | 30 | 52 | 0 | **143** |
-| 24 | `modules/subscriptions` | 0 | 0 | 7 | 55 | 43 | 26 | 4 | **135** |
-| 25 | `modules/services` | 0 | 0 | 14 | 11 | 31 | 48 | 0 | **104** |
-| 26 | `modules/equipment` | 0 | 0 | 26 | 40 | 6 | 16 | 0 | **88** |
-| 27 | `modules/financial` | 0 | 0 | 10 | 19 | 34 | 21 | 0 | **84** |
-| 28 | `modules/productReservations` | 0 | 0 | 6 | 13 | 23 | 37 | 2 | **81** |
-| 29 | `modules/visits` | 0 | 0 | 40 | 24 | 0 | 0 | 0 | **64** |
-| 30 | `prisma` | 10 | 0 | 4 | 7 | 2 | 31 | 8 | **62** |
-| 31 | `modules/nps` | 0 | 0 | 6 | 12 | 20 | 20 | 0 | **58** |
-| 32 | `modules/packages` | 0 | 0 | 18 | 20 | 3 | 17 | 0 | **58** |
-| 33 | `modules/catalog` | 0 | 0 | 35 | 18 | 0 | 0 | 0 | **53** |
-| 34 | `modules/clientPortal` | 0 | 0 | 10 | 41 | 0 | 0 | 0 | **51** |
-| 35 | `modules/recurringPackages` | 0 | 0 | 21 | 27 | 1 | 0 | 0 | **49** |
-| 36 | `modules/email` | 0 | 0 | 0 | 0 | 27 | 21 | 0 | **48** |
-| 37 | `modules/feed` | 0 | 0 | 5 | 26 | 16 | 0 | 0 | **47** |
-| 38 | `config` | 0 | 0 | 2 | 1 | 11 | 28 | 1 | **43** |
-| 39 | `modules/profit` | 0 | 0 | 13 | 9 | 9 | 7 | 0 | **38** |
-| 40 | `modules/purchasing` | 0 | 0 | 21 | 17 | 0 | 0 | 0 | **38** |
-| 41 | `modules/deposits` | 0 | 0 | 10 | 19 | 6 | 0 | 0 | **35** |
-| 42 | `modules/reputation` | 0 | 0 | 6 | 20 | 1 | 8 | 0 | **35** |
-| 43 | `modules/waitlist` | 0 | 0 | 12 | 19 | 3 | 0 | 0 | **34** |
-| 44 | `modules/loyalty` | 0 | 0 | 9 | 18 | 2 | 0 | 0 | **29** |
-| 45 | `modules/referrals` | 0 | 0 | 1 | 18 | 1 | 9 | 0 | **29** |
-| 46 | `modules/support` | 0 | 0 | 7 | 17 | 3 | 2 | 0 | **29** |
-| 47 | `modules/vouchers` | 0 | 0 | 5 | 19 | 5 | 0 | 0 | **29** |
-| 48 | `modules/integrations` | 0 | 0 | 12 | 13 | 0 | 0 | 0 | **25** |
-| 49 | `modules/analytics` | 0 | 0 | 10 | 6 | 3 | 5 | 0 | **24** |
-| 50 | `modules/serviceCategories` | 0 | 0 | 14 | 10 | 0 | 0 | 0 | **24** |
-| 51 | `modules/forms` | 0 | 0 | 10 | 13 | 0 | 0 | 0 | **23** |
-| 52 | `modules/cash` | 0 | 0 | 4 | 5 | 9 | 4 | 0 | **22** |
-| 53 | `modules/plans` | 0 | 0 | 7 | 14 | 1 | 0 | 0 | **22** |
-| 54 | `modules/showcase` | 0 | 0 | 5 | 16 | 0 | 0 | 0 | **21** |
-| 55 | `modules/staff` | 0 | 0 | 6 | 15 | 0 | 0 | 0 | **21** |
-| 56 | `libs` | 0 | 0 | 8 | 0 | 12 | 0 | 0 | **20** |
-| 57 | `modules/wallet` | 0 | 0 | 6 | 12 | 1 | 0 | 0 | **19** |
-| 58 | `modules/corporate` | 0 | 0 | 5 | 10 | 0 | 0 | 0 | **15** |
-| 59 | `modules/fiscal` | 0 | 0 | 3 | 10 | 2 | 0 | 0 | **15** |
-| 60 | `modules/notifications` | 0 | 0 | 1 | 6 | 7 | 1 | 0 | **15** |
-| 61 | `modules/quality` | 0 | 0 | 6 | 9 | 0 | 0 | 0 | **15** |
-| 62 | `modules/goals` | 0 | 0 | 5 | 7 | 0 | 0 | 0 | **12** |
-| 63 | `modules/pricing` | 0 | 0 | 4 | 8 | 0 | 0 | 0 | **12** |
-| 64 | `modules/contact` | 0 | 0 | 1 | 4 | 4 | 2 | 0 | **11** |
-| 65 | `modules/copilot` | 0 | 0 | 2 | 9 | 0 | 0 | 0 | **11** |
-| 66 | `modules/monitoring` | 0 | 0 | 1 | 5 | 0 | 4 | 0 | **10** |
-| 67 | `@types` | 0 | 0 | 2 | 0 | 5 | 0 | 0 | **7** |
-| 68 | `modules/shared` | 0 | 0 | 5 | 0 | 1 | 0 | 0 | **6** |
-| | **Total** | 17 | 58 | 2358 | 3228 | 3220 | 2757 | 279 | **11917** |
+| 13 | `modules/traffic` | 0 | 0 | 2 | 8 | 154 | 111 | 7 | **282** |
+| 14 | `modules/dataExport` | 1 | 8 | 50 | 21 | 161 | 28 | 3 | **272** |
+| 15 | `modules/appointments` | 0 | 0 | 39 | 43 | 95 | 89 | 2 | **268** |
+| 16 | `modules/queue` | 2 | 6 | 72 | 56 | 64 | 57 | 1 | **258** |
+| 17 | `modules/products` | 0 | 0 | 67 | 94 | 28 | 63 | 3 | **255** |
+| 18 | `modules/clients` | 0 | 0 | 38 | 64 | 60 | 64 | 3 | **229** |
+| 19 | `modules/expenses` | 0 | 0 | 25 | 15 | 94 | 71 | 0 | **205** |
+| 20 | `modules/whatsappAi` | 0 | 0 | 3 | 28 | 46 | 94 | 10 | **181** |
+| 21 | `modules/organizations` | 0 | 0 | 75 | 39 | 37 | 26 | 2 | **179** |
+| 22 | `modules/users` | 1 | 2 | 32 | 38 | 45 | 49 | 0 | **167** |
+| 23 | `modules/crm` | 1 | 1 | 46 | 96 | 9 | 5 | 0 | **158** |
+| 24 | `modules/commissions` | 0 | 0 | 25 | 36 | 30 | 52 | 0 | **143** |
+| 25 | `modules/subscriptions` | 0 | 0 | 7 | 55 | 43 | 26 | 4 | **135** |
+| 26 | `modules/services` | 0 | 0 | 14 | 11 | 31 | 48 | 0 | **104** |
+| 27 | `modules/equipment` | 0 | 0 | 26 | 40 | 6 | 16 | 0 | **88** |
+| 28 | `modules/financial` | 0 | 0 | 10 | 19 | 34 | 21 | 0 | **84** |
+| 29 | `modules/productReservations` | 0 | 0 | 6 | 13 | 23 | 37 | 2 | **81** |
+| 30 | `modules/visits` | 0 | 0 | 40 | 24 | 0 | 0 | 0 | **64** |
+| 31 | `prisma` | 10 | 0 | 4 | 7 | 2 | 31 | 8 | **62** |
+| 32 | `modules/addons` | 0 | 0 | 12 | 10 | 26 | 11 | 0 | **59** |
+| 33 | `modules/nps` | 0 | 0 | 6 | 12 | 20 | 20 | 0 | **58** |
+| 34 | `modules/packages` | 0 | 0 | 18 | 20 | 3 | 17 | 0 | **58** |
+| 35 | `modules/catalog` | 0 | 0 | 35 | 18 | 0 | 0 | 0 | **53** |
+| 36 | `modules/clientPortal` | 0 | 0 | 10 | 41 | 0 | 0 | 0 | **51** |
+| 37 | `modules/recurringPackages` | 0 | 0 | 21 | 27 | 1 | 0 | 0 | **49** |
+| 38 | `modules/email` | 0 | 0 | 0 | 0 | 27 | 21 | 0 | **48** |
+| 39 | `modules/feed` | 0 | 0 | 5 | 26 | 16 | 0 | 0 | **47** |
+| 40 | `config` | 0 | 0 | 2 | 1 | 11 | 28 | 1 | **43** |
+| 41 | `modules/profit` | 0 | 0 | 13 | 9 | 9 | 7 | 0 | **38** |
+| 42 | `modules/purchasing` | 0 | 0 | 21 | 17 | 0 | 0 | 0 | **38** |
+| 43 | `modules/deposits` | 0 | 0 | 10 | 19 | 6 | 0 | 0 | **35** |
+| 44 | `modules/reputation` | 0 | 0 | 6 | 20 | 1 | 8 | 0 | **35** |
+| 45 | `modules/waitlist` | 0 | 0 | 12 | 19 | 3 | 0 | 0 | **34** |
+| 46 | `modules/loyalty` | 0 | 0 | 9 | 18 | 2 | 0 | 0 | **29** |
+| 47 | `modules/referrals` | 0 | 0 | 1 | 18 | 1 | 9 | 0 | **29** |
+| 48 | `modules/support` | 0 | 0 | 7 | 17 | 3 | 2 | 0 | **29** |
+| 49 | `modules/vouchers` | 0 | 0 | 5 | 19 | 5 | 0 | 0 | **29** |
+| 50 | `modules/integrations` | 0 | 0 | 12 | 13 | 0 | 0 | 0 | **25** |
+| 51 | `modules/analytics` | 0 | 0 | 10 | 6 | 3 | 5 | 0 | **24** |
+| 52 | `modules/serviceCategories` | 0 | 0 | 14 | 10 | 0 | 0 | 0 | **24** |
+| 53 | `modules/forms` | 0 | 0 | 10 | 13 | 0 | 0 | 0 | **23** |
+| 54 | `modules/cash` | 0 | 0 | 4 | 5 | 9 | 4 | 0 | **22** |
+| 55 | `modules/plans` | 0 | 0 | 7 | 14 | 1 | 0 | 0 | **22** |
+| 56 | `libs` | 0 | 0 | 8 | 0 | 13 | 0 | 0 | **21** |
+| 57 | `modules/showcase` | 0 | 0 | 5 | 16 | 0 | 0 | 0 | **21** |
+| 58 | `modules/staff` | 0 | 0 | 6 | 15 | 0 | 0 | 0 | **21** |
+| 59 | `modules/wallet` | 0 | 0 | 6 | 12 | 1 | 0 | 0 | **19** |
+| 60 | `modules/corporate` | 0 | 0 | 5 | 10 | 0 | 0 | 0 | **15** |
+| 61 | `modules/fiscal` | 0 | 0 | 3 | 10 | 2 | 0 | 0 | **15** |
+| 62 | `modules/notifications` | 0 | 0 | 1 | 6 | 7 | 1 | 0 | **15** |
+| 63 | `modules/quality` | 0 | 0 | 6 | 9 | 0 | 0 | 0 | **15** |
+| 64 | `modules/goals` | 0 | 0 | 5 | 7 | 0 | 0 | 0 | **12** |
+| 65 | `modules/pricing` | 0 | 0 | 4 | 8 | 0 | 0 | 0 | **12** |
+| 66 | `modules/contact` | 0 | 0 | 1 | 4 | 4 | 2 | 0 | **11** |
+| 67 | `modules/copilot` | 0 | 0 | 2 | 9 | 0 | 0 | 0 | **11** |
+| 68 | `modules/monitoring` | 0 | 0 | 1 | 5 | 0 | 4 | 0 | **10** |
+| 69 | `@types` | 0 | 0 | 2 | 0 | 5 | 0 | 0 | **7** |
+| 70 | `modules/shared` | 0 | 0 | 5 | 0 | 1 | 0 | 0 | **6** |
+| | **Total** | 17 | 58 | 2441 | 3440 | 3535 | 3067 | 317 | **12875** |
 
 ## Detalhe por área
 
@@ -157,6 +159,7 @@
 | `src/libs/prismaClient.ts:40` | identifier | `cliente` |
 | `src/libs/prismaClient.ts:44` | comment | `/** Tipo do cliente Prisma com a extensão RLS — use para injeção/mocks. */` |
 | `src/libs/prismaClient.ts:47` | comment | `/** * Cliente dentro de 'prisma.$transaction(async tx => …)': mesmo 'Omit' que o * Prisma aplica ('ITXClientDenyList'). Use para anotar 'tx' e para parâmetros *` |
+| `src/libs/prismaClient.ts:59` | comment | `/** * Fecha o cliente Prisma e o pool 'pg' externo. * * O 'PrismaPg' 6.x não encerra um 'Pool' fornecido pelo chamador em * '$disconnect()'. Em CLI, o timer de ` |
 | `src/libs/prismaExtensions.ts:9` | comment | `/** * Shape do delegate de um model dentro da transação, acessado por chave * dinâmica ('tx[modelDelegateKey(model)]'). O cast estreito é necessário * porque 'P` |
 | `src/libs/prismaExtensions.ts:14` | identifier | `DelegateDinamico` |
 | `src/libs/prismaExtensions.ts:21` | comment | `/** * Contrato mínimo do cliente usado dentro da transação da extensão. Declarado * localmente, sem referência a 'AppPrisma', para quebrar o ciclo de tipo * 'pr` |
@@ -170,6 +173,70 @@
 | `src/libs/prismaExtensions.ts:101` | identifier | `operacao` |
 | `src/libs/prismaExtensions.ts:173` | identifier | `aplicarGuardAtomico` |
 | `src/libs/prismaExtensions.ts:173` | identifier | `cliente` |
+
+### `modules/addons`
+
+| Local | Kind | Nome |
+|---|---|---|
+| `src/modules/addons/application/addonCatalogUseCases.ts:42` | comment | `/** * Casos de uso do catálogo de adicionais (FASE 2). * Camada application: sem Prisma/Fastify — só portas + domínio. */` |
+| `src/modules/addons/application/addonCatalogUseCases.ts:108` | comment | `/** PUT = substitui todos os vínculos do serviço (idempotente). */` |
+| `src/modules/addons/application/addonCatalogUseCases.ts:130` | comment | `// Garante que todos os adicionais pertencem ao salão.` |
+| `src/modules/addons/application/addonCatalogUseCases.ts:137` | comment | `/** * Valida uma seleção de adicionais contra o catálogo do serviço. * Usado pela Fase 3 (agendamento); exposto aqui para testes de domínio * via aplicação sem ` |
+| `src/modules/addons/application/ports.ts:3` | identifier | `AddonSelectionItem` |
+| `src/modules/addons/application/ports.ts:7` | comment | `/** DTO de adicional do catálogo — reais (número), pronto para a API. */` |
+| `src/modules/addons/application/ports.ts:25` | comment | `/** Vínculo serviço ↔ adicional com overrides (reais / minutos). */` |
+| `src/modules/addons/application/ports.ts:80` | comment | `/** Porta de leitura do catálogo usada pela validação de seleção (Fase 3). */` |
+| `src/modules/addons/application/ports.ts:93` | comment | `/** Porta de persistência do catálogo de adicionais do salão. */` |
+| `src/modules/addons/application/ports.ts:109` | comment | `/** Porta de persistência dos vínculos serviço ↔ adicional. */` |
+| `src/modules/addons/domain/addonTypes.ts:1` | comment | `/** * Snapshot imutável de uma linha de adicional escolhida em um agendamento. * Valores monetários em centavos inteiros. */` |
+| `src/modules/addons/domain/addonTypes.ts:8` | comment | `/** Preço unitário efetivo em centavos (override do vínculo, se houver). */` |
+| `src/modules/addons/domain/addonTypes.ts:11` | comment | `/** Duração em minutos de UMA unidade (override do vínculo, se houver). */` |
+| `src/modules/addons/domain/addonTypes.ts:16` | comment | `/** Item de escolha enviado na criação/edição do agendamento (API). */` |
+| `src/modules/addons/domain/addonTypes.ts:17` | identifier | `AddonSelectionItem` |
+| `src/modules/addons/domain/addonTypes.ts:22` | comment | `/** * Estado do adicional no catálogo, no contexto de um serviço — entrada da * validação de seleção (atividade, vínculo e limite de quantidade). */` |
+| `src/modules/addons/domain/addonTypes.ts:33` | comment | `/** Limite de adicionais distintos por agendamento (decisão FASE 0 #11). */` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:23` | test-title | `convertes valores exatos sem drift de float` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:32` | test-title | `soma em centavos evita 0.1 + 0.2 = 0.30000000000000004` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:38` | test-title | `arredonda para o centavo mais próximo` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:43` | test-title | `rejeita valores não finitos` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:48` | test-title | `rejeita centavos não inteiros` |
+| `src/modules/addons/domain/appointmentAddonTotals.spec.ts:53` | test-title | `appointmentAddonTotals — tabela de cenários` |
+| `src/modules/addons/domain/appointmentAddonTotals.ts:3` | comment | `/** * Duração total do atendimento = base + Σ (duração do adicional × quantidade). * Tempo 0 em adicional não altera a soma. */` |
+| `src/modules/addons/domain/appointmentAddonTotals.ts:18` | comment | `/** * Total cobrado no agendamento = preço do serviço + Σ (unitPrice × quantity). * Trabalha em centavos inteiros — sem arredondamento de float no meio do cálcu` |
+| `src/modules/addons/domain/appointmentAddonTotals.ts:33` | comment | `/** * Base de comissão = preço do serviço + apenas linhas 'commissionable'. * Adicional não comissionável entra no total cobrado, mas não na comissão. * Receita` |
+| `src/modules/addons/domain/money.ts:1` | comment | `/** * Money helpers — API/banco usam reais (número); o domínio calcula em * centavos inteiros para não herdar erro de ponto flutuante * (0.1 + 0.2 → 0.300000000` |
+| `src/modules/addons/domain/money.ts:7` | comment | `/** Converte reais (número de API) para centavos inteiros. Arredonda no centavo. */` |
+| `src/modules/addons/domain/validateAddonSelection.spec.ts:20` | test-title | `aceita seleção vazia (0 adicionais)` |
+| `src/modules/addons/domain/validateAddonSelection.spec.ts:24` | test-title | `aceita qty válida e normaliza itens` |
+| `src/modules/addons/domain/validateAddonSelection.spec.ts:32` | test-title | `soma itens duplicados do mesmo addonId antes de validar` |
+| `src/modules/addons/domain/validateAddonSelection.spec.ts:77` | test-title | `rejeita adicional inexistente no catálogo` |
+| `src/modules/addons/domain/validateAddonSelection.spec.ts:98` | test-title | `rejeita adicional não vinculado ao serviço` |
+| `src/modules/addons/domain/validateAddonSelection.ts:5` | identifier | `AddonSelectionItem` |
+| `src/modules/addons/domain/validateAddonSelection.ts:8` | comment | `/** * Valida a escolha de adicionais de um agendamento (domínio puro). * * Regras (FASE 0 #11): * - quantidade por item em 1..maxQuantity; * - só adicional 'act` |
+| `src/modules/addons/domain/validateAddonSelection.ts:32` | comment | `// Soma duplicados do mesmo addonId.` |
+| `src/modules/addons/domain/validateAddonSelection.ts:34` | identifier | `item` |
+| `src/modules/addons/index.ts:1` | comment | `/** * Barrel do módulo 'addons' (FASE 2 — catálogo + domínio). * Camadas: domain (puro) → application (portas/use cases) → * infrastructure (Prisma) → presentat` |
+| `src/modules/addons/infrastructure/prismaSalonAddonRepository.ts:95` | property | `data` |
+| `src/modules/addons/infrastructure/prismaSalonAddonRepository.ts:117` | identifier | `data` |
+| `src/modules/addons/infrastructure/prismaSalonAddonRepository.ts:130` | property | `data` |
+| `src/modules/addons/infrastructure/prismaSalonAddonRepository.ts:139` | property | `data` |
+| `src/modules/addons/infrastructure/prismaServiceAddonLinkRepository.ts:112` | comment | `// Substituição atômica dos vínculos do serviço.` |
+| `src/modules/addons/infrastructure/prismaServiceAddonLinkRepository.ts:118` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:17` | comment | `/** * Presentation: só Zod + use cases via DI. Sem Prisma, sem regra de negócio. * 'barbershopId' vem do contexto ('setRlsContext' + 'assertTenantParam'). */` |
+| `src/modules/addons/presentation/addonCatalogController.ts:44` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:48` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:55` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:56` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:64` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:65` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:73` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:74` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:92` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:93` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:104` | identifier | `data` |
+| `src/modules/addons/presentation/addonCatalogController.ts:109` | property | `data` |
+| `src/modules/addons/presentation/addonCatalogRoutes.ts:9` | comment | `/** * Catálogo de adicionais do salão (dono) — FASE 2. * Rotas novas sob '/salon-addons' (não colidem com o legado '/addons'). */` |
+| `src/modules/addons/presentation/addonCatalogSchemas.ts:32` | identifier | `serviceAddonLinkItemSchema` |
 
 ### `modules/admin`
 
@@ -610,6 +677,11 @@
 | `src/modules/admin/infra/repositories/mocks/MockAdminTeamRepository.ts:4` | identifier | `IAdminTeamListItem` |
 | `src/modules/admin/infra/repositories/mocks/MockAdminTeamRepository.ts:8` | comment | `/** * Membro da equipe interna em memória. * * 'deletedAt' preenchido = membro removido (soft-delete): só aparece quando o * filtro 'status=inactive' é pedido. ` |
 | `src/modules/admin/infra/repositories/mocks/MockAdminTeamRepository.ts:38` | comment | `/** * Mock da listagem da equipe interna do admin. * * Espelha o 'where' do repositório real ('adminTeamListWhere.ts'): escopo da * plataforma (equipe interna p` |
+| `src/modules/admin/internalPermissions.spec.ts:8` | test-title | `permissão interna de tráfego` |
+| `src/modules/admin/internalPermissions.spec.ts:9` | test-title | `mantém o acesso padrão de administradores internos existentes` |
+| `src/modules/admin/internalPermissions.spec.ts:14` | test-title | `aceita a permissão explícita e o perfil global internal:all` |
+| `src/modules/admin/internalPermissions.spec.ts:23` | test-title | `nega uma lista explícita sem a permissão de tráfego` |
+| `src/modules/admin/internalPermissions.spec.ts:32` | test-title | `inclui leitura de tráfego em todos os perfis internos` |
 | `src/modules/admin/repositories/adminTeamListWhere.spec.ts:9` | test-title | `sem filtros: escopo é a equipe interna e o removido fica de fora` |
 | `src/modules/admin/repositories/adminTeamListWhere.spec.ts:16` | test-title | `com role: o escopo passa a ser o papel pedido (o admin vê mais que o dono)` |
 | `src/modules/admin/repositories/adminTeamListWhere.spec.ts:23` | test-title | `busca: uma cláusula com OR de nome e e-mail, sem diferenciar maiúsculas` |
@@ -1024,46 +1096,51 @@
 | `src/modules/appointments/services/lateAlerts.ts:30` | comment | `/** Instante do fechamento do salão hoje; null quando fechado/sem schedule. */` |
 | `src/modules/appointments/services/lateAlerts.ts:37` | comment | `// Fechamento: L3 vale só para agendamento no horário do expediente, numa` |
 | `src/modules/appointments/services/lateAlerts.ts:38` | comment | `// janela curta pós-fecho — fora dela, ninguém recebe nada.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:32` | test-title | `cria agendamento e lista por barbearia` |
-| `src/modules/appointments/useCases/appointments.spec.ts:56` | test-title | `busca agendamento por id` |
-| `src/modules/appointments/useCases/appointments.spec.ts:100` | test-title | `rejeita transição direta para COMPLETED via update` |
-| `src/modules/appointments/useCases/appointments.spec.ts:143` | test-title | `lança 404 para id inexistente` |
-| `src/modules/appointments/useCases/appointments.spec.ts:148` | test-title | `lança 403 quando OWNER tenta acessar agendamento de outra barbearia` |
-| `src/modules/appointments/useCases/appointments.spec.ts:169` | test-title | `lança 409 ao tentar cancelar agendamento já cancelado` |
-| `src/modules/appointments/useCases/appointments.spec.ts:207` | test-title | `envio com sucesso marca reminderSentAt` |
-| `src/modules/appointments/useCases/appointments.spec.ts:227` | comment | `// mock: preenche nomes para a mensagem` |
-| `src/modules/appointments/useCases/appointments.spec.ts:241` | identifier | `jobData` |
-| `src/modules/appointments/useCases/appointments.spec.ts:253` | test-title | `falha no envio não marca reminderSentAt` |
-| `src/modules/appointments/useCases/appointments.spec.ts:286` | test-title | `nenhum agendamento hoje retorna { sent: 0, failed: 0 }` |
-| `src/modules/appointments/useCases/appointments.spec.ts:317` | test-title | `exceção em um agendamento não aborta o loop e contabiliza failed` |
-| `src/modules/appointments/useCases/appointments.spec.ts:318` | comment | `// Cria dois agendamentos para hoje.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:347` | comment | `// Para o "Ruim", o envio lança; para o "Bom", envio bem-sucedido.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:350` | identifier | `data` |
-| `src/modules/appointments/useCases/appointments.spec.ts:364` | comment | `// Apesar de o "Ruim" ter lançado, o "Bom" foi processado e marcado.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:368` | comment | `// E o "Ruim" não foi marcado.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:376` | test-title | `usa evolutionInstanceName da barbearia quando configurado (não passa instanceName = undefined)` |
-| `src/modules/appointments/useCases/appointments.spec.ts:397` | comment | `// Cria a barbearia e seta a instanceName própria.` |
-| `src/modules/appointments/useCases/appointments.spec.ts:414` | identifier | `jobData` |
-| `src/modules/appointments/useCases/appointments.spec.ts:421` | test-title | `barbearia sem evolutionInstanceName: não enfileira lembrete` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:103` | identifier | `item` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:126` | identifier | `item` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:159` | property | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:172` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:228` | identifier | `item` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:237` | identifier | `item` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:263` | property | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:325` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:359` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:366` | identifier | `publicData` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:366` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:414` | property | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:437` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:463` | identifier | `updateData` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:463` | identifier | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:504` | property | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:623` | identifier | `item` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:678` | property | `data` |
-| `src/modules/appointments/useCases/appointmentUseCases.ts:789` | identifier | `horarioFormatado` |
+| `src/modules/appointments/useCases/appointments.spec.ts:33` | test-title | `cria agendamento e lista por barbearia` |
+| `src/modules/appointments/useCases/appointments.spec.ts:58` | test-title | `busca agendamento por id` |
+| `src/modules/appointments/useCases/appointments.spec.ts:104` | test-title | `rejeita transição direta para COMPLETED via update` |
+| `src/modules/appointments/useCases/appointments.spec.ts:149` | test-title | `lança 404 para id inexistente` |
+| `src/modules/appointments/useCases/appointments.spec.ts:154` | test-title | `lança 403 quando OWNER tenta acessar agendamento de outra barbearia` |
+| `src/modules/appointments/useCases/appointments.spec.ts:176` | test-title | `lança 409 ao tentar cancelar agendamento já cancelado` |
+| `src/modules/appointments/useCases/appointments.spec.ts:215` | test-title | `envio com sucesso marca reminderSentAt` |
+| `src/modules/appointments/useCases/appointments.spec.ts:236` | comment | `// mock: preenche nomes para a mensagem` |
+| `src/modules/appointments/useCases/appointments.spec.ts:250` | identifier | `jobData` |
+| `src/modules/appointments/useCases/appointments.spec.ts:262` | test-title | `falha no envio não marca reminderSentAt` |
+| `src/modules/appointments/useCases/appointments.spec.ts:296` | test-title | `nenhum agendamento hoje retorna { sent: 0, failed: 0 }` |
+| `src/modules/appointments/useCases/appointments.spec.ts:328` | test-title | `exceção em um agendamento não aborta o loop e contabiliza failed` |
+| `src/modules/appointments/useCases/appointments.spec.ts:329` | comment | `// Cria dois agendamentos para hoje.` |
+| `src/modules/appointments/useCases/appointments.spec.ts:360` | comment | `// Para o "Ruim", o envio lança; para o "Bom", envio bem-sucedido.` |
+| `src/modules/appointments/useCases/appointments.spec.ts:363` | identifier | `data` |
+| `src/modules/appointments/useCases/appointments.spec.ts:377` | comment | `// Apesar de o "Ruim" ter lançado, o "Bom" foi processado e marcado.` |
+| `src/modules/appointments/useCases/appointments.spec.ts:381` | comment | `// E o "Ruim" não foi marcado.` |
+| `src/modules/appointments/useCases/appointments.spec.ts:389` | test-title | `usa evolutionInstanceName da barbearia quando configurado (não passa instanceName = undefined)` |
+| `src/modules/appointments/useCases/appointments.spec.ts:411` | comment | `// Cria a barbearia e seta a instanceName própria.` |
+| `src/modules/appointments/useCases/appointments.spec.ts:428` | identifier | `jobData` |
+| `src/modules/appointments/useCases/appointments.spec.ts:435` | test-title | `barbearia sem evolutionInstanceName: não enfileira lembrete` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:32` | comment | `/** Pontos de injeção do caminho atômico de criação/remarcação. */` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:35` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:43` | comment | `/** * Stubs de unidade (sem Postgres/Redis) — MARCADOR do caminho unitário. * 'createAppointmentAtomic' curto-circuita para o repositório injetado e o * débito ` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:103` | comment | `// Ordem das chaves alinhada ao mapToDTO do AppointmentRepository — as` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:104` | comment | `// respostas HTTP (snapshots de caracterização) serializam nessa ordem.` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:132` | identifier | `item` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:155` | identifier | `item` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:188` | property | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:201` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:263` | identifier | `item` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:272` | identifier | `item` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:298` | property | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:360` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:399` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:408` | identifier | `publicData` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:408` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:457` | property | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:480` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:507` | identifier | `updateData` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:507` | identifier | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:555` | property | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:677` | identifier | `item` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:736` | property | `data` |
+| `src/modules/appointments/useCases/appointmentUseCases.ts:847` | identifier | `horarioFormatado` |
 | `src/modules/appointments/useCases/checkIn/CheckInAppointmentUseCase.ts:18` | property | `queueItemId` |
 | `src/modules/appointments/useCases/checkIn/CheckInAppointmentUseCase.ts:22` | comment | `/** * Check-in atômico: valida o agendamento, cria o item da fila vinculado, * e marca o agendamento como CHECKED_IN — tudo em uma transação. * Idempotente: se ` |
 | `src/modules/appointments/useCases/checkIn/CheckInAppointmentUseCase.ts:29` | identifier | `data` |
@@ -1286,18 +1363,104 @@
 | `src/modules/auth/useCases/forgotPassword/ForgotPasswordUseCase.ts:42` | property | `data` |
 | `src/modules/auth/useCases/forgotPassword/ForgotPasswordUseCase.ts:53` | property | `data` |
 | `src/modules/auth/useCases/forgotPassword/ForgotPasswordUseCase.ts:57` | log-string | `Falha ao enfileirar e-mail de redefinição` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:58` | test-title | `deve rejeitar token Google inválido` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:70` | test-title | `deve rejeitar e-mail não verificado pelo Google` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:78` | test-title | `deve retornar 404 quando e-mail não existe` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:92` | test-title | `deve retornar 404 quando user está inativo` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:103` | test-title | `deve fazer login com sucesso e retornar tokens` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:116` | test-title | `deve persistir googleSub no primeiro login Google` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:126` | property | `data` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:130` | test-title | `deve marcar emailVerified true se ainda false` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:140` | property | `data` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:144` | test-title | `não deve chamar update se googleSub e emailVerified já estão corretos` |
-| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.ts:76` | property | `data` |
-| `src/modules/auth/useCases/login/LoginUseCase.ts:77` | property | `data` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:2` | comment | `/** * Auditoria Google Auth — contrato dos CONTROLLERS (não do use case). * * Achados desta verificação: * * 1. CORRIGIDO (item 1): a recusa por googleSub diver` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:43` | comment | `// O controller só resolve o use case via container (mockado acima), mas o` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:44` | comment | `// import do módulo puxa prismaClient/checkBarbershopAccess — sem DATABASE_URL` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:45` | comment | `// no ambiente de teste o import do arquivo inteiro quebraria.` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:73` | test-title | `GoogleLoginController (auditoria)` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:78` | test-title | `sucesso grava GOOGLE_LOGIN com success=true` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:92` | comment | `// KNOWN GAP: o catch não propaga statusCode/code para o AccessLog.` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:93` | test-title | `KNOWN GAP: falha grava LOGIN_FAILED sem statusCode nem code` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:111` | comment | `// Item 1: googleSub divergente → AccessLog com action própria e o code` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:112` | comment | `// interno NÃO chega ao cliente (401 genérico, sem revelar o motivo).` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:127` | comment | `// Sinal interno removido na fronteira: nem 'code' nem 'errors' saem na` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:128` | comment | `// resposta (handleAppError só serializa message/statusCode/errors/code).` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:138` | comment | `// Item 5: conta bloqueada (423) não grava AccessLog — o bloqueio não é uma` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:139` | comment | `// tentativa nova (mesmo comportamento do LoginController.ts).` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:140` | test-title | `conta bloqueada (423) não grava AccessLog` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:156` | test-title | `erro não-AppError vira 500 sem vazar o original` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:166` | test-title | `RegisterGoogleController (auditoria)` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:171` | test-title | `sucesso grava REGISTER_GOOGLE com success=true` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:183` | comment | `// KNOWN GAP: sem try/catch, a exceção aborta antes do logAccess de sucesso` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:184` | comment | `// e nenhum log de falha é escrito — cadastro Google recusado não aparece.` |
+| `src/modules/auth/useCases/googleLogin/GoogleAuthControllers.audit.spec.ts:185` | test-title | `KNOWN GAP: falha do cadastro Google não escreve AccessLog` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:28` | comment | `// Contagem de "usuários logados distintos" (1 upsert/usuário/dia).` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:32` | comment | `// Conta bloqueada (423): igual ao LoginController — o bloqueio não é uma` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:33` | comment | `// tentativa nova, então não grava AccessLog nem loga como erro.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:37` | comment | `// GOOGLE_SUB_MISMATCH é sinal interno do use case: registra um AccessLog` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:38` | comment | `// com código próprio (action própria) e sai daqui SEM o code — o cliente` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:39` | comment | `// recebe um 401 genérico, indistinguível de credencial errada. O` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.ts:40` | comment | `// request.log acima mantém o detalhe no servidor.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginController.userActivityFailure.spec.ts:99` | test-title | `GoogleLoginController — resiliência da atividade diária` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:2` | comment | `// GOOGLE_CLIENT_ID é lido no TOPO do módulo (GoogleLoginUseCase.ts:11), na` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:3` | comment | `// avaliação do import. 'vi.hoisted' roda antes dos imports; sem ele o` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:4` | comment | `// 'process.env.GOOGLE_CLIENT_ID' do beforeEach seria tarde demais e todos os` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:5` | comment | `// testes validariam audience "" sem perceber. A lib google-auth-library só` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:6` | comment | `// valida a audience quando ela não é undefined/null (oauth2client.js:775), então` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:7` | comment | `// o valor capturado no import é o que decide se o token é aceito.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:44` | comment | `// Lockout por conta (item 5): o serviço real fala com Redis — sem este mock` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:45` | comment | `// o checkLock falharia em fail-open e todo teste cairia em 423.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:76` | comment | `// Padrão sem lockout: nenhum bloqueio, nenhuma falha registrada.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:83` | test-title | `deve rejeitar token Google inválido` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:95` | test-title | `deve rejeitar e-mail não verificado pelo Google` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:101` | comment | `// Primeiro login NÃO vincula googleSub sem email_verified === true: o` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:102` | comment | `// check acontece antes do lookup e nenhuma escrita é feita no usuário.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:106` | test-title | `deve retornar 404 quando e-mail não existe` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:120` | test-title | `deve retornar 404 quando user está inativo` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:131` | test-title | `deve fazer login com sucesso e retornar tokens` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:144` | test-title | `deve persistir googleSub no primeiro login Google` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:154` | property | `data` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:158` | test-title | `deve marcar emailVerified true se ainda false` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:168` | property | `data` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:172` | test-title | `não deve chamar update se googleSub e emailVerified já estão corretos` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:183` | comment | `// ─── audience / validação do token ────────────────────────────────────────` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:193` | comment | `// audience undefined/null faria a lib PULAR a checagem (oauth2client.js:775).` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:200` | test-title | `audience divergente (Wrong recipient) vira 401, não 500` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:213` | test-title | `token expirado/inválido vira 401 com código explícito ausente (só message)` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:221` | test-title | `payload sem e-mail vira 401 (E-mail não verificado pelo Google)` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:231` | comment | `// Corrigido (item 2): o código vai para o 4o parâmetro do AppError (code) —` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:233` | comment | `// 'code' na resposta, então o branch do front` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:235` | comment | `// orientação em PT-BR chega ao usuário (antes o código cru aparecia na tela).` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:236` | test-title | `GOOGLE_ACCOUNT_NOT_FOUND vai em 'code', não em 'errors'` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:254` | test-title | `e-mail com maiúsculas é repassado cru ao findByEmail (a normalização é do repositório)` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:263` | comment | `// (UserRepository.ts:66-71); o use case não normaliza.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:267` | test-title | `sub IGUAL ao googleSub gravado entra sem regravar nada` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:283` | comment | `// Corrigido (item 1 da correção do login Google): com googleSub já gravado,` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:284` | comment | `// payload.sub diferente é recusado. Um token Google válido de OUTRA conta` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:285` | comment | `// Google com o mesmo e-mail verificado não abre mais a conta.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:286` | test-title | `sub DIFERENTE do googleSub gravado é recusado com 401 genérico` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:300` | comment | `// Mensagem genérica (igual a credencial errada) — o motivo não vaza.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:301` | comment | `// 'code' é o sinal interno que o controller transforma em AccessLog e` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:302` | comment | `// remove antes de responder ao cliente.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:314` | comment | `// 'deletedAt' no repositório e o use case também barra explicitamente — um` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:315` | comment | `// usuário apagado responde como conta inexistente (404), sem revelar que` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:317` | test-title | `usuário com deletedAt preenchido é recusado com 404` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:337` | comment | `// ─── restrições de acesso e sessão ────────────────────────────────────────` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:339` | test-title | `barbearia com CPF bloqueado propaga o erro de checkBarbershopAccess (402)` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:353` | test-title | `sem barbearia (owner sem loja) não chama checkBarbershopAccess` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:369` | test-title | `emite a sessão com cookies idênticos aos do login por senha` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:383` | comment | `// getAuthCookieSecurityOptions() fora de produção: SameSite=Lax, sem Secure.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:384` | comment | `// O Google força rememberMe=true (GoogleLoginUseCase.ts:91) → maxAge presente.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:405` | test-title | `em produção o cookie vira SameSite=None + Secure + Partitioned` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:426` | comment | `// ─── lockout por conta (item 5) ───────────────────────────────────────────` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:428` | test-title | `lockout por conta` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:431` | test-title | `conta bloqueada → 423 antes de consultar o usuário` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:444` | test-title | `checkLock é consultado com a conta (e-mail) e o IP do contexto` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:455` | test-title | `404 (conta inexistente) conta como tentativa e bloqueia na décima falha` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:462` | comment | `// A falha que cruza o degrau vira 423 (igual ao LoginController), não 404.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:472` | test-title | `sub divergente (401) também conta como tentativa` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.spec.ts:489` | test-title | `402 de assinatura NÃO conta como tentativa` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.ts:53` | comment | `// Lockout por conta — mesmo mecanismo do LoginController` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.ts:55` | comment | `// depois da verificação do token, é o único ponto em que a conta (e-mail)` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.ts:56` | comment | `// é conhecida: o corpo da requisição só tem o idToken.` |
+| `src/modules/auth/useCases/googleLogin/GoogleLoginUseCase.ts:114` | property | `data` |
+| `src/modules/auth/useCases/login/LoginController.traffic.spec.ts:4` | test-title | `LoginController — atividade diária de tráfego` |
+| `src/modules/auth/useCases/login/LoginController.traffic.spec.ts:128` | test-title | `registra a atividade após um login bem-sucedido e inclui userId no AccessLog` |
+| `src/modules/auth/useCases/login/LoginController.traffic.spec.ts:201` | test-title | `não registra atividade quando o login falha` |
+| `src/modules/auth/useCases/login/LoginUseCase.ts:59` | comment | `// 'deletedAt' corta mesmo que 'active' esteja true (ex.: reativação que não` |
+| `src/modules/auth/useCases/login/LoginUseCase.ts:60` | comment | `// limpou o soft delete). findByEmail já filtra no repositório; a checagem` |
+| `src/modules/auth/useCases/login/LoginUseCase.ts:61` | comment | `// aqui é a barreira explícita do login.` |
+| `src/modules/auth/useCases/login/LoginUseCase.ts:81` | property | `data` |
 | `src/modules/auth/useCases/logout/LogoutController.ts:12` | comment | `/** Sair da sessão atual — revoga SOMENTE o token de sessão. */` |
 | `src/modules/auth/useCases/logout/LogoutController.ts:42` | comment | `/** Revogar TODAS as sessões + dispositivos lembrados. */` |
 | `src/modules/auth/useCases/logout/LogoutUseCase.spec.ts:68` | property | `data` |
@@ -1315,23 +1478,25 @@
 | `src/modules/auth/useCases/me/MeController.ts:38` | comment | `// Permissões internas do painel master (vazio = acesso total, como no back).` |
 | `src/modules/auth/useCases/refresh/RefreshController.spec.ts:57` | identifier | `data` |
 | `src/modules/auth/useCases/refresh/RefreshController.spec.ts:57` | property | `data` |
-| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:161` | test-title | `duas abas recarregando ao mesmo tempo: as duas renovam e nenhuma é deslogada` |
-| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:174` | comment | `// As duas abas disparam o refresh com o MESMO cookie: a rotação da aba A` |
-| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:175` | comment | `// ainda não foi aplicada no jar da aba B.` |
-| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:185` | comment | `// A aba B recebe o cookie corrente (o mesmo da aba A) em vez de sessão nova.` |
-| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:188` | comment | `// Nenhuma aba ficou sem sessão: o próximo load renova normalmente e` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:26` | comment | `/** Id da 'UserSession' (tokens antigos podem não ter). */` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:40` | comment | `// Busca somente tokens de sessão (nunca remembered_device)` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:50` | comment | `// Sessão (claim 'sid'): sessão revogada/expirada não rotaciona mais —` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:51` | comment | `// apaga o token usado e derruba o dispositivo. Tokens antigos sem 'sid'` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:52` | comment | `// seguem apenas a validação do banco de refresh tokens.` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:61` | log-string | `refresh de sessão encerrada recusado` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:70` | comment | `// Salão ativo vem do claim do refresh token e é revalidado aqui: se o` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:71` | comment | `// acesso acabou, a sessão cai para o salão original do usuário.` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:104` | property | `data` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:113` | comment | `// Sessão deslizante: acompanha a nova validade do refresh token.` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:118` | property | `data` |
-| `src/modules/auth/useCases/refresh/RefreshController.ts:124` | log-string | `falha ao atualizar sessão no refresh` |
+| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:291` | test-title | `duas abas recarregando ao mesmo tempo: as duas renovam e nenhuma é deslogada` |
+| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:304` | comment | `// As duas abas disparam o refresh com o MESMO cookie: a rotação da aba A` |
+| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:305` | comment | `// ainda não foi aplicada no jar da aba B.` |
+| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:315` | comment | `// A aba B recebe o cookie corrente (o mesmo da aba A) em vez de sessão nova.` |
+| `src/modules/auth/useCases/refresh/RefreshController.spec.ts:318` | comment | `// Nenhuma aba ficou sem sessão: o próximo load renova normalmente e` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:27` | comment | `/** Id da 'UserSession' (tokens antigos podem não ter). */` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:41` | comment | `// Busca somente tokens de sessão (nunca remembered_device)` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:51` | comment | `// Sessão (claim 'sid'): sessão revogada/expirada não rotaciona mais —` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:52` | comment | `// apaga o token usado e derruba o dispositivo. Tokens antigos sem 'sid'` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:53` | comment | `// seguem apenas a validação do banco de refresh tokens.` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:62` | log-string | `refresh de sessão encerrada recusado` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:71` | comment | `// Salão ativo vem do claim do refresh token e é revalidado aqui: se o` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:72` | comment | `// acesso acabou, a sessão cai para o salão original do usuário.` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:105` | property | `data` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:114` | comment | `// Sessão deslizante: acompanha a nova validade do refresh token.` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:119` | property | `data` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:125` | log-string | `falha ao atualizar sessão no refresh` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:140` | comment | `// Sessão ativa conta como "usuário logado distinto" do dia — o SET NX` |
+| `src/modules/auth/useCases/refresh/RefreshController.ts:141` | comment | `// no Redis garante no máximo um upsert por usuário/dia.` |
 | `src/modules/auth/useCases/register/RegisterUseCase.spec.ts:3` | comment | `// --- Mock do logger (objeto compartilhado via vi.hoisted para acessar logger.warn nos testes) ---` |
 | `src/modules/auth/useCases/register/RegisterUseCase.spec.ts:165` | identifier | `calledData` |
 | `src/modules/auth/useCases/register/RegisterUseCase.spec.ts:186` | identifier | `calledData` |
@@ -1376,16 +1541,24 @@
 | `src/modules/auth/useCases/register/RegisterUseCase.ts:278` | log-string | `Falha ao anexar indicação` |
 | `src/modules/auth/useCases/register/RegisterUseCase.ts:289` | log-string | `Falha ao enfileirar verificação de e-mail` |
 | `src/modules/auth/useCases/register/RegisterUseCase.ts:300` | log-string | `Falha ao enfileirar e-mail de boas-vindas` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:154` | test-title | `rejeita token Google inválido` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:160` | test-title | `rejeita e-mail não verificado pelo Google` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:166` | test-title | `rejeita quando e-mail já está cadastrado` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:172` | test-title | `rejeita quando googleSub já está cadastrado` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:180` | test-title | `cria conta com googleSub, emailVerified true e senha aleatória` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:195` | test-title | `não enfileira e-mail de verificação, apenas welcome` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:203` | test-title | `rejeita quando CPF já está cadastrado` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:211` | test-title | `rejeita CPF já cadastrado com máscara (409)` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:226` | test-title | `corrida: P2002 (cpf) no create vira 409, não 500` |
-| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:245` | property | `meta` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:155` | test-title | `rejeita token Google inválido` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:161` | test-title | `rejeita e-mail não verificado pelo Google` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:167` | test-title | `rejeita quando e-mail já está cadastrado` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:173` | test-title | `rejeita quando googleSub já está cadastrado` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:181` | test-title | `cria conta com googleSub, emailVerified true e senha aleatória` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:196` | test-title | `não enfileira e-mail de verificação, apenas welcome` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:204` | test-title | `rejeita quando CPF já está cadastrado` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:212` | test-title | `rejeita CPF já cadastrado com máscara (409)` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:227` | test-title | `corrida: P2002 (cpf) no create vira 409, não 500` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:246` | property | `meta` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:259` | test-title | `rejeita e-mail de domínio descartável (validateEmail)` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:269` | test-title | `grava o e-mail do token em minúsculas mesmo com payload em maiúsculas` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:278` | test-title | `corrida: P2002 (email) no create vira 409, não 500` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:280` | property | `meta` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:288` | test-title | `corrida: P2002 (googleSub) no create vira 409, não 500` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:290` | property | `meta` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:298` | test-title | `payload sem e-mail ou sem verificação é recusado antes de qualquer escrita` |
+| `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.spec.ts:309` | test-title | `email_verified=false é recusado com 401` |
 | `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.ts:60` | identifier | `data` |
 | `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.ts:141` | comment | `// Cadastro não deve falhar se o geocoding estiver indisponível.` |
 | `src/modules/auth/useCases/registerGoogle/RegisterGoogleUseCase.ts:145` | comment | `// Segmento do cadastro: define catálogo, horário, modo e o que o` |
@@ -1707,23 +1880,24 @@
 | `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:47` | test-title | `rejeita hex inválido (sem #)` |
 | `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:55` | test-title | `aceita coverFocalX/Y em 0–100 e rejeita fora da faixa` |
 | `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:65` | test-title | `persiste o tema normalizado para o dono do salão` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:91` | test-title | `rejeita contraste reprovado com 400 e não grava` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:100` | test-title | `rejeita dono de outro salão com 403` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:109` | test-title | `rejeita coverPublicId que não pertence à pasta do tenant` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:126` | test-title | `rejeita coverUrl que não corresponde ao coverPublicId` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:143` | test-title | `MASTER_ADMIN pode editar o tema de qualquer salão` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:153` | test-title | `sobe a capa na pasta do tenant e grava coverUrl/coverPublicId` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:172` | test-title | `recusa arquivo que não é imagem antes de tocar o storage` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:190` | test-title | `aceita capa 800×450 (qualquer medida) e grava coverWidth/coverHeight no tema` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:205` | test-title | `falha do storage propaga 502 sem gravar no banco` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:222` | test-title | `se o banco falhar após o upload, apaga o asset recém-enviado` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:240` | test-title | `rejeita usuário de outro tenant com 403` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:273` | test-title | `não destrói asset quando o coverPublicId da linha pertence a outro salão` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:293` | test-title | `remover a capa reseta o enquadramento para 50% · 50%` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:309` | test-title | `é seguro quando não há tema salvo` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:319` | test-title | `espelha o visual atual do app (regressão zero)` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:344` | test-title | `usa os defaults quando o salão não tem tema` |
-| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:355` | test-title | `lança 404 para salão inexistente` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:91` | test-title | `aceita destaque com pouco contraste e mantém as falhas de texto bloqueantes` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:102` | test-title | `rejeita contraste reprovado com 400 e não grava` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:111` | test-title | `rejeita dono de outro salão com 403` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:120` | test-title | `rejeita coverPublicId que não pertence à pasta do tenant` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:137` | test-title | `rejeita coverUrl que não corresponde ao coverPublicId` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:154` | test-title | `MASTER_ADMIN pode editar o tema de qualquer salão` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:164` | test-title | `sobe a capa na pasta do tenant e grava coverUrl/coverPublicId` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:183` | test-title | `recusa arquivo que não é imagem antes de tocar o storage` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:201` | test-title | `aceita capa 800×450 (qualquer medida) e grava coverWidth/coverHeight no tema` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:216` | test-title | `falha do storage propaga 502 sem gravar no banco` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:233` | test-title | `se o banco falhar após o upload, apaga o asset recém-enviado` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:251` | test-title | `rejeita usuário de outro tenant com 403` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:284` | test-title | `não destrói asset quando o coverPublicId da linha pertence a outro salão` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:304` | test-title | `remover a capa reseta o enquadramento para 50% · 50%` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:320` | test-title | `é seguro quando não há tema salvo` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:330` | test-title | `espelha o visual atual do app (regressão zero)` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:355` | test-title | `usa os defaults quando o salão não tem tema` |
+| `src/modules/barbershops/useCases/pageTheme/pageTheme.spec.ts:366` | test-title | `lança 404 para salão inexistente` |
 | `src/modules/barbershops/useCases/pageTheme/PageThemeController.ts:37` | property | `data` |
 | `src/modules/barbershops/useCases/pageTheme/PageThemeController.ts:40` | comment | `/** PNG 1200×630 do cartão Open Graph da página pública (cores do tema + nome). */` |
 | `src/modules/barbershops/useCases/pageTheme/PageThemeController.ts:56` | property | `data` |
@@ -1734,6 +1908,9 @@
 | `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:25` | identifier | `data` |
 | `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:43` | comment | `// Colunas planas = espelho legado do darkColors (formato antigo mapeado` |
 | `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:44` | comment | `// para a variante escura). lightColors ausente = ainda não materializada.` |
+| `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:69` | comment | `// O destaque pode ter <3:1 contra o tema: a interface pública aplica um` |
+| `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:70` | comment | `// fallback legível e o editor mostra apenas um aviso. Texto e texto do` |
+| `src/modules/barbershops/useCases/pageTheme/UpdatePageThemeUseCase.ts:71` | comment | `// botão continuam bloqueando o salvamento.` |
 | `src/modules/barbershops/useCases/pageTheme/UploadPageThemeCoverUseCase.ts:34` | identifier | `data` |
 | `src/modules/barbershops/useCases/share/GetSalonShareHtmlUseCase.spec.ts:72` | test-title | `sem capa aponta o og:image para a rota og-image da API` |
 | `src/modules/barbershops/useCases/share/GetSalonShareHtmlUseCase.spec.ts:95` | test-title | `capa menor que 1200px sai na proporção do original (nunca amplia)` |
@@ -1836,9 +2013,11 @@
 | `src/modules/barbershops/utils/coverOgUrl.ts:24` | comment | `/** Altura original do arquivo ('coverHeight' do tema). */` |
 | `src/modules/barbershops/utils/coverOgUrl.ts:44` | comment | `/** 'g_auto' no centro; focal ajustado → 'g_xy_center' em px do original. */` |
 | `src/modules/barbershops/utils/oabRegistration.ts:1` | comment | `/** * Registro na OAB do estabelecimento. * * Texto livre opcional, com validação leve de formato: a UF (2 letras) e o * número da inscrição. Não há consulta ex` |
-| `src/modules/barbershops/utils/pageThemeContrast.ts:116` | comment | `/** * Valida contraste WCAG AA do tema da página pública. * Pares: texto×fundo, texto×superfície, texto secundário nos dois, * botão×accent e accent×superfície/` |
-| `src/modules/barbershops/utils/pageThemeContrast.ts:241` | comment | `/** * Ajusta o accent até garantir ≥3:1 contra fundo e superfície (componentes de * UI exigem 3:1 na variante alvo). Claro escurece até o preto; escuro clareia ` |
-| `src/modules/barbershops/utils/pageThemeContrast.ts:265` | comment | `/** * Gera as cores completas de uma variante a partir do accent. * Garante os pares AA do texto/muted (fixos na base) e o ≥3:1 do accent. */` |
+| `src/modules/barbershops/utils/pageThemeContrast.ts:24` | comment | `// Preto puro + branco são os extremos de luminância sRGB: escolher o maior` |
+| `src/modules/barbershops/utils/pageThemeContrast.ts:25` | comment | `// contraste entre eles garante >=4.5:1 para qualquer cor hexadecimal válida.` |
+| `src/modules/barbershops/utils/pageThemeContrast.ts:118` | comment | `/** * Valida contraste WCAG AA do tema da página pública. * Pares: texto×fundo, texto×superfície, texto secundário nos dois, * botão×accent e accent×superfície/` |
+| `src/modules/barbershops/utils/pageThemeContrast.ts:243` | comment | `/** * Ajusta o accent até garantir ≥3:1 contra fundo e superfície (componentes de * UI exigem 3:1 na variante alvo). Claro escurece até o preto; escuro clareia ` |
+| `src/modules/barbershops/utils/pageThemeContrast.ts:267` | comment | `/** * Gera as cores completas de uma variante a partir do accent. * Garante os pares AA do texto/muted (fixos na base) e o ≥3:1 do accent. */` |
 | `src/modules/barbershops/utils/requireOpenShopWhatsApp.spec.ts:20` | test-title | `409 quando o salão não tem instância` |
 | `src/modules/barbershops/utils/requireOpenShopWhatsApp.spec.ts:29` | test-title | `409 quando a Evolution está close` |
 | `src/modules/barbershops/utils/requireOpenShopWhatsApp.spec.ts:41` | test-title | `retorna o nome se a sessão estiver open` |
@@ -5869,24 +6048,24 @@
 | `src/modules/feed/controllers/FeedController.spec.ts:110` | property | `data` |
 | `src/modules/feed/controllers/FeedController.spec.ts:122` | property | `data` |
 | `src/modules/feed/controllers/FeedController.spec.ts:133` | identifier | `data` |
-| `src/modules/feed/controllers/FeedController.ts:63` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
-| `src/modules/feed/controllers/FeedController.ts:86` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
-| `src/modules/feed/controllers/FeedController.ts:107` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:123` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:132` | comment | `// Posts criados pelo formulário antigo continuam públicos` |
-| `src/modules/feed/controllers/FeedController.ts:139` | comment | `// Compensação: arte subiu mas o post não foi gravado — remove o asset órfão.` |
-| `src/modules/feed/controllers/FeedController.ts:144` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:166` | comment | `// Curtir é público; edição de conteúdo exige staff da barbearia` |
-| `src/modules/feed/controllers/FeedController.ts:173` | comment | `// Regra de imagem (Fase 1.5): data-URL vira asset em 'posts-art'; null/` |
-| `src/modules/feed/controllers/FeedController.ts:174` | comment | `// URL externa nova não controlam asset; reenvio da URL atual é idempotente.` |
-| `src/modules/feed/controllers/FeedController.ts:195` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:201` | comment | `// Curtidas: aceita apenas incremento de +1 por request (anti-abuso simples)` |
-| `src/modules/feed/controllers/FeedController.ts:209` | comment | `// Compensação: arte subiu mas a gravação falhou — remove o asset novo` |
-| `src/modules/feed/controllers/FeedController.ts:210` | comment | `// (o antigo continua referenciado pelo banco).` |
-| `src/modules/feed/controllers/FeedController.ts:215` | comment | `// Asset anterior deixou de ser referenciado (removido ou substituído).` |
-| `src/modules/feed/controllers/FeedController.ts:216` | comment | `// 'imageAssetName' nulo (legado base64/URL externa) não destrói nada.` |
-| `src/modules/feed/controllers/FeedController.ts:219` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:235` | comment | `// Limpeza best-effort do asset (nulo no legado base64 = no-op).` |
+| `src/modules/feed/controllers/FeedController.ts:67` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
+| `src/modules/feed/controllers/FeedController.ts:92` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
+| `src/modules/feed/controllers/FeedController.ts:113` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:129` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:138` | comment | `// Posts criados pelo formulário antigo continuam públicos` |
+| `src/modules/feed/controllers/FeedController.ts:145` | comment | `// Compensação: arte subiu mas o post não foi gravado — remove o asset órfão.` |
+| `src/modules/feed/controllers/FeedController.ts:150` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:172` | comment | `// Curtir é público; edição de conteúdo exige staff da barbearia` |
+| `src/modules/feed/controllers/FeedController.ts:179` | comment | `// Regra de imagem (Fase 1.5): data-URL vira asset em 'posts-art'; null/` |
+| `src/modules/feed/controllers/FeedController.ts:180` | comment | `// URL externa nova não controlam asset; reenvio da URL atual é idempotente.` |
+| `src/modules/feed/controllers/FeedController.ts:201` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:207` | comment | `// Curtidas: aceita apenas incremento de +1 por request (anti-abuso simples)` |
+| `src/modules/feed/controllers/FeedController.ts:215` | comment | `// Compensação: arte subiu mas a gravação falhou — remove o asset novo` |
+| `src/modules/feed/controllers/FeedController.ts:216` | comment | `// (o antigo continua referenciado pelo banco).` |
+| `src/modules/feed/controllers/FeedController.ts:221` | comment | `// Asset anterior deixou de ser referenciado (removido ou substituído).` |
+| `src/modules/feed/controllers/FeedController.ts:222` | comment | `// 'imageAssetName' nulo (legado base64/URL externa) não destrói nada.` |
+| `src/modules/feed/controllers/FeedController.ts:225` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:241` | comment | `// Limpeza best-effort do asset (nulo no legado base64 = no-op).` |
 | `src/modules/feed/schemas/feedSchemas.ts:3` | comment | `/** Tipos do front (minúsculos) ↔ enum Prisma FeedType (maiúsculos). */` |
 | `src/modules/feed/social/social.routes.spec.ts:32` | property | `data` |
 | `src/modules/feed/social/social.routes.spec.ts:52` | property | `data` |
@@ -5896,7 +6075,7 @@
 | `src/modules/feed/social/socialController.ts:18` | property | `data` |
 | `src/modules/feed/social/socialController.ts:28` | property | `data` |
 | `src/modules/feed/social/socialController.ts:38` | property | `data` |
-| `src/modules/feed/social/socialRepository.ts:47` | comment | `/** Galeria pública do perfil ("Fotos"): post_media marcadas com inGallery. */` |
+| `src/modules/feed/social/socialRepository.ts:47` | comment | `/** Galeria pública do perfil (área "Publicações"): post_media marcadas com inGallery. */` |
 | `src/modules/feed/social/socialRepository.ts:59` | identifier | `data` |
 | `src/modules/feed/social/socialRepository.ts:63` | property | `data` |
 | `src/modules/feed/social/socialRepository.ts:68` | property | `data` |
@@ -6816,20 +6995,20 @@
 | `src/modules/packages/repositories/IClientPackageRepository.ts:21` | identifier | `data` |
 | `src/modules/packages/repositories/IServicePackageRepository.ts:8` | identifier | `data` |
 | `src/modules/packages/repositories/IServicePackageRepository.ts:16` | identifier | `data` |
-| `src/modules/packages/useCases/packages.spec.ts:43` | test-title | `detecta overlap no mesmo dia e profissional` |
-| `src/modules/packages/useCases/packages.spec.ts:55` | test-title | `permite horários sequenciais sem overlap` |
-| `src/modules/packages/useCases/packages.spec.ts:67` | test-title | `permite mesmo horário com profissionais diferentes` |
-| `src/modules/packages/useCases/packages.spec.ts:80` | test-title | `Pacotes pré-pagos` |
-| `src/modules/packages/useCases/packages.spec.ts:149` | test-title | `cadastra cliente e busca por WhatsApp` |
-| `src/modules/packages/useCases/packages.spec.ts:164` | test-title | `vende pacote com saldo igual ao número de sessões` |
-| `src/modules/packages/useCases/packages.spec.ts:172` | test-title | `agenda lote no mesmo dia e debita créditos` |
-| `src/modules/packages/useCases/packages.spec.ts:191` | test-title | `rejeita lote com horários sobrepostos` |
-| `src/modules/packages/useCases/packages.spec.ts:206` | test-title | `rejeita agendamento com saldo insuficiente` |
-| `src/modules/packages/useCases/packages.spec.ts:225` | test-title | `rejeita uso de pacote expirado` |
-| `src/modules/packages/useCases/packages.spec.ts:235` | test-title | `walk-in consome 1 sessão sem criar agendamento` |
-| `src/modules/packages/useCases/packages.spec.ts:243` | test-title | `restaura crédito ao cancelar agendamento CONFIRMED do pacote` |
-| `src/modules/packages/useCases/packages.spec.ts:269` | test-title | `não cancela venda se já houve sessão usada` |
-| `src/modules/packages/useCases/packages.spec.ts:279` | test-title | `cancela venda sem sessões usadas` |
+| `src/modules/packages/useCases/packages.spec.ts:44` | test-title | `detecta overlap no mesmo dia e profissional` |
+| `src/modules/packages/useCases/packages.spec.ts:56` | test-title | `permite horários sequenciais sem overlap` |
+| `src/modules/packages/useCases/packages.spec.ts:68` | test-title | `permite mesmo horário com profissionais diferentes` |
+| `src/modules/packages/useCases/packages.spec.ts:81` | test-title | `Pacotes pré-pagos` |
+| `src/modules/packages/useCases/packages.spec.ts:150` | test-title | `cadastra cliente e busca por WhatsApp` |
+| `src/modules/packages/useCases/packages.spec.ts:165` | test-title | `vende pacote com saldo igual ao número de sessões` |
+| `src/modules/packages/useCases/packages.spec.ts:173` | test-title | `agenda lote no mesmo dia e debita créditos` |
+| `src/modules/packages/useCases/packages.spec.ts:192` | test-title | `rejeita lote com horários sobrepostos` |
+| `src/modules/packages/useCases/packages.spec.ts:207` | test-title | `rejeita agendamento com saldo insuficiente` |
+| `src/modules/packages/useCases/packages.spec.ts:226` | test-title | `rejeita uso de pacote expirado` |
+| `src/modules/packages/useCases/packages.spec.ts:236` | test-title | `walk-in consome 1 sessão sem criar agendamento` |
+| `src/modules/packages/useCases/packages.spec.ts:244` | test-title | `restaura crédito ao cancelar agendamento CONFIRMED do pacote` |
+| `src/modules/packages/useCases/packages.spec.ts:271` | test-title | `não cancela venda se já houve sessão usada` |
+| `src/modules/packages/useCases/packages.spec.ts:281` | test-title | `cancela venda sem sessões usadas` |
 | `src/modules/packages/useCases/packageUseCases.ts:70` | identifier | `data` |
 | `src/modules/packages/useCases/packageUseCases.ts:115` | identifier | `data` |
 | `src/modules/packages/useCases/packageUseCases.ts:150` | identifier | `data` |
@@ -7178,12 +7357,12 @@
 | `src/modules/posts/controllers/PostMediaController.spec.ts:241` | test-title | `converte 'Invalid image file' do storage em 400 amigável (sem 500)` |
 | `src/modules/posts/controllers/PostMediaController.spec.ts:278` | test-title | `entrega URLs do Cloudinary com f_auto,q_auto sem alterar o banco` |
 | `src/modules/posts/controllers/PostMediaController.spec.ts:284` | property | `data` |
-| `src/modules/posts/controllers/PostMediaController.ts:11` | comment | `/** Limite de fotos na galeria pública do salão (perfil "Fotos"). */` |
+| `src/modules/posts/controllers/PostMediaController.ts:11` | comment | `/** Limite de fotos na galeria pública do salão (área "Publicações" do perfil). */` |
 | `src/modules/posts/controllers/PostMediaController.ts:14` | comment | `/** Lado máximo preservado no upload (transformação de entrada do Cloudinary). */` |
 | `src/modules/posts/controllers/PostMediaController.ts:17` | comment | `/** * Transformação de entrada: limita resolução/peso no próprio upload * ('c_limit,w_2000' + 'q_auto'). Fotos maiores chegam comprimidas ao Cloudinary. */` |
 | `src/modules/posts/controllers/PostMediaController.ts:25` | comment | `/** * Adiciona 'f_auto,q_auto' na URL de entrega do Cloudinary (perfil/galeria). * A URL salva no banco permanece "limpa" — a deleção usa o objectName original.` |
 | `src/modules/posts/controllers/PostMediaController.ts:47` | comment | `/** Mapeia falhas do storage (ex.: Cloudinary "Invalid image file"/"Failed to ping image") p/ 400 amigável. */` |
-| `src/modules/posts/controllers/PostMediaController.ts:58` | comment | `/** Limite da galeria pública do salão (perfil "Fotos"), verificado antes do upload. */` |
+| `src/modules/posts/controllers/PostMediaController.ts:58` | comment | `/** Limite da galeria pública do salão (área "Publicações"), verificado antes do upload. */` |
 | `src/modules/posts/controllers/PostMediaController.ts:75` | property | `data` |
 | `src/modules/posts/controllers/PostMediaController.ts:81` | identifier | `fileData` |
 | `src/modules/posts/controllers/PostMediaController.ts:118` | property | `data` |
@@ -8150,53 +8329,53 @@
 | `src/modules/queue/useCases/notifyQueuePositionUpdates/NotifyQueuePositionUpdatesUseCase.ts:145` | identifier | `item` |
 | `src/modules/queue/useCases/queue.spec.ts:7` | identifier | `UpdateQueueItemUseCase` |
 | `src/modules/queue/useCases/queue.spec.ts:8` | identifier | `DeleteQueueItemUseCase` |
-| `src/modules/queue/useCases/queue.spec.ts:25` | identifier | `updateQueueItemSchema` |
-| `src/modules/queue/useCases/queue.spec.ts:31` | comment | `/** * Espia o uso de repositório de disponibilidade nas asserções de lembrete de * agendamento. MockFiadoRepository: fiado da conclusão da fila NÃO usa mais * o` |
-| `src/modules/queue/useCases/queue.spec.ts:66` | test-title | `join queue e lista por barbearia` |
-| `src/modules/queue/useCases/queue.spec.ts:67` | comment | `// JoinQueueUseCase agora valida shop/service no Prisma — este spec usa mock repo` |
-| `src/modules/queue/useCases/queue.spec.ts:69` | comment | `// Cobertura de join com Prisma fica nos testes de integração HTTP.` |
-| `src/modules/queue/useCases/queue.spec.ts:92` | test-title | `atualiza status para in_chair e completed com preço informado` |
-| `src/modules/queue/useCases/queue.spec.ts:114` | test-title | `cria um fiado ao concluir atendimento com essa forma de pagamento` |
-| `src/modules/queue/useCases/queue.spec.ts:131` | comment | `// O título nasce na MESMA transação da conclusão (repo), não pós-commit.` |
-| `src/modules/queue/useCases/queue.spec.ts:142` | test-title | `repetir a conclusão (duplo clique/retry) responde já concluído SEM novo fiado` |
-| `src/modules/queue/useCases/queue.spec.ts:169` | test-title | `Chamar enfileira WhatsApp ao ir para in_chair` |
-| `src/modules/queue/useCases/queue.spec.ts:189` | test-title | `Cancelar enfileira WhatsApp ao cliente` |
-| `src/modules/queue/useCases/queue.spec.ts:209` | test-title | `Cancelar não enfileira WhatsApp para placeholder` |
-| `src/modules/queue/useCases/queue.spec.ts:223` | test-title | `Chamar não enfileira WhatsApp para placeholder` |
-| `src/modules/queue/useCases/queue.spec.ts:237` | test-title | `entrada na fila avisa o cliente (posição 2) e grava lastNotifiedPosition` |
-| `src/modules/queue/useCases/queue.spec.ts:274` | test-title | `buildQueueJoinedMessage na 1ª posição pede para aguardar ser chamado` |
-| `src/modules/queue/useCases/queue.spec.ts:282` | test-title | `ignora completedAt extra no PATCH (timestamp fica no servidor)` |
-| `src/modules/queue/useCases/queue.spec.ts:292` | test-title | `volta da cadeira para a espera na posição escolhida` |
-| `src/modules/queue/useCases/queue.spec.ts:313` | test-title | `cancela item e remove do histórico` |
-| `src/modules/queue/useCases/queue.spec.ts:328` | test-title | `arquivar é lógico: some das vistas, mas o registro continua existindo` |
-| `src/modules/queue/useCases/queue.spec.ts:349` | test-title | `lança erro ao atualizar item inexistente` |
-| `src/modules/queue/useCases/queue.spec.ts:383` | test-title | `rejeita status inválido e transição ilegal` |
-| `src/modules/queue/useCases/queue.spec.ts:411` | test-title | `fila vazia retorna peopleAhead: 0 e estimatedWaitMinutes: 0` |
-| `src/modules/queue/useCases/queue.spec.ts:416` | test-title | `soma corretamente avgTimeMinutes de N itens WAITING/IN_CHAIR` |
-| `src/modules/queue/useCases/queue.spec.ts:469` | test-title | `buildReminderMessage — mensagem principal sem fila` |
-| `src/modules/queue/useCases/queue.spec.ts:489` | test-title | `mensagem principal não menciona fila nem 'Sem fila'` |
-| `src/modules/queue/useCases/queue.spec.ts:503` | test-title | `mensagem principal é a mesma independentemente de haver fila` |
-| `src/modules/queue/useCases/queue.spec.ts:504` | identifier | `msgSemFila` |
-| `src/modules/queue/useCases/queue.spec.ts:509` | identifier | `msgComFila` |
-| `src/modules/queue/useCases/queue.spec.ts:520` | test-title | `buildQueueUpdateMessage — estimativa de fila + fuso São Paulo` |
-| `src/modules/queue/useCases/queue.spec.ts:553` | test-title | `fila adiantada: horário estimado == horário agendado (agora+fila < agendado)` |
-| `src/modules/queue/useCases/queue.spec.ts:566` | test-title | `fila atrasada: horário estimado > horário agendado (agora+fila > agendado)` |
-| `src/modules/queue/useCases/queue.spec.ts:577` | test-title | `fila atrasada que cruza a virada do dia: por volta de 00:15` |
-| `src/modules/queue/useCases/queue.spec.ts:608` | test-title | `fila vazia: só a mensagem principal (sem segunda de fila)` |
-| `src/modules/queue/useCases/queue.spec.ts:628` | test-title | `fila com pessoas: mensagem principal + segunda mensagem de fila` |
-| `src/modules/queue/useCases/queue.spec.ts:662` | test-title | `regressão: erro individual não aborta loop (mantém original)` |
-| `src/modules/queue/useCases/queue.spec.ts:709` | test-title | `COMPLETED do item da frente: itens 2 e 3 recebem mensagem de posição` |
-| `src/modules/queue/useCases/queue.spec.ts:753` | test-title | `rodar a mesma operação de novo (sem mudança real de fila) não reenvia` |
-| `src/modules/queue/useCases/queue.spec.ts:775` | test-title | `DELETE do item da frente dispara aviso para o novo primeiro` |
-| `src/modules/queue/useCases/queue.spec.ts:791` | test-title | `Cancelar o da frente avisa o cancelado e o novo primeiro` |
-| `src/modules/queue/useCases/queue.spec.ts:815` | test-title | `DELETE de item do meio recalcula e notifica quem mudou de posição` |
-| `src/modules/queue/useCases/queue.spec.ts:847` | test-title | `único cliente: Chamar envia WhatsApp; completar não notifica waiting vazio` |
-| `src/modules/queue/useCases/queue.spec.ts:861` | test-title | `usa evolutionInstanceName da barbearia quando configurado` |
-| `src/modules/queue/useCases/queue.spec.ts:874` | identifier | `jobData` |
-| `src/modules/queue/useCases/queue.spec.ts:879` | test-title | `sem evolutionInstanceName na barbearia, não enfileira WhatsApp` |
-| `src/modules/queue/useCases/queue.spec.ts:902` | test-title | `bloqueia o mesmo customerId (mesma sessão)` |
-| `src/modules/queue/useCases/queue.spec.ts:912` | test-title | `permite outro nome no mesmo WhatsApp (adicionar outra pessoa)` |
-| `src/modules/queue/useCases/queue.spec.ts:922` | test-title | `resolveQueueWhatsApp: vazio vira placeholder; número válido permanece` |
+| `src/modules/queue/useCases/queue.spec.ts:26` | identifier | `updateQueueItemSchema` |
+| `src/modules/queue/useCases/queue.spec.ts:32` | comment | `/** * Espia o uso de repositório de disponibilidade nas asserções de lembrete de * agendamento. MockFiadoRepository: fiado da conclusão da fila NÃO usa mais * o` |
+| `src/modules/queue/useCases/queue.spec.ts:67` | test-title | `join queue e lista por barbearia` |
+| `src/modules/queue/useCases/queue.spec.ts:68` | comment | `// JoinQueueUseCase agora valida shop/service no Prisma — este spec usa mock repo` |
+| `src/modules/queue/useCases/queue.spec.ts:70` | comment | `// Cobertura de join com Prisma fica nos testes de integração HTTP.` |
+| `src/modules/queue/useCases/queue.spec.ts:93` | test-title | `atualiza status para in_chair e completed com preço informado` |
+| `src/modules/queue/useCases/queue.spec.ts:115` | test-title | `cria um fiado ao concluir atendimento com essa forma de pagamento` |
+| `src/modules/queue/useCases/queue.spec.ts:132` | comment | `// O título nasce na MESMA transação da conclusão (repo), não pós-commit.` |
+| `src/modules/queue/useCases/queue.spec.ts:143` | test-title | `repetir a conclusão (duplo clique/retry) responde já concluído SEM novo fiado` |
+| `src/modules/queue/useCases/queue.spec.ts:170` | test-title | `Chamar enfileira WhatsApp ao ir para in_chair` |
+| `src/modules/queue/useCases/queue.spec.ts:190` | test-title | `Cancelar enfileira WhatsApp ao cliente` |
+| `src/modules/queue/useCases/queue.spec.ts:210` | test-title | `Cancelar não enfileira WhatsApp para placeholder` |
+| `src/modules/queue/useCases/queue.spec.ts:224` | test-title | `Chamar não enfileira WhatsApp para placeholder` |
+| `src/modules/queue/useCases/queue.spec.ts:238` | test-title | `entrada na fila avisa o cliente (posição 2) e grava lastNotifiedPosition` |
+| `src/modules/queue/useCases/queue.spec.ts:275` | test-title | `buildQueueJoinedMessage na 1ª posição pede para aguardar ser chamado` |
+| `src/modules/queue/useCases/queue.spec.ts:283` | test-title | `ignora completedAt extra no PATCH (timestamp fica no servidor)` |
+| `src/modules/queue/useCases/queue.spec.ts:293` | test-title | `volta da cadeira para a espera na posição escolhida` |
+| `src/modules/queue/useCases/queue.spec.ts:314` | test-title | `cancela item e remove do histórico` |
+| `src/modules/queue/useCases/queue.spec.ts:329` | test-title | `arquivar é lógico: some das vistas, mas o registro continua existindo` |
+| `src/modules/queue/useCases/queue.spec.ts:350` | test-title | `lança erro ao atualizar item inexistente` |
+| `src/modules/queue/useCases/queue.spec.ts:384` | test-title | `rejeita status inválido e transição ilegal` |
+| `src/modules/queue/useCases/queue.spec.ts:412` | test-title | `fila vazia retorna peopleAhead: 0 e estimatedWaitMinutes: 0` |
+| `src/modules/queue/useCases/queue.spec.ts:417` | test-title | `soma corretamente avgTimeMinutes de N itens WAITING/IN_CHAIR` |
+| `src/modules/queue/useCases/queue.spec.ts:470` | test-title | `buildReminderMessage — mensagem principal sem fila` |
+| `src/modules/queue/useCases/queue.spec.ts:490` | test-title | `mensagem principal não menciona fila nem 'Sem fila'` |
+| `src/modules/queue/useCases/queue.spec.ts:504` | test-title | `mensagem principal é a mesma independentemente de haver fila` |
+| `src/modules/queue/useCases/queue.spec.ts:505` | identifier | `msgSemFila` |
+| `src/modules/queue/useCases/queue.spec.ts:510` | identifier | `msgComFila` |
+| `src/modules/queue/useCases/queue.spec.ts:521` | test-title | `buildQueueUpdateMessage — estimativa de fila + fuso São Paulo` |
+| `src/modules/queue/useCases/queue.spec.ts:554` | test-title | `fila adiantada: horário estimado == horário agendado (agora+fila < agendado)` |
+| `src/modules/queue/useCases/queue.spec.ts:567` | test-title | `fila atrasada: horário estimado > horário agendado (agora+fila > agendado)` |
+| `src/modules/queue/useCases/queue.spec.ts:578` | test-title | `fila atrasada que cruza a virada do dia: por volta de 00:15` |
+| `src/modules/queue/useCases/queue.spec.ts:609` | test-title | `fila vazia: só a mensagem principal (sem segunda de fila)` |
+| `src/modules/queue/useCases/queue.spec.ts:629` | test-title | `fila com pessoas: mensagem principal + segunda mensagem de fila` |
+| `src/modules/queue/useCases/queue.spec.ts:663` | test-title | `regressão: erro individual não aborta loop (mantém original)` |
+| `src/modules/queue/useCases/queue.spec.ts:710` | test-title | `COMPLETED do item da frente: itens 2 e 3 recebem mensagem de posição` |
+| `src/modules/queue/useCases/queue.spec.ts:754` | test-title | `rodar a mesma operação de novo (sem mudança real de fila) não reenvia` |
+| `src/modules/queue/useCases/queue.spec.ts:776` | test-title | `DELETE do item da frente dispara aviso para o novo primeiro` |
+| `src/modules/queue/useCases/queue.spec.ts:792` | test-title | `Cancelar o da frente avisa o cancelado e o novo primeiro` |
+| `src/modules/queue/useCases/queue.spec.ts:816` | test-title | `DELETE de item do meio recalcula e notifica quem mudou de posição` |
+| `src/modules/queue/useCases/queue.spec.ts:848` | test-title | `único cliente: Chamar envia WhatsApp; completar não notifica waiting vazio` |
+| `src/modules/queue/useCases/queue.spec.ts:862` | test-title | `usa evolutionInstanceName da barbearia quando configurado` |
+| `src/modules/queue/useCases/queue.spec.ts:875` | identifier | `jobData` |
+| `src/modules/queue/useCases/queue.spec.ts:880` | test-title | `sem evolutionInstanceName na barbearia, não enfileira WhatsApp` |
+| `src/modules/queue/useCases/queue.spec.ts:903` | test-title | `bloqueia o mesmo customerId (mesma sessão)` |
+| `src/modules/queue/useCases/queue.spec.ts:913` | test-title | `permite outro nome no mesmo WhatsApp (adicionar outra pessoa)` |
+| `src/modules/queue/useCases/queue.spec.ts:923` | test-title | `resolveQueueWhatsApp: vazio vira placeholder; número válido permanece` |
 | `src/modules/queue/useCases/updateQueueItem/` | dir | `updateQueueItem` |
 | `src/modules/queue/useCases/updateQueueItem/UpdateQueueItemController.ts/` | file | `UpdateQueueItemController.ts` |
 | `src/modules/queue/useCases/updateQueueItem/UpdateQueueItemController.ts:4` | identifier | `updateQueueItemSchema` |
@@ -8734,6 +8913,293 @@
 | `src/modules/support/supportUseCases.spec.ts:222` | property | `data` |
 | `src/modules/support/supportUseCases.spec.ts:222` | property | `meta` |
 
+### `modules/traffic`
+
+| Local | Kind | Nome |
+|---|---|---|
+| `src/modules/traffic/application/ports/ISalonAttributionResolver.ts:3` | comment | `/** * Resultado da resolução do identificador público de um salão. * * 'target' é a chave de contagem no Redis/PostgreSQL ('b:<uuid>' para salão, * 'o:<uuid>' p` |
+| `src/modules/traffic/application/ports/ISalonAttributionResolver.ts:11` | comment | `/** UUID do barbershop ou da organização resolvida. */` |
+| `src/modules/traffic/application/ports/ISalonAttributionResolver.ts:13` | comment | `/** Chave de contagem (escopo do dado). */` |
+| `src/modules/traffic/application/ports/ISalonAttributionResolver.ts:17` | comment | `/** * Porta de resolução do 'salon' + 'salonType' do ping. * * DECISÃO PENDENTE (contrato, seção "Resolução de id e slug"): * a opção 1 — atribuir o ping à ORGA` |
+| `src/modules/traffic/application/ports/ISalonAttributionResolver.ts:27` | comment | `/** * Resolve o identificador público em um alvo de atribuição. * Retorna 'null' quando o salão/organização não existe (o ping é * descartado silenciosamente — ` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:3` | comment | `/** Agregado diário de um alvo de atribuição (salão ou organização). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:5` | comment | `/** Civil day (YYYY-MM-DD) in America/Sao_Paulo. */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:11` | comment | `/** Agregado por hora civil (0–23) de um alvo de atribuição. */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:19` | comment | `/** Agregado por seção da página pública (período inteiro). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:32` | comment | `/** Escopo de leitura do salão (usado para montar as chaves de contagem). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:35` | comment | `/** Organização dona do salão (null quando o salão é avulso). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:39` | comment | `/** * Porta de leitura do relatório de tráfego do salão. * * Todas as consultas são restritas por 'targets' (as chaves de atribuição * que o leitor pode ver) — ` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:47` | comment | `/** Escopo do salão solicitado (id + organização). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:49` | comment | `/** Dono da organização (null quando a organização não existe). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:51` | comment | `/** Linhas diárias dos alvos no intervalo (inclusive). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:57` | comment | `/** Linhas por hora dos alvos nos dias informados. */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:62` | comment | `/** Seções agregadas no intervalo (inclusive). */` |
+| `src/modules/traffic/application/ports/ISalonTrafficReportRepository.ts:75` | comment | `/** Primeiro dia civil com dados dos alvos (null quando nunca houve). */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationRepository.ts:3` | comment | `/** Resultado persistido da consolidação de um dia. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationRepository.ts:9` | comment | `/** Alvos de salão/organização consolidados no dia. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationRepository.ts:13` | comment | `/** * Porta de persistência da consolidação. * * A implementação deve preservar o maior valor já persistido (GREATEST) e * registrar uma regressão do Redis na m` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationRepository.ts:21` | comment | `/** * Apaga agregados anteriores ao dia civil informado (retenção). * @returns quantidade de linhas removidas. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:3` | comment | `/** Totais de uma área no dia civil consolidado. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:5` | comment | `/** Área local ou a linha agregada 'all' do site inteiro. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:12` | comment | `/** Totais de uma hora civil (0–23) e área. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:15` | comment | `/** Área local ou a linha agregada 'all' do site inteiro. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:21` | comment | `/** Visitas por host de origem. O host nunca inclui path ou query. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:27` | comment | `/** Seção da página pública (profile/queue/appointments/products/other). */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:34` | comment | `/** Totais de uma hora civil (0–23) de um alvo de atribuição. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:41` | comment | `/** * Totais de um alvo de atribuição ('b:<uuid>' salão / 'o:<uuid>' * organização) no dia civil consolidado. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:54` | comment | `/** Snapshot Redis de um dia civil completo. */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:60` | comment | `/** Alvos de salão/organização com ping no dia (vazio quando não houve). */` |
+| `src/modules/traffic/application/ports/ITrafficConsolidationSource.ts:64` | comment | `/** Porta de leitura do buffer Redis usado pela consolidação. */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:13` | comment | `/** Civil day (YYYY-MM-DD) in America/Sao_Paulo. */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:15` | comment | `/** Hour bucket 0–23 in America/Sao_Paulo. */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:21` | comment | `/** Ping de página pública de salão (atribuído a um salão ou organização). */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:23` | comment | `/** Chave de atribuição ('b:<uuid>' salão / 'o:<uuid>' organização). */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:25` | comment | `/** Seção da página pública (única métrica alimentada por pings 'tab'). */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:27` | comment | `/** 'visit' soma visita/visitante; 'tab' soma só a seção. */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:32` | comment | `/** Civil day (YYYY-MM-DD) in America/Sao_Paulo. */` |
+| `src/modules/traffic/application/ports/ITrafficCounter.ts:34` | comment | `/** Hour bucket 0–23 in America/Sao_Paulo. */` |
+| `src/modules/traffic/application/ports/ITrafficReportRepository.ts:3` | comment | `/** Daily aggregate row (civil day in America/Sao_Paulo). */` |
+| `src/modules/traffic/application/ports/ITrafficReportRepository.ts:6` | comment | `/** Área local ou a linha agregada 'all' do site inteiro. */` |
+| `src/modules/traffic/application/ports/ITrafficReportRepository.ts:18` | comment | `/** Área local ou a linha agregada 'all' do site inteiro. */` |
+| `src/modules/traffic/application/useCases/ConsolidateTrafficUseCase.ts:8` | comment | `/** * Move os contadores acumulados no Redis para os agregados do PostgreSQL. * * A aplicação coordena apenas; leitura do Redis e SQL ficam atrás de portas. * A` |
+| `src/modules/traffic/application/useCases/ConsolidateTrafficUseCase.ts:29` | comment | `/** Limpeza de retenção (agregados de salão com mais de 13 meses). */` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:17` | comment | `/** 2026-11-15T12:00:00Z = 2026-11-15 09:00 em São Paulo. */` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:59` | test-title | `devolve listas vazias quando não há dados (estado vazio da UI)` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:76` | test-title | `sinaliza o beacon desligado no payload (a UI esconde os números)` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:84` | test-title | `lança 404 quando o salão da rota não existe` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:92` | test-title | `monta 24 buckets de hora em period=day, marcando só a hora corrente` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:124` | test-title | `monta 7 buckets de dia em period=week com visitorsBasis somado` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:143` | test-title | `compara com a janela anterior de mesmo tamanho e calcula o delta` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:161` | test-title | `mantém prevTotals e deltaPct nulos quando a janela anterior não teve tráfego` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:175` | test-title | `mantém o delta nulo quando a base da janela anterior é zero` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:185` | comment | `// Sem tráfego anterior não há base de comparação: 'prevTotals' é nulo.` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:190` | test-title | `devolve as cinco seções fixas com zero quando não houve ping de seção` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:206` | test-title | `agrega as seções e devolve as origens por host` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:228` | test-title | `restringe a leitura ao próprio salão para um dono de unidade` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:240` | test-title | `inclui o agregado da organização para o dono da organização` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:255` | test-title | `inclui o agregado da organização para o MASTER_ADMIN` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:270` | test-title | `nunca consulta dados de outro salão` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:279` | test-title | `expõe o primeiro dia com dados (dataFrom) e a janela no payload` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.spec.ts:293` | property | `dataFrom` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:30` | comment | `/** Salão do dono (rota). */` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:32` | comment | `/** Usuário autenticado (dono do salão ou master). */` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:72` | comment | `/** Primeiro dia civil com dados — "dados a partir de". */` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:73` | property | `dataFrom` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:97` | comment | `/** * Relatório de tráfego das páginas públicas de um salão (leitura do dono). * * Escopo de leitura (nunca vaza dado de outro salão): * - sempre a chave do pró` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:131` | identifier | `dataFrom` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:147` | identifier | `hasData` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:162` | property | `dataFrom` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:174` | comment | `// Sem nenhum dado na janela a lista vem vazia — a UI mostra` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:175` | comment | `// "Ainda sem visitas registradas" (contrato).` |
+| `src/modules/traffic/application/useCases/GetSalonTrafficReportUseCase.ts:186` | comment | `/** * Chaves de atribuição visíveis para o leitor. * * O ping de slug é atribuído à organização (opção 1 do contrato); o * agregado da organização só entra para` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:24` | test-title | `usa usuários distintos reais e expõe a primeira data de atividade` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:72` | test-title | `usa o dia selecionado nos buckets, totais e comparação` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:141` | test-title | `usa o mês histórico selecionado e o mês anterior completo` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:210` | test-title | `preserva a janela do mês corrente sem âncora` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:229` | test-title | `consolida novos usuários e removidos no total e na série` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:249` | test-title | `não soma usuários ativos como dias distintos` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:262` | test-title | `usa a linha agregada all para totais e mantém o breakdown por área` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.spec.ts:331` | test-title | `propaga o filtro de papel para o período anterior` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.ts:74` | property | `dataFrom` |
+| `src/modules/traffic/application/useCases/GetTrafficReportUseCase.ts:274` | property | `dataFrom` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:64` | test-title | `não toca no Redis quando o beacon está desabilitado` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:90` | test-title | `descarta origem não permitida` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:106` | test-title | `descarta silenciosamente o ping de salão inexistente` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:117` | test-title | `descarta silenciosamente quando a resolução do salão falha` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:126` | test-title | `conta a visita do salão com o alvo resolvido e o dia civil de São Paulo` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:150` | test-title | `mantém a visita do salão também no contador global (área salon_public)` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:161` | test-title | `ping de aba não soma visita nem visitante no contador global` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:188` | test-title | `atribui o ping de slug à organização` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:212` | test-title | `não passa o identificador público para o contador (só a chave de atribuição)` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:232` | test-title | `converte falha do Redis em descarte aceito e aumenta a métrica de perda` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.spec.ts:241` | test-title | `não invalida a contagem do salão quando a escrita global falha` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:25` | comment | `/** Atribuição enviada pelo cliente (já validada pelo schema). */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:27` | comment | `/** Padrão literal da rota pública ('/queue/:id', …). */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:29` | comment | `/** Identificador público (UUID ou slug) — nunca persistido. */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:32` | comment | `/** 'visit' = carregamento da página; 'tab' = troca de aba. */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:34` | comment | `/** Aba visível (fora da allowlist → ausente). */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:47` | comment | `/** Chave de atribuição ('b:<uuid>' / 'o:<uuid>'). */` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:60` | comment | `/** * Ingere um ping de página pública de salão. * * Contagem (contrato): * - 'visit' → 1 visita + 1 visitante (hash diário distinto) do salão; * - 'tab' → NUNC` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:92` | comment | `// Salão inexistente (ou indisponível) → descarte silencioso: mesma` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:93` | comment | `// resposta 204 de um ping válido, para não permitir enumeração de ids.` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:113` | comment | `// A página pública do salão também é uma visita do site: o relatório` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:114` | comment | `// master continua recebendo o mesmo volume de antes do beacon com` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:115` | comment | `// atribuição (área 'salon_public'). Falha aqui não invalida a` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:116` | comment | `// contagem do salão (Redis é o mesmo, mas as escritas são isoladas).` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:138` | comment | `// Redis (ou o contador) indisponível: perda aceita + métrica.` |
+| `src/modules/traffic/application/useCases/RecordSalonTrafficUseCase.ts:144` | comment | `/** Falha de banco ao resolver o salão também é descarte silencioso. */` |
+| `src/modules/traffic/application/useCases/RecordVisitUseCase.spec.ts:41` | test-title | `não toca no Redis quando o beacon está desabilitado` |
+| `src/modules/traffic/application/useCases/RecordVisitUseCase.spec.ts:74` | test-title | `descarta origem ausente ou não permitida` |
+| `src/modules/traffic/application/useCases/RecordVisitUseCase.spec.ts:85` | test-title | `descarta Origin sem esquema mesmo se ele estiver na allowlist` |
+| `src/modules/traffic/application/useCases/RecordVisitUseCase.spec.ts:106` | test-title | `conta uma visita válida sem passar path, token ou referrer ao adapter` |
+| `src/modules/traffic/application/useCases/RecordVisitUseCase.spec.ts:143` | test-title | `converte falha do Redis em descarte aceito e aumenta a métrica de perda` |
+| `src/modules/traffic/domain/beaconRequest.ts:1` | comment | `/** * Avaliação das condições de requisição do beacon (antes de qualquer escrita). * * Regras compartilhadas pelo beacon global (marketing) e pelo beacon de sal` |
+| `src/modules/traffic/domain/beaconRequest.ts:25` | comment | `/** Metadados da requisição usados pelas regras de exclusão. */` |
+| `src/modules/traffic/domain/beaconRequest.ts:31` | comment | `/** IP já resolvido pelo Fastify conforme 'TRUST_PROXY'. */` |
+| `src/modules/traffic/domain/beaconRequest.ts:37` | comment | `/** ALLOWED_ORIGINS — a mesma lista que backs CORS. */` |
+| `src/modules/traffic/domain/beaconRequest.ts:49` | comment | `/** * Decide se a requisição pode ser contada e qual área ela pertence. * * A ordem é intencional: as exclusões baratas (opt-out, prefetch, bot) rodam * antes d` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:6` | test-title | `janelas civis do relatório de tráfego` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:7` | test-title | `mantém as linhas horárias do dia corrente no bucket correspondente` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:18` | test-title | `preserva a janela do dia corrente quando não há âncora` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:34` | test-title | `usa o dia histórico selecionado e compara com o dia anterior` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:50` | test-title | `mantém somente a hora corrente parcial quando o dia selecionado é hoje` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:60` | test-title | `preserva a janela do mês corrente quando não há âncora` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:76` | test-title | `usa o mês histórico completo e compara com o mês anterior completo` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:92` | test-title | `mantém o mês corrente parcial quando ele é selecionado` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:108` | test-title | `limita a comparação do mês corrente ao dia equivalente do mês anterior` |
+| `src/modules/traffic/domain/periodWindows.spec.ts:123` | test-title | `ignora a âncora nos períodos que não suportam seleção histórica` |
+| `src/modules/traffic/domain/periodWindows.ts:1` | comment | `/** * Period windows and bucketing for the traffic report — pure date math in * the America/Sao_Paulo civil calendar (Brazil has no DST since 2019, the * offset` |
+| `src/modules/traffic/domain/periodWindows.ts:12` | comment | `/** São Paulo is UTC-3 year-round (DST abolished in 2019). */` |
+| `src/modules/traffic/domain/periodWindows.ts:81` | comment | `/** Civil day (YYYY-MM-DD) of 'date' in America/Sao_Paulo. */` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:4` | comment | `/** 2026-11-15T12:00:00Z = 2026-11-15 09:00 em São Paulo (UTC-3). */` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:7` | test-title | `janelas móveis do relatório de tráfego do salão` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:8` | test-title | `usa o dia civil de São Paulo (UTC-3), não o dia UTC` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:9` | comment | `// 2026-11-16T02:00Z = 2026-11-15 23:00 em São Paulo.` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:21` | test-title | `monta o dia com 24 buckets de hora e compara com o dia anterior` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:38` | test-title | `monta a semana como os últimos 7 dias (móvel, não semana-calendário)` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:55` | test-title | `monta o mês como os últimos 30 dias (móvel, não mês-calendário)` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:70` | test-title | `monta 3m como 90 dias em buckets de semana` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:86` | test-title | `monta 1 ano como 365 dias em buckets de mês` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:102` | test-title | `marca apenas o bucket corrente como parcial nas janelas por dia` |
+| `src/modules/traffic/domain/salonPeriodWindows.spec.ts:110` | test-title | `mantém os rótulos pt-BR do contrato` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:1` | comment | `/** * Janelas móveis do relatório de tráfego do salão (fuso America/Sao_Paulo). * * Contrato ('frontend/docs/TRAFFIC_BEACON_BACKEND_CONTRACT.md'): * - 'day' = h` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:34` | comment | `/** pt-BR — mesmos rótulos usados pela tela do dono. */` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:47` | comment | `/** Primeiro dia civil da janela (inclusivo). */` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:49` | comment | `/** Último dia civil da janela (inclusivo). */` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:51` | comment | `/** Janela anterior de mesmo tamanho (para a variação). */` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:57` | comment | `/** Janelas móveis (dias inclusivos) — 30, 90 e 365 dias. */` |
+| `src/modules/traffic/domain/salonPeriodWindows.ts:72` | comment | `/** * Monta a janela móvel do período pedido em 'now'. * * 'partial' marca o bucket corrente (o dia/hora em andamento) e os buckets * recortados pelas bordas da` |
+| `src/modules/traffic/domain/salonTraffic.spec.ts:14` | test-title | `salonTraffic (domínio)` |
+| `src/modules/traffic/domain/salonTraffic.spec.ts:15` | test-title | `aceita o identificador público no charset do contrato` |
+| `src/modules/traffic/domain/salonTraffic.spec.ts:49` | test-title | `deriva a seção da página pública pela rota e pela aba` |
+| `src/modules/traffic/domain/salonTraffic.spec.ts:58` | test-title | `separa o alvo de salão do alvo de organização` |
+| `src/modules/traffic/domain/salonTraffic.ts:1` | comment | `/** * Atribuição de tráfego às páginas públicas de um salão. * * Contrato: 'frontend/docs/TRAFFIC_BEACON_BACKEND_CONTRACT.md'. * * Este módulo é PURO: só allowl` |
+| `src/modules/traffic/domain/salonTraffic.ts:16` | comment | `/** Allowlist de 'kind' — evento do ping de salão. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:20` | comment | `/** Allowlist de 'salonType' — forma do identificador público. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:25` | comment | `/** Allowlist de 'tab' — abas da página pública do salão. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:29` | comment | `/** * Seções do relatório do dono — chaves fixas (mesma ordem do frontend). * 'other' cobre qualquer ping de salão fora dos padrões mapeados. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:42` | comment | `/** Padrões de rota das páginas públicas de salão monitoradas. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:50` | comment | `/** Tamanho máximo do identificador público (contrato). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:53` | comment | `/** Charset do identificador público: 'A-Za-z0-9' + hífen (contrato). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:56` | comment | `/** UUID canônico do barbershop ('prisma @default(uuid())'). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:60` | comment | `/** Formato do identificador público (antes de qualquer consulta). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:70` | comment | `/** true quando o identificador tem a forma de UUID ('salonType:"id"'). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:75` | comment | `/** * 'salonType' precisa bater com a FORMA do valor — um 'id' que não é UUID * (ou um 'slug' que é UUID) é sinal de payload inconsistente e é descartado * pelo` |
+| `src/modules/traffic/domain/salonTraffic.ts:88` | comment | `/** Valor de 'tab' fora da allowlist vira ausente (nunca descarta o ping). */` |
+| `src/modules/traffic/domain/salonTraffic.ts:96` | comment | `/** true quando o valor de 'tab' está na allowlist. */` |
+| `src/modules/traffic/domain/salonTraffic.ts:101` | comment | `/** * Seção da página pública a partir da rota + aba. * * Contrato: * - 'profile' → '/s/:slug' e '/queue/:id' com 'tab=profile'; * - 'queue' → '/queue/:id' com ` |
+| `src/modules/traffic/domain/salonTraffic.ts:122` | comment | `/** * Alvo de atribuição do contador: salão ('b:<uuid>') ou organização * ('o:<uuid>'). O prefixo evita colisão entre os dois escopos e permite * agregar as dua` |
+| `src/modules/traffic/domain/trafficAreas.spec.ts:4` | test-title | `classificação das áreas de tráfego` |
+| `src/modules/traffic/domain/trafficAreas.spec.ts:5` | test-title | `não conta o painel master` |
+| `src/modules/traffic/domain/trafficAreas.spec.ts:10` | test-title | `separa site público, páginas públicas de salão e área logada` |
+| `src/modules/traffic/domain/trafficAreas.spec.ts:20` | test-title | `aceita somente o literal privado /agendamento/:token como página pública de salão` |
+| `src/modules/traffic/domain/trafficAreas.spec.ts:27` | test-title | `remove query e fragmento antes de classificar` |
+| `src/modules/traffic/domain/trafficExclusions.spec.ts:14` | test-title | `regras de privacidade e exclusão do beacon` |
+| `src/modules/traffic/domain/trafficExclusions.spec.ts:15` | test-title | `reconhece bots, crawlers, headless e user-agent vazio` |
+| `src/modules/traffic/domain/trafficExclusions.spec.ts:50` | test-title | `mantém Origin estrito e rejeita um hostname sem esquema` |
+| `src/modules/traffic/domain/trafficExclusions.spec.ts:64` | test-title | `extrai somente o host e normaliza o valor persistível` |
+| `src/modules/traffic/domain/trafficExclusions.spec.ts:73` | test-title | `aceita referrer por hostname ou URL absoluta sem vazar path e query` |
+| `src/modules/traffic/domain/visitorIdentity.spec.ts:4` | test-title | `identidade efêmera de visitante` |
+| `src/modules/traffic/domain/visitorIdentity.spec.ts:5` | test-title | `produz o mesmo HMAC para a mesma entrada e não expõe o IP` |
+| `src/modules/traffic/domain/visitorIdentity.spec.ts:14` | test-title | `rotaciona a identidade quando o salt diário muda` |
+| `src/modules/traffic/domain/visitorIdentity.spec.ts:20` | test-title | `usa um hash distinto e estável entre réplicas para a cota por IP` |
+| `src/modules/traffic/domain/visitorIdentity.ts:3` | comment | `/** * Identidade efêmera de visitante. * * O IP nunca é gravado no Redis nem no banco. O HMAC usa um salt aleatório por * dia civil: o mesmo IP em dias diferent` |
+| `src/modules/traffic/domain/visitorIdentity.ts:12` | comment | `/** HMAC hexadecimal de 256 bits para um IP e user-agent. */` |
+| `src/modules/traffic/domain/visitorIdentity.ts:21` | comment | `/** * Hash privacy-preserving for the per-IP bucket. * * The salt is shared through Redis for the current civil day, so every API * replica applies the same quo` |
+| `src/modules/traffic/infra/backfillUserActivity.spec.ts:4` | test-title | `janelas do backfill de atividade` |
+| `src/modules/traffic/infra/backfillUserActivity.spec.ts:5` | test-title | `cria seis lotes mensais contíguos com o mesmo instante de referência` |
+| `src/modules/traffic/infra/backfillUserActivity.spec.ts:24` | test-title | `limita o dia ao último dia do mês de destino` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:4` | comment | `/** Início inclusivo do intervalo UTC. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:6` | comment | `/** Fim exclusivo do intervalo UTC. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:11` | comment | `/** Linhas realmente inseridas; conflitos idempotentes não contam. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:16` | comment | `/** Quantidade de meses históricos, em janelas mensais. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:18` | comment | `/** Timeout por lote. Cada lote é uma transação independente. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:20` | comment | `/** Callback seguro para progresso; recebe somente janela e contagem. */` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:24` | comment | `/** * Janelas mensais UTC para o backfill de atividade. * * Os access_logs são persistidos em UTC sem timezone. Os limites usam o mesmo * instante de referência` |
+| `src/modules/traffic/infra/backfillUserActivity.ts:49` | comment | `/** * Backfill idempotente de 'user_activity_daily' para até seis meses. * * Cada janela mensal roda em uma transação própria: um lote com falha não * mantém lo` |
+| `src/modules/traffic/infra/prismaSalonAttributionResolver.ts:12` | comment | `/** * Resolução do identificador público do salão ('salon' + 'salonType'). * * ⚠️ DECISÃO PENDENTE (contrato, "Resolução de id e slug"): * a opção 1 — **atribui` |
+| `src/modules/traffic/infra/prismaSalonAttributionResolver.ts:64` | comment | `// Identificador inexistente/indisponível → descarte silencioso.` |
+| `src/modules/traffic/infra/prismaSalonTrafficReportRepository.ts:14` | comment | `/** * Prisma adapter das leituras do relatório de tráfego do salão. * * Toda consulta é filtrada por 'target IN (...)' — as chaves de atribuição * que o leitor ` |
+| `src/modules/traffic/infra/redisTrafficConsolidationSource.ts:30` | comment | `/** Lê o snapshot Redis de um dia civil (America/Sao_Paulo). */` |
+| `src/modules/traffic/infra/redisTrafficConsolidationSource.ts:81` | comment | `/** * Lê os contadores de salão/organização do dia. * * O registro 'traffic:s:reg:{day}' diz quais alvos tiveram ping; cada alvo * tem visitas/visitantes (dia +` |
+| `src/modules/traffic/infra/redisTrafficCounter.ts:153` | comment | `/** * Ping de página pública de salão. * * 'kind:"visit"' alimenta visitas/visitantes (dia + hora) e a origem; * 'kind:"tab"' alimenta SOMENTE a quebra por seçã` |
+| `src/modules/traffic/infra/redisTrafficCounter.ts:172` | comment | `// Registro de alvos do dia — a consolidação precisa saber quais` |
+| `src/modules/traffic/infra/redisTrafficCounter.ts:173` | comment | `// salões/organizações tiveram ping para ler as chaves certas.` |
+| `src/modules/traffic/infra/redisTrafficCounter.ts:208` | comment | `// Seções: a quebra da página pública (visitas + abas).` |
+| `src/modules/traffic/infra/redisTrafficCounter.ts:230` | comment | `// Atomic cap + membership + increment (mesmo script do beacon global).` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.spec.ts:39` | test-title | `cron de consolidação de tráfego` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.spec.ts:49` | test-title | `é agendado no horário de São Paulo e executa sob withCronLock` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.spec.ts:81` | comment | `// Retenção: agregados de salão com mais de 13 meses são apagados.` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.spec.ts:87` | test-title | `não derruba a consolidação quando a limpeza de retenção falha` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:15` | comment | `/** Retenção dos agregados de tráfego de salão (contrato: 13 meses). */` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:18` | comment | `/** * Consolida o dia civil anterior e o dia civil corrente (parcial). * * Rodar de hora em hora permite recuperar o dia anterior se o Redis estiver * indisponí` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:40` | log-string | `Tráfego civil consolidado` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:42` | comment | `// Tenta os dois dias mesmo quando um deles falha; o próximo tick` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:43` | comment | `// recupera o dia ausente sem esconder a falha do cron.` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:52` | log-string | `Retenção de tráfego de salão aplicada` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:55` | comment | `// A limpeza é best-effort: falhar nela não pode derrubar a consolidação.` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:56` | log-string | `Falha ao aplicar a retenção de tráfego de salão` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:63` | comment | `/** * Consolida somente o dia civil anterior. * * Mantido como operação unitária para jobs/reprocessamento pontual; o cron * periódico usa 'consolidateTrafficDa` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:73` | log-string | `Tráfego do dia anterior consolidado` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:77` | comment | `/** Agenda a consolidação horária do dia anterior e do dia corrente parcial. */` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:97` | log-string | `Falha ao consolidar tráfego do dia anterior` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:102` | log-string | `Cron de consolidação de tráfego agendado` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:104` | log-string | `Não foi possível agendar o cron de consolidação de tráfego` |
+| `src/modules/traffic/infra/trafficConsolidation.cron.ts:108` | comment | `// Mantém o token exportado acessível para testes de composição do container.` |
+| `src/modules/traffic/infra/trafficConsolidationRepository.ts:10` | comment | `/** * Persistência da consolidação Redis → PostgreSQL. * * Todo upsert usa GREATEST: o banco nunca regride quando o Redis reinicia e * volta a zero (ou perde pa` |
+| `src/modules/traffic/infra/trafficKeys.ts:15` | comment | `/** * Hashes de visitante do salão: teto de 24h (teto de privacidade do contrato). * O EXPIRE é renovado a cada ping, mas o hash nunca sobrevive a 24h sem * nen` |
+| `src/modules/traffic/infra/trafficKeys.ts:27` | comment | `/** Shared daily salt for the per-IP bucket (one quota across API replicas). */` |
+| `src/modules/traffic/infra/userActivity.spec.ts:43` | test-title | `atividade diária de usuário é best-effort` |
+| `src/modules/traffic/infra/userActivity.spec.ts:88` | test-title | `não propaga falha do Redis, registra sem PII e não tenta gravar no PostgreSQL` |
+| `src/modules/traffic/infra/userActivity.spec.ts:116` | test-title | `não regrava uma linha já existente no mesmo dia` |
+| `src/modules/traffic/infra/userActivity.ts:9` | comment | `/** * One 'user_activity_daily' row per user per civil day (America/Sao_Paulo). * * Called from the session-issuing paths (password login, Google login and * to` |
+| `src/modules/traffic/presentation/SalonTrafficReportController.ts:31` | property | `data` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:2` | comment | `/** * Contrato HTTP do beacon (controller): * - a resposta é SEMPRE 204 (nunca 4xx/5xx, nunca sinal de enumeração); * - o corpo é sanitizado antes de chegar ao ` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:87` | test-title | `responde 204 com corpo vazio para um ping global válido` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:99` | test-title | `responde 204 para payload malformado, sem tocar em nenhum use case` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:111` | test-title | `remove campos desconhecidos do payload antes de contar` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:135` | test-title | `descarta o ping de salão incoerente sem responder com erro` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:155` | test-title | `nunca loga IP, user agent, payload ou rota — só o motivo do descarte` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:180` | test-title | `aceita o ping de salão como JSON e como pares de formulário` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:213` | comment | `// Este arquivo não tem imports estáticos (usa 'vi.mock' dinâmico): o` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:214` | comment | `// 'export {}' o torna MÓDULO, evitando declarar helpers no escopo global do` |
+| `src/modules/traffic/presentation/TrafficBeaconController.spec.ts:215` | comment | `// TypeScript (conflita com specs irmãos sem imports).` |
+| `src/modules/traffic/presentation/TrafficBeaconController.ts:62` | comment | `// O schema já garantiu a coerência (salon/salonType/kind + rota) e` |
+| `src/modules/traffic/presentation/TrafficReportController.spec.ts:6` | test-title | `normaliza date e month em uma única âncora civil interna` |
+| `src/modules/traffic/presentation/TrafficReportController.spec.ts:43` | test-title | `mantém no CSV a série do período ancorado` |
+| `src/modules/traffic/presentation/TrafficReportController.spec.ts:54` | property | `dataFrom` |
+| `src/modules/traffic/presentation/TrafficReportController.ts:13` | comment | `/** * Presentation for the master-admin traffic report ('/admin/traffic*'). * * The report is read-only and carries no personal data: counters, signup * counts ` |
+| `src/modules/traffic/presentation/TrafficReportController.ts:25` | property | `data` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:46` | test-title | `aceita âncoras históricas válidas para o período correspondente` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:76` | test-title | `rejeita datas e meses que não existem no calendário` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:114` | test-title | `rejeita data e mês futuros em São Paulo` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:134` | test-title | `converte âncora inválida em resposta de validação 400` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:161` | test-title | `rejeita âncoras mutuamente exclusivas ou ligadas ao período errado` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:209` | test-title | `mantém o ping global legado {p,r} e remove campos desconhecidos` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:222` | test-title | `aceita o ping de salão completo e o marca como atribuição` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:241` | test-title | `aceita as três rotas públicas de salão` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:271` | test-title | `descarta o ping quando o kind está fora da allowlist` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:279` | test-title | `descarta o ping quando salonType está fora da allowlist` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:287` | test-title | `descarta o ping quando o salon não corresponde à forma do salonType` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:302` | test-title | `descarta o ping com salon fora do charset ou do tamanho máximo` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:311` | test-title | `descarta o ping de salão em rota que não é de salão` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:319` | test-title | `descarta /queue/:id sem atribuição (rota de salão sem salon)` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:332` | test-title | `mantém /s/:slug sem atribuição como ping anônimo legado` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:353` | test-title | `aceita apenas o período do contrato` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:359` | test-title | `rejeita período inválido, ausente ou com parâmetros extras` |
+| `src/modules/traffic/schemas/trafficSchemas.spec.ts:371` | test-title | `converte query inválida em resposta de validação 400` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:61` | comment | `/** Civil day in America/Sao_Paulo (YYYY-MM-DD), only with period=day. */` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:66` | comment | `/** Calendar month in America/Sao_Paulo (YYYY-MM), only with period=month. */` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:150` | comment | `/** Charset do identificador público do salão (contrato). */` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:153` | comment | `/** Padrões de rota que exigem atribuição de salão. */` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:229` | comment | `// 'salonType' nunca é "adivinhado": a forma do valor tem de bater com o` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:230` | comment | `// tipo declarado, senão o ping inteiro é descartado.` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:248` | comment | `// '/queue/*' só existe como página pública de salão: sem atribuição o` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:249` | comment | `// ping é incoerente e é descartado. '/s/:slug' sem 'salon' continua` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:250` | comment | `// valendo como ping anônimo (compatibilidade com o contrato).` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:262` | comment | `/** * Query do relatório do dono do salão. * * A query tem APENAS 'period' (janelas móveis calculadas no servidor) — * qualquer outro parâmetro é rejeitado para` |
+| `src/modules/traffic/schemas/trafficSchemas.ts:276` | comment | `/** true quando o payload carrega sinal de atribuição de salão. */` |
+
 ### `modules/users`
 
 | Local | Kind | Nome |
@@ -8801,24 +9267,29 @@
 | `src/modules/users/infra/repositories/mocks/MockUserRepository.spec.ts:156` | test-title | `o item da listagem não carrega cpf nem hash de senha` |
 | `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:6` | identifier | `IUserListItem` |
 | `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:14` | identifier | `data` |
-| `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:128` | identifier | `data` |
-| `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:140` | property | `data` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:33` | test-title | `pagina com skip/take e conta o conjunto filtrado inteiro` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:50` | test-title | `ordena por createdAt asc com id de desempate quando não há sort` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:59` | test-title | `aplica o sort pedido (nome:asc)` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:72` | test-title | `o select não traz hash de senha, tokens nem cpf` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:97` | test-title | `mapeia o registro do banco para o item da listagem` |
-| `src/modules/users/infra/repositories/UserRepository.spec.ts:129` | test-title | `os filtros entram no where como cláusulas separadas` |
+| `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:134` | identifier | `data` |
+| `src/modules/users/infra/repositories/mocks/MockUserRepository.ts:146` | property | `data` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:35` | test-title | `pagina com skip/take e conta o conjunto filtrado inteiro` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:52` | test-title | `ordena por createdAt asc com id de desempate quando não há sort` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:61` | test-title | `aplica o sort pedido (nome:asc)` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:74` | test-title | `o select não traz hash de senha, tokens nem cpf` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:99` | test-title | `mapeia o registro do banco para o item da listagem` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:131` | test-title | `os filtros entram no where como cláusulas separadas` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:156` | test-title | `findByEmail corta usuário com deletedAt preenchido` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:162` | comment | `// Normalização + corte de soft delete entram no WHERE.` |
+| `src/modules/users/infra/repositories/UserRepository.spec.ts:167` | test-title | `findByEmailIncludingDeleted não filtra deletedAt (checagem de duplicidade)` |
 | `src/modules/users/infra/repositories/UserRepository.ts:7` | identifier | `IUserListItem` |
 | `src/modules/users/infra/repositories/UserRepository.ts:35` | comment | `/** * Select da listagem da equipe ('GET /api/users'). * * É o MESMO conjunto de campos que a rota já devolvia antes da paginação: * identificação, nome, e-mail` |
 | `src/modules/users/infra/repositories/UserRepository.ts:58` | identifier | `data` |
 | `src/modules/users/infra/repositories/UserRepository.ts:59` | property | `data` |
-| `src/modules/users/infra/repositories/UserRepository.ts:102` | comment | `// 'total' conta o conjunto filtrado inteiro, não só a página.` |
-| `src/modules/users/infra/repositories/UserRepository.ts:106` | identifier | `data` |
-| `src/modules/users/infra/repositories/UserRepository.ts:118` | property | `data` |
+| `src/modules/users/infra/repositories/UserRepository.ts:116` | comment | `// 'total' conta o conjunto filtrado inteiro, não só a página.` |
+| `src/modules/users/infra/repositories/UserRepository.ts:120` | identifier | `data` |
+| `src/modules/users/infra/repositories/UserRepository.ts:132` | property | `data` |
 | `src/modules/users/repositories/IUserRepository.ts:6` | identifier | `data` |
-| `src/modules/users/repositories/IUserRepository.ts:9` | comment | `/** Busca por CPF normalizado (somente dígitos). */` |
-| `src/modules/users/repositories/IUserRepository.ts:12` | comment | `/** * Listagem paginada da equipe do dono. * * 'barbershopId' é sempre o salão do contexto — nenhum filtro da query * troca o salão. Membros removidos ('deleted` |
+| `src/modules/users/repositories/IUserRepository.ts:8` | comment | `/** * Busca por e-mail ignorando maiúsculas/minúsculas. * * Soft delete corta aqui: usuário com 'deletedAt' preenchido NÃO é * retornado (login por senha e logi` |
+| `src/modules/users/repositories/IUserRepository.ts:15` | comment | `/** * Igual a 'findByEmail', mas inclui usuários com 'deletedAt' preenchido. * * Só para checagem de duplicidade na criação de usuário: o índice único de * 'ema` |
+| `src/modules/users/repositories/IUserRepository.ts:23` | comment | `/** Busca por CPF normalizado (somente dígitos). */` |
+| `src/modules/users/repositories/IUserRepository.ts:26` | comment | `/** * Listagem paginada da equipe do dono. * * 'barbershopId' é sempre o salão do contexto — nenhum filtro da query * troca o salão. Membros removidos ('deleted` |
 | `src/modules/users/repositories/userListWhere.spec.ts:11` | comment | `/** Mesma forma que o repositório repassa para o builder (paginação ignorada). */` |
 | `src/modules/users/repositories/userListWhere.spec.ts:15` | test-title | `sem filtros: só o salão do contexto e sem membro removido` |
 | `src/modules/users/repositories/userListWhere.spec.ts:22` | test-title | `ignora o barbershopId da query: o salão é o do contexto` |
@@ -8857,14 +9328,16 @@
 | `src/modules/users/useCases/createUser/CreateUserUseCase.spec.ts:67` | test-title | `não permite e-mail duplicado` |
 | `src/modules/users/useCases/createUser/CreateUserUseCase.spec.ts:88` | test-title | `rejeita CPF bloqueado por inadimplência` |
 | `src/modules/users/useCases/createUser/CreateUserUseCase.ts:26` | identifier | `data` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:31` | comment | `// 2. Regras de role` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:40` | comment | `// 3. CPF obrigatório para OWNER e EMPLOYEE` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:54` | comment | `// 4. Hash da senha` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:57` | comment | `// 5. Cria o usuário — o 'findByCpf'/'findByEmail' acima não são atômicos:` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:58` | comment | `// duas requisições simultâneas passam na checagem e o índice único do` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:59` | comment | `// banco barra a segunda. O P2002 vira 409, não 500.` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:65` | comment | `// undefined quando não informado (compatível com ICreateUserDTO)` |
-| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:72` | comment | `// 6. E-mail de boas-vindas da equipe (não o dono — não é cliente final).` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:27` | comment | `// 1. Email duplicado — inclui usuário com 'deletedAt': o índice único do` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:28` | comment | `// banco reserva o e-mail de quem foi removido, então o aviso precisa` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:33` | comment | `// 2. Regras de role` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:42` | comment | `// 3. CPF obrigatório para OWNER e EMPLOYEE` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:56` | comment | `// 4. Hash da senha` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:59` | comment | `// 5. Cria o usuário — o 'findByCpf'/'findByEmail' acima não são atômicos:` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:60` | comment | `// duas requisições simultâneas passam na checagem e o índice único do` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:61` | comment | `// banco barra a segunda. O P2002 vira 409, não 500.` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:67` | comment | `// undefined quando não informado (compatível com ICreateUserDTO)` |
+| `src/modules/users/useCases/createUser/CreateUserUseCase.ts:74` | comment | `// 6. E-mail de boas-vindas da equipe (não o dono — não é cliente final).` |
 | `src/modules/users/useCases/deleteAccount/DeleteAccountUseCase.ts:19` | identifier | `data` |
 | `src/modules/users/useCases/deleteAccount/DeleteAccountUseCase.ts:54` | property | `data` |
 | `src/modules/users/useCases/exportData/` | dir | `exportData` |
@@ -8884,10 +9357,10 @@
 | `src/modules/users/useCases/exportData/ExportUserDataUseCase.ts:158` | property | `data` |
 | `src/modules/users/useCases/exportData/ExportUserDataUseCase.ts:159` | property | `data` |
 | `src/modules/users/useCases/exportData/ExportUserDataUseCase.ts:160` | property | `data` |
-| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:13` | property | `data` |
-| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:18` | test-title | `lista a equipe do salão do contexto` |
-| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:30` | test-title | `nega OWNER de outro salão (403)` |
-| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:43` | test-title | `MASTER_ADMIN pode listar qualquer salão` |
+| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:14` | property | `data` |
+| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:19` | test-title | `lista a equipe do salão do contexto` |
+| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:31` | test-title | `nega OWNER de outro salão (403)` |
+| `src/modules/users/useCases/listTeam/ListTeamUseCase.spec.ts:44` | test-title | `MASTER_ADMIN pode listar qualquer salão` |
 | `src/modules/users/useCases/listTeam/ListTeamUseCase.ts:6` | comment | `/** * Listagem da equipe do dono ('GET /api/users'). * * O salão vem do contexto (primeiro argumento), nunca da query: o dono só vê * a própria equipe e o MASTE` |
 | `src/modules/users/useCases/uploadAvatar/AvatarController.ts:44` | property | `data` |
 | `src/modules/users/useCases/uploadAvatar/AvatarController.ts:67` | property | `data` |
@@ -9922,25 +10395,25 @@
 | `prisma/seed.spec.ts:359` | test-title | `perfil base é idempotente` |
 | `prisma/seed.spec.ts:369` | test-title | `perfil demo exige SEED_DEMO=true e cria o salão` |
 | `prisma/seed.spec.ts:382` | test-title | `modo tenant roda apenas os defaults do salão informado` |
-| `prisma/seed.ts:23` | comment | `/** * Estratégia de captura (jul/2026): * - Trial 30 dias full Pro, sem cartão (já no produto) * - Essencial R$14: operação (fila/agenda/equipe ilimitada), sem ` |
-| `prisma/seed.ts:111` | comment | `/** * O seed só roda como CLI ('tsx prisma/seed.ts'). Importar este módulo (ex.: no * spec) NÃO dispara main() — protegido por require.main e pelo caminho do * ` |
-| `prisma/seed.ts:177` | log-string | `ℹ️ Usuário-sistema já existe` |
-| `prisma/seed.ts:182` | property | `data` |
-| `prisma/seed.ts:192` | log-string | `✅ Usuário-sistema criado` |
-| `prisma/seed.ts:199` | property | `data` |
-| `prisma/seed.ts:210` | property | `data` |
-| `prisma/seed.ts:215` | property | `data` |
-| `prisma/seed.ts:246` | log-string | `'ℹ️ Admin master já existe: ${email}'` |
-| `prisma/seed.ts:251` | property | `data` |
-| `prisma/seed.ts:263` | identifier | `seedGlobalReferenceData` |
-| `prisma/seed.ts:269` | property | `data` |
-| `prisma/seed.ts:271` | log-string | `✅ Categoria global de serviço criada: Serviços` |
-| `prisma/seed.ts:279` | property | `data` |
-| `prisma/seed.ts:281` | log-string | `✅ Categoria global de despesa criada: Compra de estoque` |
-| `prisma/seed.ts:285` | identifier | `seedDemoData` |
-| `prisma/seed.ts:322` | log-string | `'✅ Salão demo pronto: ${DEMO_BARBERSHOP_ID}'` |
-| `prisma/seed.ts:337` | log-string | `'✅ Defaults aplicados na barbearia ${barbershopId}'` |
-| `prisma/seed.ts:376` | log-string | `✅ Seed concluído` |
+| `prisma/seed.ts:26` | comment | `/** * Estratégia de captura (jul/2026): * - Trial 30 dias full Pro, sem cartão (já no produto) * - Essencial R$14: operação (fila/agenda/equipe ilimitada), sem ` |
+| `prisma/seed.ts:114` | comment | `/** * O seed só roda como CLI ('tsx prisma/seed.ts'). Importar este módulo (ex.: no * spec) NÃO dispara main() — protegido por require.main e pelo caminho do * ` |
+| `prisma/seed.ts:164` | log-string | `ℹ️ Usuário-sistema já existe` |
+| `prisma/seed.ts:169` | property | `data` |
+| `prisma/seed.ts:179` | log-string | `✅ Usuário-sistema criado` |
+| `prisma/seed.ts:186` | property | `data` |
+| `prisma/seed.ts:197` | property | `data` |
+| `prisma/seed.ts:202` | property | `data` |
+| `prisma/seed.ts:233` | log-string | `'ℹ️ Admin master já existe: ${email}'` |
+| `prisma/seed.ts:238` | property | `data` |
+| `prisma/seed.ts:250` | identifier | `seedGlobalReferenceData` |
+| `prisma/seed.ts:256` | property | `data` |
+| `prisma/seed.ts:258` | log-string | `✅ Categoria global de serviço criada: Serviços` |
+| `prisma/seed.ts:266` | property | `data` |
+| `prisma/seed.ts:268` | log-string | `✅ Categoria global de despesa criada: Compra de estoque` |
+| `prisma/seed.ts:272` | identifier | `seedDemoData` |
+| `prisma/seed.ts:309` | log-string | `'✅ Salão demo pronto: ${DEMO_BARBERSHOP_ID}'` |
+| `prisma/seed.ts:324` | log-string | `'✅ Defaults aplicados na barbearia ${barbershopId}'` |
+| `prisma/seed.ts:363` | log-string | `✅ Seed concluído` |
 
 ### `scripts`
 
@@ -10185,6 +10658,46 @@ Configuração OK.` |
 === Prévia 540 (feed-4x5, pior caso) ===` |
 | `scripts/render-price-split-demo.ts:86` | log-string | `'[prévia 540 · cache hit] ${Math.round(cached.timings.totalMs)}ms (${cached.bytes} bytes iguais)'` |
 | `scripts/render-price-split-demo.ts:88` | log-string | `'\n[cache] fotos=${photoCacheStats().photos} prévias=${photoCacheStats().previews}'` |
+| `scripts/seed-demo-showcase.spec.ts:5` | test-title | `usa seed como modo padrão` |
+| `scripts/seed-demo-showcase.spec.ts:27` | test-title | `interpreta o filtro e as opções de paths` |
+| `scripts/seed-demo-showcase.spec.ts:41` | test-title | `interpreta a troca isolada de imagens` |
+| `scripts/seed-demo-showcase.spec.ts:62` | test-title | `rejeita combinações ambiguas ou incompatíveis` |
+| `scripts/seed-demo-showcase.spec.ts:84` | test-title | `rejeita opções vazias e argumentos desconhecidos` |
+| `scripts/seed-demo-showcase.ts:1` | comment | `/** * Seed de showcase de demonstração — 16 negócios com logo/capa reais do * manifesto 'agendaja-materiais/manifest.json'. * * Fluxo: * 1. lê e valida o manife` |
+| `scripts/seed-demo-showcase.ts:261` | property | `confirmar` |
+| `scripts/seed-demo-showcase.ts:269` | log-string | `\| id \| nome \| segmento \| confirmar \| serviços \| profissionais \| clientes \| agenda \| hoje \| amanhã \| avaliações \| receita mês \| receita mês ant. \| showcase \|` |
+| `scripts/seed-demo-showcase.ts:283` | log-string | `### Contagens operacionais` |
+| `scripts/seed-demo-showcase.ts:286` | log-string | `\| id \| serviços \| profissionais \| clientes \| agenda \| concluídos \| cancelados \| faltas \| hoje \| amanhã \| fila \| metas \| avaliações \| convites \| tráfego 30d \| showcase \|` |
+| `scripts/seed-demo-showcase.ts:302` | log-string | `### Contagens financeiras, estoque e CRM` |
+| `scripts/seed-demo-showcase.ts:305` | log-string | `\| id \| ledger \| comissões \| despesas \| produtos \| vendas \| linhas venda \| movimentos estoque \| fiados \| pagamentos fiado \| eventos CRM \| pagamentos \| fechamentos \| receita atual \| receita anterior \|` |
+| `scripts/seed-demo-showcase.ts:312` | log-string | `'\| ${row.id} \| ${row.ledgerCount} \| ${row.commissionCount} \| ${row.expenseCount} \| ${row.productCount} \| ${row.retailSaleCount} \| ${row.retailSaleLineCount} \| ${row.stockMovementCount} \| ${row.fiadoCount} \| ${row.fiadoPaymentCount} \| ${row.crmFinancialEventCount} \| ${row.paymentCount} \| ${row.dailyCloseoutCount} \| ${row.revenueCurrentMonth.toFixed(2)} \| ${row.revenuePreviousMonth.toFixed(2)} \|'` |
+| `scripts/seed-demo-showcase.ts:324` | log-string | `\| negócio \| nome \| logo \| capa \|` |
+| `scripts/seed-demo-showcase.ts:348` | log-string | `\| negócio \| agenda \| crm \| caixa \| estoque \| vendas \| metas \| agenda viva \| agenda cheia \|` |
+| `scripts/seed-demo-showcase.ts:352` | identifier | `item` |
+| `scripts/seed-demo-showcase.ts:376` | log-string | `### Logins e roteiro recomendado` |
+| `scripts/seed-demo-showcase.ts:378` | log-string | `\| negócio \| nome \| login owner \| roteiro de 5 minutos \|` |
+| `scripts/seed-demo-showcase.ts:393` | log-string | `\| negócio \| nome \| e-mail \| papel \|` |
+| `scripts/seed-demo-showcase.ts:406` | log-string | `Senha de TODOS os usuários acima: variável de ambiente 'SEED_DEMO_SHOWCASE_PASSWORD' (nunca gravada em arquivo).` |
+| `scripts/seed-demo-showcase.ts:418` | log-string | `\| id \| nome exibido \| segmento \| e-mail do dono \|` |
+| `scripts/seed-demo-showcase.ts:427` | log-string | `'${businesses.length} de ${manifest.negocios.length} negócios.'` |
+| `scripts/seed-demo-showcase.ts:492` | identifier | `item` |
+| `scripts/seed-demo-showcase.ts:538` | identifier | `item` |
+| `scripts/seed-demo-showcase.ts:562` | log-string | `'✅ Imagens atualizadas somente para ${businessId}.'` |
+| `scripts/seed-demo-showcase.ts:600` | log-string | `'[demo-showcase] manifest: ${materialsDirectory} (${manifest.negocios.length} negócios)'` |
+| `scripts/seed-demo-showcase.ts:607` | log-string | `'[demo-showcase] manifest: ${materialsDirectory} (${manifest.negocios.length} negócios)'` |
+| `scripts/seed-demo-showcase.ts:615` | log-string | `'[demo-showcase] filtro --only=${args.only}: ${selected.length} negócio(s)'` |
+| `scripts/seed-demo-showcase.ts:630` | log-string | `'✅ Purge concluído: ${result.purged} tenant(s) removido(s).'` |
+| `scripts/seed-demo-showcase.ts:632` | log-string | `⚠️ Resíduos por tenant após o purge (investigar):` |
+| `scripts/seed-demo-showcase.ts:635` | log-string | `Sem resíduos: clientes, agenda, financeiro, reviews e tráfego removidos junto com o tenant.` |
+| `scripts/seed-demo-showcase.ts:640` | log-string | `'DRY-RUN: ${result.skipped} tenant(s) seriam removidos. Adicione --confirm para apagar (somente local/teste).'` |
+| `scripts/seed-demo-showcase.ts:666` | log-string | `'✅ Verificação OK: ${reports.length} negócios (DB + agenda + API autenticada + HTTP HEAD).'` |
+| `scripts/seed-demo-showcase.ts:670` | log-string | `'  ${report.id}: logo ${report.logoHead.status} ${report.logoHead.contentType} \| capa ${report.coverHead.status} ${report.coverHead.contentType} \| agenda ${report.appointmentCount} (sem sobreposição) \| receita mês ${report.revenueCurrentMonth.toFixed(2)} > anterior ${report.revenuePreviousMonth.toFixed(2)}'` |
+| `scripts/seed-demo-showcase.ts:702` | log-string | `'[demo-showcase] imagens otimizadas em ${outputDirectory}'` |
+| `scripts/seed-demo-showcase.ts:704` | log-string | `[demo-showcase] refresh: assets preservados (sem processamento e sem upload).` |
+| `scripts/seed-demo-showcase.ts:724` | log-string | `'Mapeamentos confirmados no manifest (confirmar: true): ${report.guessedAssets.length}'` |
+| `scripts/seed-demo-showcase.ts:729` | log-string | `Extras do manifest NÃO usados como logo/banner selecionado:` |
+| `scripts/seed-demo-showcase.ts:734` | log-string | `'\n✅ Showcase demo pronto: ${report.businesses.length} negócios aprovados.'` |
+| `scripts/seed-demo-showcase.ts:738` | log-string | `Detalhes de logo/capa por negócio: rode '-- --verify' com a API de dev no ar.` |
 | `scripts/seed-last-account.ts:1` | comment | `/** * População de demonstração da ÚLTIMA conta criada no painel. * * Alvo fixo: salão "Salão" ('SHOP_ID', Diadema) da dona dirce vieira dos * santos ('OWNER_ID` |
 | `scripts/seed-last-account.ts:281` | property | `data` |
 | `scripts/seed-last-account.ts:287` | property | `data` |
@@ -10297,6 +10810,8 @@ Configuração OK.` |
 
 | Local | Kind | Nome |
 |---|---|---|
+| `src/shared/config/processRole.spec.ts:4` | test-title | `papel de processo` |
+| `src/shared/config/processRole.spec.ts:5` | test-title | `registra crons apenas no scheduler (ou all)` |
 | `src/shared/config/upload.ts:12` | comment | `/** 5 MB — limite global do multipart (imagens; rotas podem sobrescrever) */` |
 | `src/shared/constants/imageSpecs.ts:1` | comment | `/** * SPEC ÚNICA DE IMAGENS — fonte única de verdade (backend). * Espelhada no frontend por 'npm run theme:mirror' * (frontend/scripts/generate-shop-theme-mirro` |
 | `src/shared/constants/imageSpecs.ts:27` | comment | `/** Spec estrita: logo 1:1 (min/max/proporção validados no back). */` |
@@ -10315,6 +10830,9 @@ Configuração OK.` |
 | `src/shared/constants/subscription.ts:1` | comment | `/** Quantidade de dias de trial para uma nova barbearia. */` |
 | `src/shared/container/index.ts:47` | identifier | `IFiadoRepository` |
 | `src/shared/container/index.ts:48` | identifier | `FiadoRepository` |
+| `src/shared/container/index.ts:211` | comment | `// Tráfego anônimo do site (beacon + relatório do painel master).` |
+| `src/shared/container/index.ts:218` | comment | `// Beacon de página pública de salão (atribuição + contagem).` |
+| `src/shared/container/index.ts:222` | comment | `// Relatório de tráfego do salão (leitura do dono).` |
 | `src/shared/container/providers/EmailProvider/IEmailProvider.ts:1` | comment | `/** * Catálogo canônico de templates de e-mail da plataforma. * * Cada template daqui tem um builder em 'src/modules/email/templates/' e * registra-se no ledger` |
 | `src/shared/container/providers/EmailProvider/IEmailProvider.ts:30` | comment | `/** * Classificação de erro do provider. * - 'TRANSIENT': problema temporário → novo retry permitido (worker requeue). * - 'PERMANENT': falha de destinatário (b` |
 | `src/shared/container/providers/EmailProvider/IEmailProvider.ts:38` | comment | `/** Classifica códigos e status retornados pelo SDK Resend. */` |
@@ -10538,28 +11056,29 @@ Configuração OK.` |
 | `src/shared/infra/http/app.trustProxy.spec.ts:116` | test-title | `X-Forwarded-For forjado não cria bucket novo no rate limit` |
 | `src/shared/infra/http/app.trustProxy.spec.ts:134` | test-title | `avisa em produção quando TRUST_PROXY está ausente ou é 'true'` |
 | `src/shared/infra/http/app.trustProxy.spec.ts:158` | test-title | `não emite avisos fora de produção` |
-| `src/shared/infra/http/app.ts:41` | comment | `/** * Avisos de configuração insegura de TRUST_PROXY (somente produção). * Só orienta o operador — nunca altera a resolução do trustProxy. */` |
-| `src/shared/infra/http/app.ts:73` | log-string | `TRUST_PROXY inválido — trustProxy desativado` |
-| `src/shared/infra/http/app.ts:80` | comment | `/** * Salão para a linha global de auditoria: uuid em '/barbershops/:id' na URL, * senão 'barbershopId' do body (quando é uuid), senão o salão do usuário * loga` |
-| `src/shared/infra/http/app.ts:97` | comment | `// Avisos de configuração da página de compartilhamento (somente produção):` |
-| `src/shared/infra/http/app.ts:98` | comment | `// sem PUBLIC_APP_URL/PUBLIC_API_URL o /s/salon/:id cai em URL errada atrás` |
-| `src/shared/infra/http/app.ts:99` | comment | `// de proxy. Apenas orienta — a resolução segue as regras de shareUrls.ts.` |
-| `src/shared/infra/http/app.ts:104` | comment | `// Silencia logs nos testes de inject (NODE_ENV=test). Fora disso, o nível` |
-| `src/shared/infra/http/app.ts:105` | comment | `// segue o LOG_LEVEL já documentado no .env.example (default: info).` |
-| `src/shared/infra/http/app.ts:107` | comment | `// Fastify 5 removeu 'number' do tipo de trustProxy e passou a ignorar` |
-| `src/shared/infra/http/app.ts:108` | comment | `// (fail-closed) valores numéricos. Convertemos a contagem de saltos para a` |
-| `src/shared/infra/http/app.ts:109` | comment | `// forma função equivalente: confia nos N saltos da cadeia (hop 0 = peer` |
-| `src/shared/infra/http/app.ts:116` | comment | `// request", "request completed") saem já correlacionados (B21).` |
-| `src/shared/infra/http/app.ts:127` | comment | `// CORS: registrado em routes/api.ts (escopo /api). Páginas fora do prefixo` |
-| `src/shared/infra/http/app.ts:128` | comment | `// (/health, /s/salon/:id, swagger) não precisam de cabeçalhos CORS.` |
-| `src/shared/infra/http/app.ts:136` | comment | `// Headers de segurança via Helmet` |
-| `src/shared/infra/http/app.ts:142` | comment | `// S6: script-src sem 'unsafe-inline' — o backend serve só JSON (o HTML` |
-| `src/shared/infra/http/app.ts:143` | comment | `// do front é estático na Render e não passa por aqui); nenhum script` |
-| `src/shared/infra/http/app.ts:144` | comment | `// inline precisa da permissão. Se um dia o backend servir páginas com` |
-| `src/shared/infra/http/app.ts:171` | comment | `// Rate-limit global — Redis store em produção, in-memory em testes` |
-| `src/shared/infra/http/app.ts:247` | property | `data` |
-| `src/shared/infra/http/app.ts:274` | log-string | `Redis api não ficou pronto no boot — auth permanece fail-closed até reconectar` |
-| `src/shared/infra/http/app.ts:292` | property | `data` |
+| `src/shared/infra/http/app.ts:37` | comment | `// Beacon anônimo: rate limit próprio por IP no handler (descarte silencioso).` |
+| `src/shared/infra/http/app.ts:45` | comment | `/** * Avisos de configuração insegura de TRUST_PROXY (somente produção). * Só orienta o operador — nunca altera a resolução do trustProxy. */` |
+| `src/shared/infra/http/app.ts:77` | log-string | `TRUST_PROXY inválido — trustProxy desativado` |
+| `src/shared/infra/http/app.ts:84` | comment | `/** * Salão para a linha global de auditoria: uuid em '/barbershops/:id' na URL, * senão 'barbershopId' do body (quando é uuid), senão o salão do usuário * loga` |
+| `src/shared/infra/http/app.ts:101` | comment | `// Avisos de configuração da página de compartilhamento (somente produção):` |
+| `src/shared/infra/http/app.ts:102` | comment | `// sem PUBLIC_APP_URL/PUBLIC_API_URL o /s/salon/:id cai em URL errada atrás` |
+| `src/shared/infra/http/app.ts:103` | comment | `// de proxy. Apenas orienta — a resolução segue as regras de shareUrls.ts.` |
+| `src/shared/infra/http/app.ts:108` | comment | `// Silencia logs nos testes de inject (NODE_ENV=test). Fora disso, o nível` |
+| `src/shared/infra/http/app.ts:109` | comment | `// segue o LOG_LEVEL já documentado no .env.example (default: info).` |
+| `src/shared/infra/http/app.ts:118` | comment | `// Fastify 5 removeu 'number' do tipo de trustProxy e passou a ignorar` |
+| `src/shared/infra/http/app.ts:119` | comment | `// (fail-closed) valores numéricos. Convertemos a contagem de saltos para a` |
+| `src/shared/infra/http/app.ts:120` | comment | `// forma função equivalente: confia nos N saltos da cadeia (hop 0 = peer` |
+| `src/shared/infra/http/app.ts:127` | comment | `// request", "request completed") saem já correlacionados (B21).` |
+| `src/shared/infra/http/app.ts:138` | comment | `// CORS: registrado em routes/api.ts (escopo /api). Páginas fora do prefixo` |
+| `src/shared/infra/http/app.ts:139` | comment | `// (/health, /s/salon/:id, swagger) não precisam de cabeçalhos CORS.` |
+| `src/shared/infra/http/app.ts:147` | comment | `// Headers de segurança via Helmet` |
+| `src/shared/infra/http/app.ts:153` | comment | `// S6: script-src sem 'unsafe-inline' — o backend serve só JSON (o HTML` |
+| `src/shared/infra/http/app.ts:154` | comment | `// do front é estático na Render e não passa por aqui); nenhum script` |
+| `src/shared/infra/http/app.ts:155` | comment | `// inline precisa da permissão. Se um dia o backend servir páginas com` |
+| `src/shared/infra/http/app.ts:182` | comment | `// Rate-limit global — Redis store em produção, in-memory em testes` |
+| `src/shared/infra/http/app.ts:262` | property | `data` |
+| `src/shared/infra/http/app.ts:289` | log-string | `Redis api não ficou pronto no boot — auth permanece fail-closed até reconectar` |
+| `src/shared/infra/http/app.ts:307` | property | `data` |
 | `src/shared/infra/http/app.warmup.spec.ts:2` | comment | `/** * O warm-up da conexão Redis 'api' precisa rodar em TODOS os boots, não só no * servidor real. Os smoke tests constroem o app via 'buildApp()' + 'inject'; *` |
 | `src/shared/infra/http/app.warmup.spec.ts:18` | test-title | `buildApp — warm-up da conexão Redis 'api'` |
 | `src/shared/infra/http/app.warmup.spec.ts:19` | test-title | `espera o warm-up terminar no boot (onReady) antes de servir` |
@@ -10641,6 +11160,11 @@ Configuração OK.` |
 | `src/shared/infra/http/middlewares/correlationId.ts:6` | comment | `/** * Anexa o correlationId ao request, ao logger da request e ao * AsyncLocalStorage (B21): todo log de módulo, enqueue e handler derivado * desta request herd` |
 | `src/shared/infra/http/middlewares/correlationId.ts:20` | comment | `// No app de produção o genReqId (app.ts) já aplicou a mesma validação,` |
 | `src/shared/infra/http/middlewares/correlationId.ts:21` | comment | `// então header e request.id convergem; o fallback cobre instâncias` |
+| `src/shared/infra/http/middlewares/internalTrafficGuard.spec.ts:23` | comment | `/** Simula o 'verifyInternalAdmin': devolve o admin interno com as permissões dadas. */` |
+| `src/shared/infra/http/middlewares/internalTrafficGuard.spec.ts:75` | test-title | `libera MASTER_ADMIN sem permissões explícitas (acesso total)` |
+| `src/shared/infra/http/middlewares/internalTrafficGuard.spec.ts:86` | test-title | `OWNER não passa por verifyInternalAdmin` |
+| `src/shared/infra/http/middlewares/internalTrafficGuard.spec.ts:97` | test-title | `EMPLOYEE não passa por verifyInternalAdmin` |
+| `src/shared/infra/http/middlewares/internalTrafficGuard.ts:6` | comment | `/** * Guarda de permissão interna para o relatório de tráfego de UM salão. * * O relatório do painel master ('GET /admin/traffic' e * 'GET /admin/traffic/export` |
 | `src/shared/infra/http/middlewares/requirePermission.spec.ts:23` | test-title | `bloqueia sem usuário autenticado (401)` |
 | `src/shared/infra/http/middlewares/requirePermission.spec.ts:27` | test-title | `OWNER passa sem consulta ao banco` |
 | `src/shared/infra/http/middlewares/requirePermission.spec.ts:34` | test-title | `MASTER_ADMIN passa sem consulta ao banco` |
@@ -10689,21 +11213,22 @@ Configuração OK.` |
 | `src/shared/infra/http/redisRateLimitStore.spec.ts:293` | test-title | `Redis indisponível → 503 (fail-closed), nunca 200` |
 | `src/shared/infra/http/redisRateLimitStore.spec.ts:308` | test-title | `onFailure allow mantém 200 com Redis indisponível` |
 | `src/shared/infra/http/requestContext.ts:7` | comment | `/** * Armazena o barbershopId da request atual via AsyncLocalStorage. * A Prisma extension lê esse valor para aplicar RLS automaticamente. */` |
-| `src/shared/infra/http/routes/admin.routes.ts:114` | comment | `// ─── Segmentos (catálogo versionado em código; troca com motivo + auditoria) ──` |
-| `src/shared/infra/http/routes/admin.routes.ts:133` | comment | `// ─── Contas: ações de controle (todas com motivo ≥10 + auditoria) ────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:156` | comment | `// ─── Usuários ────────────────────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:162` | comment | `// ─── Sessões (dispositivos) ───────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:173` | comment | `// ─── Auditoria ───────────────────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:179` | comment | `// Sessões agora têm endpoint próprio (/admin/sessions) com dados reais de UserSession.` |
-| `src/shared/infra/http/routes/admin.routes.ts:190` | comment | `// ─── Operação ─────────────────────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:193` | comment | `// ─── Notificações ─────────────────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:199` | property | `data` |
-| `src/shared/infra/http/routes/admin.routes.ts:263` | comment | `// ─── CRM: histórico de execuções do backfill ──────────────────────────────` |
-| `src/shared/infra/http/routes/admin.routes.ts:268` | comment | `// ─── Indicações ───────────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:118` | comment | `// ─── Segmentos (catálogo versionado em código; troca com motivo + auditoria) ──` |
+| `src/shared/infra/http/routes/admin.routes.ts:137` | comment | `// ─── Contas: ações de controle (todas com motivo ≥10 + auditoria) ────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:160` | comment | `// ─── Usuários ────────────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:166` | comment | `// ─── Sessões (dispositivos) ───────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:177` | comment | `// ─── Auditoria ───────────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:183` | comment | `// Sessões agora têm endpoint próprio (/admin/sessions) com dados reais de UserSession.` |
+| `src/shared/infra/http/routes/admin.routes.ts:188` | comment | `// ─── Tráfego do site (beacon anônimo) ─────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:202` | comment | `// ─── Operação ─────────────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:205` | comment | `// ─── Notificações ─────────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:211` | property | `data` |
+| `src/shared/infra/http/routes/admin.routes.ts:275` | comment | `// ─── CRM: histórico de execuções do backfill ──────────────────────────────` |
+| `src/shared/infra/http/routes/admin.routes.ts:280` | comment | `// ─── Indicações ───────────────────────────────────────────────────────────` |
 | `src/shared/infra/http/routes/api.ts:13` | identifier | `fiadoRoutes` |
 | `src/shared/infra/http/routes/api.ts:42` | identifier | `dataImportRoutes` |
 | `src/shared/infra/http/routes/api.ts:43` | identifier | `dataExportRoutes` |
-| `src/shared/infra/http/routes/api.ts:75` | comment | `// CORS só neste escopo (/api) — ver corsOptions.ts.` |
+| `src/shared/infra/http/routes/api.ts:76` | comment | `// CORS só neste escopo (/api) — ver corsOptions.ts.` |
 | `src/shared/infra/http/routes/appointments.routes.ts:29` | comment | `// Disponibilidade de horários — pública (cliente escolhe horário antes de logar)` |
 | `src/shared/infra/http/routes/appointments.routes.ts:31` | comment | `// Agendamento público — sem necessidade de autenticação` |
 | `src/shared/infra/http/routes/appointments.routes.ts:32` | comment | `// Rate-limit dedicado: máximo 5 bookings por minuto por IP (previne flooding)` |
@@ -10719,13 +11244,27 @@ Configuração OK.` |
 | `src/shared/infra/http/routes/auth.routes.ts:112` | comment | `// Só funciona quando NODE_ENV !== "production". Protegido por checagem dupla:` |
 | `src/shared/infra/http/routes/auth.routes.ts:113` | comment | `// (1) rota só é registrada em dev, (2) handler verifica NODE_ENV internamente.` |
 | `src/shared/infra/http/routes/barbershopFinancialRoutes.ts:12` | comment | `// Leitura financeira: além de OWNER/MASTER_ADMIN, EMPLOYEE com FINANCE_VIEW.` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:47` | comment | `// ─── Admin — sem checkSubscription (operação de plataforma) ────────────────` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:51` | comment | `// ─── Leitura pública ───────────────────────────────────────────────────────` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:57` | comment | `// ─── Edição com assinatura (PUT e PATCH aceitos — o front usa PATCH) ──────` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:80` | property | `data` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:89` | property | `data` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:90` | property | `data` |
-| `src/shared/infra/http/routes/barbershops.routes.ts:101` | property | `data` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:51` | comment | `// ─── Admin — sem checkSubscription (operação de plataforma) ────────────────` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:55` | comment | `// ─── Leitura pública ───────────────────────────────────────────────────────` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:61` | comment | `// ─── Edição com assinatura (PUT e PATCH aceitos — o front usa PATCH) ──────` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:76` | comment | `// ─── Tráfego das páginas públicas do salão (leitura do dono) ───────────────` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:79` | comment | `// - autenticado (bearer): anônimo → 401;` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:80` | comment | `// - apenas o OWNER daquele salão (e o MASTER_ADMIN): outros donos e` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:82` | comment | `// - MASTER_ADMIN precisa de 'internal:traffic:read' (mesma guarda de` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:83` | comment | `// '/admin/traffic'): admin interno escopado sem essa permissão → 403;` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:84` | comment | `// - a query tem APENAS 'period': qualquer outro valor/parâmetro → 400.` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:95` | comment | `// Só o MASTER_ADMIN é afetado: o OWNER não passa por verifyInternalAdmin.` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:104` | comment | `// O schema aqui é DESCRITIVO: a validação (e o formato do erro 400)` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:105` | comment | `// ficam por conta do 'validateSchema(salonTrafficQuerySchema, "query")'.` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:106` | comment | `// Declarar 'enum'/'required' aqui faria o Fastify responder 400 antes` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:107` | comment | `// do zod, com outro formato de erro.` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:124` | comment | `// 'additionalProperties: true' — sem isso o serializador do` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:125` | comment | `// Fastify (fast-json-stringify) esvaziaria o objeto 'data'.` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:126` | property | `data` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:143` | property | `data` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:152` | property | `data` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:153` | property | `data` |
+| `src/shared/infra/http/routes/barbershops.routes.ts:164` | property | `data` |
 | `src/shared/infra/http/routes/clients.routes.ts:45` | comment | `// Veículos (MVP automotivo: lava jato e oficina)` |
 | `src/shared/infra/http/routes/clients.routes.ts:51` | comment | `// Casos/processos (segmento LAW_FIRM) — dados internos do escritório.` |
 | `src/shared/infra/http/routes/contact.routes.ts:7` | comment | `/** POST /contact — formulário público da landing/marketing. */` |
@@ -10795,24 +11334,27 @@ Configuração OK.` |
 | `src/shared/infra/http/routes/ws.routes.ts:50` | comment | `// para a checagem. Falha (try/catch) fecha com 1008 (fail-closed).` |
 | `src/shared/infra/http/server.ts:30` | identifier | `scheduleDataImportCleanup` |
 | `src/shared/infra/http/server.ts:31` | identifier | `scheduleDataExportCleanup` |
-| `src/shared/infra/http/server.ts:46` | identifier | `startDataImportWorker` |
-| `src/shared/infra/http/server.ts:47` | identifier | `stopDataImportWorker` |
-| `src/shared/infra/http/server.ts:48` | identifier | `startDataExportWorker` |
-| `src/shared/infra/http/server.ts:49` | identifier | `stopDataExportWorker` |
-| `src/shared/infra/http/server.ts:62` | comment | `// Recusa subir em produção com ALLOW_INSECURE_WEBHOOKS=true ou com os` |
-| `src/shared/infra/http/server.ts:63` | comment | `// segredos de webhook dos provedores habilitados ausentes/curtos (S4).` |
-| `src/shared/infra/http/server.ts:69` | comment | `/** Folga além da drenagem antes de forçar a saída — abaixo do stop_grace_period (30s). */` |
-| `src/shared/infra/http/server.ts:85` | comment | `/** * Storage warm-up: tenta um probe leve no GCS para detectar se está * funcional ou indisponível (billing desativado, sem credenciais, etc.) * e loga UMA men` |
-| `src/shared/infra/http/server.ts:95` | comment | `// Verifica se GCS tem credenciais configuradas (sem fazer chamada de rede)` |
-| `src/shared/infra/http/server.ts:104` | log-string | `[Storage] GCS sem credenciais configuradas — Cloudinary é o provedor efetivo de uploads.` |
-| `src/shared/infra/http/server.ts:109` | comment | `// Credenciais existem — tenta um probe real (list objects no bucket com maxResults=1)` |
-| `src/shared/infra/http/server.ts:112` | comment | `// Força lazy init do storage + bucket` |
-| `src/shared/infra/http/server.ts:116` | log-string | `[Storage] GCS conectado com sucesso — provedor primário de uploads.` |
-| `src/shared/infra/http/server.ts:142` | log-string | `Shutdown: falha ao parar cron` |
-| `src/shared/infra/http/server.ts:160` | log-string | `Shutdown: falha ao parar worker` |
-| `src/shared/infra/http/server.ts:187` | log-string | `Shutdown excedeu o prazo máximo — encerrando processo` |
-| `src/shared/infra/http/server.ts:218` | log-string | `Sinal recebido durante o shutdown — forçando saída` |
-| `src/shared/infra/http/server.ts:328` | log-string | `'Falha ao iniciar cron de ${name}'` |
+| `src/shared/infra/http/server.ts:47` | identifier | `startDataImportWorker` |
+| `src/shared/infra/http/server.ts:48` | identifier | `stopDataImportWorker` |
+| `src/shared/infra/http/server.ts:49` | identifier | `startDataExportWorker` |
+| `src/shared/infra/http/server.ts:50` | identifier | `stopDataExportWorker` |
+| `src/shared/infra/http/server.ts:63` | comment | `// Recusa subir em produção com ALLOW_INSECURE_WEBHOOKS=true ou com os` |
+| `src/shared/infra/http/server.ts:64` | comment | `// segredos de webhook dos provedores habilitados ausentes/curtos (S4).` |
+| `src/shared/infra/http/server.ts:70` | comment | `/** Folga além da drenagem antes de forçar a saída — abaixo do stop_grace_period (30s). */` |
+| `src/shared/infra/http/server.ts:86` | comment | `/** * Storage warm-up: tenta um probe leve no GCS para detectar se está * funcional ou indisponível (billing desativado, sem credenciais, etc.) * e loga UMA men` |
+| `src/shared/infra/http/server.ts:96` | comment | `// Verifica se GCS tem credenciais configuradas (sem fazer chamada de rede)` |
+| `src/shared/infra/http/server.ts:105` | log-string | `[Storage] GCS sem credenciais configuradas — Cloudinary é o provedor efetivo de uploads.` |
+| `src/shared/infra/http/server.ts:110` | comment | `// Credenciais existem — tenta um probe real (list objects no bucket com maxResults=1)` |
+| `src/shared/infra/http/server.ts:113` | comment | `// Força lazy init do storage + bucket` |
+| `src/shared/infra/http/server.ts:117` | log-string | `[Storage] GCS conectado com sucesso — provedor primário de uploads.` |
+| `src/shared/infra/http/server.ts:143` | log-string | `Shutdown: falha ao parar cron` |
+| `src/shared/infra/http/server.ts:161` | log-string | `Shutdown: falha ao parar worker` |
+| `src/shared/infra/http/server.ts:188` | log-string | `Shutdown excedeu o prazo máximo — encerrando processo` |
+| `src/shared/infra/http/server.ts:219` | log-string | `Sinal recebido durante o shutdown — forçando saída` |
+| `src/shared/infra/http/server.ts:330` | log-string | `'Falha ao iniciar cron de ${name}'` |
+| `src/shared/infra/http/trafficRequestLogger.spec.ts:4` | test-title | `redação do log de requisição do beacon` |
+| `src/shared/infra/http/trafficRequestLogger.spec.ts:5` | test-title | `não expõe URL, host, IP ou porta do beacon` |
+| `src/shared/infra/http/trafficRequestLogger.spec.ts:21` | test-title | `preserva os metadados normais das outras rotas` |
 | `src/shared/infra/queue/correlationPropagation.spec.ts:3` | comment | `/** * B21 — ponta a ponta: request → enqueue → outbox (payload criptografado) * → dispatcher → job. Prova que o mesmo correlationId atravessa todas as * frontei` |
 | `src/shared/infra/queue/correlationPropagation.spec.ts:73` | identifier | `CORRELACAO` |
 | `src/shared/infra/queue/correlationPropagation.spec.ts:102` | test-title | `B21 — correlação request → outbox → dispatcher → job` |
@@ -11082,6 +11624,7 @@ Configuração OK.` |
 | `src/shared/infra/worker/postRenderWorker.ts:69` | comment | `// Handler ANTES do warm-up para não perder mensagem; o pool (gate de 'ready')` |
 | `src/shared/infra/worker/postRenderWorker.ts:70` | comment | `// só despacha depois da resposta de aquecimento.` |
 | `src/shared/infra/worker/postRenderWorker.ts:86` | comment | `// Boot falhou (fonte/WASM indisponível) → thread morre e o pool recria.` |
+| `src/shared/messages/pt-BR.ts:1` | comment | `/** * Catálogo central de mensagens exibidas ao usuário (pt-BR). * * Chaves em inglês, texto em pt-BR. Código referencia 'MESSAGES.<módulo>.<chave>' * (ex.: 'Ap` |
 | `src/shared/providers/ml/DemandPredictor.ts:8` | identifier | `dataDays` |
 | `src/shared/providers/ml/DemandPredictor.ts:15` | identifier | `data` |
 | `src/shared/providers/ml/DemandPredictor.ts:27` | identifier | `trainData` |
@@ -11334,12 +11877,12 @@ Configuração OK.` |
 | `src/shared/services/platformWhatsAppSettings.ts:69` | log-string | `Falha ao ler configuração global de WhatsApp — modo seguro (pausado)` |
 | `src/shared/services/realtimePublish.spec.ts:4` | identifier | `DeleteQueueItemUseCase` |
 | `src/shared/services/realtimePublish.spec.ts:5` | identifier | `UpdateQueueItemUseCase` |
-| `src/shared/services/realtimePublish.spec.ts:36` | property | `queueItem` |
-| `src/shared/services/realtimePublish.spec.ts:42` | test-title | `publishRealtime nas mutações de fila e agenda` |
-| `src/shared/services/realtimePublish.spec.ts:47` | test-title | `join queue publica queue:changed` |
-| `src/shared/services/realtimePublish.spec.ts:70` | test-title | `update e delete da fila publicam queue:changed` |
-| `src/shared/services/realtimePublish.spec.ts:77` | identifier | `item` |
-| `src/shared/services/realtimePublish.spec.ts:100` | test-title | `criar, atualizar e cancelar agendamento publicam appointments:changed` |
+| `src/shared/services/realtimePublish.spec.ts:37` | property | `queueItem` |
+| `src/shared/services/realtimePublish.spec.ts:43` | test-title | `publishRealtime nas mutações de fila e agenda` |
+| `src/shared/services/realtimePublish.spec.ts:48` | test-title | `join queue publica queue:changed` |
+| `src/shared/services/realtimePublish.spec.ts:71` | test-title | `update e delete da fila publicam queue:changed` |
+| `src/shared/services/realtimePublish.spec.ts:78` | identifier | `item` |
+| `src/shared/services/realtimePublish.spec.ts:101` | test-title | `criar, atualizar e cancelar agendamento publicam appointments:changed` |
 | `src/shared/services/realtimeService.spec.ts:101` | identifier | `data` |
 | `src/shared/services/realtimeService.spec.ts:120` | test-title | `entrega o evento só para sockets do mesmo salão` |
 | `src/shared/services/realtimeService.spec.ts:136` | test-title | `não envia para socket fechado e remove da lista` |
@@ -11506,6 +12049,248 @@ Configuração OK.` |
 | `src/shared/utils/dateUtils.spec.ts:211` | test-title | `SP histórico: dia comum usa meia-noite local` |
 | `src/shared/utils/dateUtils.spec.ts:218` | test-title | `utcDayBounds continua em UTC (colunas @db.Date)` |
 | `src/shared/utils/dateUtils.ts:1` | comment | `/** * Utilitários de validação de data para o backend. * Foco em agendamentos e regras de negócio de salão. */` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:42` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:72` | test-title | `mantém a lista de segmentos sem imagem exatamente com os 8 excluídos` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:79` | test-title | `gera fingerprint estável (sha256 hex)` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:86` | test-title | `lê um manifest válido com exatamente 16 negócios` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:94` | test-title | `falha quando o manifest.json não existe` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:98` | test-title | `falha com JSON inválido` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:103` | test-title | `falha quando há menos de 16 negócios` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:110` | test-title | `falha com id duplicado` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:117` | test-title | `falha com id fora do padrão slug seguro` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:124` | test-title | `falha com segmento desconhecido` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:162` | test-title | `resolve arquivos do manifest (NFC) mesmo com nomes em NFD no disco` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:173` | test-title | `resolve normalmente quando disco e manifest usam o mesmo formato` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:183` | test-title | `falha com mensagem clara quando um arquivo do manifest falta` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:197` | test-title | `ignora .DS_Store e __MACOSX ao listar a pasta` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:211` | test-title | `gera logo quadrada 512 com fundo do canto e banner 1600 preservando proporção` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:267` | test-title | `mutações isoladas do manifest e cópia de assets` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:268` | test-title | `troca logo/banner sem mutar o manifest recebido` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:290` | test-title | `persiste JSON canônico preservando campos desconhecidos` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:293` | property | `campoDesconhecido` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:309` | test-title | `copia um asset pelo basename e recusa destination com traversal` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:326` | test-title | `resolve a pasta e os dois assets de um único negócio` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:346` | test-title | `aceita um diretório fora de qualquer worktree` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:352` | test-title | `recusa um diretório dentro de um worktree Git` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:361` | test-title | `falha quando o diretório não existe` |
+| `src/shared/utils/demoShowcaseAssets.spec.ts:376` | test-title | `falha quando não há pasta de materiais` |
+| `src/shared/utils/demoShowcaseAssets.ts:13` | comment | `/** Segmentos que não recebem negócio porque não existe material de imagem. */` |
+| `src/shared/utils/demoShowcaseAssets.ts:36` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseAssets.ts:76` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseAssets.ts:621` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:19` | comment | `/** Data fixa para manter os testes determinísticos (miolo de novembro/2026). */` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:48` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:53` | comment | `/** Catálogo sintético cobrindo curto/médio/longo/premium. */` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:84` | test-title | `demoClientCount fica na faixa 25–40 e é determinístico` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:93` | test-title | `buildDemoClients gera CPF válido, telefone de 11 dígitos e IDs únicos do fixture` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:103` | comment | `// namespace de clientes` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:111` | test-title | `fakeDemoCpf é determinístico e produz CPFs verificáveis` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:120` | test-title | `demoShowcaseDensity — demoDailyTarget (regras do mês)` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:121` | comment | `// Hoje (2026-11-18): mês corrente = 2026-11.` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:126` | test-title | `hoje e amanhã sempre no pico (6)` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:131` | test-title | `mês corrente = 6, mês anterior = 1, meses antigos = 2, futuro = 5 (dia útil)` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:141` | test-title | `sábado tem metade do volume (mínimo 2)` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:142` | comment | `// mês corrente 6 → 3` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:143` | comment | `// mês anterior 1 → mínimo 2` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:144` | comment | `// mês antigo 2 → 2` |
+| `src/shared/utils/demoShowcaseDensity.spec.ts:152` | comment | `// 12:00 em São Paulo` |
+| `src/shared/utils/demoShowcaseDensity.ts:33` | comment | `/** * Densidade do showcase de demonstração: clientes, produtos, agenda de 60+14 * dias, financeiro (ledger/caixa/comissões/despesas/metas), relacionamento * (a` |
+| `src/shared/utils/demoShowcaseDensity.ts:55` | property | `queueItem` |
+| `src/shared/utils/demoShowcaseDensity.ts:67` | property | `completedQueueItem` |
+| `src/shared/utils/demoShowcaseDensity.ts:70` | comment | `/** Prefixo de UUID usado por TODAS as linhas do fixture (apagar no re-seed). */` |
+| `src/shared/utils/demoShowcaseDensity.ts:80` | comment | `// ─── Pools de dados fictícios ────────────────────────────────────────────────` |
+| `src/shared/utils/demoShowcaseDensity.ts:195` | comment | `/** Reancora somente os dados volteis, preservando clientes e histórico. */` |
+| `src/shared/utils/demoShowcaseDensity.ts:197` | comment | `/** Data civil e instante injetáveis para testes/refresh determinístico. */` |
+| `src/shared/utils/demoShowcaseDensity.ts:642` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:730` | identifier | `serviceFiadoCandidate` |
+| `src/shared/utils/demoShowcaseDensity.ts:892` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:906` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:998` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:1044` | property | `fiadoCount` |
+| `src/shared/utils/demoShowcaseDensity.ts:1045` | property | `fiadoPaymentCount` |
+| `src/shared/utils/demoShowcaseDensity.ts:1083` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1110` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1134` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1213` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1224` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1239` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1248` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1267` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1285` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1425` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1428` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1440` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1503` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1525` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1568` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1584` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1635` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1652` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1658` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1686` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1725` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1746` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:1748` | comment | `// Segmentos com publicidade restrita (ex.: advocacia) não recebem` |
+| `src/shared/utils/demoShowcaseDensity.ts:1749` | comment | `// avaliações nem convites de reputação.` |
+| `src/shared/utils/demoShowcaseDensity.ts:1750` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:1772` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1813` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1815` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1824` | identifier | `voucherData` |
+| `src/shared/utils/demoShowcaseDensity.ts:1856` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1878` | identifier | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1892` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1948` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1949` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1950` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:1956` | identifier | `item` |
+| `src/shared/utils/demoShowcaseDensity.ts:1973` | property | `data` |
+| `src/shared/utils/demoShowcaseDensity.ts:2029` | identifier | `goalData` |
+| `src/shared/utils/demoShowcaseDensity.ts:2047` | property | `goalData` |
+| `src/shared/utils/demoShowcaseDensity.ts:2066` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:16` | identifier | `APPOINTMENT_FIADO_ID` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:25` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:126` | identifier | `data` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:136` | identifier | `data` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:144` | identifier | `item` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:195` | property | `fiado` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:196` | property | `fiadoPayment` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:198` | property | `queueItem` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:234` | property | `APPOINTMENT_FIADO_ID` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:264` | identifier | `item` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:327` | test-title | `demoShowcaseFinancial — idempotência financeira` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:328` | test-title | `replay não duplica venda, estoque, ledger, Fiado, CRM, pagamento ou fechamento` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:377` | test-title | `mantém pagamentos terminais e estados de estoque sem mutá-los no replay` |
+| `src/shared/utils/demoShowcaseFinancial.spec.ts:383` | identifier | `terminalFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:51` | identifier | `LockedFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:95` | property | `fiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:96` | property | `fiadoPayment` |
+| `src/shared/utils/demoShowcaseFinancial.ts:126` | property | `fiadoCount` |
+| `src/shared/utils/demoShowcaseFinancial.ts:127` | property | `fiadoPaymentCount` |
+| `src/shared/utils/demoShowcaseFinancial.ts:143` | comment | `/** No refresh, movements/lines históricos são atualizados sem apagá-los. */` |
+| `src/shared/utils/demoShowcaseFinancial.ts:428` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:446` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:501` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:520` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:540` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:549` | identifier | `lockFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:549` | identifier | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:569` | identifier | `ensureDemoFiadoPayment` |
+| `src/shared/utils/demoShowcaseFinancial.ts:574` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:581` | identifier | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:586` | identifier | `fiadoPaymentId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:590` | property | `fiadoPaymentId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:612` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:613` | property | `fiadoPaymentId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:614` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:633` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:658` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:670` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:671` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:697` | property | `fiadoCount` |
+| `src/shared/utils/demoShowcaseFinancial.ts:698` | property | `fiadoPaymentCount` |
+| `src/shared/utils/demoShowcaseFinancial.ts:775` | identifier | `isFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:808` | comment | `// ── Fiado de varejo + pagamento parcial ───────────────────────────────────` |
+| `src/shared/utils/demoShowcaseFinancial.ts:815` | identifier | `item` |
+| `src/shared/utils/demoShowcaseFinancial.ts:817` | identifier | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:821` | identifier | `fiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:824` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:852` | property | `fiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:889` | identifier | `serviceFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:905` | identifier | `serviceFiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:909` | identifier | `item` |
+| `src/shared/utils/demoShowcaseFinancial.ts:914` | identifier | `serviceFiadoRecord` |
+| `src/shared/utils/demoShowcaseFinancial.ts:915` | property | `serviceFiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:917` | property | `serviceFiadoId` |
+| `src/shared/utils/demoShowcaseFinancial.ts:976` | identifier | `item` |
+| `src/shared/utils/demoShowcaseFinancial.ts:980` | identifier | `queueItem` |
+| `src/shared/utils/demoShowcaseFinancial.ts:986` | identifier | `isFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:1014` | identifier | `isFiado` |
+| `src/shared/utils/demoShowcaseFinancial.ts:1119` | property | `data` |
+| `src/shared/utils/demoShowcaseFinancial.ts:1197` | identifier | `fiados` |
+| `src/shared/utils/demoShowcaseFinancial.ts:1243` | property | `fiadoCreated` |
+| `src/shared/utils/demoShowcaseFinancial.ts:1248` | property | `fiadoPaid` |
+| `src/shared/utils/demoShowcaseHelpers.ts:3` | comment | `/** * Helpers puros compartilhados pelo seed de showcase (base + densidade). * Módulo sem dependências de Prisma/rotas para poder ser importado por * 'demoShowc` |
+| `src/shared/utils/demoShowcaseLocalStorage.spec.ts:15` | comment | `// Porta de teste alta para não colidir com a porta fixa do seed.` |
+| `src/shared/utils/demoShowcaseLocalStorage.spec.ts:28` | test-title | `expõe a constante de porta fixa usada nas URLs do seed` |
+| `src/shared/utils/demoShowcaseLocalStorage.spec.ts:83` | test-title | `retorna 404 para objeto inexistente e 405 para método inválido` |
+| `src/shared/utils/demoShowcaseLocalStorage.spec.ts:99` | test-title | `deleteObject remove o arquivo sem lançar erro se não existir` |
+| `src/shared/utils/demoShowcaseLocalStorage.spec.ts:113` | test-title | `extractObjectName aceita apenas URLs da própria porta` |
+| `src/shared/utils/demoShowcaseLocalStorage.ts:1` | comment | `/** * Storage local de DEV para o seed de showcase. * * Só é usado quando NÃO existem credenciais Cloudinary no ambiente — o app * exige Cloudinary para imagens` |
+| `src/shared/utils/demoShowcaseLocalStorage.ts:35` | comment | `/** Porta fixa para as URLs gravadas no banco continuarem válidas entre execuções. */` |
+| `src/shared/utils/demoShowcaseLocalStorage.ts:119` | comment | `/** * Serve a raiz do storage local via HTTP (GET/HEAD). Sem extensão no path, * tenta '.webp', '.png', '.jpg' — o mesmo caminho gravado pelo upload. */` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:25` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:29` | test-title | `demoShowcaseSeed — UUIDs determinísticos` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:30` | test-title | `gera UUID válido e estável para a mesma chave` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:39` | test-title | `gera UUIDs diferentes por namespace e por chave` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:47` | test-title | `rejeita namespace que não seja hex de 8 dígitos` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:53` | test-title | `demoShowcaseSeed — datas de São Paulo` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:54` | test-title | `converte instante UTC para a data civil em America/Sao_Paulo` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:55` | comment | `// 02:00 UTC = 23:00 do dia anterior em São Paulo (UTC-3).` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:60` | test-title | `soma dias na data civil atravessando mês e ano` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:66` | test-title | `gera Date à meia-noite UTC para a data civil (@db.Date do Prisma)` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:71` | test-title | `hoje e amanhã são dias consecutivos` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:82` | test-title | `gera 3 e-mails ASCII (dono + 2 profissionais) e estáveis` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:94` | test-title | `não colide com outro negócio do manifesto` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:114` | test-title | `recusa banco cujo nome parece produção` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:130` | test-title | `recusa quando DATABASE_URL e DIRECT_URL apontam para bancos diferentes` |
+| `src/shared/utils/demoShowcaseSeed.spec.ts:149` | test-title | `recusa nome de banco fora da lista local` |
+| `src/shared/utils/demoShowcaseSeed.ts:27` | comment | `// Reexporta os helpers de data para manter a API pública deste módulo (spec).` |
+| `src/shared/utils/demoShowcaseSeed.ts:56` | comment | `/** * Nomes comerciais exibidos (sem marcação de demo). A marcação interna do * fixture vive no 'id' do manifest/UUIDs determinísticos — é o que '--list' * e '-` |
+| `src/shared/utils/demoShowcaseSeed.ts:62` | property | `barbearia` |
+| `src/shared/utils/demoShowcaseSeed.ts:65` | property | `maquiagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:69` | property | `nutricao` |
+| `src/shared/utils/demoShowcaseSeed.ts:72` | property | `mecanica` |
+| `src/shared/utils/demoShowcaseSeed.ts:74` | property | `tatuagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:84` | property | `barbearia` |
+| `src/shared/utils/demoShowcaseSeed.ts:87` | property | `maquiagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:91` | property | `nutricao` |
+| `src/shared/utils/demoShowcaseSeed.ts:94` | property | `mecanica` |
+| `src/shared/utils/demoShowcaseSeed.ts:96` | property | `tatuagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:103` | property | `barbearia` |
+| `src/shared/utils/demoShowcaseSeed.ts:106` | property | `maquiagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:110` | property | `nutricao` |
+| `src/shared/utils/demoShowcaseSeed.ts:113` | property | `mecanica` |
+| `src/shared/utils/demoShowcaseSeed.ts:115` | property | `tatuagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:121` | comment | `/** Nomes legíveis por negócio; todos fictícios e estáveis. */` |
+| `src/shared/utils/demoShowcaseSeed.ts:242` | comment | `/** * Filtra quais negócios do manifest são processados (id do manifest OU * segmento, sem diferenciar maiúsculas). A validação de "exatamente 16" * continua va` |
+| `src/shared/utils/demoShowcaseSeed.ts:248` | comment | `/** * Reancora somente agenda/dados voláteis na data atual. Não apaga nem * reenvia imagens; preserva clientes, serviços e histórico já gravados. */` |
+| `src/shared/utils/demoShowcaseSeed.ts:275` | property | `fiadoCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:276` | property | `fiadoPaymentCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:297` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseSeed.ts:327` | property | `itemCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:335` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseSeed.ts:436` | property | `barbearia` |
+| `src/shared/utils/demoShowcaseSeed.ts:439` | property | `maquiagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:443` | property | `nutricao` |
+| `src/shared/utils/demoShowcaseSeed.ts:446` | property | `mecanica` |
+| `src/shared/utils/demoShowcaseSeed.ts:448` | property | `tatuagem` |
+| `src/shared/utils/demoShowcaseSeed.ts:791` | property | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1132` | property | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1288` | identifier | `countBusinessData` |
+| `src/shared/utils/demoShowcaseSeed.ts:1376` | property | `fiadoCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:1377` | property | `fiadoPaymentCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:1378` | property | `fiado` |
+| `src/shared/utils/demoShowcaseSeed.ts:1420` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1426` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1473` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1479` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1494` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1495` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1497` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1498` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1528` | property | `confirmar` |
+| `src/shared/utils/demoShowcaseSeed.ts:1590` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1599` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1608` | identifier | `item` |
+| `src/shared/utils/demoShowcaseSeed.ts:1713` | property | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1715` | property | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1777` | property | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1777` | property | `meta` |
+| `src/shared/utils/demoShowcaseSeed.ts:1781` | identifier | `data` |
+| `src/shared/utils/demoShowcaseSeed.ts:1805` | property | `itemCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:2019` | property | `itemCount` |
+| `src/shared/utils/demoShowcaseSeed.ts:2071` | property | `confirmar` |
 | `src/shared/utils/imageAssetDeletion.spec.ts:6` | test-title | `deleta por publicId no imageProvider (Cloudinary) e ignora a URL` |
 | `src/shared/utils/imageAssetDeletion.spec.ts:35` | test-title | `sem nada reconhecível, é no-op (best-effort)` |
 | `src/shared/utils/imageAssetDeletion.spec.ts:49` | test-title | `sem URL nem publicId é no-op` |
@@ -11638,6 +12423,7 @@ Configuração OK.` |
 | `src/shared/utils/prismaErrors.spec.ts:86` | test-title | `returns null when P2002 has no meta target` |
 | `src/shared/utils/prismaErrors.ts:65` | property | `meta` |
 | `src/shared/utils/prismaErrors.ts:78` | comment | `/** * Maps Prisma P2002 (unique constraint) to a domain AppError, or null if not P2002. * * Conflitos de unicidade são 409 (o recurso já existe), não 400 (paylo` |
+| `src/shared/utils/productionEnvironment.ts:12` | comment | `// URL inválida: não conclusivo, não bloqueia por aqui.` |
 | `src/shared/utils/seedBarbershopDefaults.spec.ts:8` | test-title | `primeira execução cria todos os defaults do salão` |
 | `src/shared/utils/seedBarbershopDefaults.spec.ts:13` | comment | `// RLS: set_config transaction-local com o UUID do salão` |
 | `src/shared/utils/seedBarbershopDefaults.spec.ts:17` | comment | `// Schedule: 7 dias, domingo fechado, 09:00–19:00` |
@@ -11721,6 +12507,53 @@ Configuração OK.` |
 | `src/tests/helpers/postgres.ts:1` | comment | `/** * Postgres de integração. * * Padrão: usa DATABASE_URL do ambiente (docker compose local na 5442). * Com USE_TESTCONTAINERS=1: sobe @testcontainers/postgres` |
 | `src/tests/helpers/postgres.ts:54` | comment | `/* host DB — não derruba */` |
 | `src/tests/helpers/postgres.ts:59` | comment | `/** Prisma efêmero só para asserts de setup (não substitui o singleton da app). */` |
+| `src/tests/integration/addonsRls.integration.spec.ts:2` | comment | `/** * Evidência RLS (FASE 2) com papel Postgres NÃO superusuário e SEM BYPASSRLS. * * O papel 'agendai' de dev/CI é SUPERUSER e ignora RLS — aqui criamos um pap` |
+| `src/tests/integration/addonsRls.integration.spec.ts:47` | test-title | `RLS addons com papel não-superusuário (sem BYPASSRLS)` |
+| `src/tests/integration/addonsRls.integration.spec.ts:57` | identifier | `dia` |
+| `src/tests/integration/addonsRls.integration.spec.ts:88` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:91` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:97` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:100` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:106` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:117` | property | `data` |
+| `src/tests/integration/addonsRls.integration.spec.ts:162` | log-string | `[rls] falha ao remover papel probe` |
+| `src/tests/integration/addonsRls.integration.spec.ts:213` | test-title | `papel probe é NOSUPERUSER / NOBYPASSRLS e tem grants nas 3 tabelas` |
+| `src/tests/integration/addonsRls.integration.spec.ts:224` | test-title | `INSERT + SELECT das 3 tabelas com GUC = salão A` |
+| `src/tests/integration/addonsRls.integration.spec.ts:263` | test-title | `GUC vazio ('') enxerga linhas dos dois salões (conexão interna, por design)` |
+| `src/tests/integration/addonsRls.integration.spec.ts:274` | test-title | `segundo salão (GUC = B) não enxerga linhas do primeiro; INSERT só no próprio B` |
+| `src/tests/integration/addonsRls.integration.spec.ts:305` | test-title | `WITH CHECK recusa INSERT com barbershopId ≠ GUC do salão` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:2` | comment | `/** * Testes de CARACTERIZAÇÃO de agendamento SEM adicional (FASE 1, guarda-corpo). * * Congelam o contrato HTTP atual de: * - create (staff) + conflito de crea` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:64` | identifier | `item` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:125` | test-title | `caracterização — agendamento sem adicional (Postgres real, snapshots)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:169` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:181` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:191` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:204` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:218` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:227` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:237` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:281` | test-title | `GET /api/appointments/slots devolve os horários livres do dia (200)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:287` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:293` | test-title | `GET /api/appointments/availability devolve lista vazia sem ocupação (200)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:302` | test-title | `POST /api/appointments cria agendamento do staff (201)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:318` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:325` | test-title | `GET /api/appointments/slots remove o horário ocupado (200)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:331` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:348` | test-title | `POST /api/appointments para horário ocupado → 409 (PT)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:370` | test-title | `POST /api/appointments/public para horário ocupado → 409 (PT)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:395` | test-title | `POST /api/appointments/public cria agendamento público com manageToken (201)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:410` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:426` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:434` | test-title | `POST /api/appointments/public/reschedule para horário ocupado → 409 (PT)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:452` | test-title | `POST /api/appointments/public/reschedule para horário livre → 200` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:467` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:477` | test-title | `PATCH /api/appointments/:id (remarcação da equipe) para horário ocupado → 409 (PT)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:495` | test-title | `POST /api/appointments/:id/complete grava preço final, ledger e comissão (200)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:506` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:526` | test-title | `POST /api/appointments com pacote debita sessão e cria agendamento (201)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:544` | property | `data` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:552` | test-title | `POST /api/appointments/:id/complete de sessão de pacote não gera receita nova (200)` |
+| `src/tests/integration/appointmentsCharacterization.integration.spec.ts:575` | property | `data` |
 | `src/tests/integration/auditLogColumn.spec.ts:2` | comment | `/** * Regressão do drift de 'audit_logs' (ver prisma/migrations/20261011000000_*). * * A migration '20261004000300_add_audit_log_barbershop_id' criou a coluna c` |
 | `src/tests/integration/auditLogColumn.spec.ts:20` | test-title | `audit_logs: coluna de salão nomeada como o schema Prisma` |
 | `src/tests/integration/auditLogColumn.spec.ts:28` | test-title | `gravar um audit log pelo caminho real da aplicação funciona` |
@@ -11744,6 +12577,34 @@ Configuração OK.` |
 | `src/tests/integration/clientPets.spec.ts:112` | test-title | `isola por tenant: pet de outro salão não aparece nem pode ser atualizado` |
 | `src/tests/integration/clientPets.spec.ts:131` | test-title | `bloqueia papel que não é staff` |
 | `src/tests/integration/clientPets.spec.ts:138` | test-title | `remove o pet e a listagem fica vazia` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:2` | comment | `/** * Testes de CARACTERIZAÇÃO do módulo 'clients' (Fase 1, passo 2). * * Chamam CADA endpoint de 'clients.routes.ts' contra o Postgres real e gravam * o JSON d` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:54` | identifier | `item` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:108` | test-title | `caracterização — módulo clients (Postgres real, snapshots)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:150` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:171` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:204` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:207` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:210` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:213` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:257` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:262` | test-title | `GET /api/clients lista só o salão do contexto (200 + meta)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:271` | test-title | `GET /api/clients de outro salão (owner B) devolve só os clientes do B` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:280` | test-title | `GET /api/clients/:id devolve o cliente com pacotes e agenda vazios (200)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:299` | test-title | `GET /api/clients/:id inexistente → 404 (mensagem em PT)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:317` | test-title | `POST /api/clients com nome inválido → 400 Zod (PT)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:327` | test-title | `GET /api/clients/:id de outro salão → 403 de tenant (PT)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:350` | test-title | `GET /api/clients após o delete não devolve mais o removido` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:375` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:388` | test-title | `GET /api/clients/:id/procedures/latest devolve o último (200)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:426` | test-title | `GET /api/clients/:id/procedures após delete devolve lista vazia` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:445` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:468` | test-title | `POST /api/clients/:id/pets sem nome → 400 Zod (PT)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:497` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:520` | test-title | `POST /api/clients/:id/vehicles com placa inválida → 400 Zod (PT)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:560` | test-title | `POST /api/clients/:id/cases normaliza número CNJ (201, escritório)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:574` | property | `data` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:578` | test-title | `GET /api/clients/:id/cases lista (200, escritório)` |
+| `src/tests/integration/clientsCharacterization.integration.spec.ts:607` | test-title | `POST /api/clients/:id/cases com número inválido → 400 Zod (PT)` |
 | `src/tests/integration/clientVehicles.spec.ts:2` | comment | `/** * CRUD de veículos por cliente (MVP automotivo). * * Espelha 'clientPets.spec.ts': um teste real pega o que o mock não pega — * a tabela nova com RLS isola ` |
 | `src/tests/integration/clientVehicles.spec.ts:23` | test-title | `CRUD de veículos do cliente (Postgres real)` |
 | `src/tests/integration/clientVehicles.spec.ts:39` | property | `data` |
@@ -11983,6 +12844,8 @@ Configuração OK.` |
 | `src/tests/integration/monitoring.smoke.spec.ts:39` | comment | `// faltar são as dependências essenciais: Postgres, Redis e migrations.` |
 | `src/tests/integration/monitoring.smoke.spec.ts:50` | test-title | `GET /ready → 200 or 503 com checagens essenciais` |
 | `src/tests/integration/monitoring.smoke.spec.ts:65` | test-title | `GET /live → 200 sem dependências` |
+| `src/tests/integration/openapiContract.integration.spec.ts:2` | comment | `/** * Contrato OpenAPI (golden) — guarda-corpo das Fases 1+ do plano Clean * Architecture. * * Serializa o documento OpenAPI real da aplicação ('app.swagger()')` |
+| `src/tests/integration/openapiContract.integration.spec.ts:38` | comment | `/** Ordena chaves de objeto; arrays de primitivos em ordem estável. */` |
 | `src/tests/integration/petSnapshot.spec.ts:2` | comment | `/** * Snapshot de pet no agendamento e na fila (MVP petshop). * * O que só um teste real pega: 'resolvePetSnapshot' valida o pet contra o * tenant no Postgres (` |
 | `src/tests/integration/petSnapshot.spec.ts:16` | test-title | `snapshot de pet no agendamento/fila (Postgres real)` |
 | `src/tests/integration/petSnapshot.spec.ts:27` | property | `data` |
@@ -12076,6 +12939,97 @@ Configuração OK.` |
 | `src/tests/integration/routes.smoke.spec.ts:89` | test-title | `GET /api/queue sem token exige barbershopId → 400 sem query; 200 com id` |
 | `src/tests/integration/routes.smoke.spec.ts:123` | test-title | `POST /api/contact válido → 2xx` |
 | `src/tests/integration/routes.smoke.spec.ts:140` | test-title | `POST /api/auth/login inválido → 401` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:2` | comment | `/** * Integração do beacon de salão + relatório do dono (Postgres e Redis reais): * * - 'POST /api/ping' aceita o payload de atribuição e conta visita/visitante` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:44` | test-title | `beacon de salão e relatório do dono — HTTP real` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:81` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:89` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:97` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:109` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:121` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:134` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:146` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:159` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:172` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:185` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:196` | property | `data` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:296` | test-title | `conta a visita do salão e o relatório do dono reflete` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:378` | test-title | `ping de aba alimenta só a seção, sem somar visita nem visitante` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:413` | test-title | `descarta em silêncio ping incoerente, de salão inexistente ou de rota inválida` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:465` | test-title | `responde igual (204) para salão existente e inexistente — sem enumeração` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:484` | test-title | `trata tab fora da allowlist como ausente e ainda conta a visita` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:501` | test-title | `descarta o excedente da cota por IP sem quebrar o frontend` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:519` | test-title | `atribui o ping de slug à organização` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:532` | test-title | `separa o dia civil na virada (23h de um dia, 0h do dia seguinte)` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:581` | test-title | `exige autenticação e recusa quem não é o dono do salão` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:604` | test-title | `exige internal:traffic:read para o MASTER_ADMIN ler o relatório de um salão` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:625` | test-title | `mantém o acesso do OWNER independente de permissões internas` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:652` | test-title | `rejeita período inválido ou parâmetro extra na query` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:667` | test-title | `devolve listas vazias quando o salão nunca teve tráfego` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:684` | test-title | `não expõe o tráfego de outro salão nem hashes/identificadores` |
+| `src/tests/integration/salonTrafficBeacon.integration.spec.ts:749` | test-title | `mantém o relatório do dono sem o agregado de outra organização` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:2` | comment | `/** * Contrato HTTP do beacon e autorização do relatório: * - 204 em todos os casos, inclusive Privacy/robots/origin inválida; * - feature flag desligada não to` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:28` | test-title | `beacon de tráfego e relatório master — HTTP real` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:126` | test-title | `mantém o ingestion neutro, em text/plain, e sempre responde 204` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:165` | test-title | `descarta DNT, GPC, bots, painel master e origem não permitida` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:186` | test-title | `nunca persiste token ou manageToken e reduz o referrer ao host` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:225` | test-title | `deduplica visitante e sessão globais quando ele muda de área` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:251` | test-title | `usa X-Forwarded-For com TRUST_PROXY=1 para separar dois clientes do mesmo proxy` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:268` | test-title | `descarta o excedente da cota sem resposta de erro e sem nova contagem` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:283` | test-title | `compartilha a cota por IP entre instâncias da API` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:285` | identifier | `firstReplica` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:286` | identifier | `secondReplica` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:294` | test-title | `mantém a contagem de origens já registradas quando o limite diário é atingido` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:335` | test-title | `aplica o limite de origens atomicamente sob concorrência` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:382` | test-title | `consolida e mostra o dia civil corrente no relatório period=day` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:411` | test-title | `exige MASTER_ADMIN e internal:traffic:read, mantendo acesso default dos admins` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:416` | property | `data` |
+| `src/tests/integration/siteTrafficBeacon.integration.spec.ts:469` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:2` | comment | `/** * Provas de persistência do tráfego: * - consolidação idempotente com GREATEST e sinal de regressão/reset do Redis; * - atividade por usuário/dia deduplicad` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:57` | test-title | `persistência de tráfego — Postgres + Redis` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:138` | test-title | `preserva o maior valor no GREATEST e registra reset/regressão do Redis` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:214` | test-title | `persiste a linha agregada all e mantém a perda escopada por área` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:249` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:253` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:266` | test-title | `deduplica atividade por usuário/dia e conta usuários distintos no período` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:268` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:275` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:304` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:318` | test-title | `faz o backfill pós-boot por userId ou e-mail normalizado, limitado a seis meses` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:324` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:331` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:338` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:345` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:352` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:368` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:377` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:386` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:395` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:404` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:474` | test-title | `concede a nova permissão aos admins internos com lista explícita sem duplicar` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:476` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:485` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:494` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:524` | test-title | `aplica os limites civis de São Paulo e separa usuários removidos` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:531` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:539` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:548` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:560` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:567` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:574` | property | `data` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:593` | test-title | `withCronLock executa o tick uma única vez em N réplicas` |
+| `src/tests/integration/siteTrafficPersistence.integration.spec.ts:623` | test-title | `não concede privilégios a papel NOSUPERUSER/NOBYPASSRLS` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:2` | comment | `/** * Soft delete nos DOIS logins (senha e Google). * * 'User.deletedAt' é cortado em 'UserRepository.findByEmail' e barado * explicitamente nos dois use cases.` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:28` | comment | `/** Montada por partes (não vira literal detectável em scanners de segredo). */` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:29` | identifier | `SENHA` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:38` | property | `data` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:57` | test-title | `soft delete bloqueia login por senha e login Google` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:69` | test-title | `login por senha` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:70` | test-title | `usuário apagado → 401 (mesmo com active: true)` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:75` | property | `SENHA` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:82` | test-title | `usuário ativo sem deletedAt continua logando (controle)` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:87` | property | `SENHA` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:96` | test-title | `usuário apagado → 404 GOOGLE_ACCOUNT_NOT_FOUND` |
+| `src/tests/integration/softDeleteLogin.integration.spec.ts:116` | test-title | `usuário ativo sem deletedAt completa o login (controle)` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:2` | comment | `/** * Isolamento por salão nas listagens da Fase 2 (Postgres real, porta 5442). * * Dois salões (A e B) com dados próprios, criados **dentro de uma transação qu` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:22` | identifier | `buildFiadoListWhere` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:49` | identifier | `DIA` |
@@ -12286,6 +13240,22 @@ Configuração OK.` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:1723` | identifier | `textoSemControle` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:1727` | identifier | `textoSaudavel` |
 | `src/tests/integration/tenantIsolation.integration.spec.ts:1741` | identifier | `semFiltroDeSalao` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1756` | test-title | `isolamento por salão — adicionais (salon_addons / service_addon_links / appointment_addons)` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1757` | test-title | `B não lê, não edita, não vincula e não usa adicional de A` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1760` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1763` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1767` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1776` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1786` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1795` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1805` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1808` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1812` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1823` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1877` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1901` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1912` | property | `data` |
+| `src/tests/integration/tenantIsolation.integration.spec.ts:1929` | identifier | `semFiltro` |
 | `src/tests/integration/transactionGuardAtomicity.spec.ts:2` | comment | `/** * Guard atômico de 'prisma.$transaction' (caminho REAL, Postgres). * * Motivo: a extensão RLS ('prismaExtensions.ts') reroteia cada operação de model * para` |
 | `src/tests/integration/transactionGuardAtomicity.spec.ts:21` | test-title | `guard atômico de $transaction (Postgres real)` |
 | `src/tests/integration/transactionGuardAtomicity.spec.ts:28` | property | `data` |

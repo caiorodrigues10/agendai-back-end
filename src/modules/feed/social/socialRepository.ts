@@ -44,7 +44,7 @@ export class SocialRepository {
     });
   }
 
-  /** Galeria pública do perfil ("Fotos"): post_media marcadas com inGallery. */
+  /** Galeria pública do perfil (área "Publicações"): post_media marcadas com inGallery. */
   gallery(salonId: string) {
     return prisma.postMedia.findMany({
       where: { barbershopId: salonId, inGallery: true, barbershop: { active: true } },

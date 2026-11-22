@@ -8,7 +8,7 @@ import { ALLOWED_LOGO_MIME_TYPES, validateMagicBytes } from "@/shared/config/upl
 import { POST_MEDIA_MAX_BYTES } from "@/shared/constants/imageSpecs";
 import { listMediaQuerySchema, updateMediaBodySchema } from "../schemas/postsSchemas";
 
-/** Limite de fotos na galeria pública do salão (perfil "Fotos"). */
+/** Limite de fotos na galeria pública do salão (área "Publicações" do perfil). */
 export const GALLERY_MAX_PHOTOS = 30;
 
 /** Lado máximo preservado no upload (transformação de entrada do Cloudinary). */
@@ -55,7 +55,7 @@ function mapStorageError(err: unknown): never {
   throw new AppError("Não foi possível enviar a imagem ao servidor de fotos. Tente novamente.", 502);
 }
 
-/** Limite da galeria pública do salão (perfil "Fotos"), verificado antes do upload. */
+/** Limite da galeria pública do salão (área "Publicações"), verificado antes do upload. */
 async function assertGalleryCapacity(barbershopId: string) {
   const count = await prisma.postMedia.count({ where: { barbershopId, inGallery: true } });
   if (count >= GALLERY_MAX_PHOTOS) {
@@ -113,7 +113,7 @@ export class PostMediaController {
     } catch (err) {
       mapStorageError(err);
     }
-    // Toda foto enviada entra na galeria pública do perfil (aba "Fotos").
+    // Toda foto enviada entra na área "Publicações" do perfil público.
     const media = await prisma.postMedia.create({
       data: { barbershopId, uploadedById: request.user!.id, url: uploaded.publicUrl, objectName: uploaded.objectName, mimeType, size: buffer.byteLength, inGallery: true },
       select: mediaSelect,
