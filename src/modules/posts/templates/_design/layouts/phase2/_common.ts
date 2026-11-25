@@ -92,6 +92,86 @@ export function phase2ServiceMetrics(
   return { rowHeight: row, fontSize, height: count * row };
 }
 
+/**
+ * Métrica de uma lista com 1–4 serviços em qualquer formato.
+ *
+ * A lista usa a altura realmente disponível, respeitando um teto por linha.
+ * A fonte e o ícone crescem junto com a linha; sem serviço, o chamador não
+ * reserva nem cria o bloco.
+ */
+export function phase2SparseServiceMetrics(
+  ctx: DesignCtx,
+  count: number,
+  availableHeight: number,
+  opts: { minRowHeight?: number; maxRowHeight?: number } = {}
+): { rowHeight: number; fontSize: number; height: number; blockHeight: number } {
+  const base = phase2ServiceMetrics(ctx, count);
+  if (count < 1 || count > 4) {
+    return {
+      ...base,
+      blockHeight: count * base.rowHeight + 56,
+    };
+  }
+
+  const usableHeight = Math.max(0, availableHeight - 56);
+  const minRowHeight = Math.max(40, opts.minRowHeight ?? 48);
+  const maxRowHeight = Math.max(minRowHeight, opts.maxRowHeight ?? 120);
+  const rowHeight = Math.round(
+    Math.min(maxRowHeight, Math.max(minRowHeight, usableHeight / count)),
+  );
+  const scale = Math.max(1, ctx.textScale);
+  const maxBase = Math.max(20, Math.floor((rowHeight * 0.42) / scale));
+  const fontSize = Math.max(20, Math.min(34, maxBase));
+
+  return {
+    rowHeight,
+    fontSize,
+    height: count * rowHeight,
+    blockHeight: count * rowHeight + 56,
+  };
+}
+
+/**
+ * Métrica das listas esparsas em story.
+ *
+ * Com 1–4 serviços, a família precisa ocupar a altura útil disponível em vez
+ * de deixar um bloco minúsculo no meio da arte. A linha cresce, a fonte e o
+ * ícone Lucide acompanham esse crescimento e a lista permanece limitada pelo
+ * espaço real disponibilizado pelo layout.
+ */
+export function phase2SparseStoryServiceMetrics(
+  ctx: DesignCtx,
+  count: number,
+  availableHeight: number,
+  opts: { reservedHeight?: number; minRowHeight?: number; maxRowHeight?: number } = {}
+): { rowHeight: number; fontSize: number; height: number; blockHeight: number } {
+  const base = phase2ServiceMetrics(ctx, count);
+  if (ctx.format !== "story" || count < 1 || count > 4) {
+    return {
+      ...base,
+      blockHeight: count * base.rowHeight + 56,
+    };
+  }
+
+  const reservedHeight = Math.max(0, opts.reservedHeight ?? 0);
+  const usableHeight = Math.max(220, availableHeight - reservedHeight);
+  const minRowHeight = Math.max(64, opts.minRowHeight ?? 76);
+  const maxRowHeight = Math.max(minRowHeight, opts.maxRowHeight ?? 144);
+  const rowHeight = Math.round(
+    Math.min(maxRowHeight, Math.max(minRowHeight, (usableHeight - 56) / count))
+  );
+  const scale = Math.max(1, ctx.textScale);
+  const maxBase = Math.max(24, Math.floor((rowHeight * 0.42) / scale));
+  const fontSize = Math.max(24, Math.min(34, maxBase));
+
+  return {
+    rowHeight,
+    fontSize,
+    height: count * rowHeight,
+    blockHeight: count * rowHeight + 56,
+  };
+}
+
 /** Altura real ocupada pela validade depois de aplicar `textScale`. */
 export function phase2ValidityHeight(
   fontSize: number,

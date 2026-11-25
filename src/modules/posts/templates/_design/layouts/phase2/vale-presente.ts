@@ -12,6 +12,7 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
+import { phase2SparseServiceMetrics, phase2SparseStoryServiceMetrics } from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -29,6 +30,7 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
   const services = Array.isArray(data.services)
     ? data.services.filter((item) => Boolean(item?.name?.trim())).slice(0, 8)
     : [];
+  const sparseStory = ctx.format === "story" && services.length >= 1 && services.length <= 4;
   const has = {
     logo: ctx.visible("logo") !== false && Boolean(data.logoUrl?.trim() || data.businessName?.trim()),
     businessName: present(ctx, "businessName", data.businessName),
@@ -56,7 +58,7 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
   const cardX = g.margin;
   const cardY = Math.round(h * (ctx.format === "story" ? 0.08 : ctx.format === "portrait" ? 0.1 : 0.12));
   const cardW = g.contentW;
-  const cardH = Math.round(h * 0.46);
+  const cardH = Math.round(h * (sparseStory ? 0.52 : 0.46));
   const cardBottom = cardY + cardH;
   const radius = Math.round(w * 0.032);
   const padding = Math.round(w * 0.025);
@@ -220,7 +222,7 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
   const titleZoneBottom = validY !== undefined ? validY - Math.round(g.gap * 0.55) : cardBottom - padding;
   const titleZoneH = Math.max(0, titleZoneBottom - titleZoneTop);
   const titleH = has.headline ? Math.min(Math.round(h * 0.115), titleZoneH) : 0;
-  const titleY = hasPromo
+  const titleY = hasPromo && !sparseStory
     ? titleZoneTop
     : titleZoneTop + Math.max(0, Math.round((titleZoneH - titleH) / 2));
 
@@ -263,20 +265,51 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
   const detailsTop = cardBottom + g.gap;
   const detailsBottom = h - g.margin;
   const detailsGap = Math.round(g.gap * 0.8);
+  const detailsHeight = Math.max(0, detailsBottom - detailsTop);
   const servicesW = has.services ? Math.round(g.contentW * 0.58) : 0;
   const detailX = has.services ? g.margin + servicesW + detailsGap : g.margin;
   const detailW = has.services ? g.contentW - servicesW - detailsGap : g.contentW;
 
+  const taglineH = has.tagline ? Math.round(h * 0.045) : 0;
+  const ctaH = has.cta ? Math.round(h * 0.055) : 0;
+  const contactH = has.contacts ? Math.round(h * 0.05) : 0;
+  const blocks: AnchorBlock[] = [];
+  if (has.contacts) blocks.push({ key: "contacts", h: contactH, gap: g.gap });
+  if (has.cta) blocks.push({ key: "cta", h: ctaH, gap: g.gap });
+  if (has.tagline) blocks.push({ key: "tagline", h: taglineH, gap: g.gap });
+  const anchors = anchorUp(detailsBottom, blocks);
+
   if (has.services) {
-    const serviceRowH = Math.max(32, Math.round(w * 0.03));
+    let serviceRowH = Math.max(32, Math.round(w * 0.03));
+    let serviceFontSize = Math.max(12, serviceRowH / (ctx.textScale * 1.55));
+    let servicesY = detailsTop;
+    if (sparseStory) {
+      const maxRowHeight =
+        services.length === 1 ? 360 : services.length === 2 ? 300 : services.length === 3 ? 220 : 180;
+      const metrics = phase2SparseStoryServiceMetrics(ctx, services.length, detailsHeight, {
+        minRowHeight: 80,
+        maxRowHeight,
+      });
+      serviceRowH = metrics.rowHeight;
+      serviceFontSize = metrics.fontSize;
+      servicesY = detailsTop + Math.max(0, Math.round((detailsHeight - metrics.blockHeight) / 2));
+    } else if (ctx.format === "square" && services.length >= 1 && services.length <= 4) {
+      const maxRowHeights = [120, 80, 56, 40];
+      const metrics = phase2SparseServiceMetrics(ctx, services.length, detailsHeight, {
+        minRowHeight: 40,
+        maxRowHeight: maxRowHeights[services.length - 1]!,
+      });
+      serviceRowH = metrics.rowHeight;
+      serviceFontSize = metrics.fontSize;
+    }
     const servicesNode = servicesList(ctx, {
       id: "services",
       items: services,
       x: g.margin,
-      y: detailsTop,
+      y: servicesY,
       w: servicesW,
       rowHeight: serviceRowH,
-      fontSize: Math.max(12, serviceRowH / (ctx.textScale * 1.55)),
+      fontSize: serviceFontSize,
       panel: true,
       background: ctx.colors.panel,
       color: ctx.colors.text,
@@ -288,15 +321,6 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
     });
     if (servicesNode) nodes.push(servicesNode);
   }
-
-  const taglineH = has.tagline ? Math.round(h * 0.045) : 0;
-  const ctaH = has.cta ? Math.round(h * 0.055) : 0;
-  const contactH = has.contacts ? Math.round(h * 0.05) : 0;
-  const blocks: AnchorBlock[] = [];
-  if (has.contacts) blocks.push({ key: "contacts", h: contactH, gap: g.gap });
-  if (has.cta) blocks.push({ key: "cta", h: ctaH, gap: g.gap });
-  if (has.tagline) blocks.push({ key: "tagline", h: taglineH, gap: g.gap });
-  const anchors = anchorUp(detailsBottom, blocks);
 
   if (has.tagline) {
     const taglineNode = text(ctx, {

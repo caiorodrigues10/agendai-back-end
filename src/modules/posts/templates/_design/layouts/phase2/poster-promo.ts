@@ -13,6 +13,7 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
+import { phase2SparseStoryServiceMetrics } from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -127,24 +128,82 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
     if (qrNode) nodes.push(qrNode);
   }
 
-  // ── Área visual da oferta ────────────────────────────────────────────────
+  // ── Pilha inferior + área visual da oferta ───────────────────────────────
+  // A pilha é calculada antes da oferta para que a área útil do story possa
+  // ser distribuída entre a circle e a lista, sem deixar um vazio central.
+  const contactH = Math.round(h * (ctx.format === "story" ? 0.055 : 0.05));
+  const ctaH = Math.round(h * (ctx.format === "story" ? 0.065 : 0.06));
+  const validH = Math.round(h * (ctx.format === "story" ? 0.045 : 0.04));
+  const taglineH = Math.round(h * (ctx.format === "story" ? 0.05 : 0.045));
+
+  const blocks: AnchorBlock[] = [];
+  if (has.contacts) blocks.push({ key: "contacts", h: contactH, gap: g.gap });
+  if (has.cta) blocks.push({ key: "cta", h: ctaH, gap: g.gap });
+  if (has.validUntil) blocks.push({ key: "validUntil", h: validH, gap: g.gap });
+  if (has.tagline) blocks.push({ key: "tagline", h: taglineH, gap: g.gap });
+  const bottom = h - g.margin;
+  const anchors = anchorUp(bottom, blocks);
+  const lowerTop = blocks.length ? Math.min(...Object.values(anchors)) : bottom;
+
   const visualTop = headerY + headerH + g.gap;
   const visualGap = Math.round(g.gap * 0.75);
-  const circleSize = Math.min(Math.round(h * 0.28), Math.round(g.contentW * 0.42));
   const hasCircle = hasPromo || has.headline;
-  const serviceRowH = Math.max(32, Math.round(w * 0.03));
+  const sparseStory =
+    ctx.format === "story" && has.services && services.length >= 1 && services.length <= 4;
+  const titleH = hasPromo && has.headline
+    ? Math.round(h * (sparseStory ? 0.105 : ctx.format === "story" ? 0.115 : 0.085))
+    : 0;
+  const availableVisualH = Math.max(240, lowerTop - g.gap - visualTop);
+
+  // No story sparse, a oferta ocupa o topo da área livre e a lista de serviços
+  // usa toda a largura abaixo dela. Isso evita a coluna estreita que deixava
+  // a maior parte do story vazia nos formatos de 1–4 serviços.
+  let circleSize = Math.min(
+    Math.round(h * 0.28),
+    Math.round(g.contentW * (sparseStory ? 0.38 : 0.42))
+  );
+  if (sparseStory) {
+    circleSize = Math.min(
+      Math.round(availableVisualH * 0.4),
+      Math.round(g.contentW * 0.38)
+    );
+  }
+
+  const offerH = hasCircle ? Math.max(circleSize, titleH) : 0;
+  const servicesAvailableH = sparseStory
+    ? Math.max(220, availableVisualH - offerH - visualGap)
+    : availableVisualH;
+  let serviceRowH = Math.max(32, Math.round(w * 0.03));
+  let serviceFontSize = Math.max(12, serviceRowH / (ctx.textScale * 1.55));
+  if (sparseStory && has.services) {
+    const maxRowHeight =
+      services.length === 1 ? 360 : services.length === 2 ? 300 : services.length === 3 ? 220 : 180;
+    const metrics = phase2SparseStoryServiceMetrics(ctx, services.length, servicesAvailableH, {
+      minRowHeight: 76,
+      maxRowHeight,
+    });
+    serviceRowH = metrics.rowHeight;
+    serviceFontSize = metrics.fontSize;
+  }
+
   const servicesH = has.services
     ? servicesListHeight(services.length, { rowHeight: serviceRowH, panel: true })
     : 0;
-  const titleH = hasPromo && has.headline ? Math.round(h * 0.085) : 0;
   const rightH = (hasPromo && has.headline ? titleH : 0) + servicesH + (titleH && servicesH ? visualGap : 0);
-  const visualH = hasCircle ? Math.max(circleSize, rightH) : servicesH;
+  const visualH = sparseStory
+    ? offerH + (servicesH ? visualGap + servicesH : 0)
+    : hasCircle
+      ? Math.max(circleSize, rightH)
+      : servicesH;
+  const visualY = sparseStory
+    ? visualTop + Math.max(0, Math.round((availableVisualH - visualH) / 2))
+    : visualTop;
 
   if (visualH > 0) {
     const visualSurface = shape(ctx, {
       id: "poster-visual-surface",
       x: g.margin,
-      y: visualTop,
+      y: visualY,
       w: g.contentW,
       h: visualH,
       background: ctx.colors.panel,
@@ -159,7 +218,9 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
 
   if (hasCircle) {
     const circleX = g.margin;
-    const circleY = visualTop + Math.round((visualH - circleSize) / 2);
+    const circleY = sparseStory
+      ? visualY
+      : visualTop + Math.round((visualH - circleSize) / 2);
     nodes.push(
       shape(ctx, {
         id: hasPromo ? "promo-surface" : "headline-surface",
@@ -220,7 +281,7 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
       value: data.headline,
       highlight: data.highlight,
       x: rightX,
-      y: visualTop,
+      y: visualY,
       w: rightW,
       h: titleH,
       fontSize: Math.round(w * 0.07),
@@ -238,11 +299,13 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
     const servicesNode = servicesList(ctx, {
       id: "services",
       items: services,
-      x: rightX,
-      y: visualTop + (hasPromo && has.headline ? titleH + visualGap : 0),
-      w: rightW,
+      x: sparseStory ? g.margin : rightX,
+      y: sparseStory
+        ? visualY + offerH + visualGap
+        : visualTop + (hasPromo && has.headline ? titleH + visualGap : 0),
+      w: sparseStory ? g.contentW : rightW,
       rowHeight: serviceRowH,
-      fontSize: Math.max(12, serviceRowH / (ctx.textScale * 1.55)),
+      fontSize: serviceFontSize,
       panel: true,
       background: ctx.colors.panel,
       color: ctx.colors.text,
@@ -256,19 +319,6 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
   }
 
   // ── Pilha inferior ────────────────────────────────────────────────────────
-  const contactH = Math.round(h * (ctx.format === "story" ? 0.055 : 0.05));
-  const ctaH = Math.round(h * (ctx.format === "story" ? 0.065 : 0.06));
-  const validH = Math.round(h * (ctx.format === "story" ? 0.045 : 0.04));
-  const taglineH = Math.round(h * (ctx.format === "story" ? 0.05 : 0.045));
-
-  const blocks: AnchorBlock[] = [];
-  if (has.contacts) blocks.push({ key: "contacts", h: contactH, gap: g.gap });
-  if (has.cta) blocks.push({ key: "cta", h: ctaH, gap: g.gap });
-  if (has.validUntil) blocks.push({ key: "validUntil", h: validH, gap: g.gap });
-  if (has.tagline) blocks.push({ key: "tagline", h: taglineH, gap: g.gap });
-  const bottom = h - g.margin;
-  const anchors = anchorUp(bottom, blocks);
-
   if (has.contacts) {
     const parts = [data.whatsapp, data.instagram, data.address].filter(
       (part): part is string => Boolean(part?.trim())

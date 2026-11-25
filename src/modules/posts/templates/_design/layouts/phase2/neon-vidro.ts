@@ -12,6 +12,7 @@ import {
   validUntil,
 } from "../../primitives";
 import { geoFor, motifNodes, photoLayers, present, vectorLayer } from "../kit";
+import { phase2SparseServiceMetrics, phase2SparseStoryServiceMetrics } from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -116,7 +117,12 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
   // ── Corpo em colunas ─────────────────────────────────────────────────────
   const mainTop = headerY + headerH + g.gap;
   const columnGap = Math.round(g.gap * 0.8);
-  const leftW = has.services ? Math.round(g.contentW * 0.58) : g.contentW;
+  // Em story, uma lista com 1–4 serviços ocupa a largura inteira abaixo do
+  // conteúdo textual. A coluna estreita do formato quadrado/vertical deixa
+  // uma faixa vertical vazia mesmo quando os serviços presentes são poucos.
+  const sparseStory =
+    ctx.format === "story" && has.services && services.length >= 1 && services.length <= 4;
+  const leftW = has.services && !sparseStory ? Math.round(g.contentW * 0.58) : g.contentW;
   const rightX = g.margin + leftW + columnGap;
   const rightW = g.contentW - leftW - columnGap;
 
@@ -206,18 +212,50 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
       lineHeight: 1.05,
     });
     if (promoNode) nodes.push(promoNode);
+    if (sparseStory) cursor += promoH + Math.round(g.gap * 0.55);
   }
 
   if (has.services) {
-    const serviceRowH = Math.max(32, Math.round(w * 0.03));
+    let serviceRowH = Math.max(32, Math.round(w * 0.03));
+    let serviceFontSize = Math.max(12, serviceRowH / (ctx.textScale * 1.55));
+    let servicesX = rightX;
+    let servicesY = mainTop;
+    let servicesW = rightW;
+
+    if (sparseStory) {
+      const availableHeight = Math.max(0, bodyLimit - cursor);
+      const maxRowHeight =
+        services.length === 1 ? 360 : services.length === 2 ? 300 : services.length === 3 ? 220 : 180;
+      const metrics = phase2SparseStoryServiceMetrics(ctx, services.length, availableHeight, {
+        minRowHeight: 84,
+        maxRowHeight,
+      });
+      serviceRowH = metrics.rowHeight;
+      serviceFontSize = metrics.fontSize;
+      servicesX = g.margin;
+      servicesY = cursor;
+      servicesW = g.contentW;
+    } else if (services.length >= 1 && services.length <= 4) {
+      const maxRowHeights =
+        ctx.format === "portrait" ? [180, 100, 80, 80] : [200, 110, 80, 68];
+      const metrics = phase2SparseServiceMetrics(
+        ctx,
+        services.length,
+        bodyLimit - mainTop,
+        { minRowHeight: 44, maxRowHeight: maxRowHeights[services.length - 1]! },
+      );
+      serviceRowH = metrics.rowHeight;
+      serviceFontSize = metrics.fontSize;
+    }
+
     const servicesNode = servicesList(ctx, {
       id: "services",
       items: services,
-      x: rightX,
-      y: mainTop,
-      w: rightW,
+      x: servicesX,
+      y: servicesY,
+      w: servicesW,
       rowHeight: serviceRowH,
-      fontSize: Math.max(12, serviceRowH / (ctx.textScale * 1.55)),
+      fontSize: serviceFontSize,
       panel: true,
       background: withAlpha(ctx.colors.panel, 0.58),
       color: ctx.colors.text,

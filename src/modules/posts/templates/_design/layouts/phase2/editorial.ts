@@ -13,6 +13,7 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
+import { phase2SparseServiceMetrics } from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -248,7 +249,25 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
   }
 
   if (has.services) {
-    const serviceRowH = Math.max(30, Math.round(w * 0.028));
+    let serviceRowH = Math.max(30, Math.round(w * 0.028));
+    let serviceFontSize = Math.max(12, serviceRowH / (ctx.textScale * 1.55));
+    if (services.length >= 1 && services.length <= 4) {
+      const maxRowHeights =
+        ctx.format === "story"
+          ? [220, 160, 150, 160]
+          : ctx.format === "portrait"
+            ? [180, 120, 100, 90]
+            : [140, 92, 72, 72];
+      const maxRowHeight = maxRowHeights[services.length - 1]!;
+      const metrics = phase2SparseServiceMetrics(
+        ctx,
+        services.length,
+        bodyLimit - contentTop,
+        { minRowHeight: 44, maxRowHeight },
+      );
+      serviceRowH = metrics.rowHeight;
+      serviceFontSize = metrics.fontSize;
+    }
     const servicesNode = servicesList(ctx, {
       id: "services",
       items: services,
@@ -256,7 +275,7 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
       y: contentTop,
       w: rightW,
       rowHeight: serviceRowH,
-      fontSize: Math.max(12, serviceRowH / (ctx.textScale * 1.55)),
+      fontSize: serviceFontSize,
       panel: true,
       background: ctx.colors.panel,
       color: ctx.colors.text,
