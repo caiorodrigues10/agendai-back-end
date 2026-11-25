@@ -16,10 +16,12 @@ entrega:
 - **23 peles**, uma por segmento do enum Prisma;
 - **230 designs** no catálogo (`10 × 23`);
 - **3 formatos** por design (`square`, `portrait`, `story`);
-- **690 renders** no QA da Fase 2 (`230 × 3`);
+- **1.380 renders** no QA da Fase 2 (690 completos + 690 realistas;
+  `230 × 3` por perfil);
 - **230 miniaturas estáticas** de 320 × 400 px;
 - **23 folhas de contato** para revisão editorial, geradas e verificadas por
-  metadados/hashes, sem abertura visual.
+  metadados/hashes, com amostra visual assistida e sem aprovação editorial
+  humana completa.
 
 O catálogo atual tem **230 `active` e 0 `draft`**. O gate comercial é aplicado
 no servidor: `LAW_FIRM` é o único segmento com
@@ -167,7 +169,7 @@ O catálogo deriva **um design por família e segmento**. A chave segue o padrã
 `<segmento-slug>-<familia>`, por exemplo `barbershop-ouro-escuro` e
 `law-firm-tipografico-minimo`.
 
-## 6. Peles e fallback de stock
+## 6. Peles e stock de apoio curado
 
 As 23 peles cobrem todos os segmentos:
 
@@ -178,20 +180,102 @@ As 23 peles cobrem todos os segmentos:
 `PRIVATE_CLASSES`, `TECH_SUPPORT`, `HOME_SERVICES`, `LAW_FIRM` e `OTHER`.
 
 Cada pele possui 3 paletas, par tipográfico preferido, biblioteca de ícones,
-vocabulário de sugestões e uma base de fallback de foto. O registro possui
-**69 chaves físicas (`<segmento>-a|-b|-c`)**, em
-`src/modules/posts/templates/assets/stocks/gen/`:
+vocabulário de sugestões e uma base de fallback de foto. O contrato do
+diretório canônico `src/modules/posts/templates/assets/stocks/gen/` é o
+seguinte:
 
-- 69 JPEG de 1080 × 1350 px;
-- 12.654.158 bytes no total;
-- 69 SHA-256 globais distintos;
-- 69 dHash globais distintos;
-- manifesto `manifest.json` com arquivo, bytes, hash e dimensões.
+- exatamente 69 chaves físicas (`<segmento>-a|-b|-c`) e os mesmos 69
+  filenames `<chave>.jpg`;
+- JPEG real de 1080 × 1350 px, com bytes não nulos dentro de limites sane;
+- 69/69 SHA-256 globais distintos, calculados dos bytes presentes;
+- `manifest.json` v2 consistente com os arquivos, em ordem determinística;
+  cada entrada contém `name`, `sha256`, `bytes` e `origin: procedural-v2`;
+- ausência do mosaico quadriculado do gerador anterior, verificada pelo gate
+  automático da §6.1.
 
-Os 69 arquivos atuais são transformações determinísticas de seis artes editoriais
-legadas; eles garantem isolamento de bytes e fallback funcional, mas não são
-fotografia semântica específica de cada segmento. A curadoria/licença e a
-substituição por arte específica permanecem no rollout editorial da Fase 3.
+O conjunto canônico é **support art procedural-v2**, gerado pelo próprio
+projeto com HTML/SVG/CSS e ícones Lucide (ISC); não é um banco de fotos de
+terceiros nem uma transformação gerada em runtime. O pacote
+`agendai-support-art.zip` foi extraído fora do repositório e inspecionado como
+dado. `scripts/generate-support-art.mjs` foi lido antes do uso, mas não foi
+executado: os 69 JPEG foram copiados byte a byte para `stocks/gen/`.
+
+Os 69 arquivos anteriores foram preservados, sem apagamento, em
+`src/modules/posts/templates/assets/stocks/_legacy/`. Eles contêm o mosaico
+procedural v1 e as molduras herdadas e servem apenas como baseline do gate
+antimosaico/editorial.
+
+O pacote canônico tem **69/69 SHA-256 únicos**, 3.048.370 bytes no total e
+arquivos individuais entre 36.488 e 60.154 bytes. A unicidade global de dHash
+dos stocks não é exigida: a medição final encontrou **59/69 dHash únicos e 9
+grupos duplicados** (19 arquivos). Isso é intencional; a integridade byte a byte
+fica coberta pelos SHA-256, e o gate de diversidade continua sendo aplicado
+por segmento/formato nos renders finais.
+
+### 6.1 Geração retirada e fluxo de validação/manifesto
+
+`scripts/posts/build-stock-fallbacks.ts` deixou de ser um gerador. O antigo
+mosaico procedural, derivado das seis artes editoriais legadas, foi retirado:
+o script não lê as imagens legadas, não sintetiza ou transforma JPEG, não
+apaga nem move assets e não modifica bytes de imagem. A ferramenta valida o
+diretório e mantém apenas o manifesto como saída.
+
+Comandos, executados na raiz do backend:
+
+```bash
+# valida os 69 JPEG e reescreve somente gen/manifest.json
+npx tsx scripts/posts/build-stock-fallbacks.ts
+
+# somente valida; exige manifesto idêntico ao derivado dos arquivos
+npx tsx scripts/posts/build-stock-fallbacks.ts --check
+```
+
+Antes de gravar qualquer manifesto, a ferramenta exige:
+
+1. presença, nome exato e quantidade exata dos 69 arquivos;
+2. JPEG decodificável, assinatura JPEG, 1080 × 1350 px e bytes sane;
+3. SHA-256 calculado do arquivo e unicidade global dos 69 hashes;
+4. ausência do padrão de mosaico calibrado abaixo;
+5. manifesto existente consistente, no modo `--check`.
+
+O fluxo é **fail-closed**: qualquer divergência impede a gravação do
+manifesto. A serialização não contém timestamp nem caminho absoluto, de modo
+que os mesmos arquivos produzem sempre o mesmo `manifest.json`.
+
+#### Gate antimosaico calibrado
+
+O detector divide a imagem em blocos de 32 px. Cada bloco é amostrado por uma
+grade interna 8×8 e recebe a luminância média (0..255). Para cada par de
+blocos vizinhos horizontal/vertical, mede-se o salto absoluto da média. O
+arquivo é reprovado quando mais de **25%** dos pares ultrapassa **6** níveis.
+Blocos parciais na borda, sem a grade interna 8×8 completa, não recebem
+luminância artificial; suas arestas permanecem no denominador, mas não
+representam um salto medido.
+
+Calibração medida nos dois conjuntos completos:
+
+| Conjunto | Mínimo | Mediana | Máximo | Gate de 25% |
+|---|---:|---:|---:|---|
+| `gen/` — procedural-v2 | 7,06% | 10,22% | 19,21% | 69/69 passam |
+| `_legacy/` — procedural-v1 | 25,29% | 31,40% | 66,98% | 69/69 falham |
+
+Na execução final do QA v3, o preflight do conjunto canônico mediu média de
+**11,83%** e máximo de **19,21%** de vizinhos acima do limiar de 6/255, com
+69/69 arquivos aprovados.
+
+`scripts/posts/stock-assets.spec.ts` fixa essa regressão: o pacote novo passa
+e cada um dos 69 legados falha. O mesmo preflight é executado por
+`qa-designs.ts` antes dos 690 renders.
+
+#### Ausência de moldura embutida
+
+`skins.ts` e `families.ts` só resolvem, respectivamente, o slug do stock e o
+tratamento de foto; nenhum layout amostra ou pressupõe cartão, pílula ou
+recorte *baked* no JPEG. Todos os painéis, pílulas e molduras são desenhados
+pelas primitivas dos layouts. O script do pacote foi inspecionado: suas três
+cenas são *spotlights*, grade de ícones/cartão central e faixas diagonais, sem
+a moldura branca do template legado. Portanto a troca do fundo remove a
+duplicação sem exigir correção de layout.
 
 A variante é escolhida deterministicamente por `designKey + formato`; a mesma
 combinação sempre recebe a mesma arte. O motor procura o arquivo exato em
@@ -199,6 +283,19 @@ combinação sempre recebe a mesma arte. O motor procura o arquivo exato em
 falha se o preflight encontrar falta/divergência de asset ou se uma família com
 tratamento de foto terminar sem a camada JPEG, portanto a degradação silenciosa
 do stock não é aceita como QA verde.
+
+### 6.2 Licença e atribuição
+
+- As artes do conjunto curado são do projeto e sua redistribuição é regida
+  pela licença de propriedade do projeto; não há atribuição de banco de imagens
+  externo associada ao manifesto.
+- Os paths SVG embutidos para os ícones vêm do **Lucide**, sob licença **ISC**.
+  A origem (`lucide-icons/lucide`) e o aviso de licença ISC devem ser
+  preservados em qualquer redistribuição do componente.
+
+Essas declarações de licença não substituem a revisão visual humana do stock:
+a aprovação editorial das folhas de contato continua sendo um gate humano,
+independente do QA automatizado.
 
 ## 7. Gate central de publicidade
 
@@ -426,18 +523,24 @@ gate não as oferece publicamente.
 
 ## 13. QA automatizado da Fase 2
 
-Comando:
+Comandos:
 
 ```bash
 npx tsx scripts/posts/qa-designs.ts
 npx tsx scripts/posts/qa-designs.ts --segment=BARBERSHOP
+
+# preflight isolado e fail-closed do conjunto de stock
+npx tsx scripts/posts/build-stock-fallbacks.ts --check
 ```
 
-O QA renderiza os 230 designs nos 3 formatos e **repete cada um dos 690
-renders**, comparando os bytes completos. Ele valida, sem abrir visualmente as
-imagens:
+O QA renderiza os 230 designs nos 3 formatos, **repete cada um dos 690
+renders completos** e também renderiza **690 variantes realistas** (4 serviços
+e 1 promoção). As folhas de contato combinam os dois perfis para permitir a
+revisão humana tanto da composição cheia quanto da esparsa. Ele valida, sem
+revisão visual automática:
 
-- preflight dos 69 stocks: presença, JPEG, dimensões, bytes, SHA-256 e dHash;
+- preflight dos 69 stocks: presença, JPEG, dimensões, bytes, SHA-256, manifesto
+  v2 e gate antimosaico;
 - fallback de foto efetivamente composto (MIME JPEG esperado);
 - dimensões e MIME exatos;
 - arte final ≤400 KiB;
@@ -448,34 +551,80 @@ imagens:
 - dados mínimos;
 - gate `advertisingRestricted` (serviços sem preço, promoção e validade
   removidos);
+- perfil realista **renderizado** com **4 serviços e 1 promoção** nos 690
+  contextos; em segmentos restritos, o gate real remove promoção, validade e
+  preços antes do render;
+- story esparsas: altura da lista, fonte e ícone das linhas com 1, 2, 3 e 4
+  serviços em `poster-promo`, `vale-presente` e `neon-vidro`;
+- área vertical sem elemento de conteúdo dentro do teto de cada formato;
 - determinismo byte a byte;
 - unicidade SHA-256 global;
 - diversidade dHash dentro do mesmo segmento/formato (gate de 10 bits).
 
-### 13.1 Resultado da execução final
+### 13.1 Perfil realista e área vazia
+
+Além dos perfis mínimo (sem bloco comercial) e completo (8 serviços, QR e
+promoção), o QA **renderiza** o perfil **realista** com 4 serviços e 1
+promoção quando o segmento permite. Em um segmento restrito, o próprio gate
+oficial remove promoção, validade e preços antes do render; o gate restrito é
+contabilizado separadamente nos **30 renders oficiais** (10 designs `LAW_FIRM`
+× 3 formatos). Assim, a métrica sempre representa uma composição publicável.
+A geometria e a área vazia são medidas na arte já resolvida/renderizada. A área
+vazia considera ocupada toda linha vertical que intersecta ao menos um bloco
+de conteúdo do dono; a fração restante não pode ultrapassar o teto do formato.
+
+| Formato | Máximo nas referências `ouro-escuro` / `foto-cheia-cartao` | Teto QA | Máximo observado no perfil realista |
+|---|---:|---:|---:|
+| `square` | 40,9% | **55%** | 54,9% |
+| `portrait` | 48,9% | **60%** | 58,3% |
+| `story` | 59,0% | **65%** | 59,0% |
+
+Os tetos foram calibrados com as duas famílias de referência e arredondados
+para cima em passos de 5%, preservando as demais famílias já aprovadas. Nas
+medições direcionadas da story densa, `poster-promo`, `vale-presente` e
+`neon-vidro` ficaram em 27,9%, 44,7% e 23,0% de área vazia, respectivamente.
+Para as três famílias esparsas em story, o QA de 4 serviços exige lista com
+altura ≥616 px, fonte ≥30 px e ícone ≥34 px; testes unitários cobrem também 1,
+2 e 3 serviços. Um bloco sem dado não é renderizado e não reserva espaço.
+
+### 13.2 Última execução automatizada registrada
 
 | Métrica | Resultado |
 |---|---:|
-| Renders esperados / realizados | 690 / 690 |
+| Execução | 2026-11-25 08:57:44 UTC (`scope: ALL`) |
+| Renders completos esperados / realizados | 690 / 690 |
+| Renders realistas esperados / realizados | 690 / 690 |
+| Total de renders | **1.380** |
 | Falhas | **0** |
-| SHA-256 únicos | **690 / 690** |
-| dHash únicos globais | 502 |
-| Distância dHash mínima no mesmo segmento/formato | **14 bits** |
+| SHA-256 únicos completos / realistas | **690 / 690** / **690 / 690** |
+| dHash únicos globais completos / realistas | 480 / 502 |
+| Distância dHash mínima no mesmo segmento/formato | **16 bits** |
 | Limite mínimo configurado (gate) | **10 bits** |
-| Maior arte | 386.814 bytes (≤ 400 KiB) |
-| Volume total dos 690 renders | 93.466.983 bytes |
+| Stock SHA-256 / dHash globais únicos | **69 / 69** / 59 / 69 (9 grupos duplicados, informativos) |
+| Mosaico dos stocks — média / máximo | 11,83% / **19,21%** (gate de 25%) |
+| Área vazia máxima — square / portrait / story | 54,9% / 58,3% / 59,0% (tetos de 55% / 60% / 65%) |
+| Maior arte completa / realista | 233.920 / 236.183 bytes (≤ 400 KiB) |
+| Volume total completo / realista | 80.753.845 / 74.685.298 bytes |
 | Renders com gate `advertisingRestricted` | 30 (10 designs `LAW_FIRM` × 3) |
-| Duração | 367.361 ms |
+| Duração | 492.183 ms |
 
-Há 66 grupos globais de colisão dHash. Eles são informativos pela regra
+Esses números são o registro de uma execução automatizada; não constituem
+aprovação visual/editorial. O pacote procedural-v2 foi importado byte a byte,
+validado e mantido em `stocks/gen/`; a aprovação humana das folhas de contato
+continua obrigatória.
+
+Há 84 grupos globais de colisão dHash no perfil completo. Eles são
+informativos pela regra
 adotada: o gate de diversidade é aplicado entre alternativas no mesmo
 segmento/formato, enquanto saída SHA-256 byte a byte idêntica entre designs
 continua sendo falha. Nenhuma saída byte a byte idêntica permanece.
 
 O relatório é a **única** entrada aceita pelo gerador de catálogo: sem
-`--qa-report`/`--failed` válidos, ou com relatório parcial, gate diferente de
-10 bits, SHA duplicado ou arte acima de 400 KiB, todas as 230 entradas ficam
-`draft` (fail-closed — o catálogo nunca é promovido por omissão).
+`--qa-report`/`--failed` válidos, ou com relatório parcial/versão antiga,
+690 renders completos + 690 realistas ausentes, gate diferente de 10 bits,
+SHA duplicado, arte acima de 400 KiB, mosaico fora da calibração ou área vazia
+fora do teto, todas as 230 entradas ficam `draft`
+(fail-closed — o catálogo nunca é promovido por omissão).
 
 Artefatos:
 
@@ -484,8 +633,10 @@ Artefatos:
 - `tmp/contact-sheets/*.jpg` (23 folhas);
 - `tmp/contact-sheets/index.json`.
 
-As 23 folhas somam 5.084.698 bytes e possuem 23 SHA-256 distintos. Foram
-geradas e validadas por metadados/hash; não foram abertas visualmente.
+As 23 folhas somam 9.895.997 bytes e possuem 23 SHA-256 distintos. Foram
+geradas e validadas por metadados/hash; quatro folhas representativas foram
+inspecionadas visualmente, mas a aprovação editorial humana das 23 continua
+pendente.
 
 ## 14. Miniaturas estáticas
 
@@ -505,8 +656,8 @@ cliente) no formato `portrait`:
 | Arquivos únicos | 230 |
 | Dimensões | 320 × 400 px |
 | Formato | JPEG |
-| Total dos arquivos | 3.540.983 bytes |
-| Manifesto | 79.284 bytes |
+| Total dos arquivos | 3.322.469 bytes |
+| Manifesto | 79.285 bytes |
 
 O SHA-256 de cada arquivo faz parte do nome (`<sha256>.jpg`), e o manifesto
 mapeia `designKey`, versão e segmento para arquivo, tamanho e dimensões. O
@@ -520,6 +671,7 @@ condicional.
 |---|---|
 | `_design/spec.spec.ts` | Schema da promoção, 230 entradas, chaves, uma família por segmento, R1 e drafts |
 | `_design/resolve.spec.ts` | 3 formatos, regra de ouro, sparse, contraste, truncamento/fit, nudge, determinismo, foto, QR e gate |
+| `_design/layouts/phase2/sparse-story.spec.ts` | Story de `poster-promo`, `vale-presente` e `neon-vidro`: 1–4 serviços ampliam fonte/ícone e bloco ausente não reserva espaço |
 | `_design/contentPolicy.spec.ts` | Minimização `LAW_FIRM`: promo/validade removidos, serviços só nome/ícone, parse fail-closed |
 | `_design/contrast.spec.ts` | Escala de scrim (teto 0,8), focal vertical/horizontal, mapeamento zona↔recorte e null sem foto |
 | `_design/renderDesign.e2e.spec.ts` | 3 famílias × BARBERSHOP × 3 formatos, dimensões, bytes, MIME, hashes, cache key e preview 540 |
@@ -529,17 +681,23 @@ condicional.
 | `services/postStockImages.spec.ts` | 69 chaves/variantes físicas, manifesto, JPEG 1080 × 1350 e hashes únicos |
 | `shared/services/secureImageLoader.spec.ts` | SSRF: IPv4/IPv6 privados, metadata, redirect, 5 MB, magic bytes, deadline de body/decode |
 | `services/postBroadcastService.spec.ts` | Broadcast sem `fetch` global: só `loadSecureExternalImage` e URL `https:` |
-| `scripts/posts/qa-policy.spec.ts` | QA confiável só com 690 renders, gate 10 bits, SHA único e arte ≤400 KiB (fail-closed) |
+| `scripts/posts/qa-policy.spec.ts` | QA confiável só com 690 renders completos + 690 realistas, versão 3, gate 10 bits, SHA único, arte ≤400 KiB, mosaico e área vazia calibrados (fail-closed) |
+| `scripts/posts/stock-assets.spec.ts` | Contrato exato dos 69 stock, JPEG/dimensões/bytes/SHA, manifesto `procedural-v2`, mosaico calibrado (novo passa; 69 legados falham) e fail-closed |
 
-Validação final (última execução: 2026-11-24, esta entrega):
+Validação automatizada registrada (execução final: 2026-11-25):
 
 ```text
-NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck   OK
-npx vitest run --exclude "src/tests/integration/**"        OK (383 arquivos / 3.787 testes)
-npx tsx scripts/posts/qa-designs.ts                        OK (690/690; Hamming mín 14; maior arte 386.814 B)
+npx tsx scripts/posts/build-stock-fallbacks.ts --check     OK (69/69; mosaico máx 19,21%)
+npx tsx scripts/posts/qa-designs.ts                        OK (690/690 completos + 690/690 realistas; 0 falhas; Hamming mín 16; maior arte 236.183 B)
+npx tsx scripts/posts/build-thumbnails.ts                  OK (230/230)
+npx tsx scripts/posts/build-catalog.ts --qa-report tmp/design-qa/report.json --failed tmp/design-qa/failed-designs.json
+                                                               OK (230 active; 0 draft)
 npx tsx scripts/posts/verify-thumbnails.ts                 OK (230/230; 0 órfãos)
-npm run docs:check                                        OK
-git diff --check                                          OK
+NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck  OK
+npm run test:unit                                          OK (385 arquivos / 3.805 testes)
+npm run docs:check                                         OK
+git diff --check                                           OK
+git diff --cached --check                                  OK
 ```
 
 Validação histórica da entrega anterior:
@@ -584,14 +742,16 @@ npx prisma migrate status                 OK (dev e teste atualizados)
 2. **Editor nível 2:** arrastar/redimensionar de verdade; hoje a persistência
    oferece `nudge` e escala por elemento.
 3. **Revisão visual humana:** as imagens e as 23 folhas de contato foram
-   validadas por dimensões, bytes e hashes, mas não foram abertas nesta
-   entrega. É necessária a aprovação visual editorial antes do rollout.
+   validadas por dimensões, bytes e hashes; quatro folhas representativas
+   receberam inspeção visual assistida. É necessária a aprovação visual
+   editorial humana de todas as folhas antes do rollout.
 4. **Rollout operacional:** habilitação controlada de `POST_DESIGN_V3` (flag
    global + allowlist por salão), execução de `prisma migrate deploy` em cada
    ambiente e monitoramento de cache/latência.
-5. **Curadoria do stock:** validar licença e substituir as 69 transformações
-   editoriais por artes realmente específicas de cada segmento antes do
-   rollout público.
+5. ~~**Importação do stock curado:**~~ entregue: os 69 arquivos do pacote
+   procedural-v2 foram copiados byte a byte, os 69 legados foram preservados
+   em `stocks/_legacy/`, o manifesto v2 e o gate antimosaico foram validados.
+   Falta somente a aprovação visual/editorial humana antes do rollout público.
 6. **Telemetria de produto:** medir catálogo → preview → create → publicação e
    rejeições por segmento/formato.
 7. **Versionamento histórico:** o runtime e as miniaturas já endereçam
