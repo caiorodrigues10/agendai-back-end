@@ -26,7 +26,7 @@ const cache = new Map<string, string>();
 
 /**
  * Arte de apoio opcional da Fase 2. As chaves são determinísticas:
- * `<segmento>-a|b|c`. As 69 variantes físicas são geradas em
+ * `<segmento>-a|b|c`. As 69 variantes físicas curadas estão em
  * `templates/assets/stocks/gen/`; `-a` continua sendo o fallback explícito
  * caso uma variante específica não esteja disponível.
  */

@@ -1,835 +1,421 @@
 {
-  "version": 1,
+  "version": 2,
   "width": 1080,
   "height": 1350,
   "entries": [
     {
-      "key": "barbershop-a",
-      "segment": "barbershop",
-      "variant": "a",
-      "file": "barbershop-a.jpg",
-      "source": "barber-editorial.jpg",
-      "sha256": "faf329bfa45055bbf12bac1bb0d7516126545b664a310bf88222118f6c0152e7",
-      "dHash": "b1a5c9234e4f9397",
-      "bytes": 212534,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "barbershop-b",
-      "segment": "barbershop",
-      "variant": "b",
-      "file": "barbershop-b.jpg",
-      "source": "barber-editorial.jpg",
-      "sha256": "6bf4dff7279ae2363847be3d8e1f804c8e6079279962f417ffad6b393d32233e",
-      "dHash": "62f9b9d9228e1b16",
-      "bytes": 219563,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "barbershop-c",
-      "segment": "barbershop",
-      "variant": "c",
-      "file": "barbershop-c.jpg",
-      "source": "barber-editorial.jpg",
-      "sha256": "070e802130e4bd9ccab63d7d1774cd02abf13889e582784a5384c2ab4a18f905",
-      "dHash": "edd8334e4d939b37",
-      "bytes": 204506,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "hair-salon-a",
-      "segment": "hair-salon",
-      "variant": "a",
-      "file": "hair-salon-a.jpg",
-      "source": "salon-editorial.jpg",
-      "sha256": "d26e6b1551cc7ab01a0a313c320846813445d4726571ce62ebfc6529ad2e93e5",
-      "dHash": "487878e1c664c063",
-      "bytes": 273017,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "hair-salon-b",
-      "segment": "hair-salon",
-      "variant": "b",
-      "file": "hair-salon-b.jpg",
-      "source": "salon-editorial.jpg",
-      "sha256": "e331e6cd42f1d72fec872dbba7d1da12f8a5ad85f626b019343082b76e884669",
-      "dHash": "49587060e1c65859",
-      "bytes": 294083,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "hair-salon-c",
-      "segment": "hair-salon",
-      "variant": "c",
-      "file": "hair-salon-c.jpg",
-      "source": "salon-editorial.jpg",
-      "sha256": "21fa6af2551dfff3d1d9bee9af88a07e9fa7de4f99e8b51cdf8bd438fe30b632",
-      "dHash": "787069d858c06b39",
-      "bytes": 258858,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "beauty-studio-a",
-      "segment": "beauty-studio",
-      "variant": "a",
-      "file": "beauty-studio-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "e1d960f32faf7d44c02711baa3771790b8b047c5d4329bddff632100be2ffcf5",
-      "dHash": "a73da7979898e0fc",
-      "bytes": 210201,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "beauty-studio-b",
-      "segment": "beauty-studio",
-      "variant": "b",
-      "file": "beauty-studio-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "9ad3fd2048a5e3787aed645b42472b270985b43a4ecf1c1c365d198d54536765",
-      "dHash": "bebb0ba7979838e4",
-      "bytes": 186014,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "beauty-studio-c",
-      "segment": "beauty-studio",
-      "variant": "c",
-      "file": "beauty-studio-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "7220378f9fdc9c4feeb2021a1807d470db24ec1731fcfd66c1df56b3d87c94d8",
-      "dHash": "392bb79c9828646d",
-      "bytes": 216484,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nail-studio-a",
-      "segment": "nail-studio",
-      "variant": "a",
-      "file": "nail-studio-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "43a5b8af931e2a68e35f725a6a6bd267a828c17714d6e889647d851a044ea92d",
-      "dHash": "bc8927179898707c",
-      "bytes": 205265,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nail-studio-b",
-      "segment": "nail-studio",
-      "variant": "b",
-      "file": "nail-studio-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "526ef43390eb2278d9278a1a53f1b4ecba386f8e4bafb76ac886ac3368658f2a",
-      "dHash": "2c3c0b279798b8f4",
-      "bytes": 187357,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nail-studio-c",
-      "segment": "nail-studio",
-      "variant": "c",
-      "file": "nail-studio-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "73eb9c50f1c9456442fc39e8825a5339155ccd9e3ec59812bb44a0f0342cca1b",
-      "dHash": "bf2fb79898b0fc6d",
-      "bytes": 220794,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "lash-brow-studio-a",
-      "segment": "lash-brow-studio",
-      "variant": "a",
-      "file": "lash-brow-studio-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "b4a7d09d32394eff647ed49b7aed0d5340e862718f3c3710aeafbd964ec66268",
-      "dHash": "b909af9798da617c",
-      "bytes": 202906,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "lash-brow-studio-b",
-      "segment": "lash-brow-studio",
-      "variant": "b",
-      "file": "lash-brow-studio-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "011e8bb75db2ba08b6a46ce1180ddfb03e7763d484a7d81d6466d8a29dda5612",
-      "dHash": "bc3d09a79798b8e4",
-      "bytes": 187128,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "lash-brow-studio-c",
-      "segment": "lash-brow-studio",
-      "variant": "c",
-      "file": "lash-brow-studio-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "e82ca088428229aaee2dab3b8b321b1f4810ae99b3fee247f7848ed4df4502ef",
-      "dHash": "aca3b79898b0746d",
-      "bytes": 217562,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "aesthetics-a",
-      "segment": "aesthetics",
-      "variant": "a",
-      "file": "aesthetics-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "1c6726a9ef20bd47055f8bb58ac30f358d5c50d2abe142384bafc16dbae43cac",
-      "dHash": "be09a7979898646c",
-      "bytes": 209105,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "aesthetics-b",
-      "segment": "aesthetics",
-      "variant": "b",
-      "file": "aesthetics-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "a440349a06e98fbcd74b59129dbb6cfaaf4b350eb9be09f03ae45c3ffe58f628",
-      "dHash": "bfbf2ba7979838b4",
-      "bytes": 186055,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "aesthetics-c",
-      "segment": "aesthetics",
-      "variant": "c",
-      "file": "aesthetics-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "9127a302a4a4fd987f4f97d9b6998f272ee9de740480c5ff11af72498f9f6702",
-      "dHash": "bfafb7989830f46d",
-      "bytes": 218430,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "spa-a",
-      "segment": "spa",
-      "variant": "a",
-      "file": "spa-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "c7795b5d2c1c532eaefed6e9a34a81d18eab725e6d0afd296efc927601fff45a",
-      "dHash": "2949353133256115",
-      "bytes": 165430,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "spa-b",
-      "segment": "spa",
-      "variant": "b",
-      "file": "spa-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "937bb458999dd66903c0054453578aa4e89f772253d1d01b4906ce7ca6b2caea",
-      "dHash": "2901154319176555",
-      "bytes": 164266,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "spa-c",
-      "segment": "spa",
-      "variant": "c",
-      "file": "spa-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "2cd1004178b7d30c0c5b6f72a88a17d771c1a6027d04dc278042b9d342200694",
-      "dHash": "a9091501050d6535",
-      "bytes": 152862,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "petshop-a",
-      "segment": "petshop",
-      "variant": "a",
-      "file": "petshop-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "6ec6b6c63c6b16923f04d95727955b30981dfc48c984853321818c93826c19e6",
-      "dHash": "a9493101050d6515",
-      "bytes": 161406,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "petshop-b",
-      "segment": "petshop",
-      "variant": "b",
-      "file": "petshop-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "554ed8c632e1e4c7e9d641d7e518932a5a8dcb920357984a48c3a829230c3855",
-      "dHash": "a9091101050f6175",
-      "bytes": 161184,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "petshop-c",
-      "segment": "petshop",
-      "variant": "c",
-      "file": "petshop-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "942b41ef275010b55149153c1905c2ddf726dc750b90b579954abbde0825a540",
-      "dHash": "a905310d050d6515",
-      "bytes": 152579,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "makeup-studio-a",
-      "segment": "makeup-studio",
-      "variant": "a",
-      "file": "makeup-studio-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "38bf886374232aeb52915e5c1856ae73e7e3d91e1e80783d3e46f5ef2dbe5024",
-      "dHash": "99b9a7b79898f07c",
-      "bytes": 206831,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "makeup-studio-b",
-      "segment": "makeup-studio",
-      "variant": "b",
-      "file": "makeup-studio-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "23f27b09e474834c2ecb7f05b38c80664786a63b9254eb4248d198acf39de5db",
-      "dHash": "b9b327a797983af0",
-      "bytes": 185163,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "makeup-studio-c",
-      "segment": "makeup-studio",
-      "variant": "c",
-      "file": "makeup-studio-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "859be53a9a8c68a82b772434b55ab5286b8fbf1e32302580f5a7a1ac0274b8d2",
-      "dHash": "9da7b79c9a30746d",
-      "bytes": 215398,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "physiotherapy-a",
-      "segment": "physiotherapy",
-      "variant": "a",
-      "file": "physiotherapy-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "586bdce86897460e2d0c75abfd3f009e76d9541b5de811355c3b0ba4992f8d01",
-      "dHash": "a9412121250d6115",
-      "bytes": 159110,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "physiotherapy-b",
-      "segment": "physiotherapy",
-      "variant": "b",
-      "file": "physiotherapy-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "0247e7422251c6065d45d4dc722020581b6dc0232656cdac94e14b88222a9648",
-      "dHash": "a9493101050d6159",
-      "bytes": 165966,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "physiotherapy-c",
-      "segment": "physiotherapy",
-      "variant": "c",
-      "file": "physiotherapy-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "3d1c9c65ba935964a847662541bd57cb5ce137173539906ecc2ef80559b97472",
-      "dHash": "e9413127131d6555",
-      "bytes": 156524,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nutrition-a",
-      "segment": "nutrition",
-      "variant": "a",
-      "file": "nutrition-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "03d19bab40bf9b4cd4e20adbf5c9df182b021dc40dcd960245e6474dc544af32",
-      "dHash": "29493141051d6555",
-      "bytes": 162157,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nutrition-b",
-      "segment": "nutrition",
-      "variant": "b",
-      "file": "nutrition-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "f7f493a46adfd645e1d2f25ee18225778ac2fd35db0968195baea9f70688fc5e",
-      "dHash": "294911010d0d6119",
-      "bytes": 166257,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "nutrition-c",
-      "segment": "nutrition",
-      "variant": "c",
-      "file": "nutrition-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "77beec54f6b48de06fed7611be6ce28263043ca07e31000a7fb2c37fed0087df",
-      "dHash": "a9413101090f7919",
-      "bytes": 152238,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "psychotherapy-a",
-      "segment": "psychotherapy",
-      "variant": "a",
-      "file": "psychotherapy-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "57cb39142cac83c7960265ff369e1f0f4bb82f7ea41e5c557bfbed61ea625e57",
-      "dHash": "69411101051d6555",
-      "bytes": 160855,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "psychotherapy-b",
-      "segment": "psychotherapy",
-      "variant": "b",
-      "file": "psychotherapy-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "7cb34ba567efda55dac8cf495da33a904dc569d8fd0c3bd68596db87f048dcfb",
-      "dHash": "694d3145050d795d",
-      "bytes": 164697,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "psychotherapy-c",
-      "segment": "psychotherapy",
-      "variant": "c",
-      "file": "psychotherapy-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "f1343095bb866033a96c3f8f37bbfc4643452aa8378bdc0d6c5983b22454bea4",
-      "dHash": "e9491101010d6111",
-      "bytes": 153521,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "veterinary-a",
-      "segment": "veterinary",
-      "variant": "a",
-      "file": "veterinary-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "95e706c46e76f165b18c14446fd1686ce3fc0e79637044e77df807c7a0d0eb03",
-      "dHash": "a9013161410d6d5d",
-      "bytes": 161201,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "veterinary-b",
-      "segment": "veterinary",
-      "variant": "b",
-      "file": "veterinary-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "2b33f2ecbf3bacf26b3ca20189cdfe491296830f79bf8485c08b5543e01f84b8",
-      "dHash": "a9091105050d695d",
-      "bytes": 161334,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "veterinary-c",
-      "segment": "veterinary",
-      "variant": "c",
-      "file": "veterinary-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "8409179e833ac6646d31d7a03dcfbc8e977cfac20c257a073dc4e43a4ef5de26",
-      "dHash": "a94d3101050d695d",
-      "bytes": 153539,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "car-wash-a",
-      "segment": "car-wash",
-      "variant": "a",
-      "file": "car-wash-a.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "bcd5905db5419af21753b59c441f7760ec22d6e36d2d8e56926e194b2906e15f",
-      "dHash": "799c5819195b3b36",
-      "bytes": 148866,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "car-wash-b",
-      "segment": "car-wash",
-      "variant": "b",
-      "file": "car-wash-b.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "324706630ed992759d7458550a906589977b320a7a4cae330353815a8024d030",
-      "dHash": "7d9c1819995b3974",
-      "bytes": 153864,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "car-wash-c",
-      "segment": "car-wash",
-      "variant": "c",
-      "file": "car-wash-c.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "58c2eea1a48367e80b272ba304750d8127368c84c3a68876d2d9ec99f0da116f",
-      "dHash": "7dd8581b1bdb9b36",
-      "bytes": 142831,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "auto-repair-a",
-      "segment": "auto-repair",
-      "variant": "a",
-      "file": "auto-repair-a.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "4151eac747c3fdf26eef1b01bd4b93286c2299f538c8817096dd1703c6f900e2",
-      "dHash": "7b9c58585b1b39f2",
-      "bytes": 148647,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "auto-repair-b",
-      "segment": "auto-repair",
-      "variant": "b",
-      "file": "auto-repair-b.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "caf581f824487df89cca4cad5e6dca43ccdab0c7a29750e4d7f693bde06594bf",
-      "dHash": "791c5c1a1a5b1936",
-      "bytes": 151527,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "auto-repair-c",
-      "segment": "auto-repair",
-      "variant": "c",
-      "file": "auto-repair-c.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "cd1ed51a0e8cc1859648df610dc9cc317045d42bdad57489e42aa915b9f3d3bb",
-      "dHash": "799c18191a1b38b4",
-      "bytes": 138497,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "photo-studio-a",
-      "segment": "photo-studio",
-      "variant": "a",
-      "file": "photo-studio-a.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "8f47250d7e2985ed6c0cbdaae7c1be4ca282f2d727ddfc6a3811e7852ad7bb47",
-      "dHash": "ba3caf37989ab07c",
-      "bytes": 205005,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "photo-studio-b",
-      "segment": "photo-studio",
-      "variant": "b",
-      "file": "photo-studio-b.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "9412eaa60a55aa9f362517a772cb2584d16863c5defc190f414bc6a725306bab",
-      "dHash": "bf332fa797983af1",
-      "bytes": 189582,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "photo-studio-c",
-      "segment": "photo-studio",
-      "variant": "c",
-      "file": "photo-studio-c.jpg",
-      "source": "beauty-editorial.jpg",
-      "sha256": "9ed2d1f6bfa65938e875d4e5bedb8ef2496c16459bfddfe7295b8740d1ba6515",
-      "dHash": "3c2f97989878f46d",
-      "bytes": 214955,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tattoo-piercing-a",
-      "segment": "tattoo-piercing",
-      "variant": "a",
-      "file": "tattoo-piercing-a.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "7bbec65572330eeff374e54ff422219688a062ac2e0f3a70c1395c2ba205dd61",
-      "dHash": "ae2b0d675e9c8c4b",
-      "bytes": 198808,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tattoo-piercing-b",
-      "segment": "tattoo-piercing",
-      "variant": "b",
-      "file": "tattoo-piercing-b.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "53043c529e8ecebebb8cc2578db1deaee7cb2579f53d01b7e7ac979e68a45a19",
-      "dHash": "9b1f330d26cc8d9b",
-      "bytes": 204926,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tattoo-piercing-c",
-      "segment": "tattoo-piercing",
-      "variant": "c",
-      "file": "tattoo-piercing-c.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "6bbd3681d53e047d0bf2bbc1f60593bf1c9aefebf809d03dc5afdc900a436941",
-      "dHash": "f2134d3d2dbac4cf",
-      "bytes": 193935,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "coaching-a",
-      "segment": "coaching",
-      "variant": "a",
-      "file": "coaching-a.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "564b3c778f1be35d5adf1b5e8cb5d376a31bcdcb2a9017600bb152655d1f0936",
-      "dHash": "9d2e2f4d6e9c8c9e",
-      "bytes": 202084,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "coaching-b",
-      "segment": "coaching",
-      "variant": "b",
-      "file": "coaching-b.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "481c03d286d5b511aab24229152501f20b5eecd9469ba744361095d02669973d",
-      "dHash": "a72f2627198ccccc",
-      "bytes": 208283,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "coaching-c",
-      "segment": "coaching",
-      "variant": "c",
-      "file": "coaching-c.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "29687b02a7f947ea5f2839ff53cc9f48cba1c3a212feb0f0b17fd11f812e8923",
-      "dHash": "9e33191b36bc4c4d",
-      "bytes": 191015,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "private-classes-a",
-      "segment": "private-classes",
-      "variant": "a",
-      "file": "private-classes-a.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "0ce6c62ac373ce2cdb8b1db1f869f8d0bb1c8ef06c57c72a8621a252803a688c",
-      "dHash": "cc6f5d0e1e9c898d",
-      "bytes": 198635,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "private-classes-b",
-      "segment": "private-classes",
-      "variant": "b",
-      "file": "private-classes-b.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "c505475ff24f7d0b725a2bf064252bf6b24635ab8ae8cf2d9e9d7fcec8658a77",
-      "dHash": "be0f9fbe36e48d8f",
-      "bytes": 204687,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "private-classes-c",
-      "segment": "private-classes",
-      "variant": "c",
-      "file": "private-classes-c.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "d1f2668ae66d26082ef656b5c07cb84f5031297362875c43443b38d8c5adca1e",
-      "dHash": "ee378f9f1edacd3d",
-      "bytes": 193583,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tech-support-a",
-      "segment": "tech-support",
-      "variant": "a",
-      "file": "tech-support-a.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "bcc90a77bb9397483af788f97925e8b638cec2561bf7dd41a968fc7e7e78694e",
-      "dHash": "7c98581b181b3b9c",
-      "bytes": 149267,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tech-support-b",
-      "segment": "tech-support",
-      "variant": "b",
-      "file": "tech-support-b.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "80d56b40bb4d4196e9639b3dae796fe75cc76355c93d8871327cee12d250e605",
-      "dHash": "7b1c58191a591b92",
-      "bytes": 154331,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "tech-support-c",
-      "segment": "tech-support",
-      "variant": "c",
-      "file": "tech-support-c.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "a6bf807c90756b50f86aaf542f45300189af2c0094de6bc61d002627262b68fa",
-      "dHash": "3ddc58595a5b1996",
-      "bytes": 141949,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "home-services-a",
-      "segment": "home-services",
-      "variant": "a",
-      "file": "home-services-a.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "3df38b844068bf3e20d2e0d160b43e17216bedf47b56e5bccdf9cc13b67cb7a9",
-      "dHash": "791c98db5a5b79b2",
-      "bytes": 150228,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "home-services-b",
-      "segment": "home-services",
-      "variant": "b",
-      "file": "home-services-b.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "a92457676b642b04dd594a64ba2c79be1a3012cdb31af4cfeb659f72d8d96e79",
-      "dHash": "799898d89b1b3bb6",
-      "bytes": 154722,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "home-services-c",
-      "segment": "home-services",
-      "variant": "c",
-      "file": "home-services-c.jpg",
-      "source": "promo-service-graphite.jpg",
-      "sha256": "f9d025f09aca22548ae2b7f94c4d3f4d045b107ddd7a2ff03142cd67aebe274c",
-      "dHash": "7998581b591b393c",
-      "bytes": 142767,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "law-firm-a",
-      "segment": "law-firm",
-      "variant": "a",
-      "file": "law-firm-a.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "a5f8e80a4ee5976f12c8b780f7c50a48497574f4c5a82e7acc54f0b1c53f1026",
-      "dHash": "29052525050f6151",
-      "bytes": 162887,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "law-firm-b",
-      "segment": "law-firm",
-      "variant": "b",
-      "file": "law-firm-b.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "76baee234cc66b9452fc4e49b7979c0a6c5ee052a9b33f3d53d09d813f8f9820",
-      "dHash": "a901310913116115",
-      "bytes": 162369,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "law-firm-c",
-      "segment": "law-firm",
-      "variant": "c",
-      "file": "law-firm-c.jpg",
-      "source": "promo-notice-ivory.jpg",
-      "sha256": "5cca1baff6b68b55d77ad714ecbfa2d94a3d2549dcccfe44bb0306531d5d86a1",
-      "dHash": "29011101050d6159",
-      "bytes": 153190,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "other-a",
-      "segment": "other",
-      "variant": "a",
-      "file": "other-a.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "40134ca6e2adcc6628af33425e49b1be204084e73c77789c3c5b793319773460",
-      "dHash": "ae3d9b1badcc989a",
-      "bytes": 200705,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "other-b",
-      "segment": "other",
-      "variant": "b",
-      "file": "other-b.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "e67f3bc33a4ab7e57d6ec552c488a74d487a43ce59694db79bbf033a1e03f866",
-      "dHash": "cd2e0e1f7ea4bc1d",
-      "bytes": 202850,
-      "width": 1080,
-      "height": 1350
-    },
-    {
-      "key": "other-c",
-      "segment": "other",
-      "variant": "c",
-      "file": "other-c.jpg",
-      "source": "promo-editorial-dark.jpg",
-      "sha256": "3bc1574cdd82165ee1422c5786612be11019a95fbb266a79066a86713ecb3401",
-      "dHash": "bead0f1ea7a68c9e",
-      "bytes": 196783,
-      "width": 1080,
-      "height": 1350
+      "name": "barbershop-a.jpg",
+      "sha256": "3616cc393459cd1d0d41c0fceab38f143b0750e3f76b6ec895b7e0e4a712ba63",
+      "bytes": 51536,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "barbershop-b.jpg",
+      "sha256": "60a90e0a024312ddb93f32422a5fd38bbe8cb93ad88a8c6d77595957003cb30b",
+      "bytes": 43065,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "barbershop-c.jpg",
+      "sha256": "6b235cafd9bafcd54bd908a6f15fbff5bb185eb381bbcc63300eac3fa18c32c8",
+      "bytes": 51182,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "hair-salon-a.jpg",
+      "sha256": "675758f74286af8e995948cbc2a0b4ae0b1c5a69960c7c235de6fa9b1a4e2448",
+      "bytes": 40380,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "hair-salon-b.jpg",
+      "sha256": "462440c568f9a388fd80c71a9aa5afe78ae62e5e8bc93411dbdc48bec1c3a498",
+      "bytes": 38716,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "hair-salon-c.jpg",
+      "sha256": "e153963576c0964662c11de5a071d238d9a7676944fe19137130b2f40f5563f0",
+      "bytes": 44191,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "beauty-studio-a.jpg",
+      "sha256": "bc2f153128459ea0a6c79215df4231a4452e77c5a62a21e571bc311eb815dc63",
+      "bytes": 39945,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "beauty-studio-b.jpg",
+      "sha256": "c2dba1de79782044b374edf2bfed7231c27bda66b85ee4394cba4e4f27581d3b",
+      "bytes": 45453,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "beauty-studio-c.jpg",
+      "sha256": "28d99f359ab666b8c8b7df9e5bf9be306b561de03dab160a70eaf22fe619d69e",
+      "bytes": 45830,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nail-studio-a.jpg",
+      "sha256": "deb6aaf71d5dd00998601ead9eca06372d0367375e300bd208129066c4c93504",
+      "bytes": 40610,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nail-studio-b.jpg",
+      "sha256": "6e5130112f45dba0909a6161874a0540539c1bde78da910967497aa4549b0020",
+      "bytes": 39657,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nail-studio-c.jpg",
+      "sha256": "92edcdda6c5d0b5d359a4f35215c99dd4659be1fb5a5d1ff87ca5e494a2473e0",
+      "bytes": 46499,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "lash-brow-studio-a.jpg",
+      "sha256": "614834edcda1492d6593ca8c744181472fa1653c9e1c0779ae041641e5c27b03",
+      "bytes": 40247,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "lash-brow-studio-b.jpg",
+      "sha256": "9a7614d3230b62469769cb858856f3aa944c87a6006842c8fe9d5823882b1be8",
+      "bytes": 37345,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "lash-brow-studio-c.jpg",
+      "sha256": "9baeeca796d47b1982ce4817b1295e71bc2d79c36b47025fdffedbddbccc1c74",
+      "bytes": 41744,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "aesthetics-a.jpg",
+      "sha256": "03c3773169eeedf092bb331f45db61ac41115aaf40492ca7478f99a0835ccc3c",
+      "bytes": 37044,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "aesthetics-b.jpg",
+      "sha256": "91c12f17e04ad5af1378244b14bc965410d988a51f7c4dc1289171e580bdbc83",
+      "bytes": 40853,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "aesthetics-c.jpg",
+      "sha256": "6069c23c61d15ec0201a93d82fcae68916c0f5aba593dc070f3765f13a8f9bfd",
+      "bytes": 40431,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "spa-a.jpg",
+      "sha256": "3833d84c9d566fad21c4d0596f85bfb8b412303c04e145283a802368168de859",
+      "bytes": 41569,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "spa-b.jpg",
+      "sha256": "6928cfe44f5fa234df4ab76ca9379ffd4ef254a99e9d8972e67215695e327b7c",
+      "bytes": 39069,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "spa-c.jpg",
+      "sha256": "1c3da4ce8c2c55eeaa5554d11a38a0a7f241b2d387bba64f6011c3153d494127",
+      "bytes": 46353,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "petshop-a.jpg",
+      "sha256": "7cd7e633ed56f422bc6ee5eb883c2a11b9556de2e6ea4c8522aa7b8e92c176af",
+      "bytes": 50227,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "petshop-b.jpg",
+      "sha256": "28d2ca0984d92f2d3f19dc92eb8ea9a69abbfc636eea4a8d440ec8496b2da59e",
+      "bytes": 47104,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "petshop-c.jpg",
+      "sha256": "8e1f103820b549a4235be65914768267ff910d7ec36bfdaecd6e8fdfb444b817",
+      "bytes": 52554,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "makeup-studio-a.jpg",
+      "sha256": "6a22b9fcae8de1a99ecd231b5c0b5ef5be2baf8e09a50e7741c550867fcbf378",
+      "bytes": 38949,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "makeup-studio-b.jpg",
+      "sha256": "7f0fb8962f3bd5ae742a0d245b484ace4c4adfb45722367318079b7b7aab98df",
+      "bytes": 37625,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "makeup-studio-c.jpg",
+      "sha256": "9f553f526a273fad5c786b2bb0459438ee16627bb262a4add385b59a07169af6",
+      "bytes": 41707,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "physiotherapy-a.jpg",
+      "sha256": "1e77148b04de3d79d374fc3c9e6a2c8d6be2b04f86a331f30dbd9c863ac503e4",
+      "bytes": 40376,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "physiotherapy-b.jpg",
+      "sha256": "1616bb2c57a53d0851651e9d61deb7751a2328f0d21a29388431612d0191a946",
+      "bytes": 39004,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "physiotherapy-c.jpg",
+      "sha256": "9a2a1acbc276ea11716e8c5353603e8ec76c05544bed2282d408067b355564fa",
+      "bytes": 43310,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nutrition-a.jpg",
+      "sha256": "6565a9fbfdeca1a357ab29054071e087b1707282fa66d6767207ebb36bb8d105",
+      "bytes": 39321,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nutrition-b.jpg",
+      "sha256": "866d87381f41bb9790a6efc285e654f99cc45f3faf4cc71a2093db3d71e01693",
+      "bytes": 44632,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "nutrition-c.jpg",
+      "sha256": "16ab26aa0e0153ab7d6ddca5cb1c68ce17f9e28fc09020620f445dc5e9f5cf2c",
+      "bytes": 44306,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "psychotherapy-a.jpg",
+      "sha256": "66d294a5c536a9489ae19fe9605fcd6823342fb9836a77129e3553d08d8a4b9d",
+      "bytes": 38508,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "psychotherapy-b.jpg",
+      "sha256": "01cef8814057bd69f9515758a9630aba04850a66ed6a69263e55da61417bb446",
+      "bytes": 36902,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "psychotherapy-c.jpg",
+      "sha256": "fa2fab134d9a031117b012fb0641c1b33b70ef51cae51bdd4c344645bde74eb4",
+      "bytes": 42507,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "veterinary-a.jpg",
+      "sha256": "a51b06893a401d727ac56d04a22aae6d92c8db8a0ea476f7fb0b005b304d2b44",
+      "bytes": 38002,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "veterinary-b.jpg",
+      "sha256": "c628d81f2e11f1c6e8ee08777ce5e679487c768a72fa314671ec05c578746105",
+      "bytes": 36488,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "veterinary-c.jpg",
+      "sha256": "625cd89510131d729d88cece5530de0f53ead415174fb09619781dbcad231da9",
+      "bytes": 42134,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "car-wash-a.jpg",
+      "sha256": "fbb356bef6664a86812e7cb7e5378f1d4cfaeb112761d6339a8fcfa3443c7fcd",
+      "bytes": 41960,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "car-wash-b.jpg",
+      "sha256": "bf300bf059bf13a57f095c366de41b271b16043c0f438009617c2b927e618edc",
+      "bytes": 43238,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "car-wash-c.jpg",
+      "sha256": "20f74e6e03737369c5aa6ea7dbecb40b6f82e304e8672d9f8ff3d85de44be400",
+      "bytes": 50650,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "auto-repair-a.jpg",
+      "sha256": "e0b013a89fb7b3b32427d3e7ffcaa5b70418478d5376370d45bbc6ba0223e2de",
+      "bytes": 49119,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "auto-repair-b.jpg",
+      "sha256": "0040f947deb712d1747a76f6c6e32061b0be2ad9ba092a78b24823d7ede1d102",
+      "bytes": 41306,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "auto-repair-c.jpg",
+      "sha256": "4b3154ff2bb54fb1de4430605b336466c0d9e2789a0d31e0688a5806404ff90f",
+      "bytes": 48135,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "photo-studio-a.jpg",
+      "sha256": "433e366c8381a3cba6a31f0157f785c94c4150dfc3956615c4f53bacd96288b5",
+      "bytes": 53505,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "photo-studio-b.jpg",
+      "sha256": "1116be7f72392c0d86538e2554cc7ef46d1f12f10cbcc28d86dbf093a11b74c7",
+      "bytes": 43663,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "photo-studio-c.jpg",
+      "sha256": "14983aa8b90390df9b157a72f4988f8a73d664f24b77124e9c6d109d82ab3759",
+      "bytes": 52752,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tattoo-piercing-a.jpg",
+      "sha256": "b209f60d12faf8ba30270267be8c995dfe14236cee9b9e946f1d638e251563ce",
+      "bytes": 46153,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tattoo-piercing-b.jpg",
+      "sha256": "033d715d403570410ff59f71a86961ec0fb53516033a963ef8b2dad07f7dc55c",
+      "bytes": 42456,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tattoo-piercing-c.jpg",
+      "sha256": "bbb8eae228ab21fc05b82a919133649c4aade3150553c607ce897744ff1d57c4",
+      "bytes": 49442,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "coaching-a.jpg",
+      "sha256": "590fbf0566bc8fce4025f109220d0f958bcefdb97aa7b4431c49d2650cd1e99d",
+      "bytes": 57247,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "coaching-b.jpg",
+      "sha256": "cd29ffc2dd55fc5801ec6dccbd3cc2ff156c3bccdef99fe5e6f423a7f9b3b702",
+      "bytes": 53909,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "coaching-c.jpg",
+      "sha256": "d45855581a9a2728b401f85f4913cf767f3087100df7780b2aa3499d9ab0b0a6",
+      "bytes": 60154,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "private-classes-a.jpg",
+      "sha256": "a023d1d0769827713e1d360f8336a053d389ddc5b981eff73572ef08ff17c6d6",
+      "bytes": 44202,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "private-classes-b.jpg",
+      "sha256": "b8505034f099e997ea2d4c746e93f2e1e9ed81c3df4d9562e56bb1165956ec05",
+      "bytes": 49447,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "private-classes-c.jpg",
+      "sha256": "579030cca5c8231a77c0823501a1ac2d8c508d16b7e6f8befd3794c3fb7306fe",
+      "bytes": 50666,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tech-support-a.jpg",
+      "sha256": "b83a971509044d75547306ca6578585d184d5f66c61092fac581d388e37f4621",
+      "bytes": 43385,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tech-support-b.jpg",
+      "sha256": "cf87b9d9e450356755896269516952b5e19eab4bc7d10ae9524664f3e6cba938",
+      "bytes": 40366,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "tech-support-c.jpg",
+      "sha256": "1ef64df37d7c1de8d072bac22ba32412e2db1dfe10310cffd7281f64a2d13ca0",
+      "bytes": 47848,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "home-services-a.jpg",
+      "sha256": "9b83929291aad123032ce886e0030bf15c1c1c73fd7dcd0f9bf5bc9ab9d61c9d",
+      "bytes": 50946,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "home-services-b.jpg",
+      "sha256": "15f284e35eea7e3b9f11882ddd013f06db76093a8afa9fb251ccf0738fcc24c0",
+      "bytes": 42810,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "home-services-c.jpg",
+      "sha256": "eb3d52b56b94566101aad280f40c2531cfa6398aee78e3570cbda421d8de043d",
+      "bytes": 50712,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "law-firm-a.jpg",
+      "sha256": "95476b1aa7812e64c914a021ac4a8a427196dd9a829c6701f8c9e4e7206f02f1",
+      "bytes": 42812,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "law-firm-b.jpg",
+      "sha256": "5fc007faa33ab9f14f94d64b09805a1af1cd6b5eb6fcd87fae70a0e93ebda8cf",
+      "bytes": 40424,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "law-firm-c.jpg",
+      "sha256": "0182a09feabde41d6c21a7b56fb6013bf366a95846f9f0244ea603a29099459f",
+      "bytes": 44274,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "other-a.jpg",
+      "sha256": "1af111d3199ea6803d66037801003aa7becc453de90d2ba11ddc6c0aee34286c",
+      "bytes": 38217,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "other-b.jpg",
+      "sha256": "d46066fe57b10ac4e153ed837b5ca8f648eac5635e825859aec253597d29c627",
+      "bytes": 38713,
+      "origin": "procedural-v2"
+    },
+    {
+      "name": "other-c.jpg",
+      "sha256": "c4375ad703ea1532f0a5c6ed9c835e61cc9710e691a46cf0cf128f3bdfef453f",
+      "bytes": 44484,
+      "origin": "procedural-v2"
     }
   ]
 }
