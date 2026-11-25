@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidPaletteKey } from "../services/postPalettes";
+import { designDataSchema, designOverridesSchema } from "../templates/_design/spec";
 
 /** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */
 export const POST_MODE_MAP = {
@@ -63,6 +64,37 @@ export const paletteKeySchema = z
   .regex(/^[a-z0-9-]{2,32}$/)
   .refine(isValidPaletteKey, { message: "Paleta não suportada" });
 
+// ─── Design v3 (POST_DESIGN_V3) ─────────────────────────────────────────────
+/** `designKey` do catálogo (mesmo regex do `designSpecSchema.key`). */
+export const designKeySchema = z.string().regex(/^[a-z0-9-]{3,64}$/, "Design inválido");
+/** Versão imutável do design (posts preservam a versão em que nasceram). */
+export const designVersionSchema = z.number().int().min(1).max(9999);
+
+/**
+ * `GET /posts/designs` — o segmento é lido NO SERVIDOR (a query só traz o
+ * salão); o cliente não escolhe o segmento nem a lista de designs.
+ */
+export const listDesignsQuerySchema = z.object({
+  barbershopId: z.string().uuid(),
+});
+
+/**
+ * `POST /posts/designs/preview` — prévia 540 + `warnings[]`. `.strict()`:
+ * chave desconhecida = 400 (contrato do DesignOverrides também é strict).
+ */
+export const designPreviewBodySchema = z
+  .object({
+    barbershopId: z.string().uuid(),
+    designKey: designKeySchema,
+    designVersion: designVersionSchema.optional(),
+    format: postFormatSchema.optional(),
+    overrides: designOverridesSchema.optional(),
+    /** Conteúdo do flyer (textos do dono, foto, logo…). */
+    data: designDataSchema.optional(),
+  })
+  .strict();
+
+
 export const previewPostQuerySchema = z.object({
   barbershopId: z.string().uuid(),
   postMode: postModeSchema.default("both"),
@@ -97,6 +129,12 @@ export const createPostSchema = z.object({
   scheduledFor: z.string().datetime().optional().nullable(),
   status: z.enum(["draft"]).optional(),
   priceSplit: priceSplitSchema.optional(),
+  /** Design v3 (flag POST_DESIGN_V3): chave, versão, estilo e conteúdo são opcionais. */
+  designKey: designKeySchema.optional(),
+  designVersion: designVersionSchema.optional(),
+  designOverrides: designOverridesSchema.optional(),
+  /** Conteúdo do dono usado na arte final (persistido com o post). */
+  designContent: designDataSchema.optional(),
 });
 
 /** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */
@@ -113,6 +151,12 @@ export const updatePostSchema = z.object({
   secondaryMediaId: z.string().uuid().optional().nullable(),
   designOptions: designOptionsSchema,
   priceSplit: priceSplitSchema.optional(),
+  /** Design v3 (flag POST_DESIGN_V3): trocar design preserva a versão salva. */
+  designKey: designKeySchema.optional(),
+  designVersion: designVersionSchema.optional(),
+  designOverrides: designOverridesSchema.optional(),
+  /** Conteúdo do dono usado na arte final (persistido com o post). */
+  designContent: designDataSchema.optional(),
 });
 
 export const schedulePostSchema = z.object({

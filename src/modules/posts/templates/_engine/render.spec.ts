@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { renderPostLayers } from "./render";
+import { encodeJpegWithinLimit, MAX_EXPORT_BYTES, renderPostLayers } from "./render";
 import { photoCacheStats } from "./image";
 import type { RenderSpec } from "./types";
 import { h } from "../_shared/h";
@@ -66,6 +66,33 @@ function textLayer(text: string) {
     ),
   };
 }
+
+describe("teto de exportação", () => {
+  it("reduz a qualidade até a arte caber em 400 KiB sem alterar dimensões", async () => {
+    const width = 1080;
+    const height = 1920;
+    const pixels = Buffer.allocUnsafe(width * height * 3);
+    let seed = 0x12345678;
+    for (let index = 0; index < pixels.length; index += 1) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      pixels[index] = seed & 0xff;
+    }
+    const composed = await sharp(pixels, {
+      raw: { width, height, channels: 3 },
+    })
+      .png()
+      .toBuffer();
+
+    const encoded = await encodeJpegWithinLimit(composed, "#111111");
+    expect(encoded.length).toBeLessThanOrEqual(MAX_EXPORT_BYTES);
+    const metadata = await sharp(encoded).metadata();
+    expect(metadata.width).toBe(width);
+    expect(metadata.height).toBe(height);
+    expect(metadata.format).toBe("jpeg");
+  });
+});
 
 describe("renderPostLayers — formatos de saída", () => {
   it("com foto → JPEG (4:4:4, sem subamostragem de croma)", async () => {

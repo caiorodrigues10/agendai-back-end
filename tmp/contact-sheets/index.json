@@ -1,0 +1,28 @@
+{
+  "generatedAt": "2026-11-24T23:58:55.298Z",
+  "sheets": [
+    "tmp/contact-sheets/barbershop.jpg",
+    "tmp/contact-sheets/hair_salon.jpg",
+    "tmp/contact-sheets/beauty_studio.jpg",
+    "tmp/contact-sheets/nail_studio.jpg",
+    "tmp/contact-sheets/lash_brow_studio.jpg",
+    "tmp/contact-sheets/aesthetics.jpg",
+    "tmp/contact-sheets/spa.jpg",
+    "tmp/contact-sheets/petshop.jpg",
+    "tmp/contact-sheets/makeup_studio.jpg",
+    "tmp/contact-sheets/physiotherapy.jpg",
+    "tmp/contact-sheets/nutrition.jpg",
+    "tmp/contact-sheets/psychotherapy.jpg",
+    "tmp/contact-sheets/veterinary.jpg",
+    "tmp/contact-sheets/car_wash.jpg",
+    "tmp/contact-sheets/auto_repair.jpg",
+    "tmp/contact-sheets/photo_studio.jpg",
+    "tmp/contact-sheets/tattoo_piercing.jpg",
+    "tmp/contact-sheets/coaching.jpg",
+    "tmp/contact-sheets/private_classes.jpg",
+    "tmp/contact-sheets/tech_support.jpg",
+    "tmp/contact-sheets/home_services.jpg",
+    "tmp/contact-sheets/law_firm.jpg",
+    "tmp/contact-sheets/other.jpg"
+  ]
+}

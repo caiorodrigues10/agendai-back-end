@@ -15,6 +15,13 @@ vi.mock("@/shared/infra/queue/postBroadcastQueue", () => ({
   enqueuePostBroadcast: (...a: unknown[]) => mockEnqueue(...a),
 }));
 
+// O download passa pelo carregador seguro (allowlist + IP privado + redirects
+// + 5 MB + magic bytes). O fetch global fica proibido neste fluxo.
+const mockSecureLoad = vi.fn();
+vi.mock("@/shared/services/secureImageLoader", () => ({
+  loadSecureExternalImage: (...a: unknown[]) => mockSecureLoad(...a),
+}));
+
 vi.mock("@/shared/utils/logger", () => ({
   getModuleLogger: () => ({
     info: vi.fn(),
@@ -186,31 +193,49 @@ describe("hosted art resolution (posts-art)", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    mockSecureLoad.mockReset();
   });
 
-  it("downloads hosted art and enqueues its raw base64", async () => {
+  it("downloads hosted art via the secure loader and enqueues its raw base64", async () => {
     setupPost(HOSTED_URL);
     setupClients([{ id: "c1", whatsapp: "11999998888" }]);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        headers: { get: (h: string) => (h.toLowerCase() === "content-type" ? "image/png" : null) },
-        arrayBuffer: async () => Uint8Array.from([1, 2, 3]).buffer,
-      }),
-    );
+    mockSecureLoad.mockResolvedValue({
+      buffer: Buffer.from([1, 2, 3]),
+      mimeType: "image/png",
+      width: 1,
+      height: 1,
+    });
 
     const queued = await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Promo", null);
 
     expect(queued).toBe(1);
+    expect(mockSecureLoad).toHaveBeenCalledTimes(1);
+    expect(mockSecureLoad.mock.calls[0][0]).toBe(HOSTED_URL);
     expect(mockEnqueue).toHaveBeenCalledTimes(1);
     expect(mockEnqueue.mock.calls[0][0].imageBase64).toBe(Buffer.from([1, 2, 3]).toString("base64"));
+  });
+
+  it("never downloads the art with a raw fetch", async () => {
+    setupPost(HOSTED_URL);
+    setupClients([{ id: "c1", whatsapp: "11999998888" }]);
+    const rawFetch = vi.fn();
+    vi.stubGlobal("fetch", rawFetch);
+    mockSecureLoad.mockResolvedValue({
+      buffer: Buffer.from([1, 2, 3]),
+      mimeType: "image/png",
+      width: 1,
+      height: 1,
+    });
+
+    await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Promo", null);
+
+    expect(rawFetch).not.toHaveBeenCalled();
   });
 
   it("aborts when the hosted image cannot be downloaded", async () => {
     setupPost(HOSTED_URL);
     setupClients([{ id: "c1", whatsapp: "11999998888" }]);
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("net down")));
+    mockSecureLoad.mockRejectedValue(new Error("Endereço não público bloqueado"));
 
     const queued = await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Promo", null);
 
@@ -218,27 +243,34 @@ describe("hosted art resolution (posts-art)", () => {
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
-  it("aborts when the URL does not return an image", async () => {
+  it("aborts when the secure loader returns no bytes", async () => {
     setupPost(HOSTED_URL);
     setupClients([{ id: "c1", whatsapp: "11999998888" }]);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        headers: { get: () => "text/html" },
-        arrayBuffer: async () => new ArrayBuffer(0),
-      }),
-    );
+    mockSecureLoad.mockResolvedValue({
+      buffer: Buffer.alloc(0),
+      mimeType: "image/png",
+      width: 1,
+      height: 1,
+    });
 
     expect(await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Promo", null)).toBe(0);
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
-  it("aborts on URLs that are not http(s)", async () => {
-    setupPost("javascript:alert(1)");
+  it.each([
+    "javascript:alert(1)",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://127.0.0.1:3000/a.jpg",
+    "ftp://res.cloudinary.com/x.png",
+  ])("aborts before any network call for %s", async (imageUrl) => {
+    setupPost(imageUrl);
     setupClients([{ id: "c1", whatsapp: "11999998888" }]);
+    const rawFetch = vi.fn();
+    vi.stubGlobal("fetch", rawFetch);
 
     expect(await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Promo", null)).toBe(0);
+    expect(mockSecureLoad).not.toHaveBeenCalled();
+    expect(rawFetch).not.toHaveBeenCalled();
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 });

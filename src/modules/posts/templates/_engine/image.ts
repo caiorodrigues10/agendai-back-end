@@ -2,10 +2,10 @@
  * Fetch + processamento de fotos do motor, com cache LRU.
  *
  * Regras:
- *  - Só baixa de hosts permitidos: Cloudinary do próprio projeto
- *    (`/CLOUDINARY_CLOUD_NAME/`, https) e loopback — este, somente fora
- *    de produção (`NODE_ENV !== "production"`); data-URI aceito direto.
- *  - Timeout 10 s, limite de bytes, checagem de content-type + magic bytes.
+ *  - Só baixa de HTTPS oficial do projeto: Cloudinary do próprio cloud e GCS
+ *    do bucket configurado; data-URI aceito direto (mídia já validada).
+ *  - O carregador compartilhado aplica DNS/IP privado, redirects revalidados,
+ *    deadline global, limite de bytes/pixels, content-type e magic bytes.
  *  - Cacheia a foto JÁ redimensionada (≤1080, buffer JPEG) — nunca raster cru.
  *  - Falha de foto → `PhotoError`; o motor tenta o stock do segmento e, se
  *    nada responder, segue sem a camada (nunca 500).
@@ -14,40 +14,27 @@
 import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  assertSecureImageUrl,
+  loadSecureExternalImage,
+  SECURE_IMAGE_MAX_BYTES,
+  SECURE_IMAGE_MAX_INPUT_PIXELS,
+} from "@/shared/services/secureImageLoader";
 
 const MAX_DIM = 1080;
-const FETCH_TIMEOUT_MS = 10_000;
-const MAX_BYTES = 8 * 1024 * 1024; // 8 MB (imagem de entrada)
-
-/** Cloudinary do projeto — aceito só sob `/<CLOUDINARY_CLOUD_NAME>/`. */
-const CLOUDINARY_HOST = "res.cloudinary.com";
-
-/**
- * Loopback (dev/serviços internos). Em produção é SSRF contra a própria
- * infraestrutura: liberado SOMENTE fora de produção (`NODE_ENV !==
- * "production"`) — nenhuma flag reabre exceção em produção.
- */
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-
-function loopbackAllowed(): boolean {
-  return process.env.NODE_ENV !== "production";
-}
-
-function cloudinaryCloudName(): string {
-  return (process.env.CLOUDINARY_CLOUD_NAME ?? "").trim();
-}
-
-/** Primeiro segmento do path: `/<cloud_name>/...` */
-function cloudinaryPathCloud(url: URL): string {
-  return url.pathname.split("/")[1] ?? "";
-}
+const MAX_BYTES = SECURE_IMAGE_MAX_BYTES;
 
 // ─── Stocks (ilustrações de fallback por segmento) ──────────────────────────
 const STOCK_DIR_CANDIDATES = [
+  // Fallbacks por segmento da Fase 2 (23 peles × 3 chaves registradas).
+  path.join(__dirname, "..", "assets", "stocks", "gen"),
   path.join(__dirname, "..", "assets", "stocks"),
   // bundle compilado do worker: dist/shared/infra/worker → dist/…
+  path.join(__dirname, "..", "..", "..", "modules", "posts", "templates", "assets", "stocks", "gen"),
   path.join(__dirname, "..", "..", "..", "modules", "posts", "templates", "assets", "stocks"),
+  path.join(process.cwd(), "dist", "modules", "posts", "templates", "assets", "stocks", "gen"),
   path.join(process.cwd(), "dist", "modules", "posts", "templates", "assets", "stocks"),
+  path.join(process.cwd(), "src", "modules", "posts", "templates", "assets", "stocks", "gen"),
   path.join(process.cwd(), "src", "modules", "posts", "templates", "assets", "stocks"),
 ];
 const stockCache = new Map<string, Buffer>();
@@ -55,10 +42,22 @@ const stockCache = new Map<string, Buffer>();
 function loadStockBytes(key: string): Buffer {
   const hit = stockCache.get(key);
   if (hit) return hit;
-  const dir = STOCK_DIR_CANDIDATES.find((c) => fs.existsSync(c));
-  if (!dir) throw new PhotoError("Diretório de stocks não encontrado");
-  const file = path.join(dir, `${key}.jpg`);
-  if (!fs.existsSync(file)) throw new PhotoError(`Stock desconhecido: ${key}`);
+  const fileNames = [`${key}.jpg`, `${key.replace(/-(?:b|c)$/, "-a")}.jpg`];
+  // Procura em todos os diretórios. O legado vive em `stocks/` e os fallbacks
+  // por segmento em `stocks/gen/`; escolher apenas o primeiro diretório
+  // existente faria a arte da Fase 2 ser silenciosamente descartada.
+  let file: string | undefined;
+  for (const dir of STOCK_DIR_CANDIDATES) {
+    for (const fileName of fileNames) {
+      const candidate = path.join(dir, fileName);
+      if (fs.existsSync(candidate)) {
+        file = candidate;
+        break;
+      }
+    }
+    if (file) break;
+  }
+  if (!file) throw new PhotoError(`Stock desconhecido: ${key}`);
   const buf = fs.readFileSync(file);
   stockCache.set(key, buf);
   return buf;
@@ -101,112 +100,64 @@ const photoCache = new LRU<string, Buffer>(50);
 const previewRenderCache = new LRU<string, Buffer>(100);
 
 // ─── Validação ───────────────────────────────────────────────────────────────
-function isAllowedUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol === "data:") return true; // data-URI ok (mídia já validada no upload)
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-  if (parsed.hostname === CLOUDINARY_HOST) {
-    const cloud = cloudinaryCloudName();
-    return parsed.protocol === "https:" && cloud !== "" && cloudinaryPathCloud(parsed) === cloud;
-  }
-  if (LOOPBACK_HOSTS.has(parsed.hostname)) return loopbackAllowed();
-  return false;
-}
-
+/** Data-URI já validada no upload ou URL oficial remote. */
 export function assertAllowedUrl(url: string): void {
-  if (isAllowedUrl(url)) return;
-  let parsed: URL | null = null;
+  if (url.startsWith("data:")) return;
   try {
-    parsed = new URL(url);
-  } catch {
-    throw new PhotoError("URL de imagem inválida");
+    assertSecureImageUrl(url);
+  } catch (error) {
+    throw new PhotoError(error instanceof Error ? error.message : "URL de imagem não permitida");
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new PhotoError("Protocolo de imagem não permitido");
-  }
-  if (parsed.hostname === CLOUDINARY_HOST) {
-    if (parsed.protocol !== "https:") {
-      throw new PhotoError("Host de imagem não permitido: res.cloudinary.com (exige https)");
-    }
-    const cloud = cloudinaryCloudName();
-    if (cloud === "") {
-      throw new PhotoError("Cloudinary não configurado (CLOUDINARY_CLOUD_NAME) — imagem recusada");
-    }
-    throw new PhotoError(`Cloudinary de outro projeto: ${cloudinaryPathCloud(parsed) || "(sem cloud)"}`);
-  }
-  if (LOOPBACK_HOSTS.has(parsed.hostname)) {
-    throw new PhotoError(`Host de imagem não permitido: ${parsed.hostname} (loopback liberado só fora de produção)`);
-  }
-  throw new PhotoError(`Host de imagem não permitido: ${parsed.hostname}`);
 }
 
 function sniffImageMagic(bytes: Buffer): "jpeg" | "png" | "webp" | "gif" | null {
   if (bytes.length < 12) return null;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "jpeg";
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
-  if (bytes.slice(0, 4).toString("ascii") === "RIFF" && bytes.slice(8, 12).toString("ascii") === "WEBP") return "webp";
-  if (bytes.slice(0, 3).toString("ascii") === "GIF") return "gif";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return "png";
+  }
+  if (bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") {
+    return "webp";
+  }
+  const gif = bytes.subarray(0, 6).toString("ascii");
+  if (gif === "GIF87a" || gif === "GIF89a") return "gif";
   return null;
 }
 
 // ─── Fetch de bytes ──────────────────────────────────────────────────────────
-const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
-const MAX_REDIRECTS = 3;
-
-/**
- * Segue redirects manualmente validando o host de cada salto contra a allowlist
- * (`redirect: "follow"` do fetch iria buscar o destino antes de qualquer checagem).
- */
-async function fetchFollowingRedirects(url: string): Promise<Response> {
-  let current = url;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    let res: Response;
-    try {
-      res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    } catch (err) {
-      // Rede/timeout/DNS: contrato de `loadProcessedPhoto` é sempre PhotoError.
-      throw new PhotoError(`Falha ao baixar imagem: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    if (!REDIRECT_CODES.has(res.status)) return res;
-    const location = res.headers.get("location");
-    await res.body?.cancel().catch(() => {});
-    if (!location) throw new PhotoError("Redirecionamento sem Location");
-    const next = new URL(location, current).toString();
-    assertAllowedUrl(next);
-    current = next;
-  }
-  throw new PhotoError("Muitos redirecionamentos ao baixar imagem");
-}
-
 async function fetchBytes(url: string): Promise<Buffer> {
   assertAllowedUrl(url);
   if (url.startsWith("data:")) {
-    const b64 = url.split(",")[1];
-    if (!b64) throw new PhotoError("data-URI malformado");
-    const buf = Buffer.from(b64, "base64");
+    const match = /^data:image\/[a-z0-9.+-]+;base64,([a-z0-9+/=\s]+)$/i.exec(url);
+    if (!match?.[1]) throw new PhotoError("data-URI malformado");
+    const buf = Buffer.from(match[1], "base64");
     if (buf.length > MAX_BYTES) throw new PhotoError("Imagem acima do limite de bytes");
+    if (!sniffImageMagic(buf)) throw new PhotoError("Bytes não correspondem a uma imagem");
     return buf;
   }
-  const res = await fetchFollowingRedirects(url);
-  if (!res.ok) throw new PhotoError(`Falha ao baixar imagem (${res.status})`);
-  const ct = res.headers.get("content-type") || "";
-  if (ct && !/^image\//.test(ct)) throw new PhotoError(`content-type não é imagem: ${ct}`);
-  const len = Number(res.headers.get("content-length") || 0);
-  if (len > MAX_BYTES) throw new PhotoError("Imagem acima do limite de bytes");
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_BYTES) throw new PhotoError("Imagem acima do limite de bytes");
-  if (!sniffImageMagic(buf)) throw new PhotoError("Bytes não correspondem a uma imagem");
-  return buf;
+
+  try {
+    const result = await loadSecureExternalImage(url);
+    return result.buffer;
+  } catch (error) {
+    throw new PhotoError(
+      `Falha ao baixar imagem: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 }
 
 // ─── Processamento (resize ≤1080 → JPEG) ────────────────────────────────────
 async function processToJpeg(input: Buffer): Promise<Buffer> {
-  return sharp(input)
+  return sharp(input, {
+    limitInputPixels: SECURE_IMAGE_MAX_INPUT_PIXELS,
+    failOn: "error",
+    sequentialRead: true,
+  })
     .resize({ width: MAX_DIM, height: MAX_DIM, fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 88, chromaSubsampling: "4:4:4" })
     .toBuffer();

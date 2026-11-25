@@ -6,6 +6,307 @@ import { setRlsContext } from "../middlewares/setRlsContext";
 import { PostsController } from "@/modules/posts/controllers/PostsController";
 import { PostMediaController } from "@/modules/posts/controllers/PostMediaController";
 
+const focalJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["x", "y"],
+  properties: {
+    x: { type: "number", minimum: 0, maximum: 1 },
+    y: { type: "number", minimum: 0, maximum: 1 },
+  },
+} as const;
+
+const promoJsonSchema = {
+  oneOf: [
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "percent"],
+      properties: {
+        kind: { type: "string", const: "percent" },
+        percent: { type: "number", minimum: 1, maximum: 99 },
+        promoLabel: { type: "string", maxLength: 40 },
+        promoUnit: { type: "string", maxLength: 40 },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "amount"],
+      properties: {
+        kind: { type: "string", const: "money" },
+        amount: { type: "number", minimum: 0, maximum: 1_000_000 },
+        promoLabel: { type: "string", maxLength: 40 },
+        promoUnit: { type: "string", maxLength: 40 },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "from", "to"],
+      properties: {
+        kind: { type: "string", const: "from-to" },
+        from: { type: "number", minimum: 0, maximum: 1_000_000 },
+        to: { type: "number", minimum: 0, maximum: 1_000_000 },
+        promoLabel: { type: "string", maxLength: 40 },
+        promoUnit: { type: "string", maxLength: 40 },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "promoLabel"],
+      properties: {
+        kind: { type: "string", const: "free" },
+        promoLabel: { type: "string", minLength: 1, maxLength: 40 },
+        promoUnit: { type: "string", maxLength: 40 },
+      },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "promoLabel"],
+      properties: {
+        kind: { type: "string", const: "custom" },
+        promoLabel: { type: "string", minLength: 1, maxLength: 40 },
+        promoUnit: { type: "string", maxLength: 40 },
+      },
+    },
+  ],
+} as const;
+
+const designDataJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    businessName: { type: "string", maxLength: 120 },
+    headline: { type: "string", maxLength: 200 },
+    highlight: { type: "string", maxLength: 60 },
+    tagline: { type: "string", maxLength: 160 },
+    cta: { type: "string", maxLength: 60 },
+    whatsapp: { type: "string", maxLength: 20, nullable: true },
+    instagram: { type: "string", maxLength: 40, nullable: true },
+    address: { type: "string", maxLength: 120, nullable: true },
+    photoUrl: { type: "string", maxLength: 2048, nullable: true },
+    logoUrl: { type: "string", maxLength: 10_000, nullable: true },
+    focal: focalJsonSchema,
+    services: {
+      type: "array",
+      maxItems: 8,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name"],
+        properties: {
+          name: { type: "string", maxLength: 80 },
+          price: { type: "number", minimum: 0, maximum: 1_000_000, nullable: true },
+          icon: { type: "string", maxLength: 32 },
+        },
+      },
+    },
+    promo: promoJsonSchema,
+    validUntil: { type: "string", maxLength: 40 },
+  },
+} as const;
+
+const nudgeJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["dx", "dy", "scale"],
+  properties: {
+    dx: { type: "number", minimum: -600, maximum: 600 },
+    dy: { type: "number", minimum: -600, maximum: 600 },
+    scale: { type: "number", minimum: 0.5, maximum: 2 },
+  },
+} as const;
+
+const designOverridesJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    colors: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        bg: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+        panel: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+        accent: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+        text: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+      },
+    },
+    fontPair: {
+      type: "string",
+      enum: [
+        "montserrat-inter",
+        "playfair-poppins",
+        "bebas-oswald",
+        "dmserif-poppins",
+        "anton-barlow",
+        "playfair-barlow",
+      ],
+    },
+    textScale: { type: "number", minimum: 0.6, maximum: 1.6 },
+    align: { type: "string", enum: ["left", "center", "right"] },
+    visible: {
+      type: "object",
+      additionalProperties: { type: "boolean" },
+    },
+    background: {
+      oneOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "color"],
+          properties: {
+            kind: { type: "string", const: "color" },
+            color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+          },
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "stops"],
+          properties: {
+            kind: { type: "string", const: "gradient" },
+            stops: {
+              type: "array",
+              minItems: 2,
+              maxItems: 3,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["color", "at"],
+                properties: {
+                  color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+                  at: { type: "number", minimum: 0, maximum: 1 },
+                },
+              },
+            },
+            angle: { type: "number", minimum: 0, maximum: 360 },
+          },
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "url"],
+          properties: {
+            kind: { type: "string", const: "photo" },
+            url: { type: "string", minLength: 1, maxLength: 2048 },
+            focal: focalJsonSchema,
+            overlay: { type: "number", minimum: 0, maximum: 80 },
+          },
+        },
+      ],
+    },
+    logo: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        src: { type: "string", maxLength: 10_000, nullable: true },
+        shape: { type: "string", enum: ["round", "square", "none"] },
+      },
+    },
+    contacts: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        whatsapp: { type: "string", maxLength: 20, nullable: true },
+        instagram: { type: "string", maxLength: 40, nullable: true },
+        address: { type: "string", maxLength: 120, nullable: true },
+      },
+    },
+    qr: {
+      type: "object",
+      additionalProperties: false,
+      required: ["data"],
+      properties: {
+        data: { type: "string", minLength: 1, maxLength: 300 },
+        enabled: { type: "boolean" },
+      },
+    },
+    nudge: {
+      type: "object",
+      additionalProperties: nudgeJsonSchema,
+    },
+  },
+} as const;
+
+const designOptionsJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    focalX: { type: "number", minimum: 0, maximum: 100 },
+    focalY: { type: "number", minimum: 0, maximum: 100 },
+    overlay: { type: "number", minimum: 0, maximum: 100 },
+  },
+} as const;
+
+const priceSplitJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    items: {
+      type: "array",
+      maxItems: 8,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          name: { type: "string", maxLength: 100 },
+          // AJV: `nullable` só existe ao lado de `type` — null entra como
+          // variante explícita do `anyOf` (mesmo contrato do Zod).
+          price: {
+            anyOf: [
+              { type: "number", minimum: 0, maximum: 1_000_000 },
+              { type: "string", maxLength: 16 },
+              { type: "null" },
+            ],
+          },
+        },
+      },
+    },
+    businessName: { type: "string", maxLength: 120 },
+    whatsapp: { type: "string", maxLength: 20, nullable: true },
+    instagram: { type: "string", maxLength: 40, nullable: true },
+  },
+} as const;
+
+const postBodyProperties = {
+  barbershopId: { type: "string", format: "uuid" },
+  type: { type: "string", enum: ["haircut", "beard", "announcement"] },
+  title: { type: "string", maxLength: 200, nullable: true },
+  content: { type: "string", maxLength: 5000 },
+  videoUrl: { type: "string", format: "uri", maxLength: 500, nullable: true },
+  ctaText: { type: "string", maxLength: 120, nullable: true },
+  templateKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
+  format: { type: "string", enum: ["square", "portrait", "story"] },
+  primaryMediaId: { type: "string", format: "uuid", nullable: true },
+  secondaryMediaId: { type: "string", format: "uuid", nullable: true },
+  paletteKey: { type: "string", pattern: "^[a-z0-9-]{2,32}$" },
+  designOptions: designOptionsJsonSchema,
+  postMode: { type: "string", enum: ["queue", "appointments", "both"] },
+  scheduledFor: { type: "string", format: "date-time", nullable: true },
+  status: { type: "string", enum: ["draft"] },
+  priceSplit: priceSplitJsonSchema,
+  designKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
+  designVersion: { type: "integer", minimum: 1, maximum: 9999 },
+  designOverrides: designOverridesJsonSchema,
+  designContent: designDataJsonSchema,
+} as const;
+
+const createPostBodyJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["barbershopId", "type"],
+  properties: postBodyProperties,
+} as const;
+
+const updatePostBodyJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: postBodyProperties,
+} as const;
+
 export async function postsRoutes(app: FastifyInstance) {
   const posts = new PostsController();
   const media = new PostMediaController();
@@ -21,6 +322,172 @@ export async function postsRoutes(app: FastifyInstance) {
   app.get("/posts/templates", { preHandler: staffGuard }, posts.templates.bind(posts));
   app.get("/posts/templates/:key/preview", { preHandler: staffGuard }, posts.templatePreview.bind(posts));
   app.get("/posts/palettes", { preHandler: staffGuard }, posts.palettes.bind(posts));
+  // Design v3 (POST_DESIGN_V3): catálogo do segmento (ETag) + prévia 540.
+  app.get(
+    "/posts/designs",
+    {
+      preHandler: staffGuard,
+      schema: {
+        tags: ["Posts"],
+        summary: "Catálogo público de designs do segmento do salão",
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["barbershopId"],
+          properties: {
+            barbershopId: { type: "string", format: "uuid" },
+          },
+        },
+        response: {
+          200: {
+            type: "object",
+            headers: {
+              ETag: { type: "string" },
+              "Cache-Control": { type: "string" },
+            },
+            properties: {
+              success: { type: "boolean" },
+              data: {
+                type: "object",
+                properties: {
+                  segment: { type: "string" },
+                  advertisingRestricted: { type: "boolean" },
+                  icons: {
+                    type: "array",
+                    minItems: 8,
+                    maxItems: 8,
+                    items: { type: "string" },
+                  },
+                  designs: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        key: { type: "string" },
+                        version: { type: "integer" },
+                        layoutId: { type: "string" },
+                        variant: { type: "object", additionalProperties: true },
+                        slots: { type: "object", additionalProperties: { type: "string" } },
+                        editable: { type: "object", additionalProperties: true },
+                        commercialBlocks: {
+                          type: "array",
+                          items: {
+                            type: "string",
+                            enum: ["promo", "price", "services", "validity", "loyalty", "before-after"],
+                          },
+                        },
+                        vocabulary: { type: "object", additionalProperties: { type: "string" } },
+                        heroIcon: { type: "string" },
+                        thumbnailUrl: { type: "string", nullable: true },
+                      },
+                    },
+                  },
+                  etag: { type: "string" },
+                },
+              },
+            },
+          },
+          304: {
+            description: "Catálogo não alterado",
+            headers: {
+              ETag: { type: "string" },
+              "Cache-Control": { type: "string" },
+            },
+          },
+        },
+      },
+    },
+    posts.designs.bind(posts)
+  );
+  // Miniatura estática por hash: conteúdo de exemplo, público e imutável.
+  app.get(
+    "/posts/design-thumbnails/:file",
+    {
+      schema: {
+        tags: ["Posts"],
+        summary: "Miniatura estática imutável de um design",
+        produces: ["image/jpeg"],
+        params: {
+          type: "object",
+          additionalProperties: false,
+          required: ["file"],
+          properties: {
+            file: { type: "string", pattern: "^[0-9a-f]{64}\\.jpg$" },
+          },
+        },
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            barbershopId: { type: "string", format: "uuid" },
+          },
+        },
+        response: {
+          200: {
+            description: "Miniatura JPEG imutável",
+            type: "string",
+            format: "binary",
+            headers: {
+              ETag: { type: "string" },
+              "Cache-Control": { type: "string" },
+            },
+          },
+          304: {
+            description: "Miniatura não alterada",
+            headers: {
+              ETag: { type: "string" },
+              "Cache-Control": { type: "string" },
+            },
+          },
+        },
+      },
+    },
+    posts.designThumbnail.bind(posts)
+  );
+  app.post(
+    "/posts/designs/preview",
+    {
+      preHandler: staffGuard,
+      schema: {
+        tags: ["Posts"],
+        summary: "Prévia renderizada de um design do segmento do salão",
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["barbershopId", "designKey"],
+          properties: {
+            barbershopId: { type: "string", format: "uuid" },
+            designKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
+            designVersion: { type: "integer", minimum: 1, maximum: 9999 },
+            format: { type: "string", enum: ["square", "portrait", "story"] },
+            overrides: designOverridesJsonSchema,
+            data: designDataJsonSchema,
+          },
+        },
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              success: { type: "boolean" },
+              data: {
+                type: "object",
+                properties: {
+                  imageUrl: { type: "string" },
+                  warnings: {
+                    type: "array",
+                    items: { type: "object", additionalProperties: true },
+                  },
+                  suggestions: { type: "object", additionalProperties: { type: "string" } },
+                  width: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    posts.designPreview.bind(posts)
+  );
   app.get("/posts/media", { preHandler: staffGuard }, media.list.bind(media));
   app.post("/posts/media/:barbershopId", { preHandler: staffGuard }, media.upload.bind(media));
   app.patch("/posts/media/:id", { preHandler: staffGuard }, media.update.bind(media));
@@ -29,8 +496,30 @@ export async function postsRoutes(app: FastifyInstance) {
 
   // CRUD + listagem paginada por status
   app.get("/posts", { preHandler: staffGuard }, posts.list.bind(posts));
-  app.post("/posts", { preHandler: staffGuard }, posts.create.bind(posts));
-  app.patch("/posts/:id", { preHandler: staffGuard }, posts.update.bind(posts));
+  app.post(
+    "/posts",
+    {
+      preHandler: staffGuard,
+      schema: {
+        tags: ["Posts"],
+        summary: "Cria um post (inclui o contrato opcional de Design v3)",
+        body: createPostBodyJsonSchema,
+      },
+    },
+    posts.create.bind(posts)
+  );
+  app.patch(
+    "/posts/:id",
+    {
+      preHandler: staffGuard,
+      schema: {
+        tags: ["Posts"],
+        summary: "Atualiza um post (inclui o contrato opcional de Design v3)",
+        body: updatePostBodyJsonSchema,
+      },
+    },
+    posts.update.bind(posts)
+  );
   app.delete("/posts/:id", { preHandler: staffGuard }, posts.delete.bind(posts));
 
   // Ações explícitas de transição — publicar ≠ enviar WhatsApp

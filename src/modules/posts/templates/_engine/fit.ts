@@ -134,7 +134,7 @@ export type FooterFit = { firstSize: number; restSize: number; height: number };
 const CAP_FACTOR = 0.7;
 
 /** Nº de linhas de um texto quebrado em palavras dentro de `columnW` (estimativa). */
-function estimateWrappedLines(text: string, fontSize: number, columnW: number, factor: number): number {
+export function estimateWrappedLines(text: string, fontSize: number, columnW: number, factor: number): number {
   const space = fontSize * factor;
   const words = text.split(" ").filter(Boolean);
   let lines = 1;

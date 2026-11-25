@@ -56,6 +56,7 @@
 | `pg` | `^8.20.0` | Persistência | Driver PostgreSQL | Prisma adapter |
 | `pino` | `^9.4.0` | Logs | Logger | Fastify logger |
 | `pino-pretty` | `^13.1.3` | Logs | Pretty print | dev |
+| `qrcode` | `^1.5.4` | Mídia | Geração da matriz QR dos designs de posts | posts/templates/_design/primitives/qr.ts |
 | `reflect-metadata` | `^0.2.2` | DI | Metadata TSyringe | container |
 | `resend` | `^6.18.1` | E-mail | Envio transacional | ResendEmailProvider |
 | `satori` | `0.63.2` | Mídia | Layout → SVG (glifos em path) do motor de camadas | posts/templates/_engine/render.ts |
@@ -79,6 +80,7 @@
 | `@types/archiver` | `^6.0.4` | Tipos | Tipagens archiver | tsc |
 | `@types/pdfkit` | `^0.17.7` | Tipos | Tipagens pdfkit | tsc |
 | `@types/pg` | `^8.18.0` | Tipos | Tipagens pg | tsc |
+| `@types/qrcode` | `^1.5.6` | Tipos | Tipagens qrcode | tsc |
 | `@types/ws` | `^8.18.1` | Tipos | Tipagens WS | tsc |
 | `dependency-cruiser` | `^18.7.2` | Arquitetura | Regras de dependência entre módulos (Clean Architecture) | npm run architecture:check / .dependency-cruiser.cjs |
 | `dotenv-cli` | `^11.0.0` | Testes | Env em scripts de teste | test:integration* |

@@ -2,30 +2,26 @@ import { prisma } from "@/libs/prismaClient";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { normalizeWhatsAppPhone } from "@/shared/services/evolutionApiService";
 import { enqueuePostBroadcast } from "@/shared/infra/queue/postBroadcastQueue";
+import { loadSecureExternalImage } from "@/shared/services/secureImageLoader";
 
 const logger = getModuleLogger("posts:broadcast");
 
-/** Teto do download de arte hospedada (posts-art no Cloudinary). */
-const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
-
 /**
  * Resolve a imagem do post para base64 cru (sem prefixo data:), como a fila
- * de broadcast exige. Aceita data-URL (legado) e URL http(s) (arte em
- * `posts-art` — baixa com timeout). Retorna null quando não dá para obter a
- * imagem e o broadcast deve ser abortado.
+ * de broadcast exige. Aceita data-URL (legado) e URL https oficial (arte em
+ * `posts-art`). URLs http(s) arbitrários passam pelo carregador seguro —
+ * allowlist, IP privado, redirects, 5 MB e magic bytes — para o download não
+ * virar um vetor de SSRF. Retorna null quando não dá para obter a imagem e o
+ * broadcast deve ser abortado.
  */
 async function resolveBroadcastImage(postId: string, imageUrl: string): Promise<string | null> {
   if (imageUrl.startsWith("data:image")) {
     return imageUrl.replace(/^data:image\/[\w.+-]+;base64,/, "");
   }
-  if (!/^https?:\/\//.test(imageUrl)) return null;
+  if (!/^https:\/\//.test(imageUrl)) return null;
   try {
-    const res = await fetch(imageUrl, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.startsWith("image/")) return null;
-    const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.length === 0 || buffer.length > MAX_REMOTE_IMAGE_BYTES) return null;
+    const { buffer } = await loadSecureExternalImage(imageUrl, { timeoutMs: 10_000 });
+    if (buffer.length === 0) return null;
     return buffer.toString("base64");
   } catch (err) {
     logger.warn({ postId, err: err instanceof Error ? err.message : String(err) }, "Falha ao baixar imagem do post p/ broadcast");

@@ -60,6 +60,17 @@ export type RenderSpec = {
   preview?: boolean;
   /** Largura da prévia (padrão 540). */
   previewWidth?: number;
+  /**
+   * Famílias de fonte usadas pela arte (lazy por família no motor). Omitido =
+   * conjunto legado (Montserrat/Inter) — compatível com os modelos v1.
+   */
+  fontFamilies?: string[];
+  /**
+   * Chave de cache da prévia p/ designs v3: `designKey+version+overrides+
+   * dados` (+formato). Entra no JSON da chave do LRU junto com as camadas —
+   * hits continuam fiéis ao input completo, não só ao resultado.
+   */
+  cacheKey?: string;
 };
 
 export type RenderResult = {

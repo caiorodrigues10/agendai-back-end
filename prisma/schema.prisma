@@ -1819,6 +1819,14 @@ model FeedPost {
   secondaryMediaId String?        @db.Uuid
   paletteKey       String         @default("brand") @db.VarChar(32)
   designOptions    Json?
+  /// Design v3 (POST_DESIGN_V3): chave imutável do catálogo + versão em que
+  /// o post nasceu (R2 — trocar o design do catálogo não muda posts antigos).
+  designKey        String?        @db.VarChar(64)
+  designVersion    Int?
+  /// Overrides do dono (DesignOverrides strict, ≤8 KB) — cores/nudge/visibilidade.
+  designOverrides  Json?
+  /// Conteúdo do dono usado na arte (DesignData strict) — texto, serviços e promoção.
+  designContent    Json?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 

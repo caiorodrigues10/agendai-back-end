@@ -12,6 +12,26 @@ export function priceSplitEnabled(): boolean {
 }
 
 /**
+ * Rollout do gerador de posts por design (Fase 2, `POST_DESIGN_V3`).
+ *
+ * A flag global é obrigatória:
+ * - global off: nenhuma rota/operação de design é liberada;
+ * - global on sem allowlist: liberada para todos os salões;
+ * - global on com allowlist: liberada somente para os IDs de
+ *   `POST_DESIGN_V3_BARBERSHOP_IDS` (separados por vírgula).
+ */
+export function designV3Enabled(barbershopId?: string): boolean {
+  if (process.env.POST_DESIGN_V3 !== "1") return false;
+
+  const allowlist = (process.env.POST_DESIGN_V3_BARBERSHOP_IDS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (!allowlist.length) return true;
+  return barbershopId !== undefined && allowlist.includes(barbershopId);
+}
+
+/**
  * Formato padrão de um post — fonte única (espelho do editor no frontend,
  * que lê `defaultFormat` do catálogo em `GET /api/posts/templates`).
  * `price-split` nasce em 4:5 (portrait) para prévia e arte final saírem no

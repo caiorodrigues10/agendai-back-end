@@ -14,10 +14,11 @@ import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { getEngineFonts } from "./fonts";
 import { loadProcessedPhoto, previewRenderGet, previewRenderSet, PhotoError } from "./image";
+import { coverCropGeometry } from "./photoCrop";
 import type { Layer, PhotoLayer, VectorLayer, RenderSpec, RenderResult } from "./types";
 
-/** Teto de peso do arte final (meta ≤400 KB — seguro p/ IG/WhatsApp). */
-const MAX_EXPORT_BYTES = 400 * 1024;
+/** Teto de peso do arte final (meta ≤400 KiB — seguro p/ IG/WhatsApp). */
+export const MAX_EXPORT_BYTES = 400 * 1024;
 
 /** Prévia: JPEG q75–80 (aqui 78), largura padrão 540. */
 const PREVIEW_QUALITY = 78;
@@ -48,25 +49,26 @@ async function processPhotoLayer(layer: PhotoLayer): Promise<Buffer> {
   // acontecem depois), p/ uma mesma foto não ocupar N entradas do LRU.
   const raw = await loadProcessedPhoto(layer.src);
 
-  // Resize cover + focal (via extract offset quando focal explícito).
+  // Recorte cover + focal. A mesma matemática é usada na medição do scrim.
   const meta = await sharp(raw).metadata();
   const imgW = meta.width || rect.w;
   const imgH = meta.height || rect.h;
   let pipeline: Sharp;
-  if (layer.focal && (layer.focal.x !== 0.5 || layer.focal.y !== 0.5)) {
-    const scale = Math.max(rect.w / imgW, rect.h / imgH);
-    const scaledW = Math.ceil(imgW * scale);
-    const scaledH = Math.ceil(imgH * scale);
-    const left = Math.max(0, Math.round((scaledW - rect.w) * layer.focal.x));
-    const top = Math.max(0, Math.round((scaledH - rect.h) * layer.focal.y));
-    pipeline = sharp(raw)
-      .resize(scaledW, scaledH, { fit: "fill" })
-      .extract({ left, top, width: rect.w, height: rect.h });
-  } else {
+  if ((layer.fit ?? "cover") === "contain") {
     pipeline = sharp(raw).resize(rect.w, rect.h, {
-      fit: layer.fit ?? "cover",
+      fit: "contain",
       position: "centre",
     });
+  } else {
+    const crop = coverCropGeometry(imgW, imgH, rect.w, rect.h, layer.focal);
+    pipeline = sharp(raw)
+      .resize(crop.scaledWidth, crop.scaledHeight, { fit: "fill" })
+      .extract({
+        left: crop.left,
+        top: crop.top,
+        width: crop.width,
+        height: crop.height,
+      });
   }
 
   if (layer.blur && layer.blur > 0) pipeline = pipeline.blur(layer.blur);
@@ -116,12 +118,15 @@ async function processPhotoLayer(layer: PhotoLayer): Promise<Buffer> {
 async function renderVectorLayer(
   layer: VectorLayer,
   canvasW: number,
-  canvasH: number
+  canvasH: number,
+  fontFamilies?: string[]
 ): Promise<{ png: Buffer; left: number; top: number }> {
   const w = layer.rect?.w ?? canvasW;
   const h = layer.rect?.h ?? canvasH;
   const svg = await satori(layer.node as never, {
-    fonts: getEngineFonts(),
+    // Só as famílias usadas pela arte (cache LRU de preview inclui
+    // `fontFamilies` na chave, então o hit continua fiel ao spec).
+    fonts: getEngineFonts(fontFamilies),
     width: w,
     height: h,
     debug: false,
@@ -136,6 +141,43 @@ async function renderVectorLayer(
     }).render().asPng()
   );
   return { png, left: layer.rect?.x ?? 0, top: layer.rect?.y ?? 0 };
+}
+
+/**
+ * Codifica JPEG reduzindo qualidade até respeitar o teto de 400 KiB.
+ * A primeira sequência preserva croma 4:4:4; se ainda não couber, usa 4:2:0
+ * e chega até a qualidade mínima suportada pelo sharp.
+ */
+export async function encodeJpegWithinLimit(
+  composed: Buffer,
+  background: string,
+): Promise<Buffer> {
+  const encode = async (
+    quality: number,
+    chromaSubsampling: "4:4:4" | "4:2:0",
+  ): Promise<Buffer> =>
+    sharp(composed)
+      .flatten({ background })
+      .jpeg({ quality, chromaSubsampling, mozjpeg: true })
+      .toBuffer();
+
+  const fullChromaQualities = [90, 84, 78, 72, 66, 60, 54, 48, 42, 36, 30];
+  let buffer = await encode(fullChromaQualities[0]!, "4:4:4");
+  for (const quality of fullChromaQualities.slice(1)) {
+    if (buffer.length <= MAX_EXPORT_BYTES) return buffer;
+    buffer = await encode(quality, "4:4:4");
+  }
+
+  const reducedChromaQualities = [30, 26, 22, 18, 14, 10, 6, 2, 1];
+  for (const quality of reducedChromaQualities) {
+    if (buffer.length <= MAX_EXPORT_BYTES) return buffer;
+    buffer = await encode(quality, "4:2:0");
+  }
+
+  if (buffer.length > MAX_EXPORT_BYTES) {
+    throw new Error(`Arte excedeu o limite de ${MAX_EXPORT_BYTES} bytes mesmo na qualidade mínima`);
+  }
+  return buffer;
 }
 
 /**
@@ -174,7 +216,7 @@ export async function renderPostLayers(spec: RenderSpec): Promise<RenderResult> 
       if (png) composites.push({ input: png, left: layer.rect.x, top: layer.rect.y });
     } else {
       const v0 = performance.now();
-      const { png, left, top } = await renderVectorLayer(layer, width, height);
+      const { png, left, top } = await renderVectorLayer(layer, width, height, spec.fontFamilies);
       vectorMs += performance.now() - v0;
       composites.push({ input: png, left, top });
     }
@@ -186,12 +228,12 @@ export async function renderPostLayers(spec: RenderSpec): Promise<RenderResult> 
 
   let buffer: Buffer;
   let mimeType: "image/jpeg" | "image/png";
+  // Compõe uma única vez em PNG lossless. Todos os reencodes partem dos
+  // mesmos pixels, portanto reduzir qualidade não altera dimensões/geometria.
+  const composed = await pipeline.png().toBuffer();
   if (spec.preview) {
-    // Prévia 540 = JPEG q78. Duas passadas de propósito: o sharp aplica
-    // `resize` ANTES de `composite`, então dá para encolher só depois de
-    // compor — e o intermediário é PNG (lossless) p/ ter 1 geração lossy só.
+    // Prévia 540 = JPEG q78. O resize ocorre depois da composição.
     mimeType = "image/jpeg";
-    const composed = await pipeline.png().toBuffer();
     buffer = await sharp(composed)
       .resize({ width: spec.previewWidth ?? PREVIEW_WIDTH, withoutEnlargement: true })
       .flatten({ background: bg })
@@ -199,29 +241,40 @@ export async function renderPostLayers(spec: RenderSpec): Promise<RenderResult> 
       .toBuffer();
   } else if (spec.output === "png" || (!hasPhoto && spec.output !== "jpeg")) {
     mimeType = "image/png";
-    buffer = await pipeline.png({ compressionLevel: 9, palette: false }).toBuffer();
-    // Teto de peso: sem foto (vetor puro) → reencoda paleta 256 cores se passar.
-    if (buffer.length > MAX_EXPORT_BYTES) {
-      buffer = await pipeline
-        .clone()
-        .png({ compressionLevel: 9, palette: true, quality: 90, effort: 7 })
+    buffer = await sharp(composed)
+      .png({ compressionLevel: 9, palette: false })
+      .toBuffer();
+    // Teto de peso: preserva PNG/dimensões e reduz a paleta progressivamente.
+    const paletteSteps = [
+      { colours: 256, quality: 90 },
+      { colours: 128, quality: 85 },
+      { colours: 64, quality: 80 },
+      { colours: 32, quality: 75 },
+      { colours: 16, quality: 70 },
+      { colours: 8, quality: 65 },
+    ];
+    for (const step of paletteSteps) {
+      if (buffer.length <= MAX_EXPORT_BYTES) break;
+      buffer = await sharp(composed)
+        .png({
+          compressionLevel: 9,
+          palette: true,
+          colours: step.colours,
+          quality: step.quality,
+          effort: 10,
+        })
         .toBuffer();
+    }
+    // PNG com antialias/gradientes pode exceder o teto mesmo após a redução
+    // de paleta. Nesse caso, troca somente o formato para JPEG com qualidade
+    // progressiva; dimensões e conteúdo permanecem os mesmos.
+    if (buffer.length > MAX_EXPORT_BYTES) {
+      mimeType = "image/jpeg";
+      buffer = await encodeJpegWithinLimit(composed, bg);
     }
   } else {
     mimeType = "image/jpeg";
-    let q = 90;
-    const encodeJpeg = (quality: number): Promise<Buffer> =>
-      pipeline
-        .clone()
-        .flatten({ background: bg })
-        .jpeg({ quality, chromaSubsampling: "4:4:4", mozjpeg: true })
-        .toBuffer();
-    buffer = await encodeJpeg(q);
-    // Se passar do teto, reencoda em passos de -6 (min 76) até caber.
-    for (let attempt = 0; attempt < 3 && buffer.length > MAX_EXPORT_BYTES && q > 76; attempt++) {
-      q -= 6;
-      buffer = await encodeJpeg(q);
-    }
+    buffer = await encodeJpegWithinLimit(composed, bg);
   }
   if (previewKey) previewRenderSet(previewKey, buffer);
   const composeMs = performance.now() - c0;

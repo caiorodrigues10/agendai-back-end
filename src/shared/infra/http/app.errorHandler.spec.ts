@@ -26,6 +26,10 @@ vi.mock("./routes", () => ({
     app.get("/test/boom", async () => {
       throw new Error("secret internal stack");
     });
+    app.get("/test/design-disabled", async () => {
+      // Mesmo erro do designFeatureDisabledError() do PostsController.
+      throw new AppError("Rota não encontrada", 404, undefined, "DESIGN_V3_DISABLED");
+    });
     app.post(
       "/test/schema",
       {
@@ -132,6 +136,19 @@ describe("HTTP error handler", () => {
       message: "Serviço temporariamente indisponível",
     });
     expect(body.correlationId).toEqual(expect.any(String));
+  });
+
+  it("preserva o code estável de feature desligada (404 DESIGN_V3_DISABLED)", async () => {
+    const response = await app.inject({ method: "GET", url: "/test/design-disabled" });
+    expect(response.statusCode).toBe(404);
+    const body = response.json();
+    expect(body).toMatchObject({
+      success: false,
+      message: "Rota não encontrada",
+      code: "DESIGN_V3_DISABLED",
+    });
+    expect(body.correlationId).toEqual(expect.any(String));
+    expect(JSON.stringify(body)).not.toContain("stack");
   });
 
   it("maps Fastify schema validation errors to 400 with field errors", async () => {
