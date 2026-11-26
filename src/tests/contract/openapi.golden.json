@@ -11143,6 +11143,16 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "percent"
@@ -11161,6 +11171,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -11177,11 +11192,21 @@
                                 "minimum": 0,
                                 "type": "number"
                               },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "money"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -11190,6 +11215,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -11201,6 +11231,11 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "from": {
                                 "maximum": 1000000,
                                 "minimum": 0,
@@ -11211,6 +11246,11 @@
                                   "from-to"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -11236,11 +11276,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "free"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -11250,6 +11305,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -11261,11 +11321,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "custom"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -11275,6 +11350,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -11369,36 +11449,45 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "color": {
                                 "pattern": "^#[0-9A-Fa-f]{6}$",
                                 "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
                               },
                               "kind": {
                                 "enum": [
                                   "color"
                                 ],
                                 "type": "string"
-                              }
-                            },
-                            "required": [
-                              "color",
-                              "kind"
-                            ],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "angle": {
-                                "maximum": 360,
+                              },
+                              "overlay": {
+                                "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
-                              },
-                              "kind": {
-                                "enum": [
-                                  "gradient"
-                                ],
-                                "type": "string"
                               },
                               "stops": {
                                 "items": {
@@ -11423,6 +11512,90 @@
                                 "maxItems": 3,
                                 "minItems": 2,
                                 "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "color",
+                              "kind"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "gradient"
+                                ],
+                                "type": "string"
+                              },
+                              "overlay": {
+                                "maximum": 80,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -11434,6 +11607,15 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
                               "focal": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -11464,6 +11646,30 @@
                                 "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
                               },
                               "url": {
                                 "maxLength": 2048,
@@ -11662,18 +11868,12 @@
                                 {
                                   "maximum": 1000000,
                                   "minimum": 0,
+                                  "nullable": true,
                                   "type": "number"
                                 },
                                 {
                                   "maxLength": 16,
                                   "type": "string"
-                                },
-                                {
-                                  "enum": [
-                                    null
-                                  ],
-                                  "nullable": true,
-                                  "type": "object"
                                 }
                               ]
                             }
@@ -12075,6 +12275,16 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "percent"
@@ -12093,6 +12303,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12109,11 +12324,21 @@
                                 "minimum": 0,
                                 "type": "number"
                               },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "money"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12122,6 +12347,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12133,6 +12363,11 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "from": {
                                 "maximum": 1000000,
                                 "minimum": 0,
@@ -12143,6 +12378,11 @@
                                   "from-to"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12168,11 +12408,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "free"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12182,6 +12437,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12193,11 +12453,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "custom"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12207,6 +12482,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12293,36 +12573,45 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "color": {
                                 "pattern": "^#[0-9A-Fa-f]{6}$",
                                 "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
                               },
                               "kind": {
                                 "enum": [
                                   "color"
                                 ],
                                 "type": "string"
-                              }
-                            },
-                            "required": [
-                              "color",
-                              "kind"
-                            ],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "angle": {
-                                "maximum": 360,
+                              },
+                              "overlay": {
+                                "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
-                              },
-                              "kind": {
-                                "enum": [
-                                  "gradient"
-                                ],
-                                "type": "string"
                               },
                               "stops": {
                                 "items": {
@@ -12347,6 +12636,90 @@
                                 "maxItems": 3,
                                 "minItems": 2,
                                 "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "color",
+                              "kind"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "gradient"
+                                ],
+                                "type": "string"
+                              },
+                              "overlay": {
+                                "maximum": 80,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -12358,6 +12731,15 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
                               "focal": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -12388,6 +12770,30 @@
                                 "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
                               },
                               "url": {
                                 "maxLength": 2048,
@@ -12834,6 +13240,16 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "percent"
@@ -12852,6 +13268,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12868,11 +13289,21 @@
                                 "minimum": 0,
                                 "type": "number"
                               },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "money"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12881,6 +13312,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12892,6 +13328,11 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "from": {
                                 "maximum": 1000000,
                                 "minimum": 0,
@@ -12902,6 +13343,11 @@
                                   "from-to"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12927,11 +13373,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "free"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12941,6 +13402,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -12952,11 +13418,26 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "amount": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "from": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "kind": {
                                 "enum": [
                                   "custom"
                                 ],
                                 "type": "string"
+                              },
+                              "percent": {
+                                "maximum": 99,
+                                "minimum": 1,
+                                "type": "number"
                               },
                               "promoLabel": {
                                 "maxLength": 40,
@@ -12966,6 +13447,11 @@
                               "promoUnit": {
                                 "maxLength": 40,
                                 "type": "string"
+                              },
+                              "to": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "number"
                               }
                             },
                             "required": [
@@ -13060,36 +13546,45 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
                               "color": {
                                 "pattern": "^#[0-9A-Fa-f]{6}$",
                                 "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
                               },
                               "kind": {
                                 "enum": [
                                   "color"
                                 ],
                                 "type": "string"
-                              }
-                            },
-                            "required": [
-                              "color",
-                              "kind"
-                            ],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "angle": {
-                                "maximum": 360,
+                              },
+                              "overlay": {
+                                "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
-                              },
-                              "kind": {
-                                "enum": [
-                                  "gradient"
-                                ],
-                                "type": "string"
                               },
                               "stops": {
                                 "items": {
@@ -13114,6 +13609,90 @@
                                 "maxItems": 3,
                                 "minItems": 2,
                                 "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "color",
+                              "kind"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
+                              "focal": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "x": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "type": "object"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "gradient"
+                                ],
+                                "type": "string"
+                              },
+                              "overlay": {
+                                "maximum": 80,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
+                              },
+                              "url": {
+                                "maxLength": 2048,
+                                "minLength": 1,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -13125,6 +13704,15 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "angle": {
+                                "maximum": 360,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              "color": {
+                                "pattern": "^#[0-9A-Fa-f]{6}$",
+                                "type": "string"
+                              },
                               "focal": {
                                 "additionalProperties": false,
                                 "properties": {
@@ -13155,6 +13743,30 @@
                                 "maximum": 80,
                                 "minimum": 0,
                                 "type": "number"
+                              },
+                              "stops": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "maximum": 1,
+                                      "minimum": 0,
+                                      "type": "number"
+                                    },
+                                    "color": {
+                                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "color"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 3,
+                                "minItems": 2,
+                                "type": "array"
                               },
                               "url": {
                                 "maxLength": 2048,
@@ -13353,18 +13965,12 @@
                                 {
                                   "maximum": 1000000,
                                   "minimum": 0,
+                                  "nullable": true,
                                   "type": "number"
                                 },
                                 {
                                   "maxLength": 16,
                                   "type": "string"
-                                },
-                                {
-                                  "enum": [
-                                    null
-                                  ],
-                                  "nullable": true,
-                                  "type": "object"
                                 }
                               ]
                             }

@@ -16,62 +16,48 @@ const focalJsonSchema = {
   },
 } as const;
 
+/**
+ * Campos possíveis em qualquer variante de promoção.
+ *
+ * O AJV do Fastify remove propriedades adicionais ao avaliar um `oneOf`. Se
+ * cada variante declarar apenas o próprio campo numérico, `percent` é apagado
+ * ao testar as outras variantes. Declarar o conjunto comum em todas mantém o
+ * payload intacto; `kind` e o campo obrigatório da variante continuam
+ * discriminando exatamente uma opção.
+ */
+const promoValueJsonProperties = {
+  percent: { type: "number", minimum: 1, maximum: 99 },
+  amount: { type: "number", minimum: 0, maximum: 1_000_000 },
+  from: { type: "number", minimum: 0, maximum: 1_000_000 },
+  to: { type: "number", minimum: 0, maximum: 1_000_000 },
+  promoLabel: { type: "string", maxLength: 40 },
+  promoUnit: { type: "string", maxLength: 40 },
+} as const;
+
+type PromoJsonKind = "percent" | "money" | "from-to" | "free" | "custom";
+
+function promoJsonVariant(kind: PromoJsonKind, requiredValues: readonly string[]) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["kind", ...requiredValues],
+    properties: {
+      kind: { type: "string", const: kind },
+      ...promoValueJsonProperties,
+      ...(kind === "free" || kind === "custom"
+        ? { promoLabel: { type: "string", minLength: 1, maxLength: 40 } }
+        : {}),
+    },
+  } as const;
+}
+
 const promoJsonSchema = {
   oneOf: [
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "percent"],
-      properties: {
-        kind: { type: "string", const: "percent" },
-        percent: { type: "number", minimum: 1, maximum: 99 },
-        promoLabel: { type: "string", maxLength: 40 },
-        promoUnit: { type: "string", maxLength: 40 },
-      },
-    },
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "amount"],
-      properties: {
-        kind: { type: "string", const: "money" },
-        amount: { type: "number", minimum: 0, maximum: 1_000_000 },
-        promoLabel: { type: "string", maxLength: 40 },
-        promoUnit: { type: "string", maxLength: 40 },
-      },
-    },
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "from", "to"],
-      properties: {
-        kind: { type: "string", const: "from-to" },
-        from: { type: "number", minimum: 0, maximum: 1_000_000 },
-        to: { type: "number", minimum: 0, maximum: 1_000_000 },
-        promoLabel: { type: "string", maxLength: 40 },
-        promoUnit: { type: "string", maxLength: 40 },
-      },
-    },
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "promoLabel"],
-      properties: {
-        kind: { type: "string", const: "free" },
-        promoLabel: { type: "string", minLength: 1, maxLength: 40 },
-        promoUnit: { type: "string", maxLength: 40 },
-      },
-    },
-    {
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "promoLabel"],
-      properties: {
-        kind: { type: "string", const: "custom" },
-        promoLabel: { type: "string", minLength: 1, maxLength: 40 },
-        promoUnit: { type: "string", maxLength: 40 },
-      },
-    },
+    promoJsonVariant("percent", ["percent"]),
+    promoJsonVariant("money", ["amount"]),
+    promoJsonVariant("from-to", ["from", "to"]),
+    promoJsonVariant("free", ["promoLabel"]),
+    promoJsonVariant("custom", ["promoLabel"]),
   ],
 } as const;
 
@@ -120,6 +106,58 @@ const nudgeJsonSchema = {
   },
 } as const;
 
+/**
+ * Campos de qualquer variante de `background`.
+ *
+ * Mesmo risco do `promoJsonSchema`: o AJV do Fastify apara propriedades
+ * adicionais ao avaliar um `oneOf` + `additionalProperties:false`, então uma
+ * entrada malformada (ex.: `stops` num fundo `color`) era reduzida em
+ * silêncio para 200 em vez de chegar intacta ao Zod estrito e virar 400.
+ * Declarar o conjunto comum em todas as variantes preserva o payload;
+ * `required` por tipo continua discriminando exatamente uma opção.
+ */
+const backgroundValueJsonProperties = {
+  color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+  stops: {
+    type: "array",
+    minItems: 2,
+    maxItems: 3,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["color", "at"],
+      properties: {
+        color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
+        at: { type: "number", minimum: 0, maximum: 1 },
+      },
+    },
+  },
+  angle: { type: "number", minimum: 0, maximum: 360 },
+  url: { type: "string", minLength: 1, maxLength: 2048 },
+  focal: focalJsonSchema,
+  overlay: { type: "number", minimum: 0, maximum: 80 },
+} as const;
+
+function backgroundJsonVariant(kind: "color" | "gradient" | "photo", requiredValues: readonly string[]) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["kind", ...requiredValues],
+    properties: {
+      kind: { type: "string", const: kind },
+      ...backgroundValueJsonProperties,
+    },
+  } as const;
+}
+
+const backgroundJsonSchema = {
+  oneOf: [
+    backgroundJsonVariant("color", ["color"]),
+    backgroundJsonVariant("gradient", ["stops"]),
+    backgroundJsonVariant("photo", ["url"]),
+  ],
+} as const;
+
 const designOverridesJsonSchema = {
   type: "object",
   additionalProperties: false,
@@ -151,53 +189,7 @@ const designOverridesJsonSchema = {
       type: "object",
       additionalProperties: { type: "boolean" },
     },
-    background: {
-      oneOf: [
-        {
-          type: "object",
-          additionalProperties: false,
-          required: ["kind", "color"],
-          properties: {
-            kind: { type: "string", const: "color" },
-            color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
-          },
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          required: ["kind", "stops"],
-          properties: {
-            kind: { type: "string", const: "gradient" },
-            stops: {
-              type: "array",
-              minItems: 2,
-              maxItems: 3,
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["color", "at"],
-                properties: {
-                  color: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" },
-                  at: { type: "number", minimum: 0, maximum: 1 },
-                },
-              },
-            },
-            angle: { type: "number", minimum: 0, maximum: 360 },
-          },
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          required: ["kind", "url"],
-          properties: {
-            kind: { type: "string", const: "photo" },
-            url: { type: "string", minLength: 1, maxLength: 2048 },
-            focal: focalJsonSchema,
-            overlay: { type: "number", minimum: 0, maximum: 80 },
-          },
-        },
-      ],
-    },
+    background: backgroundJsonSchema,
     logo: {
       type: "object",
       additionalProperties: false,
@@ -253,13 +245,15 @@ const priceSplitJsonSchema = {
         additionalProperties: false,
         properties: {
           name: { type: "string", maxLength: 100 },
-          // AJV: `nullable` só existe ao lado de `type` — null entra como
-          // variante explícita do `anyOf` (mesmo contrato do Zod).
+          // AJV: `nullable` só existe ao lado de `type`. Um `{type:"null"}`
+          // separado nunca é alcançado com `coerceTypes` ativo: o primeiro
+          // ramo (number) converte `null → 0` antes. Ao lado de `type`,
+          // `null` casa direto e `0` continua sendo `0` (mesmo contrato do
+          // Zod: union numérico/string + `.nullable()`).
           price: {
             anyOf: [
-              { type: "number", minimum: 0, maximum: 1_000_000 },
+              { type: "number", minimum: 0, maximum: 1_000_000, nullable: true },
               { type: "string", maxLength: 16 },
-              { type: "null" },
             ],
           },
         },
