@@ -12,7 +12,11 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
-import { phase2SparseServiceMetrics, phase2SparseStoryServiceMetrics } from "./_common";
+import {
+  phase2NamedOnlyServiceMetrics,
+  phase2SparseServiceMetrics,
+  phase2SparseStoryServiceMetrics,
+} from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -293,14 +297,41 @@ export function buildValePresente(args: LayoutArgs): LayoutResult {
       serviceRowH = metrics.rowHeight;
       serviceFontSize = metrics.fontSize;
       servicesY = detailsTop + Math.max(0, Math.round((detailsHeight - metrics.blockHeight) / 2));
-    } else if (ctx.format === "square" && services.length >= 1 && services.length <= 4) {
-      const maxRowHeights = [120, 80, 56, 40];
-      const metrics = phase2SparseServiceMetrics(ctx, services.length, detailsHeight, {
-        minRowHeight: 40,
-        maxRowHeight: maxRowHeights[services.length - 1]!,
-      });
-      serviceRowH = metrics.rowHeight;
-      serviceFontSize = metrics.fontSize;
+    } else {
+      const namedOnlyMetrics =
+        ctx.format === "square" || ctx.format === "portrait"
+          ? phase2NamedOnlyServiceMetrics(
+              ctx,
+              services,
+              services.length > 4 ? detailsHeight - 8 : detailsHeight,
+              {
+                minRowHeight: services.length > 4 ? 30 : 40,
+                maxRowHeight:
+                  ctx.format === "portrait"
+                    ? services.length > 4
+                      ? 54
+                      : [180, 140, 120, 108][services.length - 1]!
+                    : services.length > 4
+                      ? 37
+                      : [160, 100, 84, 72][services.length - 1]!,
+                maxFontSize: 34,
+                hasPromo,
+                hasValidUntil: has.validUntil,
+              },
+            )
+          : undefined;
+      if (namedOnlyMetrics) {
+        serviceRowH = namedOnlyMetrics.rowHeight;
+        serviceFontSize = namedOnlyMetrics.fontSize;
+      } else if (ctx.format === "square" && services.length >= 1 && services.length <= 4) {
+        const maxRowHeights = [120, 80, 56, 40];
+        const metrics = phase2SparseServiceMetrics(ctx, services.length, detailsHeight, {
+          minRowHeight: 40,
+          maxRowHeight: maxRowHeights[services.length - 1]!,
+        });
+        serviceRowH = metrics.rowHeight;
+        serviceFontSize = metrics.fontSize;
+      }
     }
     const servicesNode = servicesList(ctx, {
       id: "services",

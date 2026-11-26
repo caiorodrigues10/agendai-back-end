@@ -12,7 +12,11 @@ import {
   validUntil,
 } from "../../primitives";
 import { geoFor, motifNodes, photoLayers, present, vectorLayer } from "../kit";
-import { phase2SparseServiceMetrics, phase2SparseStoryServiceMetrics } from "./_common";
+import {
+  phase2NamedOnlyServiceMetrics,
+  phase2SparseServiceMetrics,
+  phase2SparseStoryServiceMetrics,
+} from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -46,6 +50,11 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
   };
   const promoText = data.promo ? promoLabel(data.promo, false).trim() : "";
   const hasPromo = Boolean(promoText) && ctx.visible("promo") !== false;
+  const denseOwnerContent =
+    services.length > 0 &&
+    services.every((item) => item.price === null || item.price === undefined) &&
+    !hasPromo &&
+    !has.validUntil;
 
   const photoRect: Rect = { x: 0, y: 0, w, h };
   if (photo && treatment !== "none") {
@@ -54,7 +63,7 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
   nodes.push(...motifNodes(ctx, motif, w, h));
 
   // ── Cabeçalho ────────────────────────────────────────────────────────────
-  const qrSize = has.qr ? Math.round(w * 0.13) : 0;
+  const qrSize = has.qr ? Math.round(w * (denseOwnerContent ? 0.14 : 0.13)) : 0;
   const logoSize = Math.round(w * 0.085);
   const nameH = Math.round(h * 0.035);
   const headerH = Math.max(has.qr ? qrSize : 0, has.logo ? logoSize : 0, has.businessName ? nameH : 0);
@@ -152,7 +161,7 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
       y: cursor,
       w: leftW,
       h: headlineH,
-      fontSize: Math.round(w * 0.1),
+      fontSize: Math.round(w * (denseOwnerContent ? 0.108 : 0.1)),
       color: ctx.colors.text,
       highlightColor: ctx.colors.accent,
       align: ctx.align,
@@ -235,17 +244,44 @@ export function buildNeonVidro(args: LayoutArgs): LayoutResult {
       servicesX = g.margin;
       servicesY = cursor;
       servicesW = g.contentW;
-    } else if (services.length >= 1 && services.length <= 4) {
-      const maxRowHeights =
-        ctx.format === "portrait" ? [180, 100, 80, 80] : [200, 110, 80, 68];
-      const metrics = phase2SparseServiceMetrics(
+    } else {
+      const namedOnlyMetrics = phase2NamedOnlyServiceMetrics(
         ctx,
-        services.length,
+        services,
         bodyLimit - mainTop,
-        { minRowHeight: 44, maxRowHeight: maxRowHeights[services.length - 1]! },
+        {
+          minRowHeight: services.length > 4 ? 30 : 44,
+          maxRowHeight:
+            ctx.format === "portrait"
+              ? services.length > 4
+                ? 54
+                : [180, 140, 120, 100][services.length - 1]!
+              : services.length > 4
+                ? 44
+                : [200, 110, 80, 68][services.length - 1]!,
+          maxFontSize: 34,
+          hasPromo,
+          hasValidUntil: has.validUntil,
+        },
       );
-      serviceRowH = metrics.rowHeight;
-      serviceFontSize = metrics.fontSize;
+      if (namedOnlyMetrics) {
+        serviceRowH = namedOnlyMetrics.rowHeight;
+        serviceFontSize = namedOnlyMetrics.fontSize;
+        // Sem preço, a lista real deve fechar a faixa vertical disponível;
+        // deixá-la alinhada ao topo criava uma faixa oca antes do rodapé.
+        servicesY = Math.max(mainTop, bodyLimit - namedOnlyMetrics.blockHeight);
+      } else if (services.length >= 1 && services.length <= 4) {
+        const maxRowHeights =
+          ctx.format === "portrait" ? [180, 100, 80, 80] : [200, 110, 80, 68];
+        const metrics = phase2SparseServiceMetrics(
+          ctx,
+          services.length,
+          bodyLimit - mainTop,
+          { minRowHeight: 44, maxRowHeight: maxRowHeights[services.length - 1]! },
+        );
+        serviceRowH = metrics.rowHeight;
+        serviceFontSize = metrics.fontSize;
+      }
     }
 
     const servicesNode = servicesList(ctx, {

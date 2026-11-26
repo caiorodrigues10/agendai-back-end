@@ -350,8 +350,8 @@ describe("resolveDesign — foto, QR e gate", () => {
     expect(contentIds(out.layers)).toContain("qr");
   });
 
-  it("gate advertisingRestricted remove promoção, serviços e validade", () => {
-    const lawDesign = findDesign("law-firm-ouro-escuro")!;
+  it("gate advertisingRestricted preserva nomes reais e remove preço, promoção e validade", () => {
+    const lawDesign = findDesign("law-firm-editorial")!;
     const out = resolveDesign({
       design: lawDesign,
       skin: getSkin("LAW_FIRM"),
@@ -360,9 +360,10 @@ describe("resolveDesign — foto, QR e gate", () => {
       advertisingRestricted: true,
     });
     const serialized = JSON.stringify(out.layers);
+    expect(contentIds(out.layers)).toContain("services");
     expect(contentIds(out.layers)).not.toContain("promo");
-    expect(contentIds(out.layers)).not.toContain("services");
     expect(contentIds(out.layers)).not.toContain("validUntil");
+    expect(serialized).toContain("Corte");
     expect(serialized).not.toContain("de desconto");
     expect(serialized).not.toContain("Válido até 30/11");
   });

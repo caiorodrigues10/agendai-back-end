@@ -13,7 +13,7 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
-import { phase2SparseServiceMetrics } from "./_common";
+import { phase2NamedOnlyServiceMetrics, phase2SparseServiceMetrics } from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -47,6 +47,16 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
   };
   const promoText = data.promo ? promoLabel(data.promo, false).trim() : "";
   const hasPromo = Boolean(promoText) && ctx.visible("promo") !== false;
+  /**
+   * Em conteúdo apenas nominal (sem preço, promoção ou validade), os mesmos
+   * elementos reais precisam ocupar melhor a composição. O modo comercial
+   * preserva as dimensões originais para não alterar famílias com oferta.
+   */
+  const denseOwnerContent =
+    services.length > 0 &&
+    services.every((item) => item.price === null || item.price === undefined) &&
+    !hasPromo &&
+    !has.validUntil;
 
   const photoRatio = ctx.format === "portrait" ? 0.43 : 0.4;
   const photoBottom = Math.round(h * photoRatio);
@@ -77,7 +87,7 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
   );
 
   // ── Marca e QR sobre a fotografia ────────────────────────────────────────
-  const qrSize = has.qr ? Math.round(w * 0.12) : 0;
+  const qrSize = has.qr ? Math.round(w * (denseOwnerContent ? 0.14 : 0.12)) : 0;
   const logoSize = Math.round(w * 0.085);
   const nameH = Math.round(h * 0.035);
   const headerH = Math.max(has.qr ? qrSize : 0, has.logo ? logoSize : 0, has.businessName ? nameH : 0);
@@ -170,9 +180,22 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
   const stackTop = anchors.validUntil ?? anchors.cta ?? anchors.contacts ?? bottom;
 
   const headlineH = has.headline
-    ? Math.round(h * (ctx.format === "story" ? 0.115 : ctx.format === "portrait" ? 0.125 : 0.13))
+    ? Math.round(
+        h *
+          (denseOwnerContent
+            ? ctx.format === "story"
+              ? 0.135
+              : ctx.format === "portrait"
+                ? 0.14
+                : 0.145
+            : ctx.format === "story"
+              ? 0.115
+              : ctx.format === "portrait"
+                ? 0.125
+                : 0.13),
+      )
     : 0;
-  const taglineH = has.tagline ? Math.round(h * 0.05) : 0;
+  const taglineH = has.tagline ? Math.round(h * (denseOwnerContent ? 0.055 : 0.05)) : 0;
   const promoH = hasPromo ? Math.round(h * 0.055) : 0;
   const bodyGap = Math.round(g.gap * 0.5);
   const bodyLimit = stackTop - Math.round(g.gap * 0.65);
@@ -187,7 +210,7 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
       y: cursor,
       w: leftW,
       h: headlineH,
-      fontSize: Math.round(w * 0.092),
+      fontSize: Math.round(w * (denseOwnerContent ? 0.102 : 0.092)),
       color: ctx.colors.text,
       highlightColor: ctx.colors.accent,
       align: ctx.align,
@@ -206,7 +229,7 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
       y: cursor,
       w: leftW,
       h: taglineH,
-      fontSize: Math.round(w * 0.023),
+      fontSize: Math.round(w * (denseOwnerContent ? 0.025 : 0.023)),
       role: "script",
       color: ctx.colors.muted,
       align: ctx.align,
@@ -251,14 +274,40 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
   if (has.services) {
     let serviceRowH = Math.max(30, Math.round(w * 0.028));
     let serviceFontSize = Math.max(12, serviceRowH / (ctx.textScale * 1.55));
-    if (services.length >= 1 && services.length <= 4) {
-      const maxRowHeights =
+    const namedOnlyMaxRowHeight =
+      ctx.format === "story"
+        ? services.length > 4
+          ? 110
+          : [220, 180, 160, 170][services.length - 1]!
+        : ctx.format === "portrait"
+          ? services.length > 4
+            ? 80
+            : [180, 140, 120, 100][services.length - 1]!
+          : services.length > 4
+            ? 65
+            : [140, 110, 95, 80][services.length - 1]!;
+    const namedOnlyMetrics = phase2NamedOnlyServiceMetrics(
+      ctx,
+      services,
+      bodyLimit - contentTop,
+      {
+        minRowHeight: services.length > 4 ? 30 : 44,
+        maxRowHeight: namedOnlyMaxRowHeight,
+        maxFontSize: services.length > 4 ? 26 : 34,
+        hasPromo,
+        hasValidUntil: has.validUntil,
+      },
+    );
+    if (namedOnlyMetrics) {
+      serviceRowH = namedOnlyMetrics.rowHeight;
+      serviceFontSize = namedOnlyMetrics.fontSize;
+    } else if (services.length >= 1 && services.length <= 4) {
+      const maxRowHeight =
         ctx.format === "story"
-          ? [220, 160, 150, 160]
+          ? [220, 160, 150, 160][services.length - 1]!
           : ctx.format === "portrait"
-            ? [180, 120, 100, 90]
-            : [140, 92, 72, 72];
-      const maxRowHeight = maxRowHeights[services.length - 1]!;
+            ? [180, 120, 100, 90][services.length - 1]!
+            : [140, 92, 72, 72][services.length - 1]!;
       const metrics = phase2SparseServiceMetrics(
         ctx,
         services.length,
@@ -299,7 +348,7 @@ export function buildEditorial(args: LayoutArgs): LayoutResult {
       x: g.margin,
       y: anchors.contacts ?? bottom,
       w: g.contentW,
-      fontSize: Math.round(w * 0.022),
+      fontSize: Math.round(w * (denseOwnerContent ? 0.024 : 0.022)),
       color: ctx.colors.text,
       align: ctx.align,
     });

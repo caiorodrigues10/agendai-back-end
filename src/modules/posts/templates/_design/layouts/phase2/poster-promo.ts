@@ -13,7 +13,10 @@ import {
   validUntil,
 } from "../../primitives";
 import { anchorUp, geoFor, motifNodes, photoLayers, present, vectorLayer, type AnchorBlock } from "../kit";
-import { phase2SparseStoryServiceMetrics } from "./_common";
+import {
+  phase2NamedOnlyServiceMetrics,
+  phase2SparseStoryServiceMetrics,
+} from "./_common";
 import type { LayoutArgs, LayoutResult } from "../types";
 
 /**
@@ -184,6 +187,24 @@ export function buildPosterPromo(args: LayoutArgs): LayoutResult {
     });
     serviceRowH = metrics.rowHeight;
     serviceFontSize = metrics.fontSize;
+  } else if (has.services) {
+    const namedOnlyMetrics = phase2NamedOnlyServiceMetrics(
+      ctx,
+      services,
+      servicesAvailableH,
+      {
+        minRowHeight: services.length > 4 ? 30 : 44,
+        maxRowHeight:
+          services.length > 4 ? 50 : [180, 120, 100, 90][services.length - 1]!,
+        maxFontSize: 34,
+        hasPromo,
+        hasValidUntil: has.validUntil,
+      },
+    );
+    if (namedOnlyMetrics) {
+      serviceRowH = namedOnlyMetrics.rowHeight;
+      serviceFontSize = namedOnlyMetrics.fontSize;
+    }
   }
 
   const servicesH = has.services

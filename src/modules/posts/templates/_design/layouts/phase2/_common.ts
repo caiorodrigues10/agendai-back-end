@@ -93,7 +93,7 @@ export function phase2ServiceMetrics(
 }
 
 /**
- * Métrica de uma lista com 1–4 serviços em qualquer formato.
+ * Métrica de uma lista com 1–8 serviços em qualquer formato.
  *
  * A lista usa a altura realmente disponível, respeitando um teto por linha.
  * A fonte e o ícone crescem junto com a linha; sem serviço, o chamador não
@@ -103,10 +103,14 @@ export function phase2SparseServiceMetrics(
   ctx: DesignCtx,
   count: number,
   availableHeight: number,
-  opts: { minRowHeight?: number; maxRowHeight?: number } = {}
+  opts: {
+    minRowHeight?: number;
+    maxRowHeight?: number;
+    maxFontSize?: number;
+  } = {},
 ): { rowHeight: number; fontSize: number; height: number; blockHeight: number } {
   const base = phase2ServiceMetrics(ctx, count);
-  if (count < 1 || count > 4) {
+  if (count < 1 || count > 8) {
     return {
       ...base,
       blockHeight: count * base.rowHeight + 56,
@@ -114,14 +118,15 @@ export function phase2SparseServiceMetrics(
   }
 
   const usableHeight = Math.max(0, availableHeight - 56);
-  const minRowHeight = Math.max(40, opts.minRowHeight ?? 48);
+  const minRowHeight = Math.max(30, opts.minRowHeight ?? 48);
   const maxRowHeight = Math.max(minRowHeight, opts.maxRowHeight ?? 120);
   const rowHeight = Math.round(
     Math.min(maxRowHeight, Math.max(minRowHeight, usableHeight / count)),
   );
   const scale = Math.max(1, ctx.textScale);
   const maxBase = Math.max(20, Math.floor((rowHeight * 0.42) / scale));
-  const fontSize = Math.max(20, Math.min(34, maxBase));
+  const maxFontSize = Math.max(20, opts.maxFontSize ?? 34);
+  const fontSize = Math.max(20, Math.min(maxFontSize, maxBase));
 
   return {
     rowHeight,
@@ -129,6 +134,35 @@ export function phase2SparseServiceMetrics(
     height: count * rowHeight,
     blockHeight: count * rowHeight + 56,
   };
+}
+
+/**
+ * Métrica para listas que contêm apenas nomes de serviços/áreas de atuação.
+ *
+ * Em segmentos sem publicidade, preço e promoção são removidos pelo gate de
+ * conteúdo. Nesse caso, aumentar a altura útil da lista não inventa dado:
+ * distribui as linhas reais pela área disponível e melhora a leitura dos
+ * nomes que o dono informou. Listas com preço, promoção ou validade
+ * preservam a métrica comercial original.
+ */
+export function phase2NamedOnlyServiceMetrics(
+  ctx: DesignCtx,
+  services: Phase2ServiceItem[],
+  availableHeight: number,
+  opts: {
+    minRowHeight?: number;
+    maxRowHeight?: number;
+    maxFontSize?: number;
+    hasPromo: boolean;
+    hasValidUntil: boolean;
+  },
+): { rowHeight: number; fontSize: number; height: number; blockHeight: number } | undefined {
+  if (services.length === 0 || opts.hasPromo || opts.hasValidUntil) return undefined;
+  const hasPrice = services.some(
+    (item) => item.price !== null && item.price !== undefined,
+  );
+  if (hasPrice) return undefined;
+  return phase2SparseServiceMetrics(ctx, services.length, availableHeight, opts);
 }
 
 /**

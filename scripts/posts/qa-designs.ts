@@ -15,7 +15,10 @@
  *    somente com nome/área (nenhum preço no render);
  *  - determinismo por repetição real de todos os 690 renders;
  *  - 690 renders realistas com 4 serviços e gate de publicidade real;
- *  - diversidade perceptual por dHash entre as famílias do mesmo segmento;
+ *  - área vertical sem conteúdo nos dois perfis, com alerta editorial quando
+ *    a folga do teto for menor que 3 pontos percentuais;
+ *  - gate perceptual dHash de 10 bits no perfil completo e distância
+ *    realista apenas observada no relatório;
  *  - 23 folhas de contato em tmp/contact-sheets/ com os perfis completo e
  *    realista (geradas para revisão humana, sem aprovação automática).
  *
@@ -40,7 +43,11 @@ import { getSkin } from "../../src/modules/posts/templates/_design/skins";
 import {
   DESIGN_FORMAT_COUNT,
   EMPTY_AREA_PROFILE,
+  EMPTY_AREA_PROFILE_IDS,
+  EMPTY_AREA_WARNING_SLACK_PERCENTAGE_POINTS,
   EXPECTED_RENDER_COUNT,
+  FULL_EMPTY_AREA_PROFILE,
+  FULL_RESTRICTED_EMPTY_AREA_PROFILE,
   MAX_ART_BYTES,
   MAX_EMPTY_AREA_RATIO_BY_FORMAT,
   MIN_SAME_SEGMENT_FORMAT_HAMMING,
@@ -60,6 +67,12 @@ import {
   STOCK_MOSAIC_MAX_NEIGHBOR_RATIO,
   validateStockDirectory,
 } from "./stock-assets";
+import {
+  assessEmptyAreaRatio,
+  contentBoxes,
+  emptyAreaRatio,
+  type ContentBox,
+} from "./qa-metrics";
 
 const ROOT = process.cwd();
 const QA_DIR = path.join(ROOT, "tmp/design-qa");
@@ -178,19 +191,27 @@ const FORBIDDEN_DEFAULT_TEXT = [
   "reservar horário",
 ];
 
-type Box = {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-};
+type Box = ContentBox;
 
 type Failure = {
   designKey: string;
   format: DesignFormat;
   code: string;
   message: string;
+};
+
+type EmptyAreaWarning = {
+  code: "empty-area-slack";
+  designKey: string;
+  segment: DesignSegment;
+  family: string;
+  format: DesignFormat;
+  profile: "full" | "realistic";
+  profileDescription: string;
+  advertisingRestricted: boolean;
+  emptyAreaRatio: number;
+  limitRatio: number;
+  slackPercentagePoints: number;
 };
 
 type RenderRecord = {
@@ -260,73 +281,6 @@ function collectDescendants(node: unknown, out: unknown[] = []): unknown[] {
   const children = node.props.children;
   if (Array.isArray(children)) for (const child of children) collectDescendants(child, out);
   return out;
-}
-
-/** Lê translate/scale do wrapper e devolve a caixa visual já transformada. */
-function transformedBounds(
-  box: { x: number; y: number; w: number; h: number },
-  transform: unknown
-): { x: number; y: number; w: number; h: number } {
-  if (typeof transform !== "string") return box;
-  const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)\s*scale\((-?[\d.]+)\)/.exec(
-    transform
-  );
-  if (!match) return box;
-  const dx = Number(match[1]);
-  const dy = Number(match[2]);
-  const scale = Number(match[3]);
-  const scaledW = box.w * scale;
-  const scaledH = box.h * scale;
-  return {
-    x: box.x + (box.w - scaledW) / 2 + dx,
-    y: box.y + (box.h - scaledH) / 2 + dy,
-    w: scaledW,
-    h: scaledH,
-  };
-}
-
-/** Caixas absolutas de primeiro nível: são os blocos posicionados pelo layout. */
-function contentBoxes(layers: Layer[]): Box[] {
-  const boxes: Box[] = [];
-  for (const layer of layers) {
-    if (layer.kind !== "vector") continue;
-    const root = layer.node as { props?: { children?: unknown } };
-    const children = root.props?.children;
-    if (!Array.isArray(children)) continue;
-    for (const child of children) {
-      if (!isVNode(child)) continue;
-      const style = styleOf(child);
-      if (style.position !== "absolute") continue;
-      const id = child.props["data-design-id"];
-      if (typeof id !== "string" || !CONTENT_IDS.has(id)) continue;
-      const x = numberStyle(style.left);
-      const y = numberStyle(style.top);
-      const w = numberStyle(style.width);
-      const h = numberStyle(style.height);
-      if (x === undefined || y === undefined || w === undefined) continue;
-      boxes.push({ id, ...transformedBounds({ x, y, w, h: h ?? 0 }, style.transform) });
-    }
-  }
-  return boxes;
-}
-
-/**
- * Fração da altura sem nenhum bloco de conteúdo do dono.
- *
- * Uma linha vertical é considerada ocupada quando existe ao menos um bloco de
- * conteúdo que a intersecta. A métrica independe da posição horizontal e
- * mede o espaço realmente oco entre os blocos, não a área de pixels da foto.
- */
-function emptyAreaRatio(boxes: Box[], format: DesignFormat): number {
-  const { h } = DESIGN_FORMAT_DIMS[format];
-  const occupied = new Uint8Array(h);
-  for (const box of boxes) {
-    const top = Math.max(0, Math.floor(box.y));
-    const bottom = Math.min(h, Math.ceil(box.y + box.h));
-    for (let y = top; y < bottom; y += 1) occupied[y] = 1;
-  }
-  const empty = occupied.reduce((sum, value) => sum + (value === 0 ? 1 : 0), 0);
-  return empty / h;
 }
 
 function intersects(a: Box, b: Box): boolean {
@@ -692,16 +646,21 @@ async function main(): Promise<void> {
   const realisticRecords: RenderRecord[] = [];
   const bySegment = new Map<DesignSegment, RenderRecord[]>();
   const realisticBySegment = new Map<DesignSegment, RenderRecord[]>();
-  const maxEmptyAreaByFormat: Record<DesignFormatKey, number> = {
-    square: 0,
-    portrait: 0,
-    story: 0,
+  const maxEmptyAreaByProfile: Record<
+    (typeof EMPTY_AREA_PROFILE_IDS)[number],
+    Record<DesignFormatKey, number>
+  > = {
+    full: { square: 0, portrait: 0, story: 0 },
+    realistic: { square: 0, portrait: 0, story: 0 },
   };
-  const referenceEmptyAreaByFormat: Record<DesignFormatKey, number> = {
-    square: 0,
-    portrait: 0,
-    story: 0,
+  const referenceEmptyAreaByProfile: Record<
+    (typeof EMPTY_AREA_PROFILE_IDS)[number],
+    Record<DesignFormatKey, number>
+  > = {
+    full: { square: 0, portrait: 0, story: 0 },
+    realistic: { square: 0, portrait: 0, story: 0 },
   };
+  const warnings: EmptyAreaWarning[] = [];
   const referenceFamilies = new Set(["ouro-escuro", "foto-cheia-cartao"]);
   const startedAt = Date.now();
 
@@ -886,23 +845,58 @@ async function main(): Promise<void> {
           message,
         });
       }
-      const emptyRatio = emptyAreaRatio(contentBoxes(realisticBuilt.spec.layers), format);
-      maxEmptyAreaByFormat[format] = Math.max(maxEmptyAreaByFormat[format], emptyRatio);
-      if (referenceFamilies.has(design.layoutId)) {
-        referenceEmptyAreaByFormat[format] = Math.max(
-          referenceEmptyAreaByFormat[format],
-          emptyRatio,
+      const emptyAreaProfiles = [
+        {
+          profile: "full" as const,
+          ratio: emptyAreaRatio(contentBoxes(built.spec.layers), format),
+          description: restricted
+            ? FULL_RESTRICTED_EMPTY_AREA_PROFILE
+            : FULL_EMPTY_AREA_PROFILE,
+        },
+        {
+          profile: "realistic" as const,
+          ratio: emptyAreaRatio(contentBoxes(realisticBuilt.spec.layers), format),
+          description: restricted
+            ? RESTRICTED_EMPTY_AREA_PROFILE
+            : EMPTY_AREA_PROFILE,
+        },
+      ];
+      for (const profileResult of emptyAreaProfiles) {
+        const metrics = assessEmptyAreaRatio(profileResult.ratio, format);
+        maxEmptyAreaByProfile[profileResult.profile][format] = Math.max(
+          maxEmptyAreaByProfile[profileResult.profile][format],
+          metrics.ratio,
         );
-      }
-      if (emptyRatio > MAX_EMPTY_AREA_RATIO_BY_FORMAT[format]) {
-        failures.push({
-          designKey: design.key,
-          format,
-          code: "empty-area",
-          message: `${(emptyRatio * 100).toFixed(2)}% da altura sem conteúdo; máximo ${(
-            MAX_EMPTY_AREA_RATIO_BY_FORMAT[format] * 100
-          ).toFixed(0)}%`,
-        });
+        if (referenceFamilies.has(design.layoutId)) {
+          referenceEmptyAreaByProfile[profileResult.profile][format] = Math.max(
+            referenceEmptyAreaByProfile[profileResult.profile][format],
+            metrics.ratio,
+          );
+        }
+        if (metrics.outcome === "invalid" || metrics.outcome === "failure") {
+          failures.push({
+            designKey: design.key,
+            format,
+            code: `empty-area-${profileResult.profile}`,
+            message: `${profileResult.profile}: ${(metrics.ratio * 100).toFixed(2)}% da altura sem conteúdo; máximo ${(
+              metrics.limitRatio * 100
+            ).toFixed(0)}%`,
+          });
+        } else if (metrics.outcome === "warning") {
+          warnings.push({
+            code: "empty-area-slack",
+            designKey: design.key,
+            segment,
+            family: family.id,
+            format,
+            profile: profileResult.profile,
+            profileDescription: profileResult.description,
+            advertisingRestricted: restricted,
+            emptyAreaRatio: Number(metrics.ratio.toFixed(6)),
+            limitRatio: metrics.limitRatio,
+            slackPercentagePoints: Number(metrics.slackPercentagePoints.toFixed(4)),
+          });
+        }
       }
 
       const realisticSha256 = createHash("sha256")
@@ -1045,6 +1039,26 @@ async function main(): Promise<void> {
     }
   }
 
+  const realisticSegmentFormatGroups = new Map<string, RenderRecord[]>();
+  for (const record of realisticRecords) {
+    const segmentFormat = `${record.segment}|${record.format}`;
+    const groupRecords = realisticSegmentFormatGroups.get(segmentFormat) ?? [];
+    groupRecords.push(record);
+    realisticSegmentFormatGroups.set(segmentFormat, groupRecords);
+  }
+  let realisticMinSegmentFormatHamming = 64;
+  for (const [group, groupRecords] of realisticSegmentFormatGroups) {
+    for (let i = 0; i < groupRecords.length; i++) {
+      for (let j = i + 1; j < groupRecords.length; j++) {
+        const distance = hamming(groupRecords[i].dHash, groupRecords[j].dHash);
+        realisticMinSegmentFormatHamming = Math.min(
+          realisticMinSegmentFormatHamming,
+          distance,
+        );
+      }
+    }
+  }
+
   for (const [segment, hashGroups] of segmentHashGroups) {
     for (const [hash, owners] of hashGroups) {
       if (owners.length > 1) {
@@ -1078,6 +1092,13 @@ async function main(): Promise<void> {
   }
 
   const failedDesignKeys = [...new Set(failures.map((failure) => failure.designKey))].sort();
+  warnings.sort(
+    (left, right) =>
+      FORMATS.indexOf(left.format) - FORMATS.indexOf(right.format) ||
+      left.profile.localeCompare(right.profile) ||
+      left.designKey.localeCompare(right.designKey) ||
+      left.family.localeCompare(right.family),
+  );
   const uniqueHashes = new Set(records.map((record) => record.dHash)).size;
   let globalMinHamming = 64;
   for (let i = 0; i < records.length; i++) {
@@ -1096,11 +1117,15 @@ async function main(): Promise<void> {
     realisticRenders: realisticRecords.length,
     failures,
     failedDesignKeys,
+    warnings,
     uniqueSha256: new Set(records.map((record) => record.sha256)).size,
     uniqueDHash: uniqueHashes,
     realisticUniqueSha256: new Set(realisticRecords.map((record) => record.sha256)).size,
     realisticUniqueDHash: new Set(realisticRecords.map((record) => record.dHash)).size,
     minDHashHammingWithinSegmentAndFormat: minSegmentFormatHamming,
+    // Observação informativa: o gate dHash de 10 bits permanece no perfil
+    // completo; esta distância realista é publicada sem ampliar o gate.
+    realisticMinDHashHammingWithinSegmentAndFormat: realisticMinSegmentFormatHamming,
     minDHashHammingGlobal: globalMinHamming,
     minRequiredDHashHamming: MIN_SAME_SEGMENT_FORMAT_HAMMING,
     stockMosaic: {
@@ -1110,20 +1135,34 @@ async function main(): Promise<void> {
       maxAllowedNeighborRatio: STOCK_MOSAIC_MAX_NEIGHBOR_RATIO,
     },
     emptyArea: {
-      profile: EMPTY_AREA_PROFILE,
-      restrictedProfile: RESTRICTED_EMPTY_AREA_PROFILE,
+      profiles: [...EMPTY_AREA_PROFILE_IDS],
       evaluation: "rendered-and-resolved",
       maxObservedByFormat: {
-        square: Number(maxEmptyAreaByFormat.square.toFixed(3)),
-        portrait: Number(maxEmptyAreaByFormat.portrait.toFixed(3)),
-        story: Number(maxEmptyAreaByFormat.story.toFixed(3)),
+        full: {
+          square: Number(maxEmptyAreaByProfile.full.square.toFixed(3)),
+          portrait: Number(maxEmptyAreaByProfile.full.portrait.toFixed(3)),
+          story: Number(maxEmptyAreaByProfile.full.story.toFixed(3)),
+        },
+        realistic: {
+          square: Number(maxEmptyAreaByProfile.realistic.square.toFixed(3)),
+          portrait: Number(maxEmptyAreaByProfile.realistic.portrait.toFixed(3)),
+          story: Number(maxEmptyAreaByProfile.realistic.story.toFixed(3)),
+        },
       },
       limitsByFormat: { ...MAX_EMPTY_AREA_RATIO_BY_FORMAT },
       referenceMaxByFormat: {
-        square: Number(referenceEmptyAreaByFormat.square.toFixed(3)),
-        portrait: Number(referenceEmptyAreaByFormat.portrait.toFixed(3)),
-        story: Number(referenceEmptyAreaByFormat.story.toFixed(3)),
+        full: {
+          square: Number(referenceEmptyAreaByProfile.full.square.toFixed(3)),
+          portrait: Number(referenceEmptyAreaByProfile.full.portrait.toFixed(3)),
+          story: Number(referenceEmptyAreaByProfile.full.story.toFixed(3)),
+        },
+        realistic: {
+          square: Number(referenceEmptyAreaByProfile.realistic.square.toFixed(3)),
+          portrait: Number(referenceEmptyAreaByProfile.realistic.portrait.toFixed(3)),
+          story: Number(referenceEmptyAreaByProfile.realistic.story.toFixed(3)),
+        },
       },
+      warningThresholdPercentagePoints: EMPTY_AREA_WARNING_SLACK_PERCENTAGE_POINTS,
     },
     globalDHashDuplicateGroups,
     maxBytes: Math.max(...records.map((record) => record.bytes)),
@@ -1135,19 +1174,25 @@ async function main(): Promise<void> {
     restrictedDesigns: designs.filter((design) =>
       isAdvertisingRestricted(design.segments[0])
     ).length,
-    restrictedRenders: records.filter((record) =>
+    restrictedFullRenders: records.filter((record) =>
       isAdvertisingRestricted(record.segment)
     ).length,
+    restrictedRealisticRenders: realisticRecords.filter((record) =>
+      isAdvertisingRestricted(record.segment)
+    ).length,
+    restrictedRenders:
+      records.filter((record) => isAdvertisingRestricted(record.segment)).length +
+      realisticRecords.filter((record) => isAdvertisingRestricted(record.segment)).length,
     checks: {
       ownerOnly: records.length * 2 + realisticRecords.length,
       contrast: records.length + realisticRecords.length,
       geometry: records.length + realisticRecords.length,
       realisticProfile: realisticRecords.length,
-      emptyArea: realisticRecords.length,
+      emptyArea: records.length + realisticRecords.length,
       determinism: records.length,
-      restrictedGate: records.filter((record) =>
-        isAdvertisingRestricted(record.segment)
-      ).length,
+      restrictedGate:
+        records.filter((record) => isAdvertisingRestricted(record.segment)).length +
+        realisticRecords.filter((record) => isAdvertisingRestricted(record.segment)).length,
     },
     gates: {
       dHashHamming: MIN_SAME_SEGMENT_FORMAT_HAMMING,
@@ -1176,8 +1221,9 @@ async function main(): Promise<void> {
 
   console.log(
     `QA: ${records.length} renders + ${realisticRecords.length} realistas, ` +
-      `${failures.length} falhas, ${uniqueHashes} dHash únicos, ` +
-      `min Hamming/segmento ${minSegmentFormatHamming}, ` +
+      `${failures.length} falhas, ${warnings.length} alertas, ${uniqueHashes} dHash únicos, ` +
+      `min Hamming/segmento ${minSegmentFormatHamming}/` +
+      `${realisticMinSegmentFormatHamming}, ` +
       `${Math.round((Date.now() - startedAt) / 1000)}s`
   );
   console.log(`Relatório: ${path.relative(ROOT, REPORT_FILE)}`);

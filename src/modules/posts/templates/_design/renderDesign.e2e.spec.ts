@@ -138,3 +138,67 @@ describe("prova E2E — 3 famílias × BARBERSHOP × 3 formatos", () => {
     ).rejects.toThrow(/Design desconhecido/);
   });
 });
+
+describe("gate oficial de LAW_FIRM — no pipeline de renderização", () => {
+  it("remove preço, promoção e validade, mas preserva o nome da área", async () => {
+    const rendered = await renderDesign({
+      designKey: "law-firm-editorial",
+      segment: "LAW_FIRM",
+      data: {
+        businessName: "Advocacia Central",
+        headline: "Atendimento jurídico",
+        services: [{ name: "Consultoria", price: 250 }],
+        promo: {
+          kind: "percent",
+          percent: 20,
+          promoLabel: "de desconto",
+          promoUnit: "na primeira visita",
+        },
+        validUntil: "Válido até 30/11",
+      },
+      format: "portrait",
+      advertisingRestricted: true,
+    });
+
+    const ids = new Set<string>();
+    const texts: string[] = [];
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        for (const child of node) visit(child);
+        return;
+      }
+      if (typeof node === "string") {
+        texts.push(node);
+        return;
+      }
+      if (!node || typeof node !== "object") return;
+      const record = node as {
+        props?: Record<string, unknown>;
+        node?: unknown;
+      };
+      if (record.node !== undefined) visit(record.node);
+      const props = record.props;
+      if (!props) return;
+      const id = props["data-design-id"];
+      if (typeof id === "string") ids.add(id);
+      const children = props.children;
+      if (typeof children === "string") texts.push(children);
+      else if (children !== undefined) visit(children);
+    };
+    visit(rendered.spec.layers);
+
+    expect(ids).toContain("services");
+    expect(ids).not.toContain("promo");
+    expect(ids).not.toContain("validUntil");
+    expect(texts.join(" ")).toContain("Consultoria");
+    expect(texts.join(" ")).not.toContain("250");
+    expect(texts.join(" ")).not.toContain("de desconto");
+    expect(texts.join(" ")).not.toContain("Válido até 30/11");
+
+    expect(rendered.result.bytes).toBeGreaterThan(0);
+    expect(rendered.spec.cacheKey).toContain("advertisingRestricted=1");
+    expect(rendered.spec.cacheKey).not.toContain('"price"');
+    expect(rendered.spec.cacheKey).not.toContain("de desconto");
+    expect(rendered.spec.cacheKey).not.toContain("validUntil");
+  });
+});
