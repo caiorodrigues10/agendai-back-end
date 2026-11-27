@@ -42,7 +42,7 @@ export type CoverArgs = {
   treatment: "full" | "cutout" | "circle" | "duotone" | "none";
   /** Opacidade do scrim calibrada pela luminância da zona do texto. */
   scrim: number;
-  motif: "none" | "lines" | "dots" | "diagonal" | "frame" | "texture";
+  motif: "none" | "lines" | "dots" | "diagonal" | "frame" | "texture" | "grid";
   /** Selo de promoção (só renderiza se o dono preencheu; label pronto). */
   promo?: { label: string } | null;
 };

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { isValidPaletteKey } from "../services/postPalettes";
-import { designDataSchema, designOverridesSchema } from "../templates/_design/spec";
+import {
+  designDataSchema,
+  publicDesignOverridesSchema,
+} from "../templates/_design/spec";
 
 /** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */
 export const POST_MODE_MAP = {
@@ -88,7 +91,7 @@ export const designPreviewBodySchema = z
     designKey: designKeySchema,
     designVersion: designVersionSchema.optional(),
     format: postFormatSchema.optional(),
-    overrides: designOverridesSchema.optional(),
+    overrides: publicDesignOverridesSchema.optional(),
     /** Conteúdo do flyer (textos do dono, foto, logo…). */
     data: designDataSchema.optional(),
   })
@@ -132,7 +135,7 @@ export const createPostSchema = z.object({
   /** Design v3 (flag POST_DESIGN_V3): chave, versão, estilo e conteúdo são opcionais. */
   designKey: designKeySchema.optional(),
   designVersion: designVersionSchema.optional(),
-  designOverrides: designOverridesSchema.optional(),
+  designOverrides: publicDesignOverridesSchema.optional(),
   /** Conteúdo do dono usado na arte final (persistido com o post). */
   designContent: designDataSchema.optional(),
 });
@@ -154,7 +157,7 @@ export const updatePostSchema = z.object({
   /** Design v3 (flag POST_DESIGN_V3): trocar design preserva a versão salva. */
   designKey: designKeySchema.optional(),
   designVersion: designVersionSchema.optional(),
-  designOverrides: designOverridesSchema.optional(),
+  designOverrides: publicDesignOverridesSchema.optional(),
   /** Conteúdo do dono usado na arte final (persistido com o post). */
   designContent: designDataSchema.optional(),
 });

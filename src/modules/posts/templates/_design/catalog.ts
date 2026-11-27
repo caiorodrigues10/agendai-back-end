@@ -1,17 +1,54 @@
 /**
- * Catálogo de designs (Fase 2) — 10 famílias × 23 segmentos = 230 entradas.
+ * Catálogo de designs — 230 designs legados ativos + lote A em revisão.
  *
  * O JSON é gerado por `scripts/posts/build-catalog.ts` e validado no load.
  * Entradas são imutáveis: mudar uma entrada exige nova `version`.
  */
 import generatedCatalog from "./catalog.generated.json";
-import { isDesignAllowedForSegment } from "./policy";
+import { isDesignAllowedForSegment, type DesignPolicy } from "./policy";
 import { designSpecSchema, type DesignSegment, type DesignSpec } from "./spec";
 
 /** Catálogo validado — falha cedo se o JSON sair do contrato. */
 export const DESIGN_CATALOG: DesignSpec[] = (generatedCatalog as unknown[]).map((entry) =>
-  designSpecSchema.parse(entry)
+  designSpecSchema.parse(entry),
 );
+
+const catalogIdentities = new Set<string>();
+for (const design of DESIGN_CATALOG) {
+  const identity = `${design.key}@${design.version}`;
+  if (catalogIdentities.has(identity)) {
+    throw new Error(`Identidade de catálogo duplicada: ${identity}`);
+  }
+  catalogIdentities.add(identity);
+}
+
+function latestByKeyAndStatus(
+  catalog: readonly DesignSpec[],
+  status: DesignSpec["status"],
+): Map<string, DesignSpec> {
+  const latest = new Map<string, DesignSpec>();
+  for (const design of catalog) {
+    if (design.status !== status) continue;
+    const current = latest.get(design.key);
+    if (!current || design.version > current.version) latest.set(design.key, design);
+  }
+  return latest;
+}
+
+/**
+ * Designs públicos de um segmento: uma versão ativa mais recente por chave.
+ * Uma versão draft mais recente nunca oculta a versão ativa anterior.
+ */
+export function listDesignsForSegmentFromCatalog(
+  catalog: readonly DesignSpec[],
+  segment: DesignSegment,
+  opts: DesignPolicy = {},
+): DesignSpec[] {
+  const latestActive = latestByKeyAndStatus(catalog, "active");
+  return [...latestActive.values()].filter((design) =>
+    isDesignAllowedForSegment(design, segment, opts),
+  );
+}
 
 /**
  * Designs disponíveis para um segmento. O filtro é o mesmo usado pelo
@@ -19,21 +56,9 @@ export const DESIGN_CATALOG: DesignSpec[] = (generatedCatalog as unknown[]).map(
  */
 export function listDesignsForSegment(
   segment: DesignSegment,
-  opts: { advertisingRestricted?: boolean } = {}
+  opts: DesignPolicy = {},
 ): DesignSpec[] {
-  // O catálogo público oferece uma versão por chave: sempre a mais recente.
-  // Versões antigas continuam endereçáveis por `findDesign(key, version)` para
-  // posts que preservam a versão usada no momento da criação (R2).
-  const latestByKey = new Map<string, DesignSpec>();
-  for (const design of DESIGN_CATALOG) {
-    const current = latestByKey.get(design.key);
-    if (!current || design.version > current.version) latestByKey.set(design.key, design);
-  }
-  return [...latestByKey.values()].filter((design) =>
-    isDesignAllowedForSegment(design, segment, {
-      advertisingRestricted: opts.advertisingRestricted,
-    })
-  );
+  return listDesignsForSegmentFromCatalog(DESIGN_CATALOG, segment, opts);
 }
 
 /** Lookup por chave e versão (post salvo preserva a versão original). */
@@ -41,26 +66,31 @@ export function findDesign(key: string, version?: number): DesignSpec | undefine
   const candidates = DESIGN_CATALOG.filter((design) => design.key === key);
   if (!candidates.length) return undefined;
   if (version !== undefined) return candidates.find((design) => design.version === version);
-  return candidates.reduce((latest, design) =>
-    design.version > latest.version ? design : latest
-  );
+  return candidates
+    .filter((design) => design.status === "active")
+    .reduce<DesignSpec | undefined>(
+      (latest, design) =>
+        !latest || design.version > latest.version ? design : latest,
+      undefined,
+    );
 }
 
-/** Contagens ativas/draft por segmento para relatórios operational. */
+/** Contagens ativas/draft por segmento para relatórios operacional. */
 export function catalogCountsBySegment(): Record<
   DesignSegment,
   { active: number; draft: number }
 > {
   const counts = {} as Record<DesignSegment, { active: number; draft: number }>;
-  const latestByKey = new Map<string, DesignSpec>();
-  for (const design of DESIGN_CATALOG) {
-    const current = latestByKey.get(design.key);
-    if (!current || design.version > current.version) latestByKey.set(design.key, design);
-  }
-  for (const design of latestByKey.values()) {
-    for (const segment of design.segments) {
-      counts[segment] ??= { active: 0, draft: 0 };
-      counts[segment][design.status] += 1;
+  const latestByStatus = [
+    latestByKeyAndStatus(DESIGN_CATALOG, "active"),
+    latestByKeyAndStatus(DESIGN_CATALOG, "draft"),
+  ];
+  for (const latest of latestByStatus) {
+    for (const design of latest.values()) {
+      for (const segment of design.segments) {
+        counts[segment] ??= { active: 0, draft: 0 };
+        counts[segment][design.status] += 1;
+      }
     }
   }
   return counts;

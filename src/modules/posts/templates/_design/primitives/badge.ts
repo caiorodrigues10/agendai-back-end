@@ -19,8 +19,8 @@ export type BadgeOptions = {
   fontSize?: number;
   background: string;
   color: string;
-  /** `pill` (redondo), `circle` (selo redondo), `rect`. */
-  shape?: "pill" | "circle" | "rect";
+  /** `pill` (redondo), `circle` (selo redondo), `rect` ou `ribbon`. */
+  shape?: "pill" | "circle" | "rect" | "ribbon";
   role?: "heading" | "body";
   rotate?: number;
   paddingX?: number;
@@ -50,7 +50,7 @@ export function badge(ctx: DesignCtx, opts: BadgeOptions): VNode | null {
   const estW = Math.ceil(shown.length * charW + paddingX * 2);
   const w = isCircle ? (targetW ?? estW) : (targetW ?? estW);
   const hgt = opts.h ?? (isCircle ? w : Math.ceil(fontSize * 1.9));
-  const radius = opts.shape === "rect" ? 8 : isCircle ? "50%" : 999;
+  const radius = opts.shape === "rect" ? 8 : opts.shape === "ribbon" ? 6 : isCircle ? "50%" : 999;
 
   const node = h(
     "div",

@@ -1,10 +1,11 @@
 /// <reference types="vitest/globals" />
 /** Gate geométrico rápido de LAW_FIRM; não renderiza nem abre imagens. */
 import { describe, expect, it } from "vitest";
-import { DESIGN_CATALOG } from "../../src/modules/posts/templates/_design/catalog";
+import { buildCatalogCandidate } from "../../src/modules/posts/templates/_design/catalogPlan";
 import { resolveDesign } from "../../src/modules/posts/templates/_design/resolve";
 import { getSkin } from "../../src/modules/posts/templates/_design/skins";
 import type { DesignData } from "../../src/modules/posts/templates/_design/spec";
+import { isDesignAllowedForSegment } from "../../src/modules/posts/templates/_design/policy";
 import { assessEmptyAreaRatio, contentBoxes, emptyAreaRatio } from "./qa-metrics";
 import { MAX_EMPTY_AREA_RATIO_BY_FORMAT } from "./qa-policy";
 
@@ -47,8 +48,16 @@ const REALISTIC_DATA: DesignData = {
 describe("gate de área vazia — LAW_FIRM", () => {
   it("mantém os dois perfis dentro dos tetos em todos os designs e formatos", () => {
     const skin = getSkin("LAW_FIRM");
-    const designs = DESIGN_CATALOG.filter((design) => design.segments.includes("LAW_FIRM"));
-    expect(designs).toHaveLength(10);
+    const designs = buildCatalogCandidate()
+      .filter((design) => design.segments.includes("LAW_FIRM"))
+      .map((design) => ({ ...design, status: "draft" as const }));
+    expect(designs).toHaveLength(14);
+
+    const ticket = designs.find((design) => design.layoutId === "ticket-servicos");
+    expect(ticket).toBeDefined();
+    expect(
+      isDesignAllowedForSegment(ticket!, "LAW_FIRM", { advertisingRestricted: true }),
+    ).toBe(false);
 
     for (const design of designs) {
       for (const profile of ["full", "realistic"] as const) {

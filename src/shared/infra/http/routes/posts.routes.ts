@@ -1,4 +1,8 @@
-import { FastifyInstance } from "fastify";
+import {
+  FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
 import { authenticate } from "../middlewares/authenticate";
 import { authorize } from "../middlewares/authorize";
 import { checkSubscription } from "../middlewares/checkSubscription";
@@ -223,6 +227,35 @@ const designOverridesJsonSchema = {
   },
 } as const;
 
+/**
+ * `designOverrides.style` é interno até o gate visual. Este hook roda no
+ * `preValidation`, antes de o AJV remover propriedades adicionais, e falha
+ * sem alterar o OpenAPI público (o golden permanece retrocompatível).
+ */
+async function rejectUnpublishedDesignStyle(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const body = request.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return;
+  const record = body as Record<string, unknown>;
+  for (const field of ["overrides", "designOverrides"] as const) {
+    const overrides = record[field];
+    if (
+      overrides &&
+      typeof overrides === "object" &&
+      !Array.isArray(overrides) &&
+      Object.prototype.hasOwnProperty.call(overrides, "style")
+    ) {
+      await reply.code(400).send({
+        success: false,
+        message: "Dados inválidos: designOverrides.style ainda não está disponível",
+      });
+      return;
+    }
+  }
+}
+
 const designOptionsJsonSchema = {
   type: "object",
   additionalProperties: false,
@@ -442,6 +475,7 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts/designs/preview",
     {
       preHandler: staffGuard,
+      preValidation: rejectUnpublishedDesignStyle,
       schema: {
         tags: ["Posts"],
         summary: "Prévia renderizada de um design do segmento do salão",
@@ -494,6 +528,7 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts",
     {
       preHandler: staffGuard,
+      preValidation: rejectUnpublishedDesignStyle,
       schema: {
         tags: ["Posts"],
         summary: "Cria um post (inclui o contrato opcional de Design v3)",
@@ -506,6 +541,7 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts/:id",
     {
       preHandler: staffGuard,
+      preValidation: rejectUnpublishedDesignStyle,
       schema: {
         tags: ["Posts"],
         summary: "Atualiza um post (inclui o contrato opcional de Design v3)",

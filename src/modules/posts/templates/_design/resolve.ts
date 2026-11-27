@@ -26,6 +26,7 @@ import { photoRectFor } from "./layouts/kit";
 import type { LayoutData } from "./layouts/types";
 import type { DesignCtx } from "./primitives/shared";
 import type { SegmentSkin } from "./skins";
+import { stylePaletteFor } from "./style";
 import type {
   DesignData,
   DesignFormat,
@@ -142,9 +143,11 @@ export function resolveDesign(args: ResolveDesignArgs): ResolveResult {
     }
   };
 
-  // ── Paleta (variant → pele → override) ───────────────────────────────────
-  const palette =
+  // ── Paleta (estilo → variant → pele → cores livres) ─────────────────────
+  const legacyPalette =
     skin.palettes.find((entry) => entry.id === design.variant.paletteId) ?? skin.palettes[0];
+  const styleMode = overrides.style?.palette;
+  const palette = styleMode ? stylePaletteFor(skin.segment, styleMode) : legacyPalette;
   const bg = overrides.colors?.bg ?? palette.bg;
   const panel = overrides.colors?.panel ?? palette.panel;
   const accentCheck = ensureTextColorAcross(
@@ -278,6 +281,23 @@ export function resolveDesign(args: ResolveDesignArgs): ResolveResult {
   const recomposeScale = blockCount <= 2 ? 1.18 : blockCount <= 4 ? 1.08 : 1;
 
   // ── Contexto das primitivas (visibilidade, nudge, fontes usadas) ─────────
+  const style = {
+    ...(styleMode ? { palette: styleMode } : {}),
+    background: {
+      ...(overrides.style?.background?.pattern
+        ? { pattern: overrides.style.background.pattern }
+        : {}),
+      ...(overrides.style?.background?.texture
+        ? { texture: overrides.style.background.texture }
+        : {}),
+      intensity: overrides.style?.background?.intensity ?? 35,
+    },
+    ...(overrides.style?.frame ? { frame: overrides.style.frame } : {}),
+    ...(overrides.style?.badge ? { badge: overrides.style.badge } : {}),
+    ...(overrides.style?.textEffect ? { textEffect: overrides.style.textEffect } : {}),
+    radius: overrides.style?.radius ?? 16,
+    spacing: overrides.style?.spacing ?? 1,
+  };
   const ctx: DesignCtx = {
     canvas: { w, h },
     format,
@@ -285,6 +305,7 @@ export function resolveDesign(args: ResolveDesignArgs): ResolveResult {
     fonts: { heading: pair.heading, body: pair.body, script: pair.script },
     align: overrides.align ?? "left",
     textScale: (overrides.textScale ?? 1) * recomposeScale,
+    style,
     density: blockCount <= 3 ? "airy" : design.variant.density,
     warnings,
     usedFonts,
@@ -327,13 +348,25 @@ export function resolveDesign(args: ResolveDesignArgs): ResolveResult {
         }
       : null;
 
-  const treatment = design.variant.photoTreatment;
-  // Foto do dono (upload) vence; sem foto e com tratamento de imagem, cai na
-  // arte de fundo do segmento (variante determinística -a/-b/-c). Sem as duas → só cor.
+  const layout = getLayout(design.layoutId);
+  const declaredTreatment = design.variant.photoTreatment;
+  // Foto do dono (upload) vence. No modo `optional`, a família fica
+  // procedural sem foto; com foto, usa o tratamento declarado pela própria
+  // família. As famílias legadas mantêm o fallback de stock determinístico.
   const ownerPhoto: string | null =
     background?.kind === "photo" ? background.url : (data.photoUrl ?? null);
-  const useFallback = treatment !== "none" && !ownerPhoto;
-  const stockFallback = selectStockFallback(skin.photoFallback, design.key, format);
+  const treatment: Exclude<typeof declaredTreatment, "optional"> =
+    declaredTreatment === "optional"
+      ? ownerPhoto
+        ? layout.optionalPhotoTreatment ?? "cutout"
+        : "none"
+      : declaredTreatment;
+  const useFallback =
+    declaredTreatment !== "none" && declaredTreatment !== "optional" && !ownerPhoto;
+  const stockFallback =
+    declaredTreatment === "optional"
+      ? null
+      : selectStockFallback(skin.photoFallback, design.key, format);
   const photoSrc = ownerPhoto ?? (useFallback ? stockFallback : null);
   const photo = photoSrc
     ? {
@@ -361,7 +394,6 @@ export function resolveDesign(args: ResolveDesignArgs): ResolveResult {
         : "",
   };
 
-  const layout = getLayout(design.layoutId);
   const built = layout.build({
     ctx,
     data: layoutData,

@@ -7,13 +7,19 @@ import { describe, it, expect } from "vitest";
 import {
   designSpecSchema,
   designOverridesSchema,
+  publicDesignOverridesSchema,
   designDataSchema,
   designPromoSchema,
   DESIGN_OVERRIDES_MAX_BYTES,
   DESIGN_SEGMENTS,
   designSegmentSchema,
 } from "./spec";
-import { DESIGN_CATALOG, findDesign, listDesignsForSegment } from "./catalog";
+import {
+  DESIGN_CATALOG,
+  findDesign,
+  listDesignsForSegment,
+  listDesignsForSegmentFromCatalog,
+} from "./catalog";
 import { DESIGN_FAMILIES } from "./families";
 import { isDesignAllowedForSegment } from "./policy";
 
@@ -69,6 +75,13 @@ describe("designOverridesSchema", () => {
     expect(
       designOverridesSchema.parse({ colors: { accent: "#FFAA00" }, textScale: 1.2 })
     ).toEqual({ colors: { accent: "#FFAA00" }, textScale: 1.2 });
+  });
+
+  it("mantém style fora do contrato público antes do gate visual", () => {
+    const style = { palette: "dark" as const };
+    expect(designOverridesSchema.safeParse({ style }).success).toBe(true);
+    expect(publicDesignOverridesSchema.safeParse({ style }).success).toBe(false);
+    expect(publicDesignOverridesSchema.safeParse({ textScale: 1.1 }).success).toBe(true);
   });
 
   it("rejeita hex inválido, escala fora da faixa e chave desconhecida (.strict)", () => {
@@ -153,17 +166,22 @@ describe("designPromoSchema", () => {
   });
 });
 
-describe("catálogo (Fase 2)", () => {
-  it("valida 230 entradas: 10 famílias × 23 segmentos, com chaves únicas", () => {
-    expect(DESIGN_CATALOG).toHaveLength(230);
-    expect(new Set(DESIGN_CATALOG.map((design) => design.key)).size).toBe(230);
+describe("catálogo (Fase 2 + lote A em revisão)", () => {
+  it("valida 322 entradas: 14 famílias × 23 segmentos, com identidades únicas", () => {
+    expect(DESIGN_CATALOG).toHaveLength(322);
+    expect(new Set(DESIGN_CATALOG.map((design) => design.key)).size).toBe(322);
+    expect(
+      new Set(DESIGN_CATALOG.map((design) => `${design.key}@${design.version}`)).size,
+    ).toBe(322);
     for (const design of DESIGN_CATALOG) {
       expect(() => designSpecSchema.parse(design)).not.toThrow();
       expect(design.segments).toHaveLength(1);
     }
     for (const segment of DESIGN_SEGMENTS) {
-      expect(DESIGN_CATALOG.filter((design) => design.segments.includes(segment))).toHaveLength(10);
+      expect(DESIGN_CATALOG.filter((design) => design.segments.includes(segment))).toHaveLength(14);
     }
+    expect(DESIGN_CATALOG.filter((design) => design.status === "active")).toHaveLength(230);
+    expect(DESIGN_CATALOG.filter((design) => design.status === "draft")).toHaveLength(92);
     expect(new Set(DESIGN_CATALOG.map((design) => design.layoutId))).toEqual(
       new Set(DESIGN_FAMILIES.map((family) => family.id))
     );
@@ -178,13 +196,41 @@ describe("catálogo (Fase 2)", () => {
 
   it("R1: segmento regulado não recebe as duas famílias comerciais", () => {
     const restricted = listDesignsForSegment("LAW_FIRM", { advertisingRestricted: true });
-    expect(restricted.length).toBeGreaterThan(0);
+    expect(restricted).toHaveLength(8);
     for (const design of restricted) {
       expect(design.status).toBe("active");
       expect(design.promotional).not.toBe(true);
     }
     expect(restricted.map((design) => design.layoutId)).not.toContain("poster-promo");
     expect(restricted.map((design) => design.layoutId)).not.toContain("vale-presente");
+    expect(restricted.map((design) => design.layoutId)).not.toContain("ticket-servicos");
+  });
+
+  it("mantém as 92 entradas do lote A fora do catálogo público até aprovação", () => {
+    expect(listDesignsForSegment("BARBERSHOP")).toHaveLength(10);
+    expect(listDesignsForSegment("BARBERSHOP").map((design) => design.layoutId)).not.toContain(
+      "grade-modular",
+    );
+  });
+
+  it("uma versão draft mais recente não oculta a versão ativa anterior", () => {
+    const active = designSpecSchema.parse({
+      ...validSpec,
+      key: "mesma-chave",
+      version: 1,
+      status: "active",
+    });
+    const draft = designSpecSchema.parse({
+      ...validSpec,
+      key: "mesma-chave",
+      version: 2,
+      status: "draft",
+    });
+    const publicDesigns = listDesignsForSegmentFromCatalog(
+      [active, draft],
+      "BARBERSHOP",
+    );
+    expect(publicDesigns).toEqual([active]);
   });
 
   it("design draft não é permitido para criação/preview", () => {

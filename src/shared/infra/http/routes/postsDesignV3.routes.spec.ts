@@ -87,6 +87,7 @@ import { postsRoutes } from "./posts.routes";
 import { AppError } from "@/shared/errors/AppError";
 import { formatZodIssues, isZodError } from "@/shared/utils/zodValidation";
 import { DESIGN_THUMBNAIL_MANIFEST } from "@/modules/posts/services/designThumbnails";
+import { DESIGN_CATALOG } from "@/modules/posts/templates/_design/catalog";
 
 const SHOP_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_SHOP_ID = "22222222-2222-4222-8222-222222222222";
@@ -681,6 +682,32 @@ describe("priceSplit — formatos de preço no POST /api/posts (HTTP)", () => {
   });
 });
 
+describe("designOverrides.style — ainda não publicado", () => {
+  beforeEach(() => {
+    vi.stubEnv("POST_DESIGN_V3", "1");
+    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
+  });
+
+  it("preview rejeita style até o gate visual e não chama o renderer", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/posts/designs/preview",
+      payload: {
+        barbershopId: SHOP_ID,
+        designKey: "barbershop-editorial",
+        overrides: { style: { palette: "dark" } },
+      },
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json()).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Dados inválidos"),
+    });
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+});
+
 describe("designOverrides.background — oneOf por variante (HTTP)", () => {
   beforeEach(() => {
     vi.stubEnv("POST_DESIGN_V3", "1");
@@ -797,5 +824,109 @@ describe("designOverrides.background — oneOf por variante (HTTP)", () => {
       message: expect.stringContaining("Dados inválidos"),
     });
     expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+});
+
+describe("Design v3 — famílias do lote A não vazam como draft (HTTP)", () => {
+  const DRAFT_KEYS = DESIGN_CATALOG.filter((design) => design.status === "draft").map(
+    (design) => design.key,
+  );
+  const DRAFT_KEY = DRAFT_KEYS[0]!;
+  const DRAFT_THUMBNAIL = DESIGN_THUMBNAIL_MANIFEST.thumbnails.find((entry) =>
+    DRAFT_KEYS.includes(entry.designKey),
+  )!;
+
+  beforeEach(() => {
+    vi.stubEnv("POST_DESIGN_V3", "1");
+    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", `${SHOP_ID},${OTHER_SHOP_ID}`);
+    mockBarbershopFindUnique.mockResolvedValue({
+      businessSegment: "BARBERSHOP",
+      name: "Central",
+      logoUrl: null,
+      whatsapp: "11999990000",
+    });
+  });
+
+  it("o catálogo tem 92 chaves draft e nenhuma delas aparece em GET /designs", async () => {
+    expect(DRAFT_KEYS).toHaveLength(92);
+    expect(new Set(DRAFT_KEYS).size).toBe(92);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/posts/designs?barbershopId=${SHOP_ID}`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    const payload = response.json();
+    expect(payload.data.segment).toBe("BARBERSHOP");
+    // 10 famílias legadas ativas; as 92 novas continuam fora do payload.
+    expect(payload.data.designs).toHaveLength(10);
+    const keys = payload.data.designs.map((design: { key: string }) => design.key);
+    expect(keys.filter((key: string) => DRAFT_KEYS.includes(key))).toEqual([]);
+    expect(keys).toContain(DESIGN_KEY);
+  });
+
+  it("preview com designKey draft responde 400 sem chamar o renderer", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/posts/designs/preview",
+      payload: { barbershopId: SHOP_ID, designKey: DRAFT_KEY },
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json()).toMatchObject({ success: false });
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+
+  it("preview com designKey draft e designVersion explícita responde 400 sem renderizar", async () => {
+    const draftDesign = DESIGN_CATALOG.find((design) => design.key === DRAFT_KEY)!;
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/posts/designs/preview",
+      payload: {
+        barbershopId: SHOP_ID,
+        designKey: DRAFT_KEY,
+        designVersion: draftDesign.version,
+      },
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+
+  it("create com designKey draft responde 400 sem persistir", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/posts",
+      payload: { barbershopId: SHOP_ID, type: "announcement", designKey: DRAFT_KEY },
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+
+  it("update com designKey draft responde 400 sem persistir", async () => {
+    const response = await app.inject({
+      method: "PATCH",
+      url: `/api/posts/${POST_ID}`,
+      payload: { designKey: DRAFT_KEY },
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+  });
+
+  it("rota de miniatura não serve arquivo de design draft", async () => {
+    expect(DRAFT_THUMBNAIL).toBeDefined();
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/posts/design-thumbnails/${DRAFT_THUMBNAIL.file}?barbershopId=${SHOP_ID}`,
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers["content-type"]).not.toBe("image/jpeg");
   });
 });

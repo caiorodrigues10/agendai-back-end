@@ -13,7 +13,7 @@
 import { h, type VNode } from "../../_shared/h";
 import { estimateWrappedLines } from "../../_engine/fit";
 import { nearestWeight, textTransformFor } from "../fontPairs";
-import { isHidden, wrapElement, type Align, type DesignCtx } from "./shared";
+import { isHidden, textEffectStyle, wrapElement, type Align, type DesignCtx } from "./shared";
 
 const FIT_LINE_FACTOR = 0.74;
 
@@ -137,6 +137,7 @@ export function headline(ctx: DesignCtx, opts: HeadlineOptions): VNode | null {
         ...(opts.skew
           ? { transform: `skewY(${Math.max(-8, Math.min(8, opts.skew))}deg)`, transformOrigin: "left top" }
           : {}),
+        ...textEffectStyle(ctx),
       },
     },
     tokens

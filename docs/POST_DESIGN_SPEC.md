@@ -3,8 +3,8 @@
 > **Fases 0, 1 e 2 concluídas no backend; Fase 3 entregue no frontend e no
 > hardening do backend** (integração do editor, minimização de conteúdo
 > restrito, proteção SSRF/preview e rollout por salão). Este documento descreve
-> o contrato atual, o catálogo de 230 designs, o gate de publicidade, a
-> persistência, os assets estáticos e o QA automatizado.
+> o contrato atual, o catálogo aditivo de 322 designs, o gate de publicidade,
+> a persistência, os assets estáticos e o QA automatizado.
 
 ## 1. Objetivo e estado atual
 
@@ -12,22 +12,26 @@ O gerador transforma uma composição visual tipada + uma pele de segmento +
 conteúdo explícito do dono em uma arte final determinística. O backend já
 entrega:
 
-- **10 famílias** de composição;
+- **14 famílias** de composição: 10 legadas e 4 do lote A;
 - **23 peles**, uma por segmento do enum Prisma;
-- **230 designs** no catálogo (`10 × 23`);
+- **322 entradas versionadas** no catálogo (`14 × 23`), sendo 230 legadas e 92
+  aditivas do lote A;
 - **3 formatos** por design (`square`, `portrait`, `story`);
-- **1.380 renders** no QA da Fase 2 (690 completos + 690 realistas;
-  `230 × 3` por perfil);
-- **230 miniaturas estáticas** de 320 × 400 px;
-- **23 folhas de contato** para revisão editorial, geradas e verificadas por
-  metadados/hashes; a aprovação visual/editorial humana completa continua
-  pendente.
+- **1.932 renders** no QA v5 (966 completos + 966 realistas;
+  `322 × 3` por perfil);
+- **1.380 hashes legados** comparados por `designKey + format + profile` contra
+  o baseline v4 rastreável;
+- **322 miniaturas estáticas** de 320 × 400 px, preservadas de forma aditiva;
+- **8 folhas de contato do lote A** para revisão editorial, geradas e
+  verificadas por metadados/hashes; a aprovação visual/editorial humana
+  completa continua pendente.
 
-O catálogo atual tem **230 `active` e 0 `draft`**. O gate comercial é aplicado
-no servidor: `LAW_FIRM` é o único segmento com
-`advertisingRestricted: true` e recebe somente as **8 famílias informativas**
-no catálogo público; suas 2 famílias comerciais continuam no arquivo gerado,
-mas não são oferecidas.
+O catálogo atual tem **230 `active` e 92 `draft`**. As 92 entradas novas não
+são públicas até a aprovação humana. O gate comercial é aplicado no servidor:
+`LAW_FIRM` é o único segmento com `advertisingRestricted: true` e recebe
+somente as **8 famílias informativas legadas** no catálogo público; suas 2
+famílias comerciais legadas e `ticket-servicos` continuam no arquivo
+versionado, mas não são oferecidas.
 
 ## 2. Separação de responsabilidades
 
@@ -287,7 +291,7 @@ Na execução final do QA v4, o preflight do conjunto canônico mediu média de
 
 `scripts/posts/stock-assets.spec.ts` fixa essa regressão: o pacote novo passa
 e cada um dos 69 legados falha. O mesmo preflight é executado por
-`qa-designs.ts` antes dos 690 renders.
+`qa-designs.ts` antes dos 966 renders.
 
 #### Ausência de moldura embutida
 
@@ -346,8 +350,9 @@ publicada: o `designContent` gravado já chega minimizado (serviços sem preço,
 sem promoção e sem validade), então a chave de cache e o JSON do post nunca
 guardam dado comercial de segmento restrito.
 
-No estado atual, somente `LAW_FIRM` é restrito. O resultado é **10 active /
-0 draft no arquivo**, com **8 designs públicos** para esse segmento.
+No estado atual, somente `LAW_FIRM` é restrito. O arquivo preserva **230
+active legados + 92 draft do lote A**, com **8 designs públicos** para esse
+segmento; `ticket-servicos` também fica fora da oferta.
 
 ## 8. Pipeline de renderização
 
@@ -498,59 +503,66 @@ npx tsx scripts/posts/build-catalog.ts \
 
 Regras:
 
-- sempre 10 famílias × 23 segmentos = 230 entradas;
-- chaves únicas;
-- **fail-closed:** sem QA válido (caminho ausente/inválido, relatório parcial,
-  gate diferente de 10 bits, arte acima de 400 KiB ou SHA duplicado) TODAS as
-  entradas ficam `draft` — o catálogo nunca é promovido por omissão;
-- um design reprovado no QA fica `status: "draft"`;
+- o candidato tem 14 famílias × 23 segmentos = 322 identidades `key@version`;
+- as 230 entradas legadas são preservadas exatamente, na ordem original e com
+  `status: "active"`;
+- o merge é monotônico: entrada existente nunca é removida, renomeada,
+  sobrescrita ou rebaixada; identidades novas são anexadas como `draft`;
+- **fail-closed:** QA ausente, parcial, obsoleto ou inválido impede qualquer
+  acréscimo; o catálogo já publicado não é reescrito;
+- QA técnico não substitui a aprovação visual humana: a promoção
+  `draft → active` exige artefato de ativação posterior;
 - drafts não são oferecidos publicamente;
-- o catálogo público oferece uma versão por chave (a mais recente); versões
-  antigas permanecem endereçáveis para posts que preservam a versão salva.
+- o catálogo público oferece a versão **ativa** mais recente por chave; uma
+  versão draft mais recente não oculta a ativa. Versões antigas permanecem
+  endereçáveis para posts que preservam a versão salva.
 
 Artefato: `src/modules/posts/templates/_design/catalog.generated.json`.
 
 | Métrica | Valor |
 |---|---:|
-| Entradas | 230 |
+| Entradas | 322 |
 | Active | 230 |
-| Draft | 0 |
-| JSON compacto | 225.033 bytes |
-| Arquivo formatado | 377.893 bytes |
+| Draft | 92 |
+| JSON compacto | 340.894 bytes |
+| Arquivo formatado | 575.726 bytes |
 
 ### 12.1 Contagem por segmento
 
 | Segmento | Active | Draft | Oferta pública |
 |---|---:|---:|---:|
-| `BARBERSHOP` | 10 | 0 | 10 |
-| `HAIR_SALON` | 10 | 0 | 10 |
-| `BEAUTY_STUDIO` | 10 | 0 | 10 |
-| `NAIL_STUDIO` | 10 | 0 | 10 |
-| `LASH_BROW_STUDIO` | 10 | 0 | 10 |
-| `AESTHETICS` | 10 | 0 | 10 |
-| `SPA` | 10 | 0 | 10 |
-| `PETSHOP` | 10 | 0 | 10 |
-| `MAKEUP_STUDIO` | 10 | 0 | 10 |
-| `PHYSIOTHERAPY` | 10 | 0 | 10 |
-| `NUTRITION` | 10 | 0 | 10 |
-| `PSYCHOTHERAPY` | 10 | 0 | 10 |
-| `VETERINARY` | 10 | 0 | 10 |
-| `CAR_WASH` | 10 | 0 | 10 |
-| `AUTO_REPAIR` | 10 | 0 | 10 |
-| `PHOTO_STUDIO` | 10 | 0 | 10 |
-| `TATTOO_PIERCING` | 10 | 0 | 10 |
-| `COACHING` | 10 | 0 | 10 |
-| `PRIVATE_CLASSES` | 10 | 0 | 10 |
-| `TECH_SUPPORT` | 10 | 0 | 10 |
-| `HOME_SERVICES` | 10 | 0 | 10 |
-| `LAW_FIRM` | 10 | 0 | 8 |
-| `OTHER` | 10 | 0 | 10 |
+| `BARBERSHOP` | 10 | 4 | 10 |
+| `HAIR_SALON` | 10 | 4 | 10 |
+| `BEAUTY_STUDIO` | 10 | 4 | 10 |
+| `NAIL_STUDIO` | 10 | 4 | 10 |
+| `LASH_BROW_STUDIO` | 10 | 4 | 10 |
+| `AESTHETICS` | 10 | 4 | 10 |
+| `SPA` | 10 | 4 | 10 |
+| `PETSHOP` | 10 | 4 | 10 |
+| `MAKEUP_STUDIO` | 10 | 4 | 10 |
+| `PHYSIOTHERAPY` | 10 | 4 | 10 |
+| `NUTRITION` | 10 | 4 | 10 |
+| `PSYCHOTHERAPY` | 10 | 4 | 10 |
+| `VETERINARY` | 10 | 4 | 10 |
+| `CAR_WASH` | 10 | 4 | 10 |
+| `AUTO_REPAIR` | 10 | 4 | 10 |
+| `PHOTO_STUDIO` | 10 | 4 | 10 |
+| `TATTOO_PIERCING` | 10 | 4 | 10 |
+| `COACHING` | 10 | 4 | 10 |
+| `PRIVATE_CLASSES` | 10 | 4 | 10 |
+| `TECH_SUPPORT` | 10 | 4 | 10 |
+| `HOME_SERVICES` | 10 | 4 | 10 |
+| `LAW_FIRM` | 10 | 4 | 8 |
+| `OTHER` | 10 | 4 | 10 |
 
 A diferença entre `LAW_FIRM` e os demais segmentos é intencional: as duas
-famílias comerciais continuam `active` no arquivo para versionamento, mas o
-gate não as oferece publicamente.
+famílias comerciais legadas continuam `active` no arquivo para versionamento,
+`ticket-servicos` permanece `draft` e o gate não oferece nenhuma das três
+publicamente. Após a aprovação do lote A, `LAW_FIRM` receberá 11 famílias
+ativas (as 8 informativas + `grade-modular`, `spotlight-circulo` e
+`ribbon-editorial`).
 
-## 13. QA automatizado da Fase 2
+## 13. QA automatizado do lote A
 
 Comandos:
 
@@ -562,11 +574,12 @@ npx tsx scripts/posts/qa-designs.ts --segment=BARBERSHOP
 npx tsx scripts/posts/build-stock-fallbacks.ts --check
 ```
 
-O QA v4 renderiza os 230 designs nos 3 formatos, **repete cada um dos 690
-renders completos** e também renderiza **690 variantes realistas** (4 serviços
-e 1 promoção). As folhas de contato combinam os dois perfis para permitir a
-revisão humana tanto da composição cheia quanto da esparsa. Ele valida, sem
-revisão visual automática:
+O QA v5 renderiza os 322 designs candidatos nos 3 formatos, **repete cada um dos
+966 renders completos** e também renderiza **966 variantes realistas** (4
+serviços e 1 promoção). O pacote do lote A contém no máximo 8 folhas de
+contato, combinando os dois perfis para permitir a revisão humana tanto da
+composição cheia quanto da esparsa. Ele valida, sem revisão visual
+automática:
 
 - preflight dos 69 stocks: presença, JPEG, dimensões, bytes, SHA-256, manifesto
   v2 e gate antimosaico;
@@ -580,10 +593,10 @@ revisão visual automática:
 - dados mínimos;
 - gate `advertisingRestricted` (nomes/áreas reais preservados; preço,
   promoção e validade removidos);
-- perfil completo **renderizado** com **8 serviços, QR e 1 promoção** nos 690
+- perfil completo **renderizado** com **8 serviços, QR e 1 promoção** nos 966
   contextos; em segmentos restritos, o gate real remove promoção, validade e
   preços antes do render;
-- perfil realista **renderizado** com **4 serviços e 1 promoção** nos 690
+- perfil realista **renderizado** com **4 serviços e 1 promoção** nos 966
   contextos; em segmentos restritos, o gate real remove promoção, validade e
   preços antes do render;
 - story esparsas: altura da lista, fonte e ícone das linhas com 1, 2, 3 e 4
@@ -592,19 +605,25 @@ revisão visual automática:
   dois perfis; folga menor que 3 pontos percentuais gera alerta não reprovante;
 - determinismo byte a byte;
 - unicidade SHA-256 global;
-- gate de diversidade dHash de 10 bits no perfil completo dentro do mesmo
-  segmento/formato; a distância mínima realista é apenas publicada.
+- gate de diversidade dHash de 10 bits nos perfis completo e realista dentro
+  do mesmo segmento/formato;
+- comparação byte a byte dos **1.380 hashes legados** por
+  `designKey + format + profile + SHA-256` contra o baseline v4 rastreável;
+- capacidade de 0–8 serviços para as quatro famílias novas: zero serviço não
+  reserva espaço e todas as contagens permanecem geometricamente válidas;
+- foto opcional das famílias novas validada com e sem foto do dono;
+- promoção, QR e publicidade restrita validados para as quatro famílias novas.
 
 ### 13.1 Dois perfis e área vazia
 
-O QA **renderiza** dois perfis para todos os 230 designs: o perfil **completo**
-usa 8 serviços, QR e uma promoção quando o segmento permite; o perfil
-**realista** usa 4 serviços e uma promoção quando o segmento permite. Em um
-segmento restrito, o próprio gate oficial remove promoção, validade e preços
-antes do render, preservando somente nomes/áreas reais. O gate restrito é
-contabilizado separadamente nos **60 renders oficiais** (10 designs
-`LAW_FIRM` × 3 formatos × 2 perfis). Assim, a métrica sempre representa uma
-composição publicável.
+O QA **renderiza** dois perfis para todos os 322 designs candidatos: o perfil
+**completo** usa 8 serviços, QR e uma promoção quando o segmento permite; o
+perfil **realista** usa 4 serviços e uma promoção quando o segmento permite.
+Em um segmento restrito, o próprio gate oficial remove promoção, validade e
+preços antes do render, preservando somente nomes/áreas reais. O gate restrito
+é contabilizado separadamente nos **84 renders oficiais** (14 designs
+candidatos `LAW_FIRM` × 3 formatos × 2 perfis). Assim, a métrica sempre
+representa uma composição publicável.
 
 A geometria e a área vazia são medidas na arte já resolvida/renderizada. A área
 vazia considera ocupada toda linha vertical que intersecta ao menos um bloco
@@ -617,16 +636,16 @@ de conteúdo do dono; a fração restante não pode ultrapassar o teto do format
 | `story` | 40,6% | **65%** | 60,8% | 59,0% | 59,0% |
 
 As referências são os máximos observados nas famílias `ouro-escuro` e
-`foto-cheia-cartao`; o contrato v4 exige a calibração exata de cada perfil.
+`foto-cheia-cartao`; o contrato v5 exige a calibração exata de cada perfil.
 Acima do teto, o design reprova. Uma folga menor que **3 pontos percentuais**
 gera um item em `warnings[]`, mas não reprova o design nem o coloca em
 `draft`. No QA final não houve falhas nem alertas.
 
 Em `LAW_FIRM`, a densificação usa somente nomes/áreas reais: preço, promoção
 e validade continuam removidos, e o caminho comercial não foi alterado. A
-comparação abaixo considera os 10 designs do segmento nos dois perfis e nos
-três formatos; o pior caso de cada grupo passou a ter ao menos 3 pontos
-percentuais de folga.
+tabela abaixo preserva a comparação histórica dos 10 designs legados; o QA
+v5 atual verifica também os 4 designs candidatos do segmento nos dois perfis
+e nos três formatos, com o mesmo teto.
 
 | Perfil/formato | Maior área vazia antes | Maior área vazia depois | Teto | Folga final |
 |---|---:|---:|---:|---:|
@@ -637,66 +656,70 @@ percentuais de folga.
 | `realistic/portrait` | 58,2963% | 52,8148% | 60% | 7,1852 p.p. |
 | `realistic/story` | 58,9583% | 58,9583% | 65% | 6,0417 p.p. |
 
-Na comparação homogênea de 1.380 combinações perfil/formato/design, somente
-20 mudaram — todas de `LAW_FIRM` — e nenhuma piorou. Para as três famílias
-esparsas em story, o QA de 4 serviços exige lista com altura ≥616 px, fonte
-≥30 px e ícone ≥34 px; testes unitários cobrem também 1, 2 e 3 serviços. Um
-bloco sem dado não é renderizado e não reserva espaço.
+A regressão histórica de `LAW_FIRM` já havia canonicalizado as 1.380
+combinações perfil/formato/design sem piora; o QA v5 atual volta a comparar
+todas elas byte a byte contra o baseline v4 aceito e confirma **1.380/1.380
+matches**, sem qualquer divergência. Para as três famílias esparsas legadas em
+story, o QA de 4 serviços exige lista com altura ≥616 px, fonte ≥30 px e
+ícone ≥34 px; testes unitários cobrem também 1, 2 e 3 serviços. Um bloco sem
+dado não é renderizado e não reserva espaço.
 
 ### 13.2 Última execução automatizada registrada
 
 | Métrica | Resultado |
 |---|---:|
-| Execução | 2026-11-25 23:57:56 UTC (`scope: ALL`, QA v4) |
-| Renders completos esperados / realizados | 690 / 690 |
-| Renders realistas esperados / realizados | 690 / 690 |
-| Total de renders | **1.380** |
+| Execução | 2026-11-27 02:37:18 UTC (`scope: ALL`, QA v5) |
+| Renders completos esperados / realizados | 966 / 966 |
+| Renders realistas esperados / realizados | 966 / 966 |
+| Total de renders | **1.932** |
 | Falhas / alertas | **0 / 0** |
-| SHA-256 únicos completos / realistas | **690 / 690** / **690 / 690** |
-| dHash únicos globais completos / realistas | 480 / 502 |
-| Distância dHash mínima no mesmo segmento/formato — completa / realista | **16 bits** / **16 bits** (observada) |
-| Limite mínimo configurado (gate do perfil completo) | **10 bits** |
+| SHA-256 únicos completos / realistas | **966 / 966** / **966 / 966** |
+| Hashes legados comparados / preservados | **1.380 / 1.380** |
+| dHash únicos globais completos / realistas | 710 / 749 |
+| Distância dHash mínima no mesmo segmento/formato — completa / realista | **11 bits** / **11 bits** (gate: 10 bits) |
+| Limite mínimo configurado | **10 bits** nos dois perfis |
 | Stock SHA-256 / dHash globais únicos | **69 / 69** / 59 / 69 (9 grupos duplicados, informativos) |
 | Mosaico dos stocks — média / máximo | 11,83% / **19,21%** (gate de 25%) |
 | Área vazia máxima `full` — square / portrait / story | 46,8% / 52,2% / 60,8% (tetos de 55% / 60% / 65%) |
 | Área vazia máxima `realistic` — square / portrait / story | 51,4% / 55,0% / 59,0% (tetos de 55% / 60% / 65%) |
 | Maior arte completa / realista | 233.920 / 236.183 bytes (≤ 400 KiB) |
-| Volume total completo / realista | 80.793.596 / 74.720.911 bytes |
-| Renders com gate `advertisingRestricted` | 60 (10 designs `LAW_FIRM` × 3 × 2 perfis) |
-| Duração | 490.932 ms |
+| Volume total completo / realista | 98.567.597 / 90.461.410 bytes |
+| Renders com gate `advertisingRestricted` | 84 (14 designs `LAW_FIRM` × 3 × 2 perfis) |
+| Duração | 681.991 ms |
 
 Esses números são o registro de uma execução automatizada; não constituem
 aprovação visual/editorial. O pacote procedural-v2 foi importado byte a byte,
 validado e mantido em `stocks/gen/`; a aprovação humana das folhas de contato
 continua obrigatória. Nenhuma imagem, miniatura, render ou folha de contato
-foi aberta visualmente na execução do QA v4.
+foi aberta visualmente na execução do QA v5.
 
-Há 84 grupos globais de colisão dHash no perfil completo. Eles são
+Há 116 grupos globais de colisão dHash no perfil completo. Eles são
 informativos pela regra adotada: o gate de diversidade é aplicado entre
-alternativas no mesmo segmento/formato no perfil completo, enquanto a
-distância realista é apenas observada. Saída SHA-256 byte a byte idêntica entre
-designs continua sendo falha. Nenhuma saída byte a byte idêntica permanece.
+alternativas no mesmo segmento/formato nos dois perfis; colisões entre
+segmentos ou formatos diferentes não reprovam o lote. Saída SHA-256 byte a
+byte idêntica entre designs continua sendo falha. Nenhuma saída byte a byte
+idêntica permanece.
 
-O relatório é a **única** entrada aceita pelo gerador de catálogo: sem
-`--qa-report`/`--failed` válidos, ou com relatório parcial/versão antiga,
-690 renders completos + 690 realistas ausentes, gate diferente de 10 bits no
-perfil completo, SHA duplicado, arte acima de 400 KiB, mosaico fora da
-calibração, referências/área vazia fora da calibração dos dois perfis ou
-`warnings[]` estruturalmente inválido, todas as 230 entradas ficam `draft`
-(fail-closed — o catálogo nunca é promovido por omissão). Alertas válidos de
-folga menor que 3 pontos percentuais são aceitos sem colocar o design em
-`draft`.
+O relatório v5 completo é a **única** entrada aceita pelo gerador de catálogo
+para anexar famílias novas. Sem `--qa-report`/`--failed` válidos, ou com
+relatório parcial/versão antiga, inventário/fingerprint divergente, 966
+renders completos + 966 realistas ausentes, baseline legado divergente,
+gate diferente de 10 bits, SHA duplicado, arte acima de 400 KiB, mosaico fora
+da calibração, referências/área vazia fora da calibração dos dois perfis ou
+`warnings[]` estruturalmente inválido, **nenhuma escrita** é feita no
+catálogo publicado (fail-closed). O merge também nunca rebaixa uma entrada
+existente; QA técnico não promove `draft → active`, pois a ativação depende
+da aprovação visual humana.
 
 Artefatos:
 
 - `tmp/design-qa/report.json`;
 - `tmp/design-qa/failed-designs.json` (vazio na execução final);
-- `tmp/contact-sheets/*.jpg` (23 folhas);
-- `tmp/contact-sheets/index.json`.
+- `tmp/review-pack-A/*.jpg` (8 folhas do lote A);
+- `tmp/review-pack-A/index.json`.
 
-As 23 folhas somam 9.901.541 bytes e possuem 23 SHA-256 distintos. Foram
-geradas e validadas por metadados/hash; a aprovação editorial humana das 23
-continua pendente.
+As 8 folhas são geradas e validadas por metadados/hash; a aprovação editorial
+humana continua pendente. A automação não abre visualmente nenhuma imagem.
 
 ## 14. Miniaturas estáticas
 
@@ -711,25 +734,27 @@ cliente) no formato `portrait`:
 
 | Métrica | Valor |
 |---|---:|
-| Miniaturas | 230 |
-| Chaves de design únicas | 230 |
-| Arquivos únicos | 230 |
+| Miniaturas | 322 |
+| Chaves de design únicas | 322 |
+| Arquivos únicos | 322 |
 | Dimensões | 320 × 400 px |
 | Formato | JPEG |
-| Total dos arquivos | 3.324.883 bytes |
-| Manifesto | 79.286 bytes |
+| Total dos arquivos | 4.617.851 bytes |
+| Manifesto acumulado | 111.166 bytes |
 
-O SHA-256 de cada arquivo faz parte do nome (`<sha256>.jpg`), e o manifesto
-mapeia `designKey`, versão e segmento para arquivo, tamanho e dimensões. O
-serviço aceita somente hashes conhecidos do manifesto, resolve entradas por
-`designKey + version` e as serve com política imutável de cache e 304
-condicional.
+A geração é append-only: as 230 entradas e os 230 arquivos legados são
+preservados byte a byte; somente as 92 identidades novas são renderizadas e
+anexadas. O SHA-256 de cada arquivo faz parte do nome (`<sha256>.jpg`), e o
+manifesto mapeia `designKey`, versão e segmento para arquivo, tamanho e
+dimensões. O serviço aceita somente hashes conhecidos do manifesto, resolve
+entradas por `designKey + version` e as serve com política imutável de cache e
+304 condicional.
 
 ## 15. Testes e validações
 
 | Arquivo | Cobertura principal |
 |---|---|
-| `_design/spec.spec.ts` | Schema da promoção, 230 entradas, chaves, uma família por segmento, R1 e drafts |
+| `_design/spec.spec.ts` | Schema da promoção, catálogo de 322 entradas, chaves, uma família por segmento, R1 e drafts |
 | `_design/resolve.spec.ts` | 3 formatos, regra de ouro, sparse, contraste, truncamento/fit, nudge, determinismo, foto, QR e gate que preserva nomes sem preço/promo/validade |
 | `_design/layouts/phase2/sparse-story.spec.ts` | Story de `poster-promo`, `vale-presente` e `neon-vidro`: 1–4 serviços ampliam fonte/ícone e bloco ausente não reserva espaço |
 | `_design/layouts/phase2/law-firm-density.spec.ts` | `LAW_FIRM` nominal: nomes/áreas preservados, conteúdo comercial removido, densidade por formato e bloco de serviços ausente |
@@ -738,12 +763,12 @@ condicional.
 | `_design/renderDesign.e2e.spec.ts` | 3 famílias × BARBERSHOP × 3 formatos, dimensões, bytes, MIME, hashes, cache key e preview 540; pipeline oficial de `LAW_FIRM` remove preço/promoção/validade e preserva o nome da área |
 | `controllers/postsDesignV3.spec.ts` | Flag, catálogo/ETag, R1, preview, create/update, `designContent`, minimização em update, chave/versão, gate e thumbnail immutable/304 |
 | `shared/infra/http/routes/postsDesignV3.routes.spec.ts` | Rotas reais (48 testes): catálogo público de `LAW_FIRM` omite `law-firm-poster-promo` e `law-firm-vale-presente`; os 5 kinds de promoção em prévia (200 + campo no renderer), criação (201 + `designContent` persistido) e atualização (200 + persistido); cada kind inválido → 400 sem renderer/persistência; `priceSplit.price: null` persiste `null` (não `0`); `background` por variante válido → 200 e malformado → 400; a prévia entrega o conteúdo comercial original com `advertisingRestricted=true` |
-| `services/designThumbnails.spec.ts` | 230 entradas, existência, dimensões, bytes e SHA-256 das miniaturas |
+| `services/designThumbnails.spec.ts` | 322 entradas, existência, dimensões, bytes e SHA-256 das miniaturas |
 | `_engine/image.spec.ts` | Carga/processamento do fallback local em `stocks/gen`, allowlist/Cloudinary e bloqueio HTTP/loopback/data-URI |
 | `services/postStockImages.spec.ts` | 69 chaves/variantes físicas, manifesto, JPEG 1080 × 1350 e hashes únicos |
 | `shared/services/secureImageLoader.spec.ts` | SSRF: IPv4/IPv6 privados, metadata, redirect, 5 MB, magic bytes, deadline de body/decode |
 | `services/postBroadcastService.spec.ts` | Broadcast sem `fetch` global: só `loadSecureExternalImage` e URL `https:` |
-| `scripts/posts/qa-policy.spec.ts` | QA confiável só com 690 renders completos + 690 realistas, versão 4, gate dHash 10 bits no perfil completo, SHA único, arte ≤400 KiB, mosaico e referências/área vazia dos dois perfis calibrados, `warnings[]` estruturados (fail-closed) |
+| `scripts/posts/qa-policy.spec.ts` | QA confiável só com 966 renders completos + 966 realistas, versão 5, inventário/fingerprints exatos, baseline legado de 1.380 hashes, gate dHash 10 bits nos dois perfis, SHA único, arte ≤400 KiB, mosaico e referências/área vazia calibrados, `warnings[]` estruturados (fail-closed) |
 | `scripts/posts/qa-metrics.spec.ts` | Métrica pura de linhas sem conteúdo e fronteira warning/reprovação de 3 pontos percentuais |
 | `scripts/posts/qa-law-firm.spec.ts` | Gate geométrico dos 10 designs `LAW_FIRM` × 2 perfis × 3 formatos, sem renderização |
 | `scripts/posts/stock-assets.spec.ts` | Contrato exato dos 69 stock, JPEG/dimensões/bytes/SHA, manifesto `procedural-v2`, mosaico calibrado (novo passa; 69 legados falham) e fail-closed |
@@ -798,8 +823,8 @@ npx prisma migrate status                 OK (dev e teste atualizados)
    514 warnings / 0 erros (`scripts/lint-warnings-baseline.json` intocado).
 1c. ~~**Integridade miniatura ↔ catálogo ↔ manifesto:**~~ entregue:
    `designThumbnailIntegrity` (+ spec que falha na divergência) e
-   `scripts/posts/verify-thumbnails.ts` (230 designs, 0 ausentes, 0 hashes
-   divergentes, 0 órfãos).
+   `scripts/posts/verify-thumbnails.ts` (322 designs, 0 ausentes, 0 hashes
+   divergentes, 0 órfãos; prefixo das 230 miniaturas legadas preservado).
 1d. ~~**Contrato de feature desligada:**~~ entregue: ver
    [§10 Contrato de "feature desligada" (404)](#contrato-de-feature-desligada-404)
    — backend 404 + `DESIGN_V3_DISABLED` em todas as rotas e frontend que
@@ -810,10 +835,11 @@ npx prisma migrate status                 OK (dev e teste atualizados)
    o post.
 2. **Editor nível 2:** arrastar/redimensionar de verdade; hoje a persistência
    oferece `nudge` e escala por elemento.
-3. **Revisão visual humana:** as imagens e as 23 folhas de contato do QA v4
-   foram validadas por dimensões, bytes e hashes, sem abertura visual durante
-   esta execução. É necessária a aprovação visual/editorial humana de todas
-   as folhas antes do rollout.
+3. **Revisão visual humana:** as 8 folhas de contato do lote A foram geradas
+   no QA v5 e validadas apenas por dimensões, bytes, SHA-256 e fingerprint do
+   renderer, sem abertura visual durante esta execução. É necessária a
+   aprovação visual/editorial humana de todas as folhas antes do rollout e
+   antes de qualquer promoção `draft → active` das 92 famílias novas.
 4. **Rollout operacional:** habilitação controlada de `POST_DESIGN_V3` (flag
    global + allowlist por salão), execução de `prisma migrate deploy` em cada
    ambiente e monitoramento de cache/latência.

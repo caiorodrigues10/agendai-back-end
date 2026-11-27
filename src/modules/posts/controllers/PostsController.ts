@@ -48,7 +48,12 @@ import type { RenderSpec } from "../templates/_engine/types";
 import { renderPostSpec } from "@/shared/infra/worker/postRenderPool";
 import { listDesignsForSegment, findDesign } from "../templates/_design/catalog";
 import { buildDesignSpec, renderDesign } from "../templates/_design/renderDesign";
-import { designDataSchema, designOverridesSchema, type DesignData, type DesignSegment } from "../templates/_design/spec";
+import {
+  designDataSchema,
+  publicDesignOverridesSchema,
+  type DesignData,
+  type DesignSegment,
+} from "../templates/_design/spec";
 import { minimizeDesignData } from "../templates/_design/contentPolicy";
 import { getSkin } from "../templates/_design/skins";
 import { designThumbnailUrl, loadDesignThumbnail } from "../services/designThumbnails";
@@ -568,7 +573,9 @@ async function buildDesignPostImage(
       ? content.logoUrl ?? null
       : logoDataUrl ?? undefined,
   });
-  const overrides = opts.designOverrides ? designOverridesSchema.parse(opts.designOverrides) : null;
+  const overrides = opts.designOverrides
+    ? publicDesignOverridesSchema.parse(opts.designOverrides)
+    : null;
   const { result } = await renderDesign({
     designKey: opts.designKey,
     designVersion: opts.designVersion,
@@ -742,6 +749,15 @@ export class PostsController {
     if (!designV3Enabled(query.barbershopId)) throw designFeatureDisabledError();
     const thumbnail = loadDesignThumbnail(file);
     if (!thumbnail) throw new AppError("Miniatura não encontrada", 404);
+    // Miniatura acompanha o gate do catálogo: famílias em revisão (`draft`)
+    // não são servidas, mesmo que o nome do arquivo seja conhecido.
+    const thumbnailDesign = findDesign(
+      thumbnail.entry.designKey,
+      thumbnail.entry.version,
+    );
+    if (!thumbnailDesign || thumbnailDesign.status !== "active") {
+      throw new AppError("Miniatura não encontrada", 404);
+    }
     const etag = `"${thumbnail.entry.sha256}"`;
     const cacheControl = "public, max-age=31536000, immutable";
     if (request.headers["if-none-match"] === etag) {

@@ -1,5 +1,5 @@
 /**
- * Contrato dos layouts do gerador (Fase 2 — 10 famílias).
+ * Contrato dos layouts do gerador (10 famílias legadas + 4 do lote A).
  *
  * Um layout é função pura: (ctx, dados, foto, tratamento, scrim, motivo)
  * ⇒ camadas + zona de texto. Posições em **frações do canvas** por formato,
@@ -74,6 +74,8 @@ export type LayoutFamily = {
   commercialBlocks: DesignCommercialBlock[];
   /** Este layout desenha QR quando o dono informa o destino. */
   qr: boolean;
+  /** Tratamento aplicado quando a foto é opcional e o dono a enviou. */
+  optionalPhotoTreatment?: Exclude<LayoutTreatment, "none">;
   build: (args: LayoutArgs) => LayoutResult;
 };
 

@@ -1,5 +1,5 @@
 /**
- * Registro das famílias de layout (Fase 2 — 10 famílias + Capa da Fase 1).
+ * Registro das famílias de layout (10 legadas + 4 do lote A + Capa da Fase 1).
  *
  * Cada família declara:
  *  - `promotional`: desenho comercial por natureza; não é oferecido a
@@ -22,6 +22,10 @@ import { buildRetroVintage } from "./phase2/retro-vintage";
 import { buildFotoCheiaCartao } from "./phase2/foto-cheia-cartao";
 import { buildGeometricoColorido } from "./phase2/geometrico-colorido";
 import { buildTipograficoMinimo } from "./phase2/tipografico-minimo";
+import { buildGradeModular } from "./phase3/grade-modular";
+import { buildTicketServicos } from "./phase3/ticket-servicos";
+import { buildSpotlightCirculo } from "./phase3/spotlight-circulo";
+import { buildRibbonEditorial } from "./phase3/ribbon-editorial";
 import { promoLabel } from "../primitives/promo";
 import type { LayoutFamily } from "./types";
 
@@ -116,6 +120,39 @@ export const LAYOUTS: Record<string, LayoutFamily> = {
     commercialBlocks: [...ALL_COMMERCIAL_BLOCKS],
     qr: true,
     build: buildTipograficoMinimo,
+  },
+  // ── Lote A da Fase A (Design v3) ─────────────────────────────────────────
+  "grade-modular": {
+    id: "grade-modular",
+    promotional: false,
+    commercialBlocks: [...ALL_COMMERCIAL_BLOCKS],
+    qr: true,
+    optionalPhotoTreatment: "cutout",
+    build: buildGradeModular,
+  },
+  "ticket-servicos": {
+    id: "ticket-servicos",
+    promotional: true,
+    commercialBlocks: [...ALL_COMMERCIAL_BLOCKS],
+    qr: true,
+    optionalPhotoTreatment: "cutout",
+    build: buildTicketServicos,
+  },
+  "spotlight-circulo": {
+    id: "spotlight-circulo",
+    promotional: false,
+    commercialBlocks: [...ALL_COMMERCIAL_BLOCKS],
+    qr: true,
+    optionalPhotoTreatment: "circle",
+    build: buildSpotlightCirculo,
+  },
+  "ribbon-editorial": {
+    id: "ribbon-editorial",
+    promotional: false,
+    commercialBlocks: [...ALL_COMMERCIAL_BLOCKS],
+    qr: true,
+    optionalPhotoTreatment: "cutout",
+    build: buildRibbonEditorial,
   },
 };
 

@@ -58,8 +58,9 @@ export const designVariantSchema = z // eixos de variação independentes
   .object({
     paletteId: z.string().regex(/^[a-z0-9-]{2,32}$/),
     fontPair: fontPairSchema,
-    motif: z.enum(["none", "lines", "dots", "diagonal", "frame", "texture"]),
-    photoTreatment: z.enum(["full", "cutout", "circle", "duotone", "none"]),
+    motif: z.enum(["none", "lines", "dots", "diagonal", "frame", "texture", "grid"]),
+    /** `optional`: a família aceita foto do dono, mas segue procedural sem ela. */
+    photoTreatment: z.enum(["full", "cutout", "circle", "duotone", "none", "optional"]),
     density: z.enum(["airy", "full"]),
   })
   .strict();
@@ -91,6 +92,21 @@ export const DESIGN_COMMERCIAL_BLOCKS = [
 ] as const;
 export type DesignCommercialBlock = (typeof DESIGN_COMMERCIAL_BLOCKS)[number];
 
+/** Blocos de conteúdo que uma família pode apresentar. */
+export const DESIGN_CONTENT_BLOCKS = [
+  "logo",
+  "businessName",
+  "headline",
+  "tagline",
+  "cta",
+  "contacts",
+  "services",
+  "promo",
+  "validity",
+  "qr",
+] as const;
+export type DesignContentBlock = (typeof DESIGN_CONTENT_BLOCKS)[number];
+
 const slotKeySchema = z.string().regex(/^[a-z][a-zA-Z0-9-]{0,32}$/);
 
 export const designSpecSchema = z
@@ -114,12 +130,42 @@ export const designSpecSchema = z
     promotional: z.boolean().optional(),
     /** Capacidade comercial da família — usada pelo gate do segmento. */
     commercialBlocks: z.array(z.enum(DESIGN_COMMERCIAL_BLOCKS)).max(6).optional(),
+    /**
+     * Capacidade declarativa da família. O campo é opcional para preservar
+     * byte a byte as 230 entradas legadas; as famílias novas o declaram.
+     */
+    capabilities: z
+      .object({
+        formats: z
+          .array(z.enum(["square", "portrait", "story"]))
+          .length(3)
+          .refine(
+            (formats) => new Set(formats).size === 3,
+            "formats deve conter square, portrait e story exatamente uma vez",
+          ),
+        requiredBlocks: z.array(z.enum(DESIGN_CONTENT_BLOCKS)).max(10),
+        optionalBlocks: z.array(z.enum(DESIGN_CONTENT_BLOCKS)).max(10),
+        photo: z.enum(["none", "optional", "required"]),
+        serviceCapacity: z
+          .object({ min: z.number().int().min(0).max(8), max: z.number().int().min(1).max(8) })
+          .strict(),
+        promotion: z.boolean(),
+        qr: z.boolean(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
     const issue = (path: string[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
     if (Object.keys(value.slots ?? {}).length > 40) issue(["slots"], "Máximo de 40 slots");
     if (Object.keys(value.editable).length > 64) issue(["editable"], "Máximo de 64 elementos editáveis");
+    if (
+      value.capabilities &&
+      value.capabilities.serviceCapacity.min > value.capabilities.serviceCapacity.max
+    ) {
+      issue(["capabilities", "serviceCapacity"], "Capacidade mínima maior que a máxima");
+    }
   });
 /** Entrada do catálogo — versão imutável. */
 export type DesignSpec = z.infer<typeof designSpecSchema>;
@@ -132,8 +178,32 @@ const nudgeSchema = z
   .object({ dx: z.number().min(-600).max(600), dy: z.number().min(-600).max(600), scale: z.number().min(0.5).max(2) })
   .strict();
 
-export const designOverridesSchema = z
+/**
+ * Estilo rico por tokens. É estrito em todos os níveis: não existe CSS,
+ * SVG, posição ou camada livre. A fonte continua no `fontPair` legado.
+ */
+export const designStyleSchema = z
   .object({
+    /** Perfil cromático do segmento (claro, escuro ou vibrante). */
+    palette: z.enum(["light", "dark", "vibrant"]).optional(),
+    background: z
+      .object({
+        pattern: z.enum(["none", "dots", "lines", "grid", "waves"]).optional(),
+        texture: z.enum(["none", "grain", "paper", "halftone"]).optional(),
+        intensity: z.number().min(0).max(100).optional(),
+      })
+      .strict()
+      .optional(),
+    frame: z.enum(["none", "line", "double", "corners"]).optional(),
+    badge: z.enum(["pill", "rect", "circle", "ribbon"]).optional(),
+    textEffect: z.enum(["none", "shadow", "soft-shadow", "outline"]).optional(),
+    radius: z.number().int().min(0).max(48).optional(),
+    spacing: z.number().min(0.8).max(1.3).optional(),
+  })
+  .strict();
+export type DesignStyle = z.infer<typeof designStyleSchema>;
+
+const designOverridesObjectSchema = z.object({
     /** Cores livres com guarda de contraste. */
     colors: z
       .object({ bg: hexColor.optional(), panel: hexColor.optional(), accent: hexColor.optional(), text: hexColor.optional() })
@@ -180,18 +250,38 @@ export const designOverridesSchema = z
       .optional(),
     /** Posição/escala por elemento (Nível 2). */
     nudge: z.record(z.string().min(1).max(64), nudgeSchema).optional(),
-  })
+    /** Personalização procedural limitada a tokens. */
+    style: designStyleSchema.optional(),
+});
+
+function validateDesignOverridesSize(
+  value: z.infer<typeof designOverridesObjectSchema>,
+  ctx: z.RefinementCtx,
+): void {
+  const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
+  if (bytes > DESIGN_OVERRIDES_MAX_BYTES) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [],
+      message: `Overrides acima de ${DESIGN_OVERRIDES_MAX_BYTES} bytes (recebido: ${bytes})`,
+    });
+  }
+}
+
+/** Contrato interno do renderer; inclui o estilo procedural ainda em gate. */
+export const designOverridesSchema = designOverridesObjectSchema
   .strict()
-  .superRefine((value, ctx) => {
-    const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
-    if (bytes > DESIGN_OVERRIDES_MAX_BYTES) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [],
-        message: `Overrides acima de ${DESIGN_OVERRIDES_MAX_BYTES} bytes (recebido: ${bytes})`,
-      });
-    }
-  });
+  .superRefine(validateDesignOverridesSize);
+
+/**
+ * Contrato público HTTP atual. `style` fica fora até a aprovação visual do
+ * lote; os overrides legados permanecem idênticos.
+ */
+export const publicDesignOverridesSchema = designOverridesObjectSchema
+  .omit({ style: true })
+  .strict()
+  .superRefine(validateDesignOverridesSize);
+
 export type DesignOverrides = z.infer<typeof designOverridesSchema>;
 
 /**

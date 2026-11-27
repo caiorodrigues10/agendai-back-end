@@ -11,7 +11,7 @@
 import { h, type VNode } from "../../_shared/h";
 import { estimateWrappedLines } from "../../_engine/fit";
 import { nearestWeight, textTransformFor } from "../fontPairs";
-import { isHidden, wrapElement, type Align, type DesignCtx } from "./shared";
+import { isHidden, textEffectStyle, wrapElement, type Align, type DesignCtx } from "./shared";
 
 export type TextOptions = {
   id: string;
@@ -90,6 +90,7 @@ export function textNode(ctx: DesignCtx, opts: TextOptions): VNode | null {
         ...(opts.opacity !== undefined ? { opacity: opts.opacity } : {}),
         whiteSpace: "pre-wrap",
         wordBreak: "break-word",
+        ...textEffectStyle(ctx),
       },
     },
     uppercase ? String(opts.value).trim().toUpperCase() : String(opts.value).trim()

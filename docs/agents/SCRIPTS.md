@@ -15,6 +15,7 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 | `start` | `node dist/.../server.js` | runtime | build | Sobe API compilada |
 | `start:prod` | `prisma migrate deploy && node …` | **altera banco** + runtime | build, `DATABASE_URL` | Migra e sobe |
 | `typecheck` | `tsc --noEmit` | leitura | `npm install` | TypeScript |
+| `typecheck:design` | `tsc --noEmit -p tsconfig.scripts.json` | leitura | `npm install` | TypeScript dos scripts de design (`scripts/posts/**`) e de `src/` — cobre QA, catálogo e miniaturas, que ficam fora do `tsconfig.json` de produção |
 | `test` | `NODE_OPTIONS=--max-old-space-size=2048 vitest run --exclude "src/tests/integration/**" --maxWorkers=2` | testes | `npm install` | Unitários (sem integration; 2 workers). Suíte completa só no CI |
 | `test:unit` | `vitest run --exclude "src/tests/integration/**" --maxWorkers=2` | testes | — | Unitários (exclui integration; aspas obrigatórias — sem elas o shell expande o glob e a suíte inteira não roda) |
 | `test:changed` | `NODE_OPTIONS=… vitest run --changed --maxWorkers=2` | testes | `npm install` + git | Só testes afetados pelos arquivos alterados — preferir durante o desenvolvimento |

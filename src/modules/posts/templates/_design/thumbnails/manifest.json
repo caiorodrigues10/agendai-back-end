@@ -2300,6 +2300,926 @@
       "bytes": 11225,
       "width": 320,
       "height": 400
+    },
+    {
+      "designKey": "barbershop-grade-modular",
+      "version": 1,
+      "segment": "BARBERSHOP",
+      "file": "eafc9d9d95b3dde28853080b515e4145d85d4da0baf2eca562ceec240079b2e1.jpg",
+      "sha256": "eafc9d9d95b3dde28853080b515e4145d85d4da0baf2eca562ceec240079b2e1",
+      "bytes": 12727,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "barbershop-ticket-servicos",
+      "version": 1,
+      "segment": "BARBERSHOP",
+      "file": "1ae12d6f49a24b6dcf8640153e818514281fb4152a70db018afeafdbf65cb4d4.jpg",
+      "sha256": "1ae12d6f49a24b6dcf8640153e818514281fb4152a70db018afeafdbf65cb4d4",
+      "bytes": 16999,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "barbershop-spotlight-circulo",
+      "version": 1,
+      "segment": "BARBERSHOP",
+      "file": "c225359eb169f51babee73a1b388afe8712ed0fa09399ddba00d43f3f8e4e275.jpg",
+      "sha256": "c225359eb169f51babee73a1b388afe8712ed0fa09399ddba00d43f3f8e4e275",
+      "bytes": 18413,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "barbershop-ribbon-editorial",
+      "version": 1,
+      "segment": "BARBERSHOP",
+      "file": "5d7bb238197ec5fc9267891d52c75b07260577bb6d73eaaa4b833eea39d2a420.jpg",
+      "sha256": "5d7bb238197ec5fc9267891d52c75b07260577bb6d73eaaa4b833eea39d2a420",
+      "bytes": 16220,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "hair-salon-grade-modular",
+      "version": 1,
+      "segment": "HAIR_SALON",
+      "file": "c46790e13245354a72d3e2e689c508ae14de969802cc9c2a791cb20c9f84a3c9.jpg",
+      "sha256": "c46790e13245354a72d3e2e689c508ae14de969802cc9c2a791cb20c9f84a3c9",
+      "bytes": 10328,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "hair-salon-ticket-servicos",
+      "version": 1,
+      "segment": "HAIR_SALON",
+      "file": "713545d9ece3e6cda2950a4bfd6abb696daac11e798378436155749d72b73694.jpg",
+      "sha256": "713545d9ece3e6cda2950a4bfd6abb696daac11e798378436155749d72b73694",
+      "bytes": 15667,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "hair-salon-spotlight-circulo",
+      "version": 1,
+      "segment": "HAIR_SALON",
+      "file": "093fc88c6aa371a179661513ad77a08cdc3ee8a4de00dc33e8eb19bc4df0d2e2.jpg",
+      "sha256": "093fc88c6aa371a179661513ad77a08cdc3ee8a4de00dc33e8eb19bc4df0d2e2",
+      "bytes": 15686,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "hair-salon-ribbon-editorial",
+      "version": 1,
+      "segment": "HAIR_SALON",
+      "file": "38489d0e7736e19cb7bdda68cf15154fe423e3f338da9db93e69ea8ce29045fd.jpg",
+      "sha256": "38489d0e7736e19cb7bdda68cf15154fe423e3f338da9db93e69ea8ce29045fd",
+      "bytes": 11951,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "beauty-studio-grade-modular",
+      "version": 1,
+      "segment": "BEAUTY_STUDIO",
+      "file": "bee1a29ee50974044b374c455562adcf09a30c93f8aaa4c23b5ce73ce2d97bb3.jpg",
+      "sha256": "bee1a29ee50974044b374c455562adcf09a30c93f8aaa4c23b5ce73ce2d97bb3",
+      "bytes": 10416,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "beauty-studio-ticket-servicos",
+      "version": 1,
+      "segment": "BEAUTY_STUDIO",
+      "file": "a070513f40487e6adca4d13aa270263005bd3262bead68dce434f114f697c728.jpg",
+      "sha256": "a070513f40487e6adca4d13aa270263005bd3262bead68dce434f114f697c728",
+      "bytes": 15479,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "beauty-studio-spotlight-circulo",
+      "version": 1,
+      "segment": "BEAUTY_STUDIO",
+      "file": "4e86f18402a8a22658b28f7c1ac459545d56bba2087d6bbecadc26e4ca29f5fd.jpg",
+      "sha256": "4e86f18402a8a22658b28f7c1ac459545d56bba2087d6bbecadc26e4ca29f5fd",
+      "bytes": 13197,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "beauty-studio-ribbon-editorial",
+      "version": 1,
+      "segment": "BEAUTY_STUDIO",
+      "file": "2a813619972d8189ef72118075b8a5b8b018a62a6aeea68ffdb5883138f4804f.jpg",
+      "sha256": "2a813619972d8189ef72118075b8a5b8b018a62a6aeea68ffdb5883138f4804f",
+      "bytes": 14215,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nail-studio-grade-modular",
+      "version": 1,
+      "segment": "NAIL_STUDIO",
+      "file": "322067edd142a1a0bd7fa3bcb885bc89ed27fcf425d45def71e803ae76a42d34.jpg",
+      "sha256": "322067edd142a1a0bd7fa3bcb885bc89ed27fcf425d45def71e803ae76a42d34",
+      "bytes": 11272,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nail-studio-ticket-servicos",
+      "version": 1,
+      "segment": "NAIL_STUDIO",
+      "file": "cfda9f0e61f2dd4d4793e4f62ecc3e66ec89bba678bc899fdd69a7ae73e21c3a.jpg",
+      "sha256": "cfda9f0e61f2dd4d4793e4f62ecc3e66ec89bba678bc899fdd69a7ae73e21c3a",
+      "bytes": 16146,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nail-studio-spotlight-circulo",
+      "version": 1,
+      "segment": "NAIL_STUDIO",
+      "file": "df2aa652c5ba46c13f873cf9b55841f3beafe29fcd15333569b5015c144326bb.jpg",
+      "sha256": "df2aa652c5ba46c13f873cf9b55841f3beafe29fcd15333569b5015c144326bb",
+      "bytes": 14076,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nail-studio-ribbon-editorial",
+      "version": 1,
+      "segment": "NAIL_STUDIO",
+      "file": "3e014c63dfb576a77fe633f11eafd8d4b24e26f8ae9ce3411fa8d22db2f21ee4.jpg",
+      "sha256": "3e014c63dfb576a77fe633f11eafd8d4b24e26f8ae9ce3411fa8d22db2f21ee4",
+      "bytes": 14421,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "lash-brow-studio-grade-modular",
+      "version": 1,
+      "segment": "LASH_BROW_STUDIO",
+      "file": "5a25779c013735080361bc7048c67d9f4b61355fbf0b35d85fbc4e13035830e5.jpg",
+      "sha256": "5a25779c013735080361bc7048c67d9f4b61355fbf0b35d85fbc4e13035830e5",
+      "bytes": 10300,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "lash-brow-studio-ticket-servicos",
+      "version": 1,
+      "segment": "LASH_BROW_STUDIO",
+      "file": "b32edfe3d7b34705fd15b8a94ee9aae9eb9e8379b9ccd0c9e5c69fd24c8ce275.jpg",
+      "sha256": "b32edfe3d7b34705fd15b8a94ee9aae9eb9e8379b9ccd0c9e5c69fd24c8ce275",
+      "bytes": 16204,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "lash-brow-studio-spotlight-circulo",
+      "version": 1,
+      "segment": "LASH_BROW_STUDIO",
+      "file": "d4a2ee85ab6ef316c4f56bd10ad26c5a4b785586d3692a63f6268d099f0e4c54.jpg",
+      "sha256": "d4a2ee85ab6ef316c4f56bd10ad26c5a4b785586d3692a63f6268d099f0e4c54",
+      "bytes": 14292,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "lash-brow-studio-ribbon-editorial",
+      "version": 1,
+      "segment": "LASH_BROW_STUDIO",
+      "file": "2d283a04dfc81cca584cb7b8205ecc721cdfe0726ba09a30f26396528467fa19.jpg",
+      "sha256": "2d283a04dfc81cca584cb7b8205ecc721cdfe0726ba09a30f26396528467fa19",
+      "bytes": 12689,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "aesthetics-grade-modular",
+      "version": 1,
+      "segment": "AESTHETICS",
+      "file": "ff7610fd11d115124c638676278f30e74c55422ab0c6447352b77e1ad3455d13.jpg",
+      "sha256": "ff7610fd11d115124c638676278f30e74c55422ab0c6447352b77e1ad3455d13",
+      "bytes": 11065,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "aesthetics-ticket-servicos",
+      "version": 1,
+      "segment": "AESTHETICS",
+      "file": "18098cd403b725865d23731e8b9c240daf17fd69ee7c2d248c1efd2980857594.jpg",
+      "sha256": "18098cd403b725865d23731e8b9c240daf17fd69ee7c2d248c1efd2980857594",
+      "bytes": 14693,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "aesthetics-spotlight-circulo",
+      "version": 1,
+      "segment": "AESTHETICS",
+      "file": "f4831485c151edbfe462c64964e9c76486165f40ba1d93f8f20581f7ade6f2db.jpg",
+      "sha256": "f4831485c151edbfe462c64964e9c76486165f40ba1d93f8f20581f7ade6f2db",
+      "bytes": 15319,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "aesthetics-ribbon-editorial",
+      "version": 1,
+      "segment": "AESTHETICS",
+      "file": "32510ffefb026291cd74444e44f506ddb02bfe134647bd8dac4d3ea0f8eae1aa.jpg",
+      "sha256": "32510ffefb026291cd74444e44f506ddb02bfe134647bd8dac4d3ea0f8eae1aa",
+      "bytes": 13112,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "spa-grade-modular",
+      "version": 1,
+      "segment": "SPA",
+      "file": "bc244f880a03a6adb535fac1f2098e530f34b690a155c3bf275c2a6b68fda993.jpg",
+      "sha256": "bc244f880a03a6adb535fac1f2098e530f34b690a155c3bf275c2a6b68fda993",
+      "bytes": 10143,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "spa-ticket-servicos",
+      "version": 1,
+      "segment": "SPA",
+      "file": "d83eb836790f1a8c0fe95502dab102eaab675dc736db2905fc29de8f19855f79.jpg",
+      "sha256": "d83eb836790f1a8c0fe95502dab102eaab675dc736db2905fc29de8f19855f79",
+      "bytes": 16620,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "spa-spotlight-circulo",
+      "version": 1,
+      "segment": "SPA",
+      "file": "d655461d7b91779f788a58ce28a4fa80ea4224c12662978d793ebe09151b9a84.jpg",
+      "sha256": "d655461d7b91779f788a58ce28a4fa80ea4224c12662978d793ebe09151b9a84",
+      "bytes": 12822,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "spa-ribbon-editorial",
+      "version": 1,
+      "segment": "SPA",
+      "file": "3d4703f3bb9f506addf19a50e5f2843a9a1437387a99f692920f391c9fe9ddd3.jpg",
+      "sha256": "3d4703f3bb9f506addf19a50e5f2843a9a1437387a99f692920f391c9fe9ddd3",
+      "bytes": 12696,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "petshop-grade-modular",
+      "version": 1,
+      "segment": "PETSHOP",
+      "file": "16a0cdc7ba0c3e8a4a8cf5bd417da9628d1e9e6da0c1c4be9912f934b5daf7b6.jpg",
+      "sha256": "16a0cdc7ba0c3e8a4a8cf5bd417da9628d1e9e6da0c1c4be9912f934b5daf7b6",
+      "bytes": 12352,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "petshop-ticket-servicos",
+      "version": 1,
+      "segment": "PETSHOP",
+      "file": "7dc3212207636038fae580340cae612285059cd00f2ebaad77d5e35377f68290.jpg",
+      "sha256": "7dc3212207636038fae580340cae612285059cd00f2ebaad77d5e35377f68290",
+      "bytes": 14705,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "petshop-spotlight-circulo",
+      "version": 1,
+      "segment": "PETSHOP",
+      "file": "484ad385828a331527476c78b51da381a6ac755e0f0a1cf9104e5e579957abf4.jpg",
+      "sha256": "484ad385828a331527476c78b51da381a6ac755e0f0a1cf9104e5e579957abf4",
+      "bytes": 16917,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "petshop-ribbon-editorial",
+      "version": 1,
+      "segment": "PETSHOP",
+      "file": "f408310db913be039fb7ffa26643ed86fc9cafa87c421e6699730365cf354c16.jpg",
+      "sha256": "f408310db913be039fb7ffa26643ed86fc9cafa87c421e6699730365cf354c16",
+      "bytes": 15222,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "makeup-studio-grade-modular",
+      "version": 1,
+      "segment": "MAKEUP_STUDIO",
+      "file": "e3c54228aed227cc12800ae7018d8d7f9517ef1ff7110c225c47c3ec96d1cb03.jpg",
+      "sha256": "e3c54228aed227cc12800ae7018d8d7f9517ef1ff7110c225c47c3ec96d1cb03",
+      "bytes": 10435,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "makeup-studio-ticket-servicos",
+      "version": 1,
+      "segment": "MAKEUP_STUDIO",
+      "file": "3f66f657e1ef68eaf8853c1b6f61085f0aebe1b6e443b3ca57faccfefe2d6d2c.jpg",
+      "sha256": "3f66f657e1ef68eaf8853c1b6f61085f0aebe1b6e443b3ca57faccfefe2d6d2c",
+      "bytes": 15780,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "makeup-studio-spotlight-circulo",
+      "version": 1,
+      "segment": "MAKEUP_STUDIO",
+      "file": "1558607442ec84fd8d8e84a1180f5860c6f6f1318160bc8a0cf4478eacd5d10f.jpg",
+      "sha256": "1558607442ec84fd8d8e84a1180f5860c6f6f1318160bc8a0cf4478eacd5d10f",
+      "bytes": 16220,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "makeup-studio-ribbon-editorial",
+      "version": 1,
+      "segment": "MAKEUP_STUDIO",
+      "file": "c3e60e448f32ddf3dc3ce9677e96fdd533faa0eaaa8d06f8a3ac496b00b9b176.jpg",
+      "sha256": "c3e60e448f32ddf3dc3ce9677e96fdd533faa0eaaa8d06f8a3ac496b00b9b176",
+      "bytes": 13098,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "physiotherapy-grade-modular",
+      "version": 1,
+      "segment": "PHYSIOTHERAPY",
+      "file": "c1f19e46646fd3e019b5cabbf21c0c32d4695b4ef74bb226360e3e5d9c497a97.jpg",
+      "sha256": "c1f19e46646fd3e019b5cabbf21c0c32d4695b4ef74bb226360e3e5d9c497a97",
+      "bytes": 12127,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "physiotherapy-ticket-servicos",
+      "version": 1,
+      "segment": "PHYSIOTHERAPY",
+      "file": "54fa0a1bb7cafc86f72bea7e451ac491681a378f26f61efe0338fc63eb1c1503.jpg",
+      "sha256": "54fa0a1bb7cafc86f72bea7e451ac491681a378f26f61efe0338fc63eb1c1503",
+      "bytes": 15612,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "physiotherapy-spotlight-circulo",
+      "version": 1,
+      "segment": "PHYSIOTHERAPY",
+      "file": "8b787f7db37cb8b97e78f69705bd43d1b61e08eb7baf754081e75d0619a579e0.jpg",
+      "sha256": "8b787f7db37cb8b97e78f69705bd43d1b61e08eb7baf754081e75d0619a579e0",
+      "bytes": 16216,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "physiotherapy-ribbon-editorial",
+      "version": 1,
+      "segment": "PHYSIOTHERAPY",
+      "file": "7b95a850d26d8a0ecf393c7502a33b049b64daadc7ce4c469967df1a2df21905.jpg",
+      "sha256": "7b95a850d26d8a0ecf393c7502a33b049b64daadc7ce4c469967df1a2df21905",
+      "bytes": 15804,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nutrition-grade-modular",
+      "version": 1,
+      "segment": "NUTRITION",
+      "file": "2672ede62c7820874ee5cb2f80b8fb8792e3b83d7ce71d2f6d8f63d2c35ce350.jpg",
+      "sha256": "2672ede62c7820874ee5cb2f80b8fb8792e3b83d7ce71d2f6d8f63d2c35ce350",
+      "bytes": 10634,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nutrition-ticket-servicos",
+      "version": 1,
+      "segment": "NUTRITION",
+      "file": "303daaab0e8551904457648356439e01564d1ab6c9a1123fe19879c57aee7f8b.jpg",
+      "sha256": "303daaab0e8551904457648356439e01564d1ab6c9a1123fe19879c57aee7f8b",
+      "bytes": 19432,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nutrition-spotlight-circulo",
+      "version": 1,
+      "segment": "NUTRITION",
+      "file": "db5885ccebe3d7fe1f0a8f129c8e8ae2d0f1684dc63ac5489123c0ba00757346.jpg",
+      "sha256": "db5885ccebe3d7fe1f0a8f129c8e8ae2d0f1684dc63ac5489123c0ba00757346",
+      "bytes": 14776,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "nutrition-ribbon-editorial",
+      "version": 1,
+      "segment": "NUTRITION",
+      "file": "8b73babd66a61480d8e045c8531a65e14d2d6d0b8cca36637ea8407433590416.jpg",
+      "sha256": "8b73babd66a61480d8e045c8531a65e14d2d6d0b8cca36637ea8407433590416",
+      "bytes": 12285,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "psychotherapy-grade-modular",
+      "version": 1,
+      "segment": "PSYCHOTHERAPY",
+      "file": "8fb1175f485b9e39e0ebe8fcbb1d1ef842e3ef4173b12ae1fb1f7aa22e003c49.jpg",
+      "sha256": "8fb1175f485b9e39e0ebe8fcbb1d1ef842e3ef4173b12ae1fb1f7aa22e003c49",
+      "bytes": 10069,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "psychotherapy-ticket-servicos",
+      "version": 1,
+      "segment": "PSYCHOTHERAPY",
+      "file": "d17151aa61f5c4766dac507fa240111279e026aa889bfbbcbb93b9a3936f2b81.jpg",
+      "sha256": "d17151aa61f5c4766dac507fa240111279e026aa889bfbbcbb93b9a3936f2b81",
+      "bytes": 13583,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "psychotherapy-spotlight-circulo",
+      "version": 1,
+      "segment": "PSYCHOTHERAPY",
+      "file": "0a1ce71f1d96a5c775824cc3f10411a6b613c3bcc2b8b570a06846fa3d0f9d9d.jpg",
+      "sha256": "0a1ce71f1d96a5c775824cc3f10411a6b613c3bcc2b8b570a06846fa3d0f9d9d",
+      "bytes": 13684,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "psychotherapy-ribbon-editorial",
+      "version": 1,
+      "segment": "PSYCHOTHERAPY",
+      "file": "1bc51f01627d51848bcb9f8b7e521cdae5a53bc539a5e2be6674ad8d5852ebc4.jpg",
+      "sha256": "1bc51f01627d51848bcb9f8b7e521cdae5a53bc539a5e2be6674ad8d5852ebc4",
+      "bytes": 12699,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "veterinary-grade-modular",
+      "version": 1,
+      "segment": "VETERINARY",
+      "file": "34356f371165e8f7d67ccedb82b686a89aa46804c3bb1a1c72ab51ed9c667c85.jpg",
+      "sha256": "34356f371165e8f7d67ccedb82b686a89aa46804c3bb1a1c72ab51ed9c667c85",
+      "bytes": 12413,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "veterinary-ticket-servicos",
+      "version": 1,
+      "segment": "VETERINARY",
+      "file": "e7ddc2030ce3202c980b0902379d0f4e86066db4cb9845fbcadf4c91ecffbc0e.jpg",
+      "sha256": "e7ddc2030ce3202c980b0902379d0f4e86066db4cb9845fbcadf4c91ecffbc0e",
+      "bytes": 15181,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "veterinary-spotlight-circulo",
+      "version": 1,
+      "segment": "VETERINARY",
+      "file": "b7b0a6e4bc2f447c2520cb81c6d81f1b5cafd97bfef06b87ea590acaf8bd1e6c.jpg",
+      "sha256": "b7b0a6e4bc2f447c2520cb81c6d81f1b5cafd97bfef06b87ea590acaf8bd1e6c",
+      "bytes": 14539,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "veterinary-ribbon-editorial",
+      "version": 1,
+      "segment": "VETERINARY",
+      "file": "67a3da09ac4eb79fac24e4c87497bdd97eb65bdde3c45179388927934f501b57.jpg",
+      "sha256": "67a3da09ac4eb79fac24e4c87497bdd97eb65bdde3c45179388927934f501b57",
+      "bytes": 15381,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "car-wash-grade-modular",
+      "version": 1,
+      "segment": "CAR_WASH",
+      "file": "9759a7144f08057897d0ecfb3706d8a5ece6c9b1a66bb72e8e50a904c3a67f74.jpg",
+      "sha256": "9759a7144f08057897d0ecfb3706d8a5ece6c9b1a66bb72e8e50a904c3a67f74",
+      "bytes": 8623,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "car-wash-ticket-servicos",
+      "version": 1,
+      "segment": "CAR_WASH",
+      "file": "df1b7200969d4008d604d880788d9abc8806d7fa396f772e87792b21e7d9e81a.jpg",
+      "sha256": "df1b7200969d4008d604d880788d9abc8806d7fa396f772e87792b21e7d9e81a",
+      "bytes": 20461,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "car-wash-spotlight-circulo",
+      "version": 1,
+      "segment": "CAR_WASH",
+      "file": "19f42d688383eb7028c28b11d0f7a13b50b63a1119c6d1ab5ae813965c843dca.jpg",
+      "sha256": "19f42d688383eb7028c28b11d0f7a13b50b63a1119c6d1ab5ae813965c843dca",
+      "bytes": 14696,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "car-wash-ribbon-editorial",
+      "version": 1,
+      "segment": "CAR_WASH",
+      "file": "7c720ab0cc9aeebadb84f8443bed058fb25b95f3b2c1670a0ffca18dc34e428f.jpg",
+      "sha256": "7c720ab0cc9aeebadb84f8443bed058fb25b95f3b2c1670a0ffca18dc34e428f",
+      "bytes": 11973,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "auto-repair-grade-modular",
+      "version": 1,
+      "segment": "AUTO_REPAIR",
+      "file": "b8d761d9494461cc0ef99af18f8673351a52234f60d4fc71fd36ddf64453e067.jpg",
+      "sha256": "b8d761d9494461cc0ef99af18f8673351a52234f60d4fc71fd36ddf64453e067",
+      "bytes": 10966,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "auto-repair-ticket-servicos",
+      "version": 1,
+      "segment": "AUTO_REPAIR",
+      "file": "90a711a3314bbe8c61116e2053cc3d333cc13404e3d09b9fa82c1b7dda81fe5f.jpg",
+      "sha256": "90a711a3314bbe8c61116e2053cc3d333cc13404e3d09b9fa82c1b7dda81fe5f",
+      "bytes": 18281,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "auto-repair-spotlight-circulo",
+      "version": 1,
+      "segment": "AUTO_REPAIR",
+      "file": "dec6858dc0a02a5f0a8e862b3587954001c2f3897ee8da86280b483662dcedf0.jpg",
+      "sha256": "dec6858dc0a02a5f0a8e862b3587954001c2f3897ee8da86280b483662dcedf0",
+      "bytes": 15227,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "auto-repair-ribbon-editorial",
+      "version": 1,
+      "segment": "AUTO_REPAIR",
+      "file": "e2d083168d85c8b7200c12b32f225f6f72091734a58dd8ff8d034905cf4dfafa.jpg",
+      "sha256": "e2d083168d85c8b7200c12b32f225f6f72091734a58dd8ff8d034905cf4dfafa",
+      "bytes": 16053,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "photo-studio-grade-modular",
+      "version": 1,
+      "segment": "PHOTO_STUDIO",
+      "file": "7cd94362027804dc68d1c1a5626ef003bd719d20dc7a8f9e9405f6caaf3afb86.jpg",
+      "sha256": "7cd94362027804dc68d1c1a5626ef003bd719d20dc7a8f9e9405f6caaf3afb86",
+      "bytes": 8694,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "photo-studio-ticket-servicos",
+      "version": 1,
+      "segment": "PHOTO_STUDIO",
+      "file": "f4f348ae62c3181448bdfc6f734e36122c23e7e8df54f6a0d5f9e53dd133fc4e.jpg",
+      "sha256": "f4f348ae62c3181448bdfc6f734e36122c23e7e8df54f6a0d5f9e53dd133fc4e",
+      "bytes": 16721,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "photo-studio-spotlight-circulo",
+      "version": 1,
+      "segment": "PHOTO_STUDIO",
+      "file": "dafddcbed077dfdd58f0f72271239f5a88db46b8af665066c94ae5f1fe33190c.jpg",
+      "sha256": "dafddcbed077dfdd58f0f72271239f5a88db46b8af665066c94ae5f1fe33190c",
+      "bytes": 15128,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "photo-studio-ribbon-editorial",
+      "version": 1,
+      "segment": "PHOTO_STUDIO",
+      "file": "a80c79199923b14f9c6c31f2a2adb1d0769f1595b4ffed4b13bd46cea0740cb8.jpg",
+      "sha256": "a80c79199923b14f9c6c31f2a2adb1d0769f1595b4ffed4b13bd46cea0740cb8",
+      "bytes": 12158,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tattoo-piercing-grade-modular",
+      "version": 1,
+      "segment": "TATTOO_PIERCING",
+      "file": "922919c7109a5a13fbceee6600a55169487305b7f8006fc845b4fb8ffab64bb2.jpg",
+      "sha256": "922919c7109a5a13fbceee6600a55169487305b7f8006fc845b4fb8ffab64bb2",
+      "bytes": 10773,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tattoo-piercing-ticket-servicos",
+      "version": 1,
+      "segment": "TATTOO_PIERCING",
+      "file": "b8d27d1aa92723cf70c8cb72443f60d57e3360a1ead2ceb66576f8502944fa17.jpg",
+      "sha256": "b8d27d1aa92723cf70c8cb72443f60d57e3360a1ead2ceb66576f8502944fa17",
+      "bytes": 15615,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tattoo-piercing-spotlight-circulo",
+      "version": 1,
+      "segment": "TATTOO_PIERCING",
+      "file": "93a1fd5b1cf23065e1bc186d5f711cc760b8c85842a22da106e118a26c67bc75.jpg",
+      "sha256": "93a1fd5b1cf23065e1bc186d5f711cc760b8c85842a22da106e118a26c67bc75",
+      "bytes": 14060,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tattoo-piercing-ribbon-editorial",
+      "version": 1,
+      "segment": "TATTOO_PIERCING",
+      "file": "eae03435d62044e6a3c03eec3d53d3f8b3e68cd04bd7f586aab386e8f7f6a60d.jpg",
+      "sha256": "eae03435d62044e6a3c03eec3d53d3f8b3e68cd04bd7f586aab386e8f7f6a60d",
+      "bytes": 15970,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "coaching-grade-modular",
+      "version": 1,
+      "segment": "COACHING",
+      "file": "63025d0e6efb64981ec8a56466463a28d208a901d9bf2b1f7fc001abc99c8392.jpg",
+      "sha256": "63025d0e6efb64981ec8a56466463a28d208a901d9bf2b1f7fc001abc99c8392",
+      "bytes": 11201,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "coaching-ticket-servicos",
+      "version": 1,
+      "segment": "COACHING",
+      "file": "9c8d1d980090bdecac3852064452c2e97214ade47d1c3036d9c0e05f898428b1.jpg",
+      "sha256": "9c8d1d980090bdecac3852064452c2e97214ade47d1c3036d9c0e05f898428b1",
+      "bytes": 14836,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "coaching-spotlight-circulo",
+      "version": 1,
+      "segment": "COACHING",
+      "file": "2a00a8608389992c80111cb32994578a19049f98c59cf0be51a7611517b96e9a.jpg",
+      "sha256": "2a00a8608389992c80111cb32994578a19049f98c59cf0be51a7611517b96e9a",
+      "bytes": 15356,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "coaching-ribbon-editorial",
+      "version": 1,
+      "segment": "COACHING",
+      "file": "a5aa84c8c4979f13b8bb6d5be2c85c080fcb90fe86029fca309588f6600eb20e.jpg",
+      "sha256": "a5aa84c8c4979f13b8bb6d5be2c85c080fcb90fe86029fca309588f6600eb20e",
+      "bytes": 18431,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "private-classes-grade-modular",
+      "version": 1,
+      "segment": "PRIVATE_CLASSES",
+      "file": "50a76ad9c08857bc77bc819d2fa72198a161e9b689fef0e41285187aee5b3dd9.jpg",
+      "sha256": "50a76ad9c08857bc77bc819d2fa72198a161e9b689fef0e41285187aee5b3dd9",
+      "bytes": 10878,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "private-classes-ticket-servicos",
+      "version": 1,
+      "segment": "PRIVATE_CLASSES",
+      "file": "c91efce1790ac99bd78518d93ff2c63e983a7083df5a2e52a9c6fa83d67bd1f9.jpg",
+      "sha256": "c91efce1790ac99bd78518d93ff2c63e983a7083df5a2e52a9c6fa83d67bd1f9",
+      "bytes": 16256,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "private-classes-spotlight-circulo",
+      "version": 1,
+      "segment": "PRIVATE_CLASSES",
+      "file": "cdced8add0385cbb3aceb7e5a662d194c64d49a8632cf0959befb25d7ea32862.jpg",
+      "sha256": "cdced8add0385cbb3aceb7e5a662d194c64d49a8632cf0959befb25d7ea32862",
+      "bytes": 16309,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "private-classes-ribbon-editorial",
+      "version": 1,
+      "segment": "PRIVATE_CLASSES",
+      "file": "0ca696f4615c0629c5c461d36b2b954acfcae38f1ec620ebc8c3241a85543a31.jpg",
+      "sha256": "0ca696f4615c0629c5c461d36b2b954acfcae38f1ec620ebc8c3241a85543a31",
+      "bytes": 13512,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tech-support-grade-modular",
+      "version": 1,
+      "segment": "TECH_SUPPORT",
+      "file": "c186b3bb25d1f5cc1e725ecd6d54cbc87ce1766146e1329dfe7393e605047bc2.jpg",
+      "sha256": "c186b3bb25d1f5cc1e725ecd6d54cbc87ce1766146e1329dfe7393e605047bc2",
+      "bytes": 12341,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tech-support-ticket-servicos",
+      "version": 1,
+      "segment": "TECH_SUPPORT",
+      "file": "b25cfa281d583da7f6ff6bf5ccecd72e592a83edd4fa8775e1b43c1ffc009f16.jpg",
+      "sha256": "b25cfa281d583da7f6ff6bf5ccecd72e592a83edd4fa8775e1b43c1ffc009f16",
+      "bytes": 15583,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tech-support-spotlight-circulo",
+      "version": 1,
+      "segment": "TECH_SUPPORT",
+      "file": "42c8b8b102cd968bd060b067ab93272805872c855e2e5d71216d6d4280b777d3.jpg",
+      "sha256": "42c8b8b102cd968bd060b067ab93272805872c855e2e5d71216d6d4280b777d3",
+      "bytes": 16726,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "tech-support-ribbon-editorial",
+      "version": 1,
+      "segment": "TECH_SUPPORT",
+      "file": "b278a38a7d3e57557071eaae55bbe1b5df5fb042ca3c5afec8aeded4a6d131e1.jpg",
+      "sha256": "b278a38a7d3e57557071eaae55bbe1b5df5fb042ca3c5afec8aeded4a6d131e1",
+      "bytes": 15065,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "home-services-grade-modular",
+      "version": 1,
+      "segment": "HOME_SERVICES",
+      "file": "86ce93a45f48d0be24bbc293e9c06176f90c92088b06f5fc5fe7aeae43a64055.jpg",
+      "sha256": "86ce93a45f48d0be24bbc293e9c06176f90c92088b06f5fc5fe7aeae43a64055",
+      "bytes": 10391,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "home-services-ticket-servicos",
+      "version": 1,
+      "segment": "HOME_SERVICES",
+      "file": "542e53f40b87a58ac3c24773605cbf84ee9c46d643b7ae87ee7d2a7956ced833.jpg",
+      "sha256": "542e53f40b87a58ac3c24773605cbf84ee9c46d643b7ae87ee7d2a7956ced833",
+      "bytes": 17053,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "home-services-spotlight-circulo",
+      "version": 1,
+      "segment": "HOME_SERVICES",
+      "file": "f752bf6c4d64b1915947852059ba25afdffaad33d7a36693e4e3b6e2ccc4048c.jpg",
+      "sha256": "f752bf6c4d64b1915947852059ba25afdffaad33d7a36693e4e3b6e2ccc4048c",
+      "bytes": 15955,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "home-services-ribbon-editorial",
+      "version": 1,
+      "segment": "HOME_SERVICES",
+      "file": "056906d371684944b75b636db08d86690728233236c3b4043e20a2a3d48daf79.jpg",
+      "sha256": "056906d371684944b75b636db08d86690728233236c3b4043e20a2a3d48daf79",
+      "bytes": 12185,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "law-firm-grade-modular",
+      "version": 1,
+      "segment": "LAW_FIRM",
+      "file": "221a58c44d5fa3249d2807ae484491879d10273ca8451b38a763751011f35af8.jpg",
+      "sha256": "221a58c44d5fa3249d2807ae484491879d10273ca8451b38a763751011f35af8",
+      "bytes": 8835,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "law-firm-ticket-servicos",
+      "version": 1,
+      "segment": "LAW_FIRM",
+      "file": "5b461da5be2a1f675b017b8f75a421737768d745247ef4920f523eb4ebd7a79e.jpg",
+      "sha256": "5b461da5be2a1f675b017b8f75a421737768d745247ef4920f523eb4ebd7a79e",
+      "bytes": 13730,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "law-firm-spotlight-circulo",
+      "version": 1,
+      "segment": "LAW_FIRM",
+      "file": "28e3be6f6cfd3d98b40e75e9b5ddef8556c0fe0bafff8b75b30778163f0b9617.jpg",
+      "sha256": "28e3be6f6cfd3d98b40e75e9b5ddef8556c0fe0bafff8b75b30778163f0b9617",
+      "bytes": 15776,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "law-firm-ribbon-editorial",
+      "version": 1,
+      "segment": "LAW_FIRM",
+      "file": "58b6246580b0b9ee15795264f14983c49701a72915680bbbd99b78ec3356adf2.jpg",
+      "sha256": "58b6246580b0b9ee15795264f14983c49701a72915680bbbd99b78ec3356adf2",
+      "bytes": 12440,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "other-grade-modular",
+      "version": 1,
+      "segment": "OTHER",
+      "file": "d2e4d41401e0bb54b64899c147408d228e4f131f33d51b30630188ff3a4f7514.jpg",
+      "sha256": "d2e4d41401e0bb54b64899c147408d228e4f131f33d51b30630188ff3a4f7514",
+      "bytes": 12158,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "other-ticket-servicos",
+      "version": 1,
+      "segment": "OTHER",
+      "file": "896869f0c9a15c0620b19cbb5a0445333c0051355eaadcd61f096cb60af4373f.jpg",
+      "sha256": "896869f0c9a15c0620b19cbb5a0445333c0051355eaadcd61f096cb60af4373f",
+      "bytes": 14818,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "other-spotlight-circulo",
+      "version": 1,
+      "segment": "OTHER",
+      "file": "fd1792fead9fe28b075c2af8f4ebc261fdbbd1fc5dc3845e742992b755134713.jpg",
+      "sha256": "fd1792fead9fe28b075c2af8f4ebc261fdbbd1fc5dc3845e742992b755134713",
+      "bytes": 16512,
+      "width": 320,
+      "height": 400
+    },
+    {
+      "designKey": "other-ribbon-editorial",
+      "version": 1,
+      "segment": "OTHER",
+      "file": "5e54d9835276b06e201f9c25d8501fb648c3d6586f2ddab5e0547f86f37c43f9.jpg",
+      "sha256": "5e54d9835276b06e201f9c25d8501fb648c3d6586f2ddab5e0547f86f37c43f9",
+      "bytes": 14890,
+      "width": 320,
+      "height": 400
     }
   ]
 }

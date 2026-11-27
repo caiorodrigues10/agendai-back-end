@@ -25,7 +25,13 @@ import { findDesign } from "./catalog";
 import { minimizeDesignData } from "./contentPolicy";
 import { resolveDesign } from "./resolve";
 import { getSkin } from "./skins";
-import type { DesignData, DesignFormat, DesignOverrides, DesignSegment } from "./spec";
+import type {
+  DesignData,
+  DesignFormat,
+  DesignOverrides,
+  DesignSegment,
+  DesignSpec,
+} from "./spec";
 import { DESIGN_FORMAT_DIMS } from "./spec";
 import type { DesignWarning } from "./types";
 
@@ -126,6 +132,18 @@ export async function buildDesignSpec(input: DesignRenderInput): Promise<DesignR
   if (!design) {
     throw new Error(`Design desconhecido: ${input.designKey}${input.designVersion ? `@${input.designVersion}` : ""}`);
   }
+  return buildDesignSpecFromDesign(design, input);
+}
+
+/**
+ * Renderiza uma spec diretamente, sem lookup no catálogo publicado. O QA e
+ * os geradores de revisão usam esta entrada para validar um candidato antes
+ * da sua eventual publicação.
+ */
+export async function buildDesignSpecFromDesign(
+  design: DesignSpec,
+  input: DesignRenderInput,
+): Promise<DesignRenderOutput> {
   const format: DesignFormat = input.format ?? "portrait";
   const skin = getSkin(input.segment);
   const advertisingRestricted = input.advertisingRestricted === true;

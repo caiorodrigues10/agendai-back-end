@@ -18,11 +18,11 @@ const ASSET_DIR = path.join(
 );
 
 describe("miniaturas estáticas de designs", () => {
-  it("manifesto cobre os 230 designs com arquivos hash-imutáveis", () => {
-    expect(DESIGN_THUMBNAIL_MANIFEST.thumbnails).toHaveLength(230);
+  it("manifesto cobre os 322 designs com arquivos hash-imutáveis", () => {
+    expect(DESIGN_THUMBNAIL_MANIFEST.thumbnails).toHaveLength(322);
     expect(
       new Set(DESIGN_THUMBNAIL_MANIFEST.thumbnails.map((entry) => entry.designKey)).size
-    ).toBe(230);
+    ).toBe(322);
     for (const entry of DESIGN_THUMBNAIL_MANIFEST.thumbnails) {
       expect(entry.file).toMatch(/^[0-9a-f]{64}\.jpg$/);
       expect(entry.file.slice(0, 64)).toBe(entry.sha256);

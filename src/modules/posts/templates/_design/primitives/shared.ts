@@ -9,6 +9,7 @@
  */
 import { h, type VNode } from "../../_shared/h";
 import type { DesignEditable, DesignFormat } from "../spec";
+import type { StylePaletteMode } from "../style";
 import type { DesignWarning } from "../types";
 
 export type DesignColors = {
@@ -23,6 +24,21 @@ export type DesignColors = {
 
 export type Align = "left" | "center" | "right";
 
+export type DesignStyleTokens = {
+  /** Perfil cromático selecionado (ausente = paleta legada da pele). */
+  palette?: StylePaletteMode;
+  background: {
+    pattern?: "none" | "dots" | "lines" | "grid" | "waves";
+    texture?: "none" | "grain" | "paper" | "halftone";
+    intensity: number;
+  };
+  frame?: "none" | "line" | "double" | "corners";
+  badge?: "pill" | "rect" | "circle" | "ribbon";
+  textEffect?: "none" | "shadow" | "soft-shadow" | "outline";
+  radius: number;
+  spacing: number;
+};
+
 export type DesignCtx = {
   canvas: { w: number; h: number };
   format: DesignFormat;
@@ -31,6 +47,8 @@ export type DesignCtx = {
   align: Align;
   /** Escala global de texto (override `textScale`). */
   textScale: number;
+  /** Tokens de estilo rico já resolvidos; defaults não alteram o legado. */
+  style: DesignStyleTokens;
   density: "airy" | "full";
   warnings: DesignWarning[];
   /** Famílias realmente usadas (o motor carrega só estas no satori). */
@@ -49,6 +67,30 @@ const DEFAULT_MAX_SCALE = 2;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Efeito de texto limitado ao token do contrato. A lista é fechada e não
+ * aceita CSS arbitrário; `none` devolve um objeto vazio para preservar os
+ * bytes das famílias legadas.
+ */
+export function textEffectStyle(ctx: DesignCtx): Record<string, unknown> {
+  switch (ctx.style.textEffect) {
+    case "shadow":
+      return { textShadow: "3px 4px 0 rgba(0,0,0,0.35)" };
+    case "soft-shadow":
+      return { textShadow: "0 5px 16px rgba(0,0,0,0.28)" };
+    case "outline":
+      return {
+        textShadow:
+          "-2px 0 0 currentColor, 2px 0 0 currentColor, 0 -2px 0 currentColor, " +
+          "0 2px 0 currentColor, -2px -2px 0 currentColor, 2px -2px 0 currentColor, " +
+          "-2px 2px 0 currentColor, 2px 2px 0 currentColor",
+      };
+    case "none":
+    default:
+      return {};
+  }
 }
 
 /**

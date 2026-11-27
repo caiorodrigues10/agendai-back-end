@@ -1,6 +1,6 @@
 /**
- * QA automatizado da Fase 2 — 230 designs × 3 formatos = 690 renders
- * completos + 690 renders realistas (4 serviços e 1 promoção quando permitido).
+ * QA automatizado do lote A — 322 designs × 3 formatos = 966 renders
+ * completos + 966 renders realistas (4 serviços e 1 promoção quando permitido).
  *
  * Valida sem revisão visual automática:
  *  - preflight dos 69 fallbacks de stock (presência, JPEG, bytes, SHA-256, manifesto v2 e mosaico);
@@ -13,21 +13,22 @@
  *  - dados mínimos: nenhum bloco comercial ou texto padrão aparece;
  *  - gate advertisingRestricted: promoção e validade somem; serviços ficam
  *    somente com nome/área (nenhum preço no render);
- *  - determinismo por repetição real de todos os 690 renders;
- *  - 690 renders realistas com 4 serviços e gate de publicidade real;
+ *  - determinismo por repetição real de todos os 966 renders;
+ *  - 966 renders realistas com 4 serviços e gate de publicidade real;
  *  - área vertical sem conteúdo nos dois perfis, com alerta editorial quando
  *    a folga do teto for menor que 3 pontos percentuais;
- *  - gate perceptual dHash de 10 bits no perfil completo e distância
- *    realista apenas observada no relatório;
- *  - 23 folhas de contato em tmp/contact-sheets/ com os perfis completo e
- *    realista (geradas para revisão humana, sem aprovação automática).
+ *  - gate perceptual dHash de 10 bits nos dois perfis dentro do mesmo
+ *    segmento/formato;
+ *  - no máximo 8 folhas de contato do lote A em tmp/review-pack-A/ com os
+ *    perfis completo e realista (geradas para revisão humana, sem aprovação
+ *    automática).
  *
  * Uso:
  *   npx tsx scripts/posts/qa-designs.ts
  *   npx tsx scripts/posts/qa-designs.ts --segment=BARBERSHOP
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import { estimateWrappedLines, fitPrice } from "../../src/modules/posts/templates/_engine/fit";
@@ -35,17 +36,27 @@ import { contrastRatio } from "../../src/modules/posts/templates/_engine/tokens"
 import type { Layer, Rect } from "../../src/modules/posts/templates/_engine/types";
 import { closePostRenderPool, renderPostSpec } from "../../src/shared/infra/worker/postRenderPool";
 import { isAdvertisingRestricted } from "../../src/shared/segments/advertising";
-import { DESIGN_CATALOG } from "../../src/modules/posts/templates/_design/catalog";
-import { DESIGN_FAMILIES } from "../../src/modules/posts/templates/_design/families";
+import {
+  buildCatalogCandidate,
+  catalogCandidateFingerprint,
+  catalogCandidateInventory,
+} from "../../src/modules/posts/templates/_design/catalogPlan";
+import {
+  DESIGN_FAMILIES,
+  PHASE_A_DESIGN_FAMILY_IDS,
+} from "../../src/modules/posts/templates/_design/families";
 import { resolveDesign } from "../../src/modules/posts/templates/_design/resolve";
-import { buildDesignSpec } from "../../src/modules/posts/templates/_design/renderDesign";
+import { buildDesignSpecFromDesign } from "../../src/modules/posts/templates/_design/renderDesign";
 import { getSkin } from "../../src/modules/posts/templates/_design/skins";
 import {
   DESIGN_FORMAT_COUNT,
   EMPTY_AREA_PROFILE,
   EMPTY_AREA_PROFILE_IDS,
   EMPTY_AREA_WARNING_SLACK_PERCENTAGE_POINTS,
+  EXPECTED_LEGACY_RENDER_COUNT,
+  EXPECTED_PHASE_A_RENDER_COUNT,
   EXPECTED_RENDER_COUNT,
+  LEGACY_QA_REPORT_VERSION,
   FULL_EMPTY_AREA_PROFILE,
   FULL_RESTRICTED_EMPTY_AREA_PROFILE,
   MAX_ART_BYTES,
@@ -57,6 +68,7 @@ import {
 } from "./qa-policy";
 import {
   DESIGN_FORMAT_DIMS,
+  DESIGN_SEGMENTS,
   type DesignData,
   type DesignFormat,
   type DesignOverrides,
@@ -73,13 +85,25 @@ import {
   emptyAreaRatio,
   type ContentBox,
 } from "./qa-metrics";
+import {
+  compareLegacyBaseline,
+  LEGACY_BASELINE_FIXTURE,
+  LEGACY_BASELINE_SOURCE_REPORT_SHA256,
+  LEGACY_BASELINE_TUPLE_SHA256,
+} from "../../src/modules/posts/templates/_design/qa/design-baseline";
+import { computeRenderImplementationFingerprint } from "../../src/modules/posts/templates/_design/qa/renderFingerprint";
+
+// A validação longa não deve reprovar por um worker lento momentâneo. O
+// timeout padrão do produto continua 15 s; somente o QA usa 120 s e ainda
+// repete até duas vezes um render que falhou por timeout.
+process.env.POST_RENDER_TIMEOUT_MS ??= "120000";
 
 const ROOT = process.cwd();
 const QA_DIR = path.join(ROOT, "tmp/design-qa");
-const CONTACT_DIR = path.join(ROOT, "tmp/contact-sheets");
+const REVIEW_PACK_DIR = path.join(ROOT, "tmp/review-pack-A");
 const REPORT_FILE = path.join(QA_DIR, "report.json");
 const FAILED_FILE = path.join(QA_DIR, "failed-designs.json");
-const CONTACT_INDEX = path.join(CONTACT_DIR, "index.json");
+const REVIEW_INDEX = path.join(REVIEW_PACK_DIR, "index.json");
 const STOCK_DIR = path.join(
   ROOT,
   "src/modules/posts/templates/assets/stocks/gen"
@@ -130,7 +154,7 @@ const FULL_DATA: DesignData = {
 
 /**
  * Perfil realista: quatro serviços e uma promoção, como uma agenda comercial
- * comum. Ele gera um segundo conjunto de 690 renders para validar a arte
+ * comum. Ele gera um segundo conjunto de 966 renders para validar a arte
  * esparsea sem alterar a contagem canônica do perfil completo.
  */
 const REALISTIC_DATA: DesignData = {
@@ -156,6 +180,13 @@ const REALISTIC_DATA: DesignData = {
   },
   validUntil: "Válido até 30/11",
 };
+
+function dataWithServiceCount(count: number): DesignData {
+  return {
+    ...FULL_DATA,
+    services: FULL_DATA.services?.slice(0, count) ?? [],
+  };
+}
 
 /** O perfil realista mantém exatamente quatro serviços e uma promoção. */
 if (REALISTIC_DATA.services?.length !== 4 || !REALISTIC_DATA.promo) {
@@ -200,6 +231,13 @@ type Failure = {
   message: string;
 };
 
+type IssueProfile =
+  | "minimal"
+  | "full"
+  | "realistic"
+  | "service-capacity"
+  | "optional-photo";
+
 type EmptyAreaWarning = {
   code: "empty-area-slack";
   designKey: string;
@@ -214,8 +252,22 @@ type EmptyAreaWarning = {
   slackPercentagePoints: number;
 };
 
+type LegacyCohortWarning = {
+  code: "legacy-cohort";
+  designKey: string;
+  segment: DesignSegment;
+  family: string;
+  format: DesignFormat;
+  profile: IssueProfile;
+  originalCode: string;
+  message: string;
+};
+
+type QaWarning = EmptyAreaWarning | LegacyCohortWarning;
+
 type RenderRecord = {
   designKey: string;
+  designVersion: number;
   family: string;
   segment: DesignSegment;
   format: DesignFormat;
@@ -226,15 +278,89 @@ type RenderRecord = {
   mimeType: string;
   sha256: string;
   dHash: string;
+  emptyAreaRatio: number;
   buffer: Buffer;
 };
+
+type ServiceCapacityDetail = {
+  designKey: string;
+  designVersion: number;
+  family: string;
+  segment: DesignSegment;
+  format: DesignFormat;
+  requestedServices: number;
+  renderedServices: number;
+  hasServicesBox: boolean;
+  geometryValid: boolean;
+};
+
+type OptionalPhotoDetail = {
+  designKey: string;
+  designVersion: number;
+  family: string;
+  segment: DesignSegment;
+  format: DesignFormat;
+  photoApplied: boolean;
+  width: number;
+  height: number;
+  bytes: number;
+  mimeType: string;
+  sha256: string;
+  geometryValid: boolean;
+};
+
+function expectedMimeType(
+  photoTreatment: string,
+  ownerPhotoPresent = false,
+): "image/png" | "image/jpeg" {
+  if (photoTreatment === "none") return "image/png";
+  if (photoTreatment === "optional" && !ownerPhotoPresent) return "image/png";
+  return "image/jpeg";
+}
+
+async function renderPostSpecWithRetry(
+  spec: Parameters<typeof renderPostSpec>[0],
+): Promise<Awaited<ReturnType<typeof renderPostSpec>>> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return await renderPostSpec(spec);
+    } catch (error) {
+      lastError = error;
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? (error as { code?: unknown }).code
+          : undefined;
+      if (code !== "POST_RENDER_TIMEOUT" || attempt === 3) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, 250 * attempt));
+    }
+  }
+  throw lastError;
+}
+
+/** Foto técnica procedural para exercitar a opcionalidade sem asset externo. */
+async function proceduralOwnerPhotoDataUrl(): Promise<string> {
+  const buffer = await sharp({
+    create: {
+      width: 96,
+      height: 96,
+      channels: 3,
+      background: { r: 92, g: 58, b: 148 },
+    },
+  })
+    .png()
+    .toBuffer();
+  return `data:image/png;base64,${buffer.toString("base64")}`;
+}
 
 function arg(name: string): string | undefined {
   const prefix = `--${name}=`;
   return process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length);
 }
 
-function isVNode(value: unknown): value is { type: string; props: Record<string, unknown> } {
+type DesignVNode = { type: string; props: Record<string, unknown> };
+
+function isVNode(value: unknown): value is DesignVNode {
   return Boolean(
     value &&
       typeof value === "object" &&
@@ -271,7 +397,7 @@ function collectText(node: unknown, out: string[] = []): string[] {
   return out;
 }
 
-function collectDescendants(node: unknown, out: unknown[] = []): unknown[] {
+function collectDescendants(node: unknown, out: DesignVNode[] = []): DesignVNode[] {
   if (Array.isArray(node)) {
     for (const child of node) collectDescendants(child, out);
     return out;
@@ -328,8 +454,9 @@ function validateTextFit(boxes: Box[], layers: Layer[]): string[] {
     if (whiteSpace === "nowrap") {
       const factor = id === "cta" ? 0.58 : id === "contacts" ? 0.55 : 0.6;
       const available = id === "cta" ? entry.box.w - 64 : entry.box.w;
-      if (text.length * fontSize * factor > available + 4) {
-        errors.push(`${id}: linha ${text.length * fontSize * factor.toFixed(0)}px excede ${available}px`);
+      const estimatedWidth = text.length * fontSize * factor;
+      if (estimatedWidth > available + 4) {
+        errors.push(`${id}: linha ${estimatedWidth.toFixed(0)}px excede ${available}px`);
       }
       continue;
     }
@@ -355,6 +482,30 @@ function contentNode(layers: Layer[], id: string): unknown {
     }
   }
   return undefined;
+}
+
+/**
+ * Conta as linhas efetivamente presente na lista de serviços.
+ *
+ * A primitiva cria uma lista flex-column cuja altura é `count × rowHeight` e
+ * cujos filhos diretos são exatamente as linhas renderizadas. A contagem é
+ * estrutural; não depende de abrir a imagem nem de inferir texto truncado.
+ */
+function renderedServiceCount(layers: Layer[]): number {
+  const node = contentNode(layers, "services");
+  if (!node) return 0;
+  const candidates = collectDescendants(node)
+    .map((entry) => ({ entry, style: styleOf(entry) }))
+    .filter(
+      ({ style }) =>
+        style.display === "flex" &&
+        style.flexDirection === "column" &&
+        numberStyle(style.height) !== undefined,
+    )
+    .map(({ entry }) =>
+      Array.isArray(entry.props.children) ? entry.props.children.length : 0,
+    );
+  return Math.max(0, ...candidates);
 }
 
 /**
@@ -566,8 +717,8 @@ async function mapLimit<T, R>(
 }
 
 async function makeContactSheet(
-  segment: DesignSegment,
-  records: RenderRecord[]
+  records: RenderRecord[],
+  file: string
 ): Promise<string> {
   const cellWidth = 180;
   const cellHeight = 220;
@@ -600,12 +751,11 @@ async function makeContactSheet(
     const label = Buffer.from(
       `<svg width="${cellWidth}" height="22" xmlns="http://www.w3.org/2000/svg">` +
         `<text x="10" y="15" font-family="Arial" font-size="10" fill="#111">` +
-        `${record.family} · ${record.format} · ${record.profile === "realistic" ? "real" : "full"}</text></svg>`
+        `${record.segment} · ${record.family} · ${record.format} · ${record.profile === "realistic" ? "real" : "full"}</text></svg>`
     );
     composites.push({ input: label, left: column * cellWidth, top: row * cellHeight + 2 });
   }
 
-  const file = path.join(CONTACT_DIR, `${segment.toLowerCase()}.jpg`);
   await sharp({
     create: { width, height, channels: 3, background: "#D8D8D8" },
   })
@@ -617,14 +767,33 @@ async function makeContactSheet(
 
 async function main(): Promise<void> {
   const selectedSegment = arg("segment")?.toUpperCase() as DesignSegment | undefined;
+  const reportFile = selectedSegment
+    ? path.join(QA_DIR, "reports", selectedSegment, "report.json")
+    : REPORT_FILE;
+  const failedFile = selectedSegment
+    ? path.join(QA_DIR, "reports", selectedSegment, "failed-designs.json")
+    : FAILED_FILE;
   const stockPreflight = await validateStockAssets();
   if (stockPreflight.errors.length) {
     throw new Error(`Preflight de stock falhou:\n- ${stockPreflight.errors.join("\n- ")}`);
   }
-  const designs = DESIGN_CATALOG.filter(
+  const candidate = buildCatalogCandidate().map((design) => ({
+    ...design,
+    status: "draft" as const,
+  }));
+  const designs = candidate.filter(
     (design) => !selectedSegment || design.segments.includes(selectedSegment)
   );
   if (!designs.length) throw new Error(`Segmento inválido ou sem designs: ${selectedSegment}`);
+  // Relatórios parciais descrevem somente o segmento executado. O catálogo
+  // público continua rejeitando escopo parcial, mas o artefato parcial deixa
+  // de fingir que cobriu os 322 designs.
+  const candidateFingerprint = catalogCandidateFingerprint(designs);
+  const candidateInventory = catalogCandidateInventory(designs);
+  const inventoryFingerprint = createHash("sha256")
+    .update(JSON.stringify(candidateInventory))
+    .digest("hex");
+  const renderImplementation = computeRenderImplementationFingerprint(ROOT);
   if (FORMATS.length !== DESIGN_FORMAT_COUNT) {
     throw new Error(`A QA exige ${DESIGN_FORMAT_COUNT} formatos; encontrado ${FORMATS.length}`);
   }
@@ -636,10 +805,9 @@ async function main(): Promise<void> {
   }
 
   mkdirSync(QA_DIR, { recursive: true });
-  if (!selectedSegment) {
-    rmSync(CONTACT_DIR, { recursive: true, force: true });
-  }
-  mkdirSync(CONTACT_DIR, { recursive: true });
+  mkdirSync(path.dirname(reportFile), { recursive: true });
+  mkdirSync(path.dirname(failedFile), { recursive: true });
+  mkdirSync(REVIEW_PACK_DIR, { recursive: true });
 
   const failures: Failure[] = [];
   const records: RenderRecord[] = [];
@@ -660,9 +828,59 @@ async function main(): Promise<void> {
     full: { square: 0, portrait: 0, story: 0 },
     realistic: { square: 0, portrait: 0, story: 0 },
   };
-  const warnings: EmptyAreaWarning[] = [];
+  const warnings: QaWarning[] = [];
+  const serviceCapacityDetail: ServiceCapacityDetail[] = [];
+  const optionalPhotoDetail: OptionalPhotoDetail[] = [];
   const referenceFamilies = new Set(["ouro-escuro", "foto-cheia-cartao"]);
   const startedAt = Date.now();
+  const ownerPhotoDataUrl = await proceduralOwnerPhotoDataUrl();
+
+  const addCohortIssue = (
+    designKey: string,
+    segment: DesignSegment,
+    family: string,
+    format: DesignFormat,
+    profile: IssueProfile,
+    code: string,
+    message: string,
+  ): void => {
+    if (PHASE_A_DESIGN_FAMILY_IDS.includes(family)) {
+      failures.push({ designKey, format, code, message });
+      return;
+    }
+    warnings.push({
+      code: "legacy-cohort",
+      designKey,
+      segment,
+      family,
+      format,
+      profile,
+      originalCode: code,
+      message,
+    });
+  };
+
+  const addPairIssue = (
+    owners: RenderRecord[],
+    profile: IssueProfile,
+    code: string,
+    message: string,
+  ): void => {
+    // Cada owner recebe o desfecho do próprio cohort: uma colisão nova↔legado
+    // reprova somente a família nova; uma colisão legada↔legada vira warning
+    // para todos os envolvidos. O diagnóstico conserva a lista completa.
+    for (const owner of owners) {
+      addCohortIssue(
+        owner.designKey,
+        owner.segment,
+        owner.family,
+        owner.format,
+        profile,
+        code,
+        message,
+      );
+    }
+  };
 
   for (const design of designs) {
     const segment = design.segments[0];
@@ -691,10 +909,18 @@ async function main(): Promise<void> {
       });
       const ownerErrors = validateOwnerOnly(minimal.layers, restricted, null);
       for (const message of ownerErrors) {
-        failures.push({ designKey: design.key, format, code: "owner-only", message });
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
+          format,
+          "minimal",
+          "owner-only",
+          message,
+        );
       }
 
-      const built = await buildDesignSpec({
+      const built = await buildDesignSpecFromDesign(design, {
         designKey: design.key,
         designVersion: design.version,
         segment,
@@ -703,37 +929,42 @@ async function main(): Promise<void> {
         format,
         advertisingRestricted: restricted,
       });
-      const result = await renderPostSpec(built.spec);
+      const result = await renderPostSpecWithRetry(built.spec);
       const metadata = await sharp(result.buffer).metadata();
       const expected = DESIGN_FORMAT_DIMS[format];
       if (metadata.width !== expected.w || metadata.height !== expected.h) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "dimensions",
-          message: `${metadata.width}×${metadata.height}, esperado ${expected.w}×${expected.h}`,
-        });
+          "full",
+          "dimensions",
+          `${metadata.width}×${metadata.height}, esperado ${expected.w}×${expected.h}`,
+        );
       }
       if (result.bytes > MAX_BYTES) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "bytes",
-          message: `${result.bytes} bytes excede ${MAX_BYTES}`,
-        });
+          "full",
+          "bytes",
+          `${result.bytes} bytes excede ${MAX_BYTES}`,
+        );
       }
-      const expectedMime =
-        design.variant.photoTreatment === "none" ? "image/png" : "image/jpeg";
+      const expectedMime = expectedMimeType(design.variant.photoTreatment);
       if (result.mimeType !== expectedMime) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code:
-            design.variant.photoTreatment === "none"
-              ? "mime"
-              : "photo-fallback-missing",
-          message: `${result.mimeType}, esperado ${expectedMime}`,
-        });
+          "full",
+          expectedMime === "image/png" ? "mime" : "photo-fallback-missing",
+          `${result.mimeType}, esperado ${expectedMime}`,
+        );
       }
 
       const resolved = resolveDesign({
@@ -745,19 +976,38 @@ async function main(): Promise<void> {
         advertisingRestricted: restricted,
       });
       for (const message of validateContrast(resolved.meta.colors)) {
-        failures.push({ designKey: design.key, format, code: "contrast", message });
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
+          format,
+          "full",
+          "contrast",
+          message,
+        );
       }
       for (const message of validateGeometry(resolved.layers, format)) {
-        failures.push({ designKey: design.key, format, code: "geometry", message });
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
+          format,
+          "full",
+          "geometry",
+          message,
+        );
       }
       const fullOwnerErrors = validateOwnerOnly(resolved.layers, restricted, FULL_DATA);
       for (const message of fullOwnerErrors) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: restricted ? "gate" : "owner-only",
+          "full",
+          restricted ? "gate" : "owner-only",
           message,
-        });
+        );
       }
 
       // Perfil realista adicional: quatro serviços e uma promoção. Cada
@@ -772,7 +1022,7 @@ async function main(): Promise<void> {
         format,
         advertisingRestricted: restricted,
       });
-      const realisticBuilt = await buildDesignSpec({
+      const realisticBuilt = await buildDesignSpecFromDesign(design, {
         designKey: design.key,
         designVersion: design.version,
         segment,
@@ -780,70 +1030,263 @@ async function main(): Promise<void> {
         format,
         advertisingRestricted: restricted,
       });
-      const realisticResult = await renderPostSpec(realisticBuilt.spec);
+      const realisticResult = await renderPostSpecWithRetry(realisticBuilt.spec);
       const realisticMetadata = await sharp(realisticResult.buffer).metadata();
       if (
         realisticMetadata.width !== DESIGN_FORMAT_DIMS[format].w ||
         realisticMetadata.height !== DESIGN_FORMAT_DIMS[format].h
       ) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-dimensions",
-          message: `${realisticMetadata.width}×${realisticMetadata.height}; esperado ${DESIGN_FORMAT_DIMS[format].w}×${DESIGN_FORMAT_DIMS[format].h}`,
-        });
+          "realistic",
+          "realistic-dimensions",
+          `${realisticMetadata.width}×${realisticMetadata.height}; esperado ${DESIGN_FORMAT_DIMS[format].w}×${DESIGN_FORMAT_DIMS[format].h}`,
+        );
       }
       if (realisticResult.bytes > MAX_BYTES) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-bytes",
-          message: `${realisticResult.bytes} bytes excede ${MAX_BYTES}`,
-        });
+          "realistic",
+          "realistic-bytes",
+          `${realisticResult.bytes} bytes excede ${MAX_BYTES}`,
+        );
       }
-      const realisticExpectedMime =
-        design.variant.photoTreatment === "none" ? "image/png" : "image/jpeg";
+      const realisticExpectedMime = expectedMimeType(design.variant.photoTreatment);
       if (realisticResult.mimeType !== realisticExpectedMime) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-mime",
-          message: `${realisticResult.mimeType}, esperado ${realisticExpectedMime}`,
-        });
+          "realistic",
+          "realistic-mime",
+          `${realisticResult.mimeType}, esperado ${realisticExpectedMime}`,
+        );
       }
       for (const message of validateContrast(realistic.meta.colors)) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-contrast",
+          "realistic",
+          "realistic-contrast",
           message,
-        });
+        );
       }
       for (const message of validateGeometry(realisticBuilt.spec.layers, format)) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-geometry",
+          "realistic",
+          "realistic-geometry",
           message,
-        });
+        );
       }
       if (SPARSE_STORY_FAMILIES.has(design.layoutId)) {
         for (const message of validateSparseStoryServices(realisticBuilt.spec.layers, format)) {
-          failures.push({
-            designKey: design.key,
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
             format,
-            code: "sparse-story-services",
+            "realistic",
+            "sparse-story-services",
             message,
-          });
+          );
         }
       }
       for (const message of validateOwnerOnly(realisticBuilt.spec.layers, restricted, REALISTIC_DATA)) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "realistic-owner-only",
+          "realistic",
+          "realistic-owner-only",
           message,
+        );
+      }
+
+      if (PHASE_A_DESIGN_FAMILY_IDS.includes(family.id)) {
+        const capacity = design.capabilities?.serviceCapacity ?? { min: 0, max: 8 };
+        for (let serviceCount = capacity.min; serviceCount <= capacity.max; serviceCount += 1) {
+          const capacityData = dataWithServiceCount(serviceCount);
+          const capacityResolved = resolveDesign({
+            design,
+            skin,
+            data: capacityData,
+            overrides: FULL_OVERRIDES,
+            format,
+            advertisingRestricted: restricted,
+          });
+          const serviceBox = contentBoxes(capacityResolved.layers).find(
+            (box) => box.id === "services",
+          );
+          const renderedServices = renderedServiceCount(capacityResolved.layers);
+          const geometryErrors = validateGeometry(capacityResolved.layers, format);
+          const geometryValid = geometryErrors.length === 0;
+          serviceCapacityDetail.push({
+            designKey: design.key,
+            designVersion: design.version,
+            family: family.id,
+            segment,
+            format,
+            requestedServices: serviceCount,
+            renderedServices,
+            hasServicesBox: Boolean(serviceBox),
+            geometryValid,
+          });
+          if (serviceCount === 0 && serviceBox) {
+            addCohortIssue(
+              design.key,
+              segment,
+              family.id,
+              format,
+              "service-capacity",
+              "service-capacity-zero",
+              "serviços ausentes reservaram espaço",
+            );
+          }
+          if (serviceCount > 0 && !serviceBox) {
+            addCohortIssue(
+              design.key,
+              segment,
+              family.id,
+              format,
+              "service-capacity",
+              "service-capacity-missing",
+              `${serviceCount} serviços não renderizaram`,
+            );
+          }
+          if (renderedServices !== serviceCount) {
+            addCohortIssue(
+              design.key,
+              segment,
+              family.id,
+              format,
+              "service-capacity",
+              "service-capacity-count",
+              `${serviceCount} serviços solicitados, ${renderedServices} renderizados`,
+            );
+          }
+          for (const message of geometryErrors) {
+            addCohortIssue(
+              design.key,
+              segment,
+              family.id,
+              format,
+              "service-capacity",
+              "service-capacity-geometry",
+              `${serviceCount} serviços: ${message}`,
+            );
+          }
+        }
+
+        const optionalPhotoData = {
+          ...FULL_DATA,
+          photoUrl: ownerPhotoDataUrl,
+        };
+        const optionalPhotoBuilt = await buildDesignSpecFromDesign(design, {
+          designKey: design.key,
+          designVersion: design.version,
+          segment,
+          data: optionalPhotoData,
+          overrides: FULL_OVERRIDES,
+          format,
+          advertisingRestricted: restricted,
         });
+        const optionalPhotoResult = await renderPostSpecWithRetry(optionalPhotoBuilt.spec);
+        const optionalPhotoMetadata = await sharp(optionalPhotoResult.buffer).metadata();
+        const expected = DESIGN_FORMAT_DIMS[format];
+        const optionalPhotoGeometryErrors = validateGeometry(
+          optionalPhotoBuilt.spec.layers,
+          format,
+        );
+        const optionalPhotoGeometryValid = optionalPhotoGeometryErrors.length === 0;
+        const photoApplied = optionalPhotoBuilt.spec.layers.some(
+          (layer) => layer.kind === "photo",
+        );
+        optionalPhotoDetail.push({
+          designKey: design.key,
+          designVersion: design.version,
+          family: family.id,
+          segment,
+          format,
+          photoApplied,
+          width: optionalPhotoMetadata.width ?? 0,
+          height: optionalPhotoMetadata.height ?? 0,
+          bytes: optionalPhotoResult.bytes,
+          mimeType: optionalPhotoResult.mimeType,
+          sha256: createHash("sha256").update(optionalPhotoResult.buffer).digest("hex"),
+          geometryValid: optionalPhotoGeometryValid,
+        });
+        if (
+          optionalPhotoMetadata.width !== expected.w ||
+          optionalPhotoMetadata.height !== expected.h
+        ) {
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
+            format,
+            "optional-photo",
+            "optional-photo-dimensions",
+            `${optionalPhotoMetadata.width}×${optionalPhotoMetadata.height}; esperado ${expected.w}×${expected.h}`,
+          );
+        }
+        if (optionalPhotoResult.bytes > MAX_BYTES) {
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
+            format,
+            "optional-photo",
+            "optional-photo-bytes",
+            `${optionalPhotoResult.bytes} bytes excede ${MAX_BYTES}`,
+          );
+        }
+        if (optionalPhotoResult.mimeType !== "image/jpeg") {
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
+            format,
+            "optional-photo",
+            "optional-photo-mime",
+            `${optionalPhotoResult.mimeType}, esperado image/jpeg`,
+          );
+        }
+        if (!photoApplied) {
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
+            format,
+            "optional-photo",
+            "optional-photo-missing",
+            "foto opcional do dono não foi aplicada",
+          );
+        }
+        for (const message of optionalPhotoGeometryErrors) {
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
+            format,
+            "optional-photo",
+            "optional-photo-geometry",
+            message,
+          );
+        }
       }
       const emptyAreaProfiles = [
         {
@@ -874,14 +1317,17 @@ async function main(): Promise<void> {
           );
         }
         if (metrics.outcome === "invalid" || metrics.outcome === "failure") {
-          failures.push({
-            designKey: design.key,
+          addCohortIssue(
+            design.key,
+            segment,
+            family.id,
             format,
-            code: `empty-area-${profileResult.profile}`,
-            message: `${profileResult.profile}: ${(metrics.ratio * 100).toFixed(2)}% da altura sem conteúdo; máximo ${(
+            profileResult.profile,
+            `empty-area-${profileResult.profile}`,
+            `${profileResult.profile}: ${(metrics.ratio * 100).toFixed(2)}% da altura sem conteúdo; máximo ${(
               metrics.limitRatio * 100
             ).toFixed(0)}%`,
-          });
+          );
         } else if (metrics.outcome === "warning") {
           warnings.push({
             code: "empty-area-slack",
@@ -905,6 +1351,7 @@ async function main(): Promise<void> {
       const realisticHash = await dHash(realisticResult.buffer);
       const realisticRecord: RenderRecord = {
         designKey: design.key,
+        designVersion: design.version,
         family: family.id,
         segment,
         format,
@@ -915,6 +1362,7 @@ async function main(): Promise<void> {
         mimeType: realisticResult.mimeType,
         sha256: realisticSha256,
         dHash: realisticHash,
+        emptyAreaRatio: emptyAreaProfiles[1]!.ratio,
         buffer: realisticResult.buffer,
       };
       realisticRecords.push(realisticRecord);
@@ -924,6 +1372,7 @@ async function main(): Promise<void> {
       const hash = await dHash(result.buffer);
       const record: RenderRecord = {
         designKey: design.key,
+        designVersion: design.version,
         family: family.id,
         segment,
         format,
@@ -934,22 +1383,26 @@ async function main(): Promise<void> {
         mimeType: result.mimeType,
         sha256,
         dHash: hash,
+        emptyAreaRatio: emptyAreaProfiles[0]!.ratio,
         buffer: result.buffer,
       };
       records.push(record);
       segmentRecords.push(record);
 
       // Determinismo real: repete cada render (sem cache de arte) e compara
-      // os bytes completos. Os 690 designs×formatos são verificados.
-      const repeated = await renderPostSpec(built.spec);
+      // os bytes completos. Os 966 designs×formatos são verificados.
+      const repeated = await renderPostSpecWithRetry(built.spec);
       const repeatedSha = createHash("sha256").update(repeated.buffer).digest("hex");
       if (repeatedSha !== sha256) {
-        failures.push({
-          designKey: design.key,
+        addCohortIssue(
+          design.key,
+          segment,
+          family.id,
           format,
-          code: "determinism",
-          message: `${sha256} != ${repeatedSha}`,
-        });
+          "full",
+          "determinism",
+          `${sha256} != ${repeatedSha}`,
+        );
       }
     }
     bySegment.set(segment, segmentRecords);
@@ -971,14 +1424,14 @@ async function main(): Promise<void> {
   }
   for (const [sha, owners] of shaOwners) {
     if (owners.length > 1) {
-      failures.push({
-        designKey: owners[0].designKey,
-        format: owners[0].format,
-        code: "sha256-duplicate",
-        message: `${sha} repetido em ${owners
+      addPairIssue(
+        owners,
+        "full",
+        "sha256-duplicate",
+        `${sha} repetido em ${owners
           .map((owner) => `${owner.designKey}/${owner.format}`)
           .join(", ")}`,
-      });
+      );
     }
   }
 
@@ -990,19 +1443,19 @@ async function main(): Promise<void> {
   }
   for (const [sha, owners] of realisticShaOwners) {
     if (owners.length > 1) {
-      failures.push({
-        designKey: owners[0].designKey,
-        format: owners[0].format,
-        code: "realistic-sha256-duplicate",
-        message: `${sha} repetido no perfil realista em ${owners
+      addPairIssue(
+        owners,
+        "realistic",
+        "realistic-sha256-duplicate",
+        `${sha} repetido no perfil realista em ${owners
           .map((owner) => `${owner.designKey}/${owner.format}`)
           .join(", ")}`,
-      });
+      );
     }
   }
 
   const segmentFormatGroups = new Map<string, RenderRecord[]>();
-  const segmentHashGroups = new Map<string, Map<string, RenderRecord[]>>();
+  const segmentFormatHashGroups = new Map<string, Map<string, RenderRecord[]>>();
   const globalHashGroups = new Map<string, RenderRecord[]>();
   for (const record of records) {
     const segmentFormat = `${record.segment}|${record.format}`;
@@ -1010,11 +1463,12 @@ async function main(): Promise<void> {
     sameSegmentFormat.push(record);
     segmentFormatGroups.set(segmentFormat, sameSegmentFormat);
 
-    const segmentHashes = segmentHashGroups.get(record.segment) ?? new Map<string, RenderRecord[]>();
-    const sameSegmentHash = segmentHashes.get(record.dHash) ?? [];
-    sameSegmentHash.push(record);
-    segmentHashes.set(record.dHash, sameSegmentHash);
-    segmentHashGroups.set(record.segment, segmentHashes);
+    const segmentFormatHashes =
+      segmentFormatHashGroups.get(segmentFormat) ?? new Map<string, RenderRecord[]>();
+    const sameSegmentFormatHash = segmentFormatHashes.get(record.dHash) ?? [];
+    sameSegmentFormatHash.push(record);
+    segmentFormatHashes.set(record.dHash, sameSegmentFormatHash);
+    segmentFormatHashGroups.set(segmentFormat, segmentFormatHashes);
 
     const globalHash = globalHashGroups.get(record.dHash) ?? [];
     globalHash.push(record);
@@ -1028,12 +1482,12 @@ async function main(): Promise<void> {
         const distance = hamming(groupRecords[i].dHash, groupRecords[j].dHash);
         minSegmentFormatHamming = Math.min(minSegmentFormatHamming, distance);
         if (distance < MIN_SAME_SEGMENT_FORMAT_HAMMING) {
-          failures.push({
-            designKey: groupRecords[i].designKey,
-            format: groupRecords[i].format,
-            code: "dhash-not-distinct",
-            message: `${group}: distância ${distance} < ${MIN_SAME_SEGMENT_FORMAT_HAMMING} entre ${groupRecords[i].designKey} e ${groupRecords[j].designKey}`,
-          });
+          addPairIssue(
+            [groupRecords[i], groupRecords[j]],
+            "full",
+            "dhash-not-distinct",
+            `${group}: distância ${distance} < ${MIN_SAME_SEGMENT_FORMAT_HAMMING} entre ${groupRecords[i].designKey} e ${groupRecords[j].designKey}`,
+          );
         }
       }
     }
@@ -1055,21 +1509,29 @@ async function main(): Promise<void> {
           realisticMinSegmentFormatHamming,
           distance,
         );
+        if (distance < MIN_SAME_SEGMENT_FORMAT_HAMMING) {
+          addPairIssue(
+            [groupRecords[i], groupRecords[j]],
+            "realistic",
+            "realistic-dhash-not-distinct",
+            `${group}: distância realista ${distance} < ${MIN_SAME_SEGMENT_FORMAT_HAMMING} entre ${groupRecords[i].designKey} e ${groupRecords[j].designKey}`,
+          );
+        }
       }
     }
   }
 
-  for (const [segment, hashGroups] of segmentHashGroups) {
+  for (const [segmentFormat, hashGroups] of segmentFormatHashGroups) {
     for (const [hash, owners] of hashGroups) {
       if (owners.length > 1) {
-        failures.push({
-          designKey: owners[0].designKey,
-          format: owners[0].format,
-          code: "dhash-duplicate-within-segment",
-          message: `${segment}: dHash ${hash} repetido em ${owners
+        addPairIssue(
+          owners,
+          "full",
+          "dhash-duplicate-within-segment-format",
+          `${segmentFormat}: dHash ${hash} repetido em ${owners
             .map((owner) => `${owner.designKey}/${owner.format}`)
             .join(", ")}`,
-        });
+        );
       }
     }
   }
@@ -1081,15 +1543,76 @@ async function main(): Promise<void> {
       owners: owners.map((owner) => `${owner.designKey}/${owner.format}`),
     }));
 
+  const legacyBaseline = selectedSegment
+    ? undefined
+    : (() => {
+        const comparison = compareLegacyBaseline(
+          LEGACY_BASELINE_FIXTURE,
+          [...records, ...realisticRecords].map((record) => ({
+            designKey: record.designKey,
+            format: record.format,
+            profile: record.profile,
+            sha256: record.sha256,
+          })),
+        );
+        for (const mismatch of comparison.mismatches) {
+          failures.push({
+            designKey: mismatch.designKey,
+            format: mismatch.format,
+            code: "legacy-baseline-hash-mismatch",
+            message:
+              `${mismatch.profile}: ${mismatch.reason}; esperado ${mismatch.expectedSha256}; ` +
+              `atual ${mismatch.actualSha256 ?? "ausente"}`,
+          });
+        }
+        return {
+          reportSha256: LEGACY_BASELINE_SOURCE_REPORT_SHA256,
+          tupleSha256: LEGACY_BASELINE_TUPLE_SHA256,
+          ...comparison,
+        };
+      })();
+
   const contactSheets: string[] = [];
-  for (const [segment, segmentRecords] of bySegment) {
-    const combinedRecords = [
-      ...segmentRecords,
-      ...(realisticBySegment.get(segment) ?? []),
-    ];
-    const file = await makeContactSheet(segment, combinedRecords);
-    contactSheets.push(file);
+  if (!selectedSegment) {
+    const reviewSegments = DESIGN_SEGMENTS.filter((segment) =>
+      (bySegment.get(segment) ?? []).some((record) =>
+        PHASE_A_DESIGN_FAMILY_IDS.includes(record.family),
+      ),
+    );
+    for (let offset = 0; offset < reviewSegments.length; offset += 3) {
+      const group = reviewSegments.slice(offset, offset + 3);
+      const groupRecords = group.flatMap((segment) => [
+        ...(bySegment.get(segment) ?? []).filter((record) =>
+          PHASE_A_DESIGN_FAMILY_IDS.includes(record.family),
+        ),
+        ...(realisticBySegment.get(segment) ?? []).filter((record) =>
+          PHASE_A_DESIGN_FAMILY_IDS.includes(record.family),
+        ),
+      ]);
+      const groupLabel = group
+        .map((segment) => segment.toLowerCase().replaceAll("_", "-"))
+        .join("-");
+      const file = path.join(
+        REVIEW_PACK_DIR,
+        `lote-a-${String(offset / 3 + 1).padStart(2, "0")}-${groupLabel}.jpg`,
+      );
+      contactSheets.push(await makeContactSheet(groupRecords, file));
+    }
+    if (contactSheets.length > 8) {
+      throw new Error(`Review pack excedeu 8 folhas: ${contactSheets.length}`);
+    }
   }
+
+  const reviewPack = {
+    files: contactSheets.map((sheet) => {
+      const buffer = readFileSync(path.join(ROOT, sheet));
+      return {
+        file: sheet,
+        sha256: createHash("sha256").update(buffer).digest("hex"),
+        bytes: buffer.length,
+      };
+    }),
+  };
 
   const failedDesignKeys = [...new Set(failures.map((failure) => failure.designKey))].sort();
   warnings.sort(
@@ -1111,6 +1634,10 @@ async function main(): Promise<void> {
     generatedAt: new Date().toISOString(),
     qaVersion: QA_REPORT_VERSION,
     scope: selectedSegment ?? "ALL",
+    catalogCandidateSha256: candidateFingerprint,
+    catalogInventorySha256: inventoryFingerprint,
+    renderImplementation,
+    ...(legacyBaseline ? { legacyBaseline } : {}),
     expectedRenders: designs.length * FORMATS.length,
     renders: records.length,
     expectedRealisticRenders: designs.length * FORMATS.length,
@@ -1170,7 +1697,7 @@ async function main(): Promise<void> {
     realisticMaxBytes: Math.max(...realisticRecords.map((record) => record.bytes)),
     realisticTotalBytes: realisticRecords.reduce((sum, record) => sum + record.bytes, 0),
     // Métricas de cobertura: quanto do QA foi realmente exercitado e com
-    // quais portões (gate 10 bits, teto de 400 KiB, 690 renders, 69 stocks).
+    // quais portões (gate 10 bits, teto de 400 KiB, 966 renders, 69 stocks).
     restrictedDesigns: designs.filter((design) =>
       isAdvertisingRestricted(design.segments[0])
     ).length,
@@ -1190,6 +1717,12 @@ async function main(): Promise<void> {
       realisticProfile: realisticRecords.length,
       emptyArea: records.length + realisticRecords.length,
       determinism: records.length,
+      serviceCapacity:
+        designs.filter((design) => PHASE_A_DESIGN_FAMILY_IDS.includes(design.layoutId))
+          .length * FORMATS.length * 9,
+      optionalPhoto:
+        designs.filter((design) => PHASE_A_DESIGN_FAMILY_IDS.includes(design.layoutId))
+          .length * FORMATS.length,
       restrictedGate:
         records.filter((record) => isAdvertisingRestricted(record.segment)).length +
         realisticRecords.filter((record) => isAdvertisingRestricted(record.segment)).length,
@@ -1197,24 +1730,38 @@ async function main(): Promise<void> {
     gates: {
       dHashHamming: MIN_SAME_SEGMENT_FORMAT_HAMMING,
       maxArtBytes: MAX_BYTES,
-      expectedRenders: EXPECTED_RENDER_COUNT,
+      expectedRenders: designs.length * FORMATS.length,
       minStockAssets: 69,
     },
     durationMs: Date.now() - startedAt,
     contactSheets,
+    reviewPack,
+    serviceCapacityDetail,
+    optionalPhotoDetail,
     rendersDetail: records.map(({ buffer: _buffer, ...record }) => record),
     realisticRendersDetail: realisticRecords.map(({ buffer: _buffer, ...record }) => record),
   };
-  writeFileSync(REPORT_FILE, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+  writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`, "utf8");
   writeFileSync(
-    FAILED_FILE,
+    failedFile,
     `${JSON.stringify({ failedDesignKeys, failures }, null, 2)}\n`,
     "utf8"
   );
   if (!selectedSegment) {
+    const reportBytes = readFileSync(reportFile);
     writeFileSync(
-      CONTACT_INDEX,
-      `${JSON.stringify({ generatedAt: report.generatedAt, sheets: contactSheets }, null, 2)}\n`,
+      REVIEW_INDEX,
+      `${JSON.stringify(
+        {
+          generatedAt: report.generatedAt,
+          reportSha256: createHash("sha256").update(reportBytes).digest("hex"),
+          catalogCandidateSha256: report.catalogCandidateSha256,
+          renderImplementationSha256: report.renderImplementation.sha256,
+          files: reviewPack.files,
+        },
+        null,
+        2,
+      )}\n`,
       "utf8"
     );
   }
@@ -1226,8 +1773,8 @@ async function main(): Promise<void> {
       `${realisticMinSegmentFormatHamming}, ` +
       `${Math.round((Date.now() - startedAt) / 1000)}s`
   );
-  console.log(`Relatório: ${path.relative(ROOT, REPORT_FILE)}`);
-  console.log(`Falhas: ${path.relative(ROOT, FAILED_FILE)}`);
+  console.log(`Relatório: ${path.relative(ROOT, reportFile)}`);
+  console.log(`Falhas: ${path.relative(ROOT, failedFile)}`);
   console.log(`Folhas de contato: ${contactSheets.length}`);
   if (failures.length) process.exitCode = 1;
 }
