@@ -2,7 +2,6 @@
 
 import {
   parseEnv,
-  parsePostAiEnv,
   parsePostRenderEnv,
   parseStorageEnv,
 } from "./env";
@@ -171,21 +170,6 @@ describe("parseEnv", () => {
       CLOUDINARY_CLOUD_NAME: "cloud",
       GCS_BUCKET_NAME: "bucket",
       GCS_CREDENTIALS_JSON: "credential-json",
-    });
-  });
-
-  it("valida a ordem e o modelo dos providers de IA", () => {
-    const defaults = parsePostAiEnv({});
-    expect(defaults.GEMINI_MODEL).toBe("gemini-2.0-flash");
-    expect(defaults.AI_PROVIDER_ORDER).toBeUndefined();
-    expect(
-      parsePostAiEnv({
-        AI_PROVIDER_ORDER: "gemini,openai",
-        GEMINI_MODEL: "gemini-custom",
-      }),
-    ).toMatchObject({
-      AI_PROVIDER_ORDER: "gemini,openai",
-      GEMINI_MODEL: "gemini-custom",
     });
   });
 });

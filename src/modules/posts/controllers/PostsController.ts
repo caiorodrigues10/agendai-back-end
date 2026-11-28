@@ -8,26 +8,16 @@ import {
   POST_MODE_MAP,
   createPostSchema,
   updatePostSchema,
-  previewPostQuerySchema,
   listScheduledQuerySchema,
   listPostsQuerySchema,
   schedulePostSchema,
   getConfigQuerySchema,
   saveConfigBodySchema,
   postParamsSchema,
-  generatePostSchema,
   listDesignsQuerySchema,
   designPreviewBodySchema,
+  legacyPostField,
 } from "../schemas/postsSchemas";
-import {
-  buildPostSvg,
-  pngToDataUrl,
-  renderPostSvgToPng,
-} from "../services/postImageService";
-import {
-  generatePostContent,
-  DailyLimitExceededError,
-} from "../services/postAiService";
 import { broadcastPostToClients } from "../services/postBroadcastService";
 import {
   persistPostImage,
@@ -36,10 +26,7 @@ import {
 } from "../services/postImageStorageService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { whatsAppNotConnectedError } from "@/modules/barbershops/utils/shopEvolutionInstance";
-import { defaultPostFormat, listPostTemplates } from "../services/postTemplates";
-import { loadPostStockImage } from "../services/postStockImages";
 import { assertOwnedPostVideo } from "../services/postVideoOwnership";
-import { listPostPalettes } from "../services/postPalettes";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { adaptPostDesign, normalizeLegacyDesignContent } from "../services/legacyPostAdapter";
 import {
@@ -198,10 +185,20 @@ function assertSameBarbershop(
   }
 }
 
-function defaultCtaText(postMode: "queue" | "appointments" | "both"): string {
-  if (postMode === "queue") return "Entrar na fila";
-  if (postMode === "appointments") return "Agendar horário";
-  return "Fila ou agenda";
+/**
+ * Rejeita o payload legado removido com HTTP 400.
+ *
+ * As colunas Prisma continuam existindo para leitura/migração dos posts
+ * antigos, mas `templateKey`, `paletteKey`, `designOptions` e `priceSplit`
+ * não são mais entrada de create/update.
+ */
+function assertNoLegacyPostFields(body: unknown): void {
+  const field = legacyPostField(body);
+  if (!field) return;
+  throw new AppError(
+    `O campo legado "${field}" foi removido; use o editor de Design v3.`,
+    400
+  );
 }
 
 async function assertShopWhatsAppConnected(barbershopId: string): Promise<void> {
@@ -212,28 +209,14 @@ async function assertShopWhatsAppConnected(barbershopId: string): Promise<void> 
   if (!shop?.evolutionInstanceName?.trim()) throw whatsAppNotConnectedError();
 }
 
-/** Carrega o contexto visual do post: salão, serviços top 3 e horário de hoje. */
+/** Carrega o contexto do salão usado na arte (identidade + contato). */
 async function loadPostContext(barbershopId: string) {
   const barbershop = await prisma.barbershop.findUnique({
     where: { id: barbershopId },
     select: { id: true, name: true, logoUrl: true, whatsapp: true, businessSegment: true },
   });
   if (!barbershop) throw new AppError("Barbearia não encontrada", 404);
-
-  const [services, schedule] = await Promise.all([
-    prisma.service.findMany({
-      where: { barbershopId, active: true },
-      select: { name: true, price: true },
-      orderBy: { createdAt: "desc" },
-      take: 3,
-    }),
-    prisma.schedule.findFirst({
-      where: { barbershopId, dayOfWeek: new Date().getDay() },
-      select: { isOpen: true, openTime: true, closeTime: true },
-    }),
-  ]);
-
-  return { barbershop, services, schedule };
+  return { barbershop };
 }
 
 async function loadMediaDataUrl(
@@ -282,10 +265,27 @@ async function loadExternalImageUrl(
   }
 }
 
-function assertPostTemplateKey(templateKey: string): void {
-  if (!listPostTemplates().some(template => template.key === templateKey)) {
-    throw new AppError("Modelo de post não encontrado", 400);
-  }
+/**
+ * Mídia obrigatória dos modelos legados (compatibilidade de leitura).
+ *
+ * O catálogo `postTemplates` foi removido junto com o gerador legado, mas a
+ * exigência histórica de fotos para publicar/agendar posts antigos continua
+ * valendo. Só as 4 chaves que exigiam foto própria entraram aqui:
+ * `antes-depois` (2 fotos), `transformacao`, `profissional-destaque` e
+ * `editorial-minimalista` (1 foto cada). Qualquer outra chave legada — inclusive
+ * `price-split`, que saiu do catálogo — não exige mídia.
+ */
+const LEGACY_REQUIRED_MEDIA: Record<string, 1 | 2> = {
+  "antes-depois": 2,
+  transformacao: 1,
+  "profissional-destaque": 1,
+  "editorial-minimalista": 1,
+};
+
+/** Quantidade de fotos obrigatória para a chave legada gravada no post. */
+function legacyRequiredMedia(templateKey: string | null | undefined): 0 | 1 | 2 {
+  if (!templateKey) return 0;
+  return LEGACY_REQUIRED_MEDIA[templateKey] ?? 0;
 }
 
 type DesignSelection = { key: string; version: number };
@@ -368,42 +368,16 @@ async function assertDesignAllowedForShop(
 }
 
 async function assertRequiredPostMedia(post: { barbershopId: string; templateKey: string; primaryMediaId: string | null; secondaryMediaId: string | null }) {
-  const template = listPostTemplates().find(item => item.key === post.templateKey);
   // Um post antigo pode guardar uma chave que saiu do catálogo (por exemplo,
   // `price-split`). Ele continua publicável/agendável e as mídias vinculadas
   // continuam sendo validadas; a chave legada não pode publicar arte nova.
-  const requiredMedia = template?.requiredMedia ?? 0;
+  const requiredMedia = legacyRequiredMedia(post.templateKey);
   if (requiredMedia > 0 && !post.primaryMediaId) throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
   if (requiredMedia > 1 && !post.secondaryMediaId) throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
   await Promise.all([
     loadMediaDataUrl(post.primaryMediaId, post.barbershopId),
     loadMediaDataUrl(post.secondaryMediaId, post.barbershopId),
   ]);
-}
-
-/**
- * Atualiza `designOptions` sem apagar metadados legados já gravados.
- *
- * O objeto legado pode conter `priceSplit`; ele é preservado para leitura e
- * rollback, mas não existe mais como entrada de criação/edição.
- */
-function mergeDesignOptions(
-  current: unknown,
-  designOptions: { focalX?: number; focalY?: number; overlay?: number } | null | undefined
-): Prisma.InputJsonValue | undefined {
-  const currentObject =
-    typeof current === "object" && current !== null && !Array.isArray(current)
-      ? (current as Record<string, unknown>)
-      : undefined;
-  const nextObject =
-    typeof designOptions === "object" && designOptions !== null
-      ? (designOptions as Record<string, unknown>)
-      : undefined;
-  if (!currentObject && !nextObject) return undefined;
-  return {
-    ...(currentObject ?? {}),
-    ...(nextObject ?? {}),
-  } as Prisma.InputJsonValue;
 }
 
 /** Normaliza texto do dono para o limite canônico do bloco Design v3. */
@@ -425,7 +399,6 @@ function resolveOwnerDesignContent(args: {
   content?: DesignData;
   title?: string | null;
   ctaText?: string | null;
-  designOptions?: { focalX?: number; focalY?: number; overlay?: number } | null;
 }): DesignData | null {
   const source = args.content !== undefined ? args.content : (args.base ?? {});
   const merged: Record<string, unknown> = { ...source };
@@ -447,16 +420,6 @@ function resolveOwnerDesignContent(args: {
       if (cta) merged.cta = cta;
       else delete merged.cta;
     }
-  }
-  if (
-    args.content?.focal === undefined &&
-    typeof args.designOptions?.focalX === "number" &&
-    typeof args.designOptions?.focalY === "number"
-  ) {
-    merged.focal = {
-      x: args.designOptions.focalX / 100,
-      y: args.designOptions.focalY / 100,
-    };
   }
 
   const parsed = designDataSchema.parse(merged);
@@ -519,81 +482,7 @@ async function buildDesignPostImage(
   return `data:${result.mimeType};base64,${result.buffer.toString("base64")}`;
 }
 
-/** Gera a imagem (SVG → PNG → data-URL) com os defaults de título e CTA. */
-async function buildPostImage(
-  barbershopId: string,
-  opts: {
-    title?: string | null;
-    ctaText?: string | null;
-    postMode: "queue" | "appointments" | "both";
-    templateKey?: string;
-    format?: "square" | "portrait" | "story";
-    paletteKey?: string;
-    designOptions?: { focalX?: number; focalY?: number; overlay?: number };
-    primaryMediaId?: string | null;
-    secondaryMediaId?: string | null;
-    /** Prévia em 540/q78 (jpeg) em vez da arte final. */
-    renderPreview?: boolean;
-  }
-) {
-  const templateKey = opts.templateKey ?? "agenda-aberta";
-  assertPostTemplateKey(templateKey);
-  const format = opts.format ?? defaultPostFormat(templateKey);
-  const { barbershop, services, schedule } = await loadPostContext(barbershopId);
-  const title = opts.title ?? "Vem pra cá hoje!";
-  const ctaText = opts.ctaText ?? defaultCtaText(opts.postMode);
-  const [primaryImageUrl, secondaryImageUrl, logoDataUrl] = await Promise.all([
-    loadMediaDataUrl(opts.primaryMediaId, barbershopId),
-    loadMediaDataUrl(opts.secondaryMediaId, barbershopId),
-    // Fetch shop logo URL and convert to data URL for the renderer
-    barbershop.logoUrl
-      ? loadExternalImageUrl(barbershop.logoUrl, {
-          barbershopId,
-          source: "barbershop-logo",
-        })
-      : Promise.resolve(null),
-  ]);
-  const template = listPostTemplates().find(item => item.key === templateKey) as { stockImageKey?: string } | undefined;
-  const stockImageUrl = primaryImageUrl ? null : loadPostStockImage(template?.stockImageKey);
-  const illustrativeBackground = Boolean(stockImageUrl && template?.stockImageKey?.startsWith("promo-"));
-  const svg = buildPostSvg({
-    shopName: barbershop.name,
-    logoUrl: logoDataUrl,
-    services,
-    todaySchedule: schedule,
-    postMode: opts.postMode,
-    ctaText,
-    title,
-    templateKey,
-    format,
-    paletteKey: opts.paletteKey,
-    designOptions: opts.designOptions,
-    primaryImageUrl: primaryImageUrl ?? stockImageUrl,
-    secondaryImageUrl,
-    illustrativeBackground,
-  });
-  return pngToDataUrl(await renderPostSvgToPng(svg));
-}
-
 export class PostsController {
-  async templatePreview(request: FastifyRequest, reply: FastifyReply) {
-    const { key } = request.params as { key: string };
-    if (!listPostTemplates().some(template => template.key === key)) throw new AppError("Modelo não encontrado", 404);
-    const query = previewPostQuerySchema.parse({ ...(request.query as object), templateKey: key });
-    assertSameBarbershop(request.user!, query.barbershopId);
-    return reply.send({
-      success: true,
-      data: { imageUrl: await buildPostImage(query.barbershopId, { ...query, renderPreview: true }) },
-    });
-  }
-  async templates(_request: FastifyRequest, reply: FastifyReply) {
-    return reply.status(200).send({ success: true, data: listPostTemplates() });
-  }
-
-  async palettes(_request: FastifyRequest, reply: FastifyReply) {
-    return reply.status(200).send({ success: true, data: listPostPalettes() });
-  }
-
   /**
    * Catálogo de designs do segmento do salão.
    * O segmento é lido NO SERVIDOR — o cliente não escolhe a lista. ETag
@@ -748,64 +637,21 @@ export class PostsController {
     });
   }
 
-  /** Pré-visualiza a imagem do post sem persistir nada. */
-  async preview(request: FastifyRequest, reply: FastifyReply) {
-    const query = previewPostQuerySchema.parse(request.query);
-    assertSameBarbershop(request.user!, query.barbershopId);
-    assertPostTemplateKey(query.templateKey);
-    const imageUrl = await buildPostImage(query.barbershopId, {
-      postMode: query.postMode,
-      title: query.title,
-      ctaText: query.ctaText,
-      templateKey: query.templateKey,
-      format: query.format,
-      paletteKey: query.paletteKey,
-      primaryMediaId: query.primaryMediaId,
-      secondaryMediaId: query.secondaryMediaId,
-      designOptions: query.designOptions,
-      renderPreview: true,
-    });
-    return reply.status(200).send({ success: true, data: { imageUrl } });
-  }
-
-  /** Gera sugestões de título/CTA via IA (ou templates locais como fallback). */
-  async generate(request: FastifyRequest, reply: FastifyReply) {
-    const body = generatePostSchema.parse(request.body);
-    const user = request.user!;
-
-    assertSameBarbershop(user, body.barbershopId);
-
-    try {
-      const result = await generatePostContent(body);
-      return reply.status(200).send({ success: true, data: result });
-    } catch (err) {
-      if (err instanceof DailyLimitExceededError) {
-        return reply.status(429).send({
-          success: false,
-          code: err.code,
-          message: err.message,
-          retryAfter: err.retryAfter.toISOString(),
-        });
-      }
-      throw err;
-    }
-  }
-
   /**
    * Cria um post. Por padrão nasce como DRAFT — publicação e agendamento
    * têm rotas de ação explícitas. Nunca dispara WhatsApp aqui.
    */
   async create(request: FastifyRequest, reply: FastifyReply) {
     const user = request.user!;
+    assertNoLegacyPostFields(request.body);
     const body = createPostSchema.parse(request.body);
 
     assertSameBarbershop(user, body.barbershopId);
-    if (body.templateKey !== undefined) assertPostTemplateKey(body.templateKey);
     if (body.designVersion !== undefined && body.designKey === undefined) {
       throw new AppError("designKey é obrigatório para informar designVersion", 400);
     }
-    // Todo post novo nasce no Design v3. Payload legado ainda é aceito como
-    // compatibilidade, mas usa a família pública padrão do segmento.
+    // Todo post novo nasce no Design v3: o payload legado não é mais aceito
+    // e a família pública padrão do segmento é usada quando não há designKey.
     const designSelection = body.designKey
       ? resolveDesignSelection(body.designKey, body.designVersion)
       : await resolveDefaultDesignSelection(body.barbershopId);
@@ -814,7 +660,6 @@ export class PostsController {
       content: body.designContent,
       title: body.title,
       ctaText: body.ctaText,
-      designOptions: body.designOptions,
     });
     const effectiveDesignContent = resolvedDesignContent
       ? minimizeDesignData(resolvedDesignContent, designPolicy.advertisingRestricted)
@@ -835,13 +680,11 @@ export class PostsController {
         : ("DRAFT" as const);
 
     if (parsedScheduledFor) await assertRequiredPostMedia({
-      barbershopId: body.barbershopId, templateKey: body.templateKey ?? "agenda-aberta",
+      barbershopId: body.barbershopId, templateKey: "agenda-aberta",
       primaryMediaId: body.primaryMediaId ?? null, secondaryMediaId: body.secondaryMediaId ?? null,
     });
 
-    // Arte: o Design v3 é o único caminho de persistência. O renderer SVG
-    // legado continua disponível apenas nas rotas de preview consumidas pelo
-    // frontend atual.
+    // Arte: o Design v3 é o único caminho de persistência da imagem.
     const effectiveFormat = body.format ?? "portrait";
     const ctx = await loadPostContext(body.barbershopId);
     const [primaryImageUrl, logoDataUrl] = await Promise.all([
@@ -879,18 +722,22 @@ export class PostsController {
           barbershopId: body.barbershopId,
           authorId: user.id,
           type: FEED_TYPE_MAP[body.type],
-          title: body.title ?? "Vem pra cá hoje!",
+          // `title`/`ctaText` guardam o que o dono digitou — nunca um texto
+          // sintético. A leitura pública usa `designContent` como fallback
+          // quando a coluna está vazia.
+          title: body.title ?? null,
           content: body.content,
           imageUrl: art.imageUrl,
           imageAssetName: art.imageAssetName,
           videoUrl: body.videoUrl ?? null,
           status,
           postMode: POST_MODE_MAP[body.postMode],
-          ctaText: body.ctaText ?? defaultCtaText(body.postMode),
-          templateKey: body.templateKey ?? "agenda-aberta",
+          ctaText: body.ctaText ?? null,
+          // Colunas legadas preservadas por compatibilidade de leitura.
+          templateKey: "agenda-aberta",
           format: effectiveFormat.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
-          paletteKey: body.paletteKey ?? "brand",
-          designOptions: mergeDesignOptions(undefined, body.designOptions),
+          paletteKey: "brand",
+          designOptions: Prisma.JsonNull,
           // Design v3: versão imutável + overrides e conteúdo do dono.
           designKey: designSelection.key,
           designVersion: designSelection.version,
@@ -920,6 +767,7 @@ export class PostsController {
    */
   async update(request: FastifyRequest, reply: FastifyReply) {
     const { id } = postParamsSchema.parse(request.params);
+    assertNoLegacyPostFields(request.body);
     const body = updatePostSchema.parse(request.body);
     const user = request.user!;
 
@@ -955,15 +803,6 @@ export class PostsController {
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     assertSameBarbershop(user, existing.barbershopId);
-    // Uma chave legada já persistida pode continuar sendo enviada pelo
-    // frontend antigo. Ela não vira uma entrada nova: apenas posts antigos
-    // podem preservá-la enquanto são migrados para o Design v3.
-    if (
-      body.templateKey !== undefined &&
-      body.templateKey !== existing.templateKey
-    ) {
-      assertPostTemplateKey(body.templateKey);
-    }
     if (
       body.designVersion !== undefined &&
       body.designKey === undefined &&
@@ -977,10 +816,7 @@ export class PostsController {
     const visualChanged =
       body.title !== undefined ||
       body.ctaText !== undefined ||
-      body.templateKey !== undefined ||
       body.format !== undefined ||
-      body.paletteKey !== undefined ||
-      body.designOptions !== undefined ||
       body.designKey !== undefined ||
       body.designVersion !== undefined ||
       body.designOverrides !== undefined ||
@@ -1054,7 +890,6 @@ export class PostsController {
           content: body.designContent,
           title: body.title,
           ctaText: body.ctaText,
-          designOptions: body.designOptions,
         })
       : null;
     const effectiveDesignContent = resolvedDesignContent
@@ -1075,7 +910,7 @@ export class PostsController {
     assertOwnedPostVideo(body.videoUrl, existing.barbershopId);
 
     if (existing.status === "PUBLISHED" || existing.status === "SCHEDULED") await assertRequiredPostMedia({
-      barbershopId: existing.barbershopId, templateKey: body.templateKey ?? existing.templateKey,
+      barbershopId: existing.barbershopId, templateKey: existing.templateKey,
       primaryMediaId: body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
       secondaryMediaId: body.secondaryMediaId !== undefined ? body.secondaryMediaId : existing.secondaryMediaId,
     });
@@ -1137,12 +972,7 @@ export class PostsController {
           ...(body.content !== undefined && { content: body.content }),
           ...(body.videoUrl !== undefined && { videoUrl: body.videoUrl }),
           ...(body.postMode && { postMode: POST_MODE_MAP[body.postMode] }),
-          ...(body.templateKey && { templateKey: body.templateKey }),
           ...(body.format && { format: body.format.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY" }),
-          ...(body.paletteKey && { paletteKey: body.paletteKey }),
-          ...(body.designOptions !== undefined && {
-            designOptions: mergeDesignOptions(existing.designOptions, body.designOptions),
-          }),
           ...(designSelection && (!existing.designKey || body.designKey !== undefined || body.designVersion !== undefined || designIdentityChanged)
             ? {
                 designKey: designSelection.key,

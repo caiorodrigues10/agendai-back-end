@@ -5,6 +5,15 @@
 > allowlist do Design v3 foram encerrados no backend. O modelo especial não
 > faz mais parte do catálogo e o Design v3 está sempre disponível; as linhas
 > históricas de PR abaixo não descrevem o contrato vigente.
+> **Nota de estado (2026-11-28):** o gerador legado de posts foi removido do
+> backend. As 5 rotas legadas (`GET /posts/templates`,
+> `GET /posts/templates/:key/preview`, `GET /posts/palettes`,
+> `GET /posts/preview`, `POST /posts/generate`) respondem **404** e os campos
+> legados `templateKey`, `paletteKey`, `designOptions` e `priceSplit` são
+> recusados com **400** em create/update. **Nenhuma migration** acompanha esta
+> entrega: as colunas legadas permanecem no schema Prisma e as rotas de
+> agendamento (`schedule`, `cancel-schedule`, `GET /posts/scheduled`)
+> permanecem ativas. Ver §10.
 > Escopo original: back `#6` (`feat/post-format-portrait-default`) e `#7` (`feat/share-salon-meta`);
 > front `#2` (`feat/post-grid-4x5-og-cap`) e `#3` (`feat/share-url-salon-route`);
 > ativação do rewrite `/s/*` no host do front; e PR1 de tráfego do backend (§9).
@@ -424,3 +433,71 @@ Regras de rollback:
       sem beacon; o backend pode permanecer ligado sem receber novas coletas.
 - [ ] Registrar horário, motivo, commit/versão e evidência do relatório em cada
       rollback.
+
+---
+
+## 10. Remoção do gerador legado de posts (2026-11-28)
+
+> Seção nova, independente das seções históricas acima. Não há migration, não
+> há mudança de schema e não há backfill.
+
+### 10.1 Gates antes do deploy
+
+- [ ] Contrato OpenAPI revisado: `npm run contract:openapi:update` (o golden
+      perde as 5 rotas legadas e o schema `designOptions` do body).
+- [ ] `npm run typecheck`, `npm run typecheck:design`, `npm run test:unit`,
+      `npm run test:integration`, `npm run build`, `npm run architecture:check`,
+      `npm run docs:check` e `git diff --check` verdes.
+- [ ] Frontend Design v3 **já implantado** antes do backend: a auditoria
+      textual confirmou que o frontend não chama as 5 rotas legadas nem envia
+      `templateKey`, `paletteKey`, `designOptions` ou `priceSplit`.
+- [ ] `npx prisma migrate status` continua "up to date": a entrega **não**
+      adiciona migration e **não** remove coluna.
+- [ ] Sem segredo novo em painel/repo. As envs de IA de posts
+      (`AI_PROVIDER_ORDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
+      `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`,
+      `DEEPSEEK_API_KEY`) podem ser **removidas do painel** depois do deploy —
+      a API não as lê mais. `OPENAI_API_KEY` continua válida para o spike de OCR.
+
+### 10.2 Smoke pós-deploy
+
+  ```bash
+  # 404: rotas legadas removidas
+  for r in "/api/posts/templates" "/api/posts/palettes" "/api/posts/preview"; do
+    curl -s -o /dev/null -w "%{http_code} $r\n" -H "Authorization: Bearer $TOKEN" "https://<API>$r"
+  done
+  curl -s -o /dev/null -w "%{http_code} /api/posts/templates/agenda-aberta/preview\n" \
+    -H "Authorization: Bearer $TOKEN" "https://<API>/api/posts/templates/agenda-aberta/preview"
+  curl -s -o /dev/null -w "%{http_code} POST /api/posts/generate\n" -X POST \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{}' "https://<API>/api/posts/generate"
+
+  # 400: campo legado recusado (não persistido)
+  curl -s -X POST "https://<API>/api/posts" \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d "{\"barbershopId\":\"$SHOP\",\"type\":\"announcement\",\"templateKey\":\"agenda-aberta\"}" \
+    | head -c 200   # success:false + mensagem citando "templateKey"
+
+  # 200/201: caminho Design v3 continua funcionando
+  curl -s -o /dev/null -w "%{http_code} GET /api/posts/designs\n" \
+    -H "Authorization: Bearer $TOKEN" "https://<API>/api/posts/designs?barbershopId=$SHOP"
+  ```
+
+- [ ] Criar um post pelo editor v3 e confirmar que a arte é persistida com
+      `designKey`/`designVersion` e que `title`/`ctaText` ficam vazios quando o
+      dono não os preencheu (o feed público deriva de `designContent`).
+- [ ] Agendamento continua disponível: `POST /api/posts/:id/schedule`,
+      `POST /api/posts/:id/cancel-schedule` e `GET /api/posts/scheduled`
+      respondem como antes.
+- [ ] Nenhum erro 5xx novo no log de boot; o pool de render sobe só com o job
+      v2 (Design v3).
+
+### 10.3 Rollback
+
+- [ ] **Reverter o deploy do backend** (release anterior) é suficiente: não há
+      migration nem dado gravado por esta entrega que impeça o revert.
+- [ ] Se o frontend precisar do backend antigo, o caminho é reverter o
+      **frontend** para a versão anterior — mas isso reabre o editor legado,
+      que é justamente o que a entrega fecha. Preferir forward-fix.
+- [ ] **Nunca** rodar `prisma migrate down`/`db push` para "voltar" as colunas
+      legadas: elas nunca saíram do schema.

@@ -543,6 +543,61 @@ describe("entrada do modelo especial removido (HTTP)", () => {
     expect(response.statusCode).toBe(400);
     expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
+
+  it.each(["templateKey", "paletteKey", "designOptions", "priceSplit"])(
+    "POST /api/posts rejeita o campo legado %s com 400 explícito",
+    async (field) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/posts",
+        payload: {
+          barbershopId: SHOP_ID,
+          type: "announcement",
+          [field]: field === "priceSplit" ? { items: [] } : "agenda-aberta",
+        },
+      });
+
+      expect(response.statusCode, response.body).toBe(400);
+      expect(response.json()).toMatchObject({
+        success: false,
+        message: expect.stringContaining(field),
+      });
+      expect(mockFeedPostCreate).not.toHaveBeenCalled();
+      expect(mockRenderDesign).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["templateKey", "paletteKey", "designOptions", "priceSplit"])(
+    "PATCH /api/posts/:id rejeita o campo legado %s com 400 explícito",
+    async (field) => {
+      const response = await app.inject({
+        method: "PATCH",
+        url: `/api/posts/${POST_ID}`,
+        payload: { [field]: field === "priceSplit" ? { items: [] } : "agenda-aberta" },
+      });
+
+      expect(response.statusCode, response.body).toBe(400);
+      expect(response.json()).toMatchObject({
+        success: false,
+        message: expect.stringContaining(field),
+      });
+      expect(mockFeedPostFindUnique).not.toHaveBeenCalled();
+      expect(mockFeedPostUpdate).not.toHaveBeenCalled();
+      expect(mockRenderDesign).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { method: "GET", url: "/api/posts/templates" },
+    { method: "GET", url: "/api/posts/palettes" },
+    { method: "GET", url: "/api/posts/templates/agenda-aberta/preview" },
+    { method: "GET", url: "/api/posts/preview" },
+    { method: "POST", url: "/api/posts/generate" },
+  ])("a rota legada $method $url não existe mais", async ({ method, url }) => {
+    const response = await app.inject({ method: method as "GET", url });
+
+    expect(response.statusCode).toBe(404);
+  });
 });
 
 describe("designOverrides.style — ainda não publicado", () => {

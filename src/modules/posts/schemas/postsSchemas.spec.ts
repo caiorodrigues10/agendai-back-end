@@ -1,8 +1,8 @@
 /// <reference types="vitest/globals" />
 import {
   createPostSchema,
-  previewPostQuerySchema,
   updatePostSchema,
+  LEGACY_POST_FIELDS,
 } from "./postsSchemas";
 
 const BARBERSHOP_ID = "00000000-0000-0000-0000-000000000001";
@@ -35,23 +35,38 @@ describe("postsSchemas — Design v3 sempre disponível", () => {
     expect(body.designContent).toEqual({ headline: "Novo texto" });
   });
 
-  it("não expõe mais a lista price-split como entrada de create/update/preview", () => {
-    const create = createPostSchema.parse({
+  it("rejeita estritamente os campos legados em create", () => {
+    for (const field of LEGACY_POST_FIELDS) {
+      expect(() =>
+        createPostSchema.parse({
+          barbershopId: BARBERSHOP_ID,
+          type: "announcement",
+          [field]: field === "priceSplit" ? { items: [] } : "agenda-aberta",
+        }),
+      ).toThrow();
+    }
+  });
+
+  it("rejeita estritamente os campos legados em update", () => {
+    for (const field of LEGACY_POST_FIELDS) {
+      expect(() =>
+        updatePostSchema.parse({
+          [field]: field === "priceSplit" ? { items: [] } : "brand",
+        }),
+      ).toThrow();
+    }
+  });
+
+  it("aceita a ausência dos campos legados", () => {
+    const body = createPostSchema.parse({
       barbershopId: BARBERSHOP_ID,
       type: "announcement",
-      priceSplit: { items: [{ name: "Corte", price: 45 }] },
-    });
-    const update = updatePostSchema.parse({
-      priceSplit: { items: [{ name: "Corte", price: 45 }] },
-    });
-    const preview = previewPostQuerySchema.parse({
-      barbershopId: BARBERSHOP_ID,
-      priceSplit: JSON.stringify({ items: [{ name: "Corte", price: 45 }] }),
     });
 
-    expect(create).not.toHaveProperty("priceSplit");
-    expect(update).not.toHaveProperty("priceSplit");
-    expect(preview).not.toHaveProperty("priceSplit");
+    expect(body).not.toHaveProperty("templateKey");
+    expect(body).not.toHaveProperty("paletteKey");
+    expect(body).not.toHaveProperty("designOptions");
+    expect(body).not.toHaveProperty("priceSplit");
   });
 
   it("rejeita conteúdo Design v3 fora do contrato", () => {

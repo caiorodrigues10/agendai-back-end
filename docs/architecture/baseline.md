@@ -5,7 +5,49 @@
 > Comando: `npm run architecture:check` (dependency-cruiser 18.7.2, config
 > `.dependency-cruiser.cjs`).
 
-## 0. Atualização de 2026-11-27 — ativação permanente do Design v3
+## 0. Atualização de 2026-11-28 — remoção do gerador legado de posts
+
+A remoção física do gerador legado (rotas, renderer SVG v1, catálogo de
+templates/paletas, IA de posts e assets exclusivos) foi remedida com o mesmo
+comando e configuração. Resultado: **1.637 módulos, 5.248 dependências, 113
+avisos e 0 erros**. O delta em relação à medição anterior (1.646 módulos /
+5.274 dependências) são os 9 módulos removidos (serviços, specs e script
+exclusivos do gerador legado) e as 26 arestas que eles carregavam. **Nenhuma
+regra nova de arquitetura foi adicionada e nenhum ciclo foi criado** — a
+contagem de avisos permanece idêntica à Fase 0.
+
+Escopo arquitetural da entrega:
+
+- `PostsController` continua sendo uma borda com acesso direto ao Prisma e,
+  portanto, mantém uma violação `no-prisma-runtime-in-controllers` já
+  contabilizada no baseline;
+- o `services/legacyPostAdapter.ts` **permanece**: é a única leitura/normalize
+  das colunas legadas (`templateKey`, `paletteKey`, `designOptions`,
+  `title`/`ctaText`) e não importa infraestrutura de persistência;
+- o auto-post em `shared/infra/cron/postPublisher.cron.ts` continua
+  dependendo do motor `_design`/`_engine`, que permanece no mesmo grafo de
+  runtime;
+- **removidos** por não terem consumidor vivo: `postTemplates.ts`,
+  `postPalettes.ts`, `postImageService.ts`, `postSvgRenderer.ts`,
+  `postAiService.ts`, o job v1 do pool de render (SVG → PNG) e o script
+  `scripts/preview-post-editorial.ts`;
+- **removidos** os assets exclusivos do gerador legado: 18 PNGs de
+  `src/modules/posts/assets/`, 18 JPGs da raiz de
+  `src/modules/posts/templates/assets/stocks/` e a fonte `OpenSans-Bold.ttf`;
+  o conjunto canônico `stocks/gen/` (69 JPEG) e `stocks/_legacy/` (baseline do
+  gate antimosaico) permanecem;
+- **mantido por compatibilidade**: as colunas Prisma `templateKey`,
+  `paletteKey` e `designOptions` (sem migration `DROP`, sem backfill
+  destrutivo) e as rotas de agendamento (`schedule`, `cancel-schedule`,
+  `GET /posts/scheduled`), que são outro domínio;
+- as 5 rotas legadas (`GET /posts/templates`, `GET /posts/templates/:key/preview`,
+  `GET /posts/palettes`, `GET /posts/preview`, `POST /posts/generate`) foram
+  removidas do registro do Fastify e agora respondem **404**.
+
+O gate continua verde: as violações restantes são warnings preexistentes e as
+regras `clean-architecture-*` permanecem com 0 erros.
+
+## 0.1 Atualização de 2026-11-27 — ativação permanente do Design v3
 
 A entrega de remoção do rollout legacy foi remedida com o mesmo comando e
 configuração. Resultado: **1.646 módulos, 5.274 dependências, 113 avisos e

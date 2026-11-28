@@ -14,7 +14,7 @@
 | Galeria de demonstração | `emailGallery.routes.ts` (badge + rodapé, via constante) |
 | Cobranças/assinaturas (novas) | `SubscribeUseCase`, `ChargeTrialEndedSubscriptionsUseCase`, `handleSubscriptionPaymentWebhook` (fallback `Assinatura Agenda Já`), `scripts/sim-abacate-seed-payment.ts`, specs (Asaas/refunds/subscribe) |
 | WhatsApp/mensagens | `queueCapacityAlert`, `referralService`, `whatsappAiUseCases` (2 mensagens canned) |
-| Posts | `postImageService.ts` (wordmark desenhada no SVG + comentário), `postPalettes.ts` (`Marca Agenda Já`), `postImageService.spec.ts` |
+| Posts | `postImageService.ts` (wordmark desenhada no SVG + comentário), `postPalettes.ts` (`Marca Agenda Já`), `postImageService.spec.ts` — **removidos em 2026-11-28** junto com o gerador legado; o Design v3 não desenha wordmark em SVG |
 | API/docs | `swagger.ts` (`Agenda Já API`), `README.md`, `AGENTS.md`, `copilot-instructions`, `GCS_SETUP`, `CLOUDINARY_SETUP`, `PENTEST_LOCAL`, `docs/agents` (só se houver marca), `system-docs` (exceto histórico) |
 | Cadastro/demo | `InviteTeamMemberUseCase`/`ResendInvitationUseCase` (fallback), `SubmitContactMessageUseCase`, `prisma/seed.ts` + `prisma/demo/crm_demo.sql` (`Agenda Já CRM Demo` — consistentes entre si; **não executados**) |
 | Infra/config | `.env.example` (cabeçalho + exemplo), `docker-entrypoint.sh` (log), `deploy.sh`, `create-service-account.sh` (display name de **novas** SA), `monitor-routes.js` |

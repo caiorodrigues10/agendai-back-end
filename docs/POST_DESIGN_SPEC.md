@@ -4,7 +4,10 @@
 > hardening do backend** (integração do editor, minimização de conteúdo
 > restrito e proteção SSRF/preview). Em 2026-11-27 o Design v3 foi ativado
 > permanentemente no backend: não há flag global, allowlist de salão nem
-> estado "feature desligada". Este documento descreve o contrato atual, o
+> estado "feature desligada". Em 2026-11-28 o **gerador legado foi removido
+> fisicamente**: rotas, renderer SVG v1, catálogo de templates/paletas, IA de
+> posts e assets exclusivos saíram do runtime; as colunas legadas continuam no
+> schema para leitura/migração. Este documento descreve o contrato atual, o
 > catálogo aditivo de 322 designs, o gate de publicidade, a persistência, os
 > assets estáticos e o QA automatizado.
 
@@ -314,6 +317,13 @@ falha se o preflight encontrar falta/divergência de asset ou se uma família co
 tratamento de foto terminar sem a camada JPEG, portanto a degradação silenciosa
 do stock não é aceita como QA verde.
 
+O registro canônico das 69 chaves vive em
+`src/modules/posts/templates/_engine/stocks.ts` e é a **única allowlist** do
+motor: `designStockFileNames()` devolve `null` para qualquer chave fora do
+registro e `loadStockBytes()` então recusa com `PhotoError`. O motor nunca
+resolve um arquivo arbitrário em disco — a raiz de `stocks/` (18 JPGs legados)
+não é mais procurada.
+
 ### 6.2 Licença e atribuição
 
 - As artes do conjunto curado são do projeto e sua redistribuição é regida
@@ -410,12 +420,56 @@ middlewares existentes de autenticação, permissão, assinatura e RLS.
 | `GET /posts/designs?barbershopId=` | Segmento lido no servidor; lista designs `active` permitidos para o segmento; ETag SHA-256, `Cache-Control: private, no-cache` e suporte a `If-None-Match`/304 |
 | `GET /posts/design-thumbnails/:file` | Miniatura estática pública, sem `?barbershopId=`, JPEG, ETag do hash, 304 condicional e `Cache-Control: public, max-age=31536000, immutable`; somente designs `active` |
 | `POST /posts/designs/preview` | Body `.strict()` com `barbershopId`, `designKey`, `designVersion?`, `format?`, `overrides?` e `data?`; JPEG de 540 px, warnings e suggestions |
-| `POST /posts` | Toda arte nova é persistida pelo Design v3; `designKey?` ausente usa a família `active` padrão do segmento; campos legados de compatibilidade ainda podem ser enviados, mas não escolhem o motor |
-| `PATCH /posts/:id` | Alteração visual usa o design salvo ou, em post legado, a família `active` padrão; sem alteração visual não toca nas colunas de design |
+| `POST /posts` | Toda arte nova é persistida pelo Design v3; `designKey?` ausente usa a família `active` padrão do segmento; os campos legados `templateKey`, `paletteKey`, `designOptions` e `priceSplit` são **recusados com 400** |
+| `PATCH /posts/:id` | Alteração visual usa o design salvo ou, em post legado, a família `active` padrão; sem alteração visual não toca nas colunas de design; os mesmos 4 campos legados são **recusados com 400** |
 
 As rotas de design estão registradas no OpenAPI e no golden
 `src/tests/contract/openapi.golden.json`. A validação Zod continua sendo a
 fonte de erro 400 da aplicação; o schema Fastify documenta o mesmo contrato.
+
+### 10.0 Rotas e código legado removidos (2026-11-28)
+
+As cinco rotas do gerador legado saíram do registro do Fastify e respondem
+**404**:
+
+| Rota removida | Substituída por |
+|---|---|
+| `GET /posts/templates` | `GET /posts/designs` |
+| `GET /posts/templates/:key/preview` | `POST /posts/designs/preview` |
+| `GET /posts/palettes` | `GET /posts/designs` (paletas por segmento no catálogo) |
+| `GET /posts/preview` | `POST /posts/designs/preview` |
+| `POST /posts/generate` | `POST /posts` (materializa a arte final) |
+
+Removidos junto, por não terem consumidor vivo: `postTemplates.ts`,
+`postPalettes.ts`, `postImageService.ts`, `postSvgRenderer.ts`,
+`postAiService.ts`, o job v1 do pool de render (SVG → PNG), a fonte
+`OpenSans-Bold.ttf`, os 18 PNGs de `src/modules/posts/assets/` e os 18 JPGs da
+raiz de `templates/assets/stocks/`. O conjunto canônico `stocks/gen/` (69
+JPEG) e `stocks/_legacy/` (baseline do gate antimosaico) permanecem. As rotas
+de agendamento (`schedule`, `cancel-schedule`, `GET /posts/scheduled`) são outro
+domínio e **permanecem**.
+
+A rejeição dos campos legados acontece em três camadas, todas com **400**:
+
+1. hook `preValidation` `rejectLegacyPostFields` em `posts.routes.ts`, antes do
+   AJV (para o campo não ser descartado em silêncio pelo
+   `additionalProperties: false`);
+2. `AppError` 400 no controller (`assertNoLegacyPostFields`), antes do Zod;
+3. `z.never().optional()` nos schemas Zod de create/update, para que a
+   rejeição valha também fora do HTTP.
+
+Os campos recusados são `templateKey`, `paletteKey`, `designOptions` e
+`priceSplit` — no corpo, na query e no `data` da prévia. Dados já gravados
+nesses campos permanecem nas linhas antigas para leitura e rollback; a visão
+Design v3 converte `items[]` em `designContent.services[]` e nunca executa um
+backfill destrutivo.
+
+Novos posts gravam `templateKey: "agenda-aberta"`, `paletteKey: "brand"` e
+`designOptions: Prisma.JsonNull` (valores compatíveis), mas **não aceitam
+entradas legadas do cliente**. `title`/`ctaText` são gravados exatamente como o
+dono enviou (`null` quando ausentes): a leitura pública deriva o fallback
+somente-leitura de `designContent.headline`/`designContent.cta` quando as
+colunas estão vazias.
 
 O contrato especial `priceSplit` não é mais aceito em create, update ou
 prévia. As rotas rejeitam o campo com **400** antes que o AJV possa descartá-lo
@@ -442,18 +496,21 @@ a partir de `title`, `ctaText`, foco e `designOptions.priceSplit`. A adaptação
 é somente de leitura. Quando o dono salva pelo editor novo, chave, versão e
 conteúdo são persistidos pelo caminho normal do Design v3.
 
-Uma chave legada removida, como `price-split`, pode ser repetida no update
-apenas quando já é a chave persistida daquele post; ela não cria uma nova
-entrada nem pode ser usada em create. Os demais campos legados
-(`templateKey`, `format`, `paletteKey`, `designOptions`) continuam aceitos
-temporariamente porque o frontend real ainda possui ramos de compatibilidade.
-As colunas antigas são preservadas; somente a arte persistida passa a ser
-Design v3.
+Uma chave legada removida, como `price-split`, **não** pode ser reenviada pelo
+cliente: `templateKey`, `paletteKey`, `designOptions` e `priceSplit` são
+recusados com 400 em create e em update (ver §10.0). As colunas antigas
+(`templateKey`, `format`, `paletteKey`, `designOptions`) permanecem no schema
+Prisma, sem migration, e a leitura as normaliza para a visão Design v3.
 
-Durante essa transição, `GET /posts/preview` ainda devolve a prévia SVG
-legada porque é consumido pelo ramo legado do frontend, enquanto create/update
-materializam a arte final pelo Design v3. A leva frontend coordenada deve
-eliminar essa diferença visual temporária.
+Durante a publicação de posts antigos, a exigência histórica de mídia do modelo
+legado sobrevive sem o catálogo, via mapa mínimo `LEGACY_REQUIRED_MEDIA`:
+`antes-depois` exige 2 fotos, `transformacao`, `profissional-destaque` e
+`editorial-minimalista` exigem 1, e qualquer outra chave (inclusive
+`price-split`) não exige mídia. O mapa se aplica apenas na publicação de posts
+legados; posts novos (Design v3) seguem o catálogo vigente.
+
+O preview SVG legado não existe mais: `GET /posts/preview` responde 404 e a
+prévia do editor v3 vem de `POST /posts/designs/preview`.
 
 A logo do salão fora da allowlist de hosts ou falha de carga **nunca derruba
 o post**: o render degrada para o monograma e um `logger.warn` estruturado
@@ -499,7 +556,14 @@ são apenas parâmetros operacionais, validados pelos schemas centrais de
 |---|---|---|
 | Render | `POST_RENDER_WORKERS`, `POST_RENDER_TIMEOUT_MS`, `POST_RENDER_WARM` | Pool entre 1 e 16 workers, timeout entre 1.000 e 120.000 ms e warm-up `0`/`1` |
 | Storage | `CLOUDINARY_*`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `GCS_KEY_FILE_PATH`, `GCS_CREDENTIALS_JSON`, `GCS_PUBLIC_BASE_URL` | Credenciais opcionais; ADC/Workload Identity, arquivo ou JSON inline são aceitos |
-| IA de posts | `AI_PROVIDER_ORDER`, `GEMINI_API_KEY`, `GEMINI_MODEL` e chaves dos fallbacks | Providers e chaves são opcionais; ausência mantém o fallback local |
+
+Não há env de IA de posts: o gerador de sugestões por IA foi removido com o
+restante do gerador legado. `AI_PROVIDER_ORDER`, `GEMINI_API_KEY`,
+`GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY` e
+`DEEPSEEK_API_KEY` saíram de `src/config/env.ts` e de `.env.example`.
+`OPENAI_API_KEY` permanece documentada **apenas** para o spike de OCR
+(`spikes/ocr-benchmark`), que lê a variável direto do `process.env`; a API e o
+worker não a leem.
 
 Os schemas nunca imprimem nem registram valores. `.env.example` espelha os
 nomes aceitos e não contém credenciais reais.
@@ -538,6 +602,12 @@ ocorre na leitura; a persistência em Design v3 acontece quando o dono salva
 pelo editor novo. O auto-post de abertura também renderiza pelo Design v3 e
 persiste `designKey`, `designVersion` e `designContent` já minimizados pela
 política de publicidade.
+
+O auto-post é **factual**: publica apenas o horário de abertura do dia
+(`Hoje abrimos às HH:MM.`) e o nome do salão. Não há CTA, promoção, validade,
+preço ou serviço no conteúdo — o cron não inventa conteúdo comercial. Em
+`LAW_FIRM` (e em qualquer segmento com `advertisingRestricted`), o conteúdo
+persistido e renderizado também não contém preço, promoção, validade nem CTA.
 
 ## 12. Catálogo gerado
 
@@ -815,13 +885,13 @@ seja conhecido.
 | `_design/contentPolicy.spec.ts` | Minimização `LAW_FIRM`: promo/validade removidos, serviços só nome/ícone, parse fail-closed |
 | `_design/contrast.spec.ts` | Escala de scrim (teto 0,8), focal vertical/horizontal, mapeamento zona↔recorte e null sem foto |
 | `_design/renderDesign.e2e.spec.ts` | 3 famílias × BARBERSHOP × 3 formatos, dimensões, bytes, MIME, hashes, cache key e preview 540; pipeline oficial de `LAW_FIRM` remove preço/promoção/validade e preserva o nome da área |
-| `controllers/PostsController.spec.ts` | Compatibilidade de posts antigos: listagem normalizada, criação/prévia do modelo especial recusadas, persistência de campos legados, publicação e agendamento de post antigo `price-split` sem rerenderizar, ações e deleção |
+| `controllers/PostsController.spec.ts` | Compatibilidade de posts antigos: listagem normalizada, rejeição 400 dos 4 campos legados em create/update, publicação com a exigência histórica de mídia do modelo legado, agendamento de post antigo `price-split` sem rerenderizar, ações e deleção |
 | `controllers/postsDesignV3.spec.ts` | Disponibilidade permanente, catálogo/ETag, R1, preview, create/update, `designContent`, normalização de post legado, fallback apenas para design salvo ausente, minimização em update, chave/versão, gate e thumbnail público/immutable/304 |
 | `services/legacyPostAdapter.spec.ts` | Mapeamento read-only de campos legados, precedência do conteúdo Design v3, truncamento, publicidade restrita, degradação sem segmento e fallback de leitura para identidade salva ausente |
-| `shared/infra/http/routes/postsDesignV3.routes.spec.ts` | Rotas reais: catálogo público de `LAW_FIRM` omite `law-firm-poster-promo` e `law-firm-vale-presente`; os 5 kinds de promoção em prévia (200 + campo no renderer), criação (201 + `designContent` persistido) e atualização (200 + persistido); cada kind inválido → 400 sem renderer/persistência; entrada `priceSplit` removida → 400 sem persistência; `background` por variante válido → 200 e malformado → 400; a prévia entrega o conteúdo comercial original com `advertisingRestricted=true` |
+| `shared/infra/http/routes/postsDesignV3.routes.spec.ts` | Rotas reais: catálogo público de `LAW_FIRM` omite `law-firm-poster-promo` e `law-firm-vale-presente`; os 5 kinds de promoção em prévia (200 + campo no renderer), criação (201 + `designContent` persistido) e atualização (200 + persistido); cada kind inválido → 400 sem renderer/persistência; entrada `priceSplit` removida → 400 sem persistência; `background` por variante válido → 200 e malformado → 400; a prévia entrega o conteúdo comercial original com `advertisingRestricted=true`; as 5 rotas legadas → 404 |
 | `services/designThumbnails.spec.ts` | 322 entradas, existência, dimensões, bytes e SHA-256 das miniaturas |
-| `_engine/image.spec.ts` | Carga/processamento do fallback local em `stocks/gen`, allowlist/Cloudinary e bloqueio HTTP/loopback/data-URI |
-| `services/postStockImages.spec.ts` | 69 chaves/variantes físicas, manifesto, JPEG 1080 × 1350 e hashes únicos |
+| `_engine/image.spec.ts` | Carga/processamento do fallback local em `stocks/gen`, allowlist/Cloudinary e bloqueio HTTP/loopback/data-URI; stock fora do registro canônico é recusado |
+| `_engine/stocks.spec.ts` | 69 chaves/variantes físicas, manifesto, JPEG 1080 × 1350 e hashes únicos; allowlist canônica do motor |
 | `shared/services/secureImageLoader.spec.ts` | SSRF: IPv4/IPv6 privados, metadata, redirect, 5 MB, magic bytes, deadline de body/decode |
 | `services/postBroadcastService.spec.ts` | Broadcast sem `fetch` global: só `loadSecureExternalImage` e URL `https:` |
 | `scripts/posts/qa-policy.spec.ts` | QA confiável só com 966 renders completos + 966 realistas, versão 5, inventário/fingerprints exatos, baseline legado de 1.380 hashes, gate dHash 10 bits nos dois perfis, SHA único, arte ≤400 KiB, mosaico e referências/área vazia calibrados, `warnings[]` estruturados (fail-closed) |

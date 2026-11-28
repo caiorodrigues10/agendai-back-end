@@ -67,7 +67,7 @@ Legenda: **OPEN** ainda bloqueia; **FIXED** conferido no código desta entrega; 
 | — | WhatsApp quota por loja | FIXED | Redis `wa:quota:{instance}:{day}` (default 200). |
 | — | `POST /analytics/activation` auth | FIXED | `authenticate` + OWNER/MASTER + shop match. |
 | — | Dismiss recomendações 404 | FIXED | Tabela `dismissed_recommendations`. |
-| — | `postAiService` extra | FIXED | Sanitiza control chars e limita 500. |
+| — | `postAiService` extra | FIXED (serviço removido) | Sanitiza control chars e limita 500 — o gerador de IA de posts foi removido em 2026-11-28; a finding deixa de existir. |
 | — | OTP portal RL | FIXED | 5 req / 8 verify por 10 min por IP. |
 | — | Loyalty/deposits sem tx | FIXED | `$transaction` + FOR UPDATE no depósito. |
 

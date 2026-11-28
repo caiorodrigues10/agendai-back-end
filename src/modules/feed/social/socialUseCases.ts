@@ -1,15 +1,23 @@
 import { AppError } from "@/shared/errors/AppError";
+import { resolvePublicPostText } from "../publicPostText";
 import { SocialRepository, type PublicPostRow, type CommentRow } from "./socialRepository";
 
 export type SocialActor = { id: string; role: string; barbershopId?: string };
 
 export function toPublicPost(post: PublicPostRow) {
+  // A coluna legada tem precedência; `designContent` é o fallback quando ela
+  // está vazia (leitura somente-leitura, nada é gravado de volta).
+  const text = resolvePublicPostText({
+    title: post.title,
+    ctaText: post.ctaText,
+    designContent: post.designContent,
+  });
   return {
     id: post.id, barbershopId: post.barbershopId, type: post.type.toLowerCase(),
-    title: post.title ?? undefined, content: post.content, imageUrl: post.imageUrl ?? undefined,
+    title: text.title, content: post.content, imageUrl: post.imageUrl ?? undefined,
     videoUrl: post.videoUrl ?? undefined, likes: post.likes, createdAt: post.createdAt.getTime(),
     publishedAt: post.publishedAt?.getTime(), status: "published", format: post.format.toLowerCase(),
-    postMode: post.postMode.toLowerCase(), ctaText: post.ctaText,
+    postMode: post.postMode.toLowerCase(), ctaText: text.ctaText,
     authorName: post.author?.name ?? "Equipe", shopName: post.barbershop.name,
     shopLogoUrl: post.barbershop.logoUrl ?? undefined, commentsCount: post._count.comments,
   };

@@ -148,15 +148,9 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
         continue;
       }
 
-      const services = await prisma.service.findMany({
-        where: { barbershopId: shop.id, active: true },
-        select: { name: true, price: true },
-        orderBy: { createdAt: "desc" },
-        take: 3,
-      });
-
-      const title = `Abrimos às ${schedule.openTime}! Vem pra cá!`;
-      const ctaText = "Entrar na fila";
+      // Auto-post factual: só o horário de abertura do dia. Nada de CTA,
+      // promoção, validade ou preço — o conteúdo não é inventado pelo cron.
+      const title = `Hoje abrimos às ${schedule.openTime}.`;
       const segment = shop.businessSegment as DesignSegment;
       const advertisingRestricted = isAdvertisingRestricted(shop.businessSegment);
       const design = defaultDesignForSegment(segment, { advertisingRestricted });
@@ -167,13 +161,8 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
         {
           businessName: shop.name,
           headline: title,
-          cta: ctaText,
           whatsapp: shop.whatsapp || null,
           logoUrl: shop.logoUrl || null,
-          services: services.map((service) => ({
-            name: service.name,
-            price: service.price,
-          })),
         },
         advertisingRestricted,
       );
@@ -203,7 +192,9 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
             imageAssetName: art.imageAssetName,
             status: "PUBLISHED",
             postMode: "BOTH",
-            ctaText,
+            // Sem CTA: o auto-post informa o horário de abertura, não convida
+            // a comprar/entrar na fila.
+            ctaText: null,
             templateKey: "agenda-aberta",
             format: "PORTRAIT",
             paletteKey: "brand",

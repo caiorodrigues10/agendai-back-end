@@ -47,6 +47,24 @@ describe("public salon social HTTP contracts", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toMatchObject({ id: postId, shopName: "Salão", format: "story" });
   });
+  it("carries title and ctaText from the legacy columns", async () => {
+    const response = await app.inject({ method: "GET", url: `/api/salons/${salonId}/posts/${postId}` });
+    expect(response.json().data).toMatchObject({ title: "Post", ctaText: "Agendar" });
+  });
+  it("falls back to designContent when the legacy columns are empty", async () => {
+    mock.getPost.mockResolvedValue({
+      ...source,
+      title: null,
+      ctaText: null,
+      designContent: { headline: "Corte e barba", cta: "Fila ou agenda" },
+    });
+    try {
+      const response = await app.inject({ method: "GET", url: `/api/salons/${salonId}/posts/${postId}` });
+      expect(response.json().data).toMatchObject({ title: "Corte e barba", ctaText: "Fila ou agenda" });
+    } finally {
+      mock.getPost.mockResolvedValue(source);
+    }
+  });
   it("returns paginated comments in the frontend contract", async () => {
     const response = await app.inject({ method: "GET", url: `/api/salons/${salonId}/posts/${postId}/comments` });
     expect(response.json()).toMatchObject({ success: true, data: [], meta: { page: 1, limit: 20, total: 0 } });

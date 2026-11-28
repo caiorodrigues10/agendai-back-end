@@ -8,9 +8,10 @@ import { describe, expect, it } from "vitest";
 import {
   DESIGN_STOCK_KEYS,
   DESIGN_STOCK_VARIANT_FILES,
-  loadDesignStockImage,
+  designStockFileNames,
   resolveDesignStockKey,
-} from "./postStockImages";
+} from "./stocks";
+import { loadProcessedPhoto } from "./image";
 
 const ASSET_DIR = path.join(
   process.cwd(),
@@ -42,6 +43,18 @@ describe("fallbacks de stock da Fase 2", () => {
     expect(resolveDesignStockKey("desconhecido-a")).toBeNull();
   });
 
+  it("aceita somente as chaves canônicas como stock do motor", () => {
+    expect(designStockFileNames("barbershop-b")).toEqual([
+      "barbershop-b.jpg",
+      "barbershop-a.jpg",
+    ]);
+    expect(designStockFileNames("barbershop-a")).toEqual(["barbershop-a.jpg"]);
+    expect(designStockFileNames("barbershop")).toEqual(["barbershop-a.jpg"]);
+    // Chave legada removida: o motor recusa em vez de ler arquivo em disco.
+    expect(designStockFileNames("barber-editorial")).toBeNull();
+    expect(designStockFileNames("qualquer-coisa")).toBeNull();
+  });
+
   it("manifesto v2 e disco têm 69 JPEG 1080×1350 com hashes únicos", async () => {
     const manifest = JSON.parse(readFileSync(MANIFEST, "utf8")) as Manifest;
     expect(manifest.version).toBe(2);
@@ -67,14 +80,13 @@ describe("fallbacks de stock da Fase 2", () => {
     expect(shas.size).toBe(69);
   });
 
-  it("o helper carrega a variante física exata como data-URL", () => {
-    const a = loadDesignStockImage("barbershop-a");
-    const b = loadDesignStockImage("barbershop-b");
-    const c = loadDesignStockImage("barbershop-c");
-    expect(a).toMatch(/^data:image\/jpeg;base64,/);
-    expect(b).toMatch(/^data:image\/jpeg;base64,/);
-    expect(c).toMatch(/^data:image\/jpeg;base64,/);
+  it("o motor carrega a variante física exata de cada chave", async () => {
+    const a = await loadProcessedPhoto("barbershop-a");
+    const b = await loadProcessedPhoto("barbershop-b");
+    const c = await loadProcessedPhoto("barbershop-c");
+    expect(a.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    expect(b.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    expect(c.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
     expect(new Set([a, b, c]).size).toBe(3);
-    expect(loadDesignStockImage("barbershop-d")).toBeNull();
   });
 });

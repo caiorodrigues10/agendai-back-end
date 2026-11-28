@@ -8,6 +8,7 @@ import {
   listFeedQuerySchema,
 } from "../schemas/feedSchemas";
 import { publishedPostWhere } from "../social/socialRepository";
+import { resolvePublicPostText } from "../publicPostText";
 import {
   persistPostImage,
   deletePostImage,
@@ -33,6 +34,7 @@ const feedSelect = {
   secondaryMediaId: true,
   postMode: true,
   ctaText: true,
+  designContent: true,
   author: { select: { name: true } },
 } as const;
 
@@ -55,6 +57,7 @@ type FeedRow = {
   secondaryMediaId: string | null;
   postMode: "QUEUE" | "APPOINTMENTS" | "BOTH";
   ctaText: string | null;
+  designContent?: unknown;
   author: { name: string } | null;
 };
 
@@ -66,11 +69,14 @@ const ENUM_TO_INPUT = {
 
 /** Converte a linha do banco para o formato consumido pelo front. */
 function toResponse(post: FeedRow) {
+  // A coluna legada tem precedência; `designContent` é o fallback quando ela
+  // está vazia (leitura somente-leitura, nada é gravado de volta).
+  const text = resolvePublicPostText(post);
   return {
     id: post.id,
     barbershopId: post.barbershopId,
     type: ENUM_TO_INPUT[post.type],
-    title: post.title ?? undefined,
+    title: text.title,
     content: post.content,
     imageUrl: post.imageUrl ?? undefined,
     videoUrl: post.videoUrl ?? undefined,
@@ -85,7 +91,7 @@ function toResponse(post: FeedRow) {
     primaryMediaId: post.primaryMediaId ?? undefined,
     secondaryMediaId: post.secondaryMediaId ?? undefined,
     postMode: post.postMode.toLowerCase(),
-    ctaText: post.ctaText ?? undefined,
+    ctaText: text.ctaText,
   };
 }
 

@@ -5,8 +5,8 @@
 > Cuidado com o kind `property`: chaves de objeto podem ser contrato JSON ou campo Prisma (Fase 4 com alias/@@map) — revisar ocorrência a ocorrência, sem rename cego.
 > **Ordem = volume (maior primeiro), não a ordem de refactor** (a ordem das fases está no relatório/PR da Fase 0).
 
-- Arquivos varridos: **1616**
-- Ocorrências: **13840** (17 pastas, 63 arquivos, 2590 identificadores, 3533 chaves de propriedade, 3995 comentários, 3300 títulos de teste, 342 strings de log)
+- Arquivos varridos: **1606**
+- Ocorrências: **13792** (17 pastas, 63 arquivos, 2573 identificadores, 3526 chaves de propriedade, 3998 comentários, 3273 títulos de teste, 342 strings de log)
 - Áreas com ocorrências: **70**
 
 ## Resumo por área (priorizado por volume)
@@ -14,8 +14,8 @@
 | # | Área | Pastas | Arquivos | Identificadores | Propriedades | Comentários | Títulos de teste | Strings de log | Total |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | `modules/dataImport` | 1 | 16 | 437 | 780 | 657 | 358 | 8 | **2257** |
-| 2 | `shared` | 0 | 7 | 256 | 264 | 582 | 543 | 111 | **1763** |
-| 3 | `modules/posts` | 0 | 5 | 154 | 115 | 534 | 265 | 9 | **1082** |
+| 2 | `shared` | 0 | 7 | 256 | 264 | 584 | 542 | 111 | **1764** |
+| 3 | `modules/posts` | 0 | 5 | 133 | 107 | 529 | 237 | 9 | **1020** |
 | 4 | `tests` | 0 | 2 | 134 | 353 | 64 | 261 | 3 | **817** |
 | 5 | `modules/admin` | 0 | 0 | 125 | 278 | 90 | 172 | 3 | **668** |
 | 6 | `modules/whatsappOwnerBot` | 0 | 0 | 149 | 89 | 242 | 120 | 19 | **619** |
@@ -43,16 +43,16 @@
 | 28 | `modules/financial` | 0 | 0 | 10 | 19 | 34 | 21 | 0 | **84** |
 | 29 | `modules/productReservations` | 0 | 0 | 6 | 13 | 23 | 37 | 2 | **81** |
 | 30 | `modules/visits` | 0 | 0 | 40 | 24 | 0 | 0 | 0 | **64** |
-| 31 | `prisma` | 10 | 0 | 4 | 7 | 2 | 31 | 8 | **62** |
-| 32 | `modules/addons` | 0 | 0 | 12 | 10 | 26 | 11 | 0 | **59** |
-| 33 | `modules/nps` | 0 | 0 | 6 | 12 | 20 | 20 | 0 | **58** |
-| 34 | `modules/packages` | 0 | 0 | 18 | 20 | 3 | 17 | 0 | **58** |
-| 35 | `modules/catalog` | 0 | 0 | 35 | 18 | 0 | 0 | 0 | **53** |
-| 36 | `modules/clientPortal` | 0 | 0 | 10 | 41 | 0 | 0 | 0 | **51** |
-| 37 | `config` | 0 | 0 | 2 | 1 | 14 | 31 | 1 | **49** |
+| 31 | `modules/feed` | 0 | 0 | 9 | 27 | 23 | 3 | 0 | **62** |
+| 32 | `prisma` | 10 | 0 | 4 | 7 | 2 | 31 | 8 | **62** |
+| 33 | `modules/addons` | 0 | 0 | 12 | 10 | 26 | 11 | 0 | **59** |
+| 34 | `modules/nps` | 0 | 0 | 6 | 12 | 20 | 20 | 0 | **58** |
+| 35 | `modules/packages` | 0 | 0 | 18 | 20 | 3 | 17 | 0 | **58** |
+| 36 | `modules/catalog` | 0 | 0 | 35 | 18 | 0 | 0 | 0 | **53** |
+| 37 | `modules/clientPortal` | 0 | 0 | 10 | 41 | 0 | 0 | 0 | **51** |
 | 38 | `modules/recurringPackages` | 0 | 0 | 21 | 27 | 1 | 0 | 0 | **49** |
 | 39 | `modules/email` | 0 | 0 | 0 | 0 | 27 | 21 | 0 | **48** |
-| 40 | `modules/feed` | 0 | 0 | 5 | 26 | 16 | 0 | 0 | **47** |
+| 40 | `config` | 0 | 0 | 2 | 1 | 13 | 30 | 1 | **47** |
 | 41 | `modules/profit` | 0 | 0 | 13 | 9 | 9 | 7 | 0 | **38** |
 | 42 | `modules/purchasing` | 0 | 0 | 21 | 17 | 0 | 0 | 0 | **38** |
 | 43 | `modules/deposits` | 0 | 0 | 10 | 19 | 6 | 0 | 0 | **35** |
@@ -83,7 +83,7 @@
 | 68 | `modules/monitoring` | 0 | 0 | 1 | 5 | 0 | 4 | 0 | **10** |
 | 69 | `@types` | 0 | 0 | 2 | 0 | 5 | 0 | 0 | **7** |
 | 70 | `modules/shared` | 0 | 0 | 5 | 0 | 1 | 0 | 0 | **6** |
-| | **Total** | 17 | 63 | 2590 | 3533 | 3995 | 3300 | 342 | **13840** |
+| | **Total** | 17 | 63 | 2573 | 3526 | 3998 | 3273 | 342 | **13792** |
 
 ## Detalhe por área
 
@@ -108,26 +108,24 @@
 | `src/config/auth.ts:29` | comment | `// Sessões sem essa opção continuam sendo descartadas quando o navegador fecha.` |
 | `src/config/brand.ts:1` | comment | `/** Nome de marca exibido pelo backend (e-mails, cobranças, posts e API). */` |
 | `src/config/brand.ts:4` | comment | `/** Versão em caixa alta para contextos visuais (marca de e-mail). */` |
-| `src/config/env.spec.ts:11` | test-title | `aplica defaults quando as variáveis estão ausentes` |
-| `src/config/env.spec.ts:27` | test-title | `coage PORT para inteiro dentro da faixa` |
-| `src/config/env.spec.ts:36` | test-title | `valida inteiros de pool e timeouts de banco` |
-| `src/config/env.spec.ts:64` | test-title | `não ecoa o valor de REDIS_URL na mensagem de erro` |
-| `src/config/env.spec.ts:77` | test-title | `valida os timeouts de Redis sem aceitar NaN` |
-| `src/config/env.spec.ts:90` | test-title | `limita o timeout de drenagem abaixo do stop_grace_period de 30s` |
-| `src/config/env.spec.ts:99` | test-title | `falha o boot com PROCESS_ROLE inválido em produção` |
-| `src/config/env.spec.ts:105` | test-title | `avisa e usa o default para PROCESS_ROLE inválido fora de produção` |
-| `src/config/env.spec.ts:115` | test-title | `aceita PROCESS_ROLE válidos sem avisar` |
-| `src/config/env.spec.ts:128` | test-title | `agrupa múltiplos erros em uma única mensagem` |
-| `src/config/env.spec.ts:132` | test-title | `valida a configuração do pool de render` |
-| `src/config/env.spec.ts:160` | test-title | `trata credenciais de storage ausentes ou vazias como opcionais` |
-| `src/config/env.spec.ts:177` | test-title | `valida a ordem e o modelo dos providers de IA` |
+| `src/config/env.spec.ts:10` | test-title | `aplica defaults quando as variáveis estão ausentes` |
+| `src/config/env.spec.ts:26` | test-title | `coage PORT para inteiro dentro da faixa` |
+| `src/config/env.spec.ts:35` | test-title | `valida inteiros de pool e timeouts de banco` |
+| `src/config/env.spec.ts:63` | test-title | `não ecoa o valor de REDIS_URL na mensagem de erro` |
+| `src/config/env.spec.ts:76` | test-title | `valida os timeouts de Redis sem aceitar NaN` |
+| `src/config/env.spec.ts:89` | test-title | `limita o timeout de drenagem abaixo do stop_grace_period de 30s` |
+| `src/config/env.spec.ts:98` | test-title | `falha o boot com PROCESS_ROLE inválido em produção` |
+| `src/config/env.spec.ts:104` | test-title | `avisa e usa o default para PROCESS_ROLE inválido fora de produção` |
+| `src/config/env.spec.ts:114` | test-title | `aceita PROCESS_ROLE válidos sem avisar` |
+| `src/config/env.spec.ts:127` | test-title | `agrupa múltiplos erros em uma única mensagem` |
+| `src/config/env.spec.ts:131` | test-title | `valida a configuração do pool de render` |
+| `src/config/env.spec.ts:159` | test-title | `trata credenciais de storage ausentes ou vazias como opcionais` |
 | `src/config/env.ts:7` | comment | `/** * PROCESS_ROLE: * - default explícito 'all' (mesmo comportamento histórico de processRole.ts, * que faz fallback para 'all' quando a env está ausente/inváli` |
-| `src/config/env.ts:78` | comment | `/** Configuração do pool de render usada pelo Design v3 e pelo preview legado. */` |
-| `src/config/env.ts:92` | comment | `/** Credenciais de storage; a ausência é válida porque o provider é lazy. */` |
-| `src/config/env.ts:104` | comment | `/** Providers de IA usados pelas sugestões de posts; todos são opcionais. */` |
-| `src/config/env.ts:126` | comment | `//, "deve iniciar com redis:// ou rediss://")` |
-| `src/config/env.ts:190` | log-string | `'[env] PROCESS_ROLE="${raw}" inválido — usando default "${DEFAULT_PROCESS_ROLE}"'` |
-| `src/config/env.ts:215` | identifier | `data` |
+| `src/config/env.ts:69` | comment | `/** Configuração do pool de render usada pelo Design v3. */` |
+| `src/config/env.ts:83` | comment | `/** Credenciais de storage; a ausência é válida porque o provider é lazy. */` |
+| `src/config/env.ts:105` | comment | `//, "deve iniciar com redis:// ou rediss://")` |
+| `src/config/env.ts:163` | log-string | `'[env] PROCESS_ROLE="${raw}" inválido — usando default "${DEFAULT_PROCESS_ROLE}"'` |
+| `src/config/env.ts:188` | identifier | `data` |
 | `src/config/swagger.spec.ts:36` | test-title | `fora de produção serve /docs e /docs/json` |
 | `src/config/swagger.spec.ts:49` | test-title | `em produção /docs e /docs/json respondem 404` |
 | `src/config/swagger.spec.ts:61` | test-title | `em produção ENABLE_API_DOCS=true volta a servir o Swagger` |
@@ -6048,48 +6046,63 @@
 |---|---|---|
 | `src/modules/feed/controllers/FeedController.spec.ts:22` | property | `data` |
 | `src/modules/feed/controllers/FeedController.spec.ts:32` | property | `data` |
-| `src/modules/feed/controllers/FeedController.spec.ts:61` | comment | `// Data-URL vira asset; URL http legada passa adiante sem asset.` |
-| `src/modules/feed/controllers/FeedController.spec.ts:79` | property | `data` |
-| `src/modules/feed/controllers/FeedController.spec.ts:91` | property | `data` |
-| `src/modules/feed/controllers/FeedController.spec.ts:110` | property | `data` |
-| `src/modules/feed/controllers/FeedController.spec.ts:122` | property | `data` |
-| `src/modules/feed/controllers/FeedController.spec.ts:133` | identifier | `data` |
-| `src/modules/feed/controllers/FeedController.ts:67` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
-| `src/modules/feed/controllers/FeedController.ts:92` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
-| `src/modules/feed/controllers/FeedController.ts:113` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:129` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:138` | comment | `// Posts criados pelo formulário antigo continuam públicos` |
-| `src/modules/feed/controllers/FeedController.ts:145` | comment | `// Compensação: arte subiu mas o post não foi gravado — remove o asset órfão.` |
-| `src/modules/feed/controllers/FeedController.ts:150` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:172` | comment | `// Curtir é público; edição de conteúdo exige staff da barbearia` |
-| `src/modules/feed/controllers/FeedController.ts:179` | comment | `// Regra de imagem (Fase 1.5): data-URL vira asset em 'posts-art'; null/` |
-| `src/modules/feed/controllers/FeedController.ts:180` | comment | `// URL externa nova não controlam asset; reenvio da URL atual é idempotente.` |
-| `src/modules/feed/controllers/FeedController.ts:201` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:207` | comment | `// Curtidas: aceita apenas incremento de +1 por request (anti-abuso simples)` |
-| `src/modules/feed/controllers/FeedController.ts:215` | comment | `// Compensação: arte subiu mas a gravação falhou — remove o asset novo` |
-| `src/modules/feed/controllers/FeedController.ts:216` | comment | `// (o antigo continua referenciado pelo banco).` |
-| `src/modules/feed/controllers/FeedController.ts:221` | comment | `// Asset anterior deixou de ser referenciado (removido ou substituído).` |
-| `src/modules/feed/controllers/FeedController.ts:222` | comment | `// 'imageAssetName' nulo (legado base64/URL externa) não destrói nada.` |
-| `src/modules/feed/controllers/FeedController.ts:225` | property | `data` |
-| `src/modules/feed/controllers/FeedController.ts:241` | comment | `// Limpeza best-effort do asset (nulo no legado base64 = no-op).` |
+| `src/modules/feed/controllers/FeedController.spec.ts:41` | comment | `// Título/CTA público — fallback somente-leitura do Design v3` |
+| `src/modules/feed/controllers/FeedController.spec.ts:46` | identifier | `firstItem` |
+| `src/modules/feed/controllers/FeedController.spec.ts:48` | property | `data` |
+| `src/modules/feed/controllers/FeedController.spec.ts:51` | test-title | `usa a coluna legada quando ela tem texto` |
+| `src/modules/feed/controllers/FeedController.spec.ts:58` | identifier | `item` |
+| `src/modules/feed/controllers/FeedController.spec.ts:63` | test-title | `deriva title/ctaText do designContent quando a coluna está vazia` |
+| `src/modules/feed/controllers/FeedController.spec.ts:70` | identifier | `item` |
+| `src/modules/feed/controllers/FeedController.spec.ts:75` | test-title | `omite título e CTA quando não há coluna nem designContent` |
+| `src/modules/feed/controllers/FeedController.spec.ts:80` | identifier | `item` |
+| `src/modules/feed/controllers/FeedController.spec.ts:107` | comment | `// Data-URL vira asset; URL http legada passa adiante sem asset.` |
+| `src/modules/feed/controllers/FeedController.spec.ts:125` | property | `data` |
+| `src/modules/feed/controllers/FeedController.spec.ts:137` | property | `data` |
+| `src/modules/feed/controllers/FeedController.spec.ts:156` | property | `data` |
+| `src/modules/feed/controllers/FeedController.spec.ts:168` | property | `data` |
+| `src/modules/feed/controllers/FeedController.spec.ts:179` | identifier | `data` |
+| `src/modules/feed/controllers/FeedController.ts:70` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
+| `src/modules/feed/controllers/FeedController.ts:72` | comment | `// A coluna legada tem precedência; 'designContent' é o fallback quando ela` |
+| `src/modules/feed/controllers/FeedController.ts:73` | comment | `// está vazia (leitura somente-leitura, nada é gravado de volta).` |
+| `src/modules/feed/controllers/FeedController.ts:98` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
+| `src/modules/feed/controllers/FeedController.ts:119` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:135` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:144` | comment | `// Posts criados pelo formulário antigo continuam públicos` |
+| `src/modules/feed/controllers/FeedController.ts:151` | comment | `// Compensação: arte subiu mas o post não foi gravado — remove o asset órfão.` |
+| `src/modules/feed/controllers/FeedController.ts:156` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:178` | comment | `// Curtir é público; edição de conteúdo exige staff da barbearia` |
+| `src/modules/feed/controllers/FeedController.ts:185` | comment | `// Regra de imagem (Fase 1.5): data-URL vira asset em 'posts-art'; null/` |
+| `src/modules/feed/controllers/FeedController.ts:186` | comment | `// URL externa nova não controlam asset; reenvio da URL atual é idempotente.` |
+| `src/modules/feed/controllers/FeedController.ts:207` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:213` | comment | `// Curtidas: aceita apenas incremento de +1 por request (anti-abuso simples)` |
+| `src/modules/feed/controllers/FeedController.ts:221` | comment | `// Compensação: arte subiu mas a gravação falhou — remove o asset novo` |
+| `src/modules/feed/controllers/FeedController.ts:222` | comment | `// (o antigo continua referenciado pelo banco).` |
+| `src/modules/feed/controllers/FeedController.ts:227` | comment | `// Asset anterior deixou de ser referenciado (removido ou substituído).` |
+| `src/modules/feed/controllers/FeedController.ts:228` | comment | `// 'imageAssetName' nulo (legado base64/URL externa) não destrói nada.` |
+| `src/modules/feed/controllers/FeedController.ts:231` | property | `data` |
+| `src/modules/feed/controllers/FeedController.ts:247` | comment | `// Limpeza best-effort do asset (nulo no legado base64 = no-op).` |
+| `src/modules/feed/publicPostText.ts:1` | comment | `/** * Texto público do post. * * As colunas legadas ('title'/'ctaText') guardam o que o dono digitou. Quando * estão vazias — posts antigos gravados sem título/` |
+| `src/modules/feed/publicPostText.ts:50` | comment | `/** Título e CTA públicos, com o fallback do Design v3 quando a coluna está vazia. */` |
 | `src/modules/feed/schemas/feedSchemas.ts:3` | comment | `/** Tipos do front (minúsculos) ↔ enum Prisma FeedType (maiúsculos). */` |
 | `src/modules/feed/social/social.routes.spec.ts:32` | property | `data` |
-| `src/modules/feed/social/social.routes.spec.ts:52` | property | `data` |
-| `src/modules/feed/social/social.routes.spec.ts:52` | property | `meta` |
+| `src/modules/feed/social/social.routes.spec.ts:70` | property | `data` |
+| `src/modules/feed/social/social.routes.spec.ts:70` | property | `meta` |
 | `src/modules/feed/social/socialController.ts:10` | property | `data` |
 | `src/modules/feed/social/socialController.ts:14` | property | `data` |
 | `src/modules/feed/social/socialController.ts:18` | property | `data` |
 | `src/modules/feed/social/socialController.ts:28` | property | `data` |
 | `src/modules/feed/social/socialController.ts:38` | property | `data` |
-| `src/modules/feed/social/socialRepository.ts:47` | comment | `/** Galeria pública do perfil (área "Publicações"): post_media marcadas com inGallery. */` |
-| `src/modules/feed/social/socialRepository.ts:59` | identifier | `data` |
-| `src/modules/feed/social/socialRepository.ts:63` | property | `data` |
-| `src/modules/feed/social/socialRepository.ts:68` | property | `data` |
-| `src/modules/feed/social/socialRepository.ts:113` | property | `data` |
-| `src/modules/feed/social/socialUseCases.spec.ts:64` | property | `data` |
-| `src/modules/feed/social/socialUseCases.ts:64` | identifier | `data` |
-| `src/modules/feed/social/socialUseCases.ts:65` | property | `data` |
-| `src/modules/feed/social/socialUseCases.ts:65` | property | `meta` |
+| `src/modules/feed/social/socialRepository.ts:48` | comment | `/** Galeria pública do perfil (área "Publicações"): post_media marcadas com inGallery. */` |
+| `src/modules/feed/social/socialRepository.ts:60` | identifier | `data` |
+| `src/modules/feed/social/socialRepository.ts:64` | property | `data` |
+| `src/modules/feed/social/socialRepository.ts:69` | property | `data` |
+| `src/modules/feed/social/socialRepository.ts:114` | property | `data` |
+| `src/modules/feed/social/socialUseCases.spec.ts:86` | property | `data` |
+| `src/modules/feed/social/socialUseCases.ts:8` | comment | `// A coluna legada tem precedência; 'designContent' é o fallback quando ela` |
+| `src/modules/feed/social/socialUseCases.ts:9` | comment | `// está vazia (leitura somente-leitura, nada é gravado de volta).` |
+| `src/modules/feed/social/socialUseCases.ts:72` | identifier | `data` |
+| `src/modules/feed/social/socialUseCases.ts:73` | property | `data` |
+| `src/modules/feed/social/socialUseCases.ts:73` | property | `meta` |
 | `src/modules/feed/useCases/uploadVideo/UploadVideoController.ts:18` | identifier | `data` |
 | `src/modules/feed/useCases/uploadVideo/UploadVideoController.ts:76` | property | `data` |
 | `src/modules/feed/useCases/uploadVideo/UploadVideoUseCase.ts:33` | identifier | `data` |
@@ -7376,167 +7389,158 @@
 | `src/modules/posts/controllers/PostMediaController.ts:131` | identifier | `data` |
 | `src/modules/posts/controllers/PostMediaController.ts:131` | property | `data` |
 | `src/modules/posts/controllers/PostMediaController.ts:132` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:57` | property | `pngToDataUrl` |
-| `src/modules/posts/controllers/PostsController.spec.ts:76` | comment | `// --- Mock do pool de render (motor de camadas do Design v3) ---` |
-| `src/modules/posts/controllers/PostsController.spec.ts:84` | comment | `// --- Mock fetch para loadMediaDataUrl ---` |
-| `src/modules/posts/controllers/PostsController.spec.ts:157` | comment | `// Data-URL vira asset em posts-art; URL http legada passa adiante sem asset.` |
-| `src/modules/posts/controllers/PostsController.spec.ts:184` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:185` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:215` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:240` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:267` | comment | `// publish — ação explícita, atômica, sem WhatsApp` |
-| `src/modules/posts/controllers/PostsController.spec.ts:292` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:352` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:374` | comment | `// sendWhatsapp — ação separada com lock` |
-| `src/modules/posts/controllers/PostsController.spec.ts:436` | comment | `// lock not acquired — já existe` |
-| `src/modules/posts/controllers/PostsController.spec.ts:453` | comment | `// whatsappAudience — prévia de público` |
-| `src/modules/posts/controllers/PostsController.spec.ts:474` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:484` | comment | `// list — paginação por status` |
-| `src/modules/posts/controllers/PostsController.spec.ts:505` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:506` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.spec.ts:550` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:559` | test-title | `removes the uploaded asset when the post cannot be saved (compensação)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:581` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:604` | test-title | `keeps the previous asset when regeneration fails after upload (compensação)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:615` | comment | `// O asset novo (recém-subido) é removido; o antigo não é tocado.` |
-| `src/modules/posts/controllers/PostsController.spec.ts:660` | comment | `// Compatibilidade dos posts antigos — o modelo especial saiu do catálogo` |
-| `src/modules/posts/controllers/PostsController.spec.ts:668` | test-title | `não expõe mais o modelo especial no catálogo legado` |
-| `src/modules/posts/controllers/PostsController.spec.ts:672` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:673` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.spec.ts:674` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.spec.ts:677` | test-title | `recusa uma nova criação no modelo especial` |
-| `src/modules/posts/controllers/PostsController.spec.ts:699` | test-title | `recusa a prévia do modelo especial sem tocar no renderer` |
-| `src/modules/posts/controllers/PostsController.spec.ts:719` | test-title | `mantém post antigo price-split publicável sem rerenderizar a arte` |
-| `src/modules/posts/controllers/PostsController.spec.ts:740` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:746` | test-title | `mantém post antigo price-split agendável sem rerenderizar a arte` |
-| `src/modules/posts/controllers/PostsController.spec.ts:772` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:778` | test-title | `recusa uma templateKey fora do catálogo` |
-| `src/modules/posts/controllers/PostsController.spec.ts:800` | test-title | `normaliza post legado na listagem sem alterar a persistência` |
-| `src/modules/posts/controllers/PostsController.spec.ts:830` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:845` | test-title | `migra post legado salvo pelo editor novo e preserva os dados legados` |
-| `src/modules/posts/controllers/PostsController.spec.ts:880` | identifier | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:887` | comment | `// A coluna legada não é apagada; a persistência do Design v3 é aditiva.` |
-| `src/modules/posts/controllers/PostsController.spec.ts:893` | comment | `// Auditoria Parte 2 — fluxo de rascunhos (itens 1, 2, 6 e 9)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:895` | test-title | `Posts — auditoria de rascunhos (Parte 2)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:896` | test-title | `item 1: list com status=draft filtra findMany por DRAFT` |
-| `src/modules/posts/controllers/PostsController.spec.ts:910` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.spec.ts:914` | test-title | `item 2: cria rascunho incompleto (sem título/conteúdo/foto) com 201, sem exigir mídia` |
-| `src/modules/posts/controllers/PostsController.spec.ts:925` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:939` | test-title | `item 6: editar rascunho preserva status DRAFT (update não recebe status nem valida mídia)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:950` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:954` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:958` | test-title | `item 9: update de post de outro salão responde 403 sem gravar` |
-| `src/modules/posts/controllers/PostsController.spec.ts:970` | test-title | `item 9: publish de post de outro salão responde 403 sem publicar` |
-| `src/modules/posts/controllers/PostsController.spec.ts:981` | test-title | `item 9: delete de post de outro salão responde 403 sem apagar` |
-| `src/modules/posts/controllers/PostsController.ts:24` | identifier | `pngToDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:53` | identifier | `designDataSchema` |
-| `src/modules/posts/controllers/PostsController.ts:55` | identifier | `DesignData` |
-| `src/modules/posts/controllers/PostsController.ts:58` | identifier | `minimizeDesignData` |
-| `src/modules/posts/controllers/PostsController.ts:149` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
-| `src/modules/posts/controllers/PostsController.ts:190` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
-| `src/modules/posts/controllers/PostsController.ts:215` | comment | `/** Carrega o contexto visual do post: salão, serviços top 3 e horário de hoje. */` |
-| `src/modules/posts/controllers/PostsController.ts:239` | identifier | `loadMediaDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:279` | log-string | `Logo não pôde ser carregada; render seguirá sem logo` |
-| `src/modules/posts/controllers/PostsController.ts:371` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:471` | identifier | `data` |
-| `src/modules/posts/controllers/PostsController.ts:489` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:492` | identifier | `data` |
-| `src/modules/posts/controllers/PostsController.ts:514` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:545` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:556` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:561` | property | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:586` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:590` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:594` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:646` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:710` | identifier | `bodyData` |
-| `src/modules/posts/controllers/PostsController.ts:712` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:719` | identifier | `data` |
-| `src/modules/posts/controllers/PostsController.ts:734` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:742` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:768` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:780` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:847` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:878` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:913` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1096` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:1134` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1180` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1203` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:69` | comment | `// --- Mock do pool de render (motor de camadas do Design v3) ---` |
+| `src/modules/posts/controllers/PostsController.spec.ts:76` | comment | `// --- Mock fetch para loadMediaDataUrl ---` |
+| `src/modules/posts/controllers/PostsController.spec.ts:149` | comment | `// Data-URL vira asset em posts-art; URL http legada passa adiante sem asset.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:176` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:177` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:207` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:232` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:259` | comment | `// publish — ação explícita, atômica, sem WhatsApp` |
+| `src/modules/posts/controllers/PostsController.spec.ts:308` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:368` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:390` | comment | `// sendWhatsapp — ação separada com lock` |
+| `src/modules/posts/controllers/PostsController.spec.ts:452` | comment | `// lock not acquired — já existe` |
+| `src/modules/posts/controllers/PostsController.spec.ts:469` | comment | `// whatsappAudience — prévia de público` |
+| `src/modules/posts/controllers/PostsController.spec.ts:490` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:500` | comment | `// list — paginação por status` |
+| `src/modules/posts/controllers/PostsController.spec.ts:521` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:522` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.spec.ts:566` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:575` | test-title | `removes the uploaded asset when the post cannot be saved (compensação)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:597` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:620` | test-title | `keeps the previous asset when regeneration fails after upload (compensação)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:631` | comment | `// O asset novo (recém-subido) é removido; o antigo não é tocado.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:684` | test-title | `recusa create com qualquer campo legado removido` |
+| `src/modules/posts/controllers/PostsController.spec.ts:708` | test-title | `recusa update com qualquer campo legado removido` |
+| `src/modules/posts/controllers/PostsController.spec.ts:728` | test-title | `mantém post antigo price-split publicável sem rerenderizar a arte` |
+| `src/modules/posts/controllers/PostsController.spec.ts:749` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:755` | test-title | `mantém post antigo price-split agendável sem rerenderizar a arte` |
+| `src/modules/posts/controllers/PostsController.spec.ts:781` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:787` | test-title | `normaliza post legado na listagem sem alterar a persistência` |
+| `src/modules/posts/controllers/PostsController.spec.ts:817` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:832` | test-title | `migra post legado salvo pelo editor novo e preserva os dados legados` |
+| `src/modules/posts/controllers/PostsController.spec.ts:866` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:873` | comment | `// A coluna legada não é apagada; a persistência do Design v3 é aditiva.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:881` | comment | `// Auditoria Parte 2 — fluxo de rascunhos (itens 1, 2, 6 e 9)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:883` | test-title | `Posts — auditoria de rascunhos (Parte 2)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:884` | test-title | `item 1: list com status=draft filtra findMany por DRAFT` |
+| `src/modules/posts/controllers/PostsController.spec.ts:898` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.spec.ts:902` | test-title | `item 2: cria rascunho incompleto (sem título/conteúdo/foto) com 201, sem exigir mídia` |
+| `src/modules/posts/controllers/PostsController.spec.ts:913` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:915` | comment | `// Sem título/CTA inventados: as colunas ficam vazias e a leitura` |
+| `src/modules/posts/controllers/PostsController.spec.ts:916` | comment | `// pública usa 'designContent' como fallback.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:930` | test-title | `item 6: editar rascunho preserva status DRAFT (update não recebe status nem valida mídia)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:941` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:945` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:949` | test-title | `item 9: update de post de outro salão responde 403 sem gravar` |
+| `src/modules/posts/controllers/PostsController.spec.ts:961` | test-title | `item 9: publish de post de outro salão responde 403 sem publicar` |
+| `src/modules/posts/controllers/PostsController.spec.ts:972` | test-title | `item 9: delete de post de outro salão responde 403 sem apagar` |
+| `src/modules/posts/controllers/PostsController.ts:40` | identifier | `designDataSchema` |
+| `src/modules/posts/controllers/PostsController.ts:42` | identifier | `DesignData` |
+| `src/modules/posts/controllers/PostsController.ts:45` | identifier | `minimizeDesignData` |
+| `src/modules/posts/controllers/PostsController.ts:136` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
+| `src/modules/posts/controllers/PostsController.ts:177` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
+| `src/modules/posts/controllers/PostsController.ts:188` | comment | `/** * Rejeita o payload legado removido com HTTP 400. * * As colunas Prisma continuam existindo para leitura/migração dos posts * antigos, mas 'templateKey', 'p` |
+| `src/modules/posts/controllers/PostsController.ts:212` | comment | `/** Carrega o contexto do salão usado na arte (identidade + contato). */` |
+| `src/modules/posts/controllers/PostsController.ts:222` | identifier | `loadMediaDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:262` | log-string | `Logo não pôde ser carregada; render seguirá sem logo` |
+| `src/modules/posts/controllers/PostsController.ts:280` | property | `transformacao` |
+| `src/modules/posts/controllers/PostsController.ts:434` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:452` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:455` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:477` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:535` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:599` | identifier | `bodyData` |
+| `src/modules/posts/controllers/PostsController.ts:601` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:608` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:623` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:631` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:690` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:721` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:760` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:931` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:969` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1010` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1033` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1040` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1065` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1069` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1090` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1094` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1143` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1173` | property | `data` |
 | `src/modules/posts/controllers/PostsController.ts:1210` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1235` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1239` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1260` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1211` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.ts:1230` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1247` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1258` | property | `data` |
 | `src/modules/posts/controllers/PostsController.ts:1264` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1313` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1343` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1380` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1381` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.ts:1400` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1417` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1428` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:1434` | property | `data` |
 | `src/modules/posts/controllers/postsDesignV3.spec.ts:2` | comment | `/** * Design v3 — rotas sempre disponíveis: * - catálogo do segmento lido no servidor + ETag; * - preview 540 com warnings[]; * - create/update persistem design` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:41` | property | `pngToDataUrl` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:66` | comment | `// Pipeline de design: devolve arte fake + warnings (o render real está no` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:67` | comment | `// renderDesign.e2e.spec.ts — aqui só importa qual caminho o controller escolhe).` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:133` | test-title | `Design v3 — sempre disponível` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:134` | test-title | `GET /posts/designs devolve o catálogo do segmento do salão + ETag` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:150` | comment | `// O segmento NÃO vem do cliente — só o barbershopId.` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:156` | comment | `// Revalidate: mesmo ETag → 304.` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:165` | test-title | `GET /posts/designs de outro salão (barbershopId alheio) é 403` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:174` | test-title | `ETag é estável para o mesmo segmento e a miniatura não leva escopo de salão` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:232` | test-title | `preview de body não-strict (chave desconhecida) é 400 do Zod` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:261` | identifier | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:275` | test-title | `create normaliza título e CTA explícitos como conteúdo do dono` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:291` | property | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:304` | test-title | `create limita CTA legado ao bloco Design v3 sem perder a mensagem` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:326` | test-title | `create sem designKey usa a família active padrão do segmento` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:345` | test-title | `update de post legado com estilo usa a família active padrão do segmento` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:381` | test-title | `LAW_FIRM recebe apenas as famílias informativas do catálogo` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:404` | test-title | `LAW_FIRM minimiza preço, promoção e validade antes de persistir e renderizar` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:440` | property | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:449` | test-title | `recusa preview de família comercial em LAW_FIRM` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:471` | test-title | `recusa design de outro segmento no preview` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:487` | test-title | `create com designKey inexistente é 400 (nunca chega no render)` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:498` | test-title | `miniatura estática responde com cache immutable e ETag do hash` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:513` | test-title | `miniatura estática responde 304 para o mesmo ETag` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:532` | test-title | `update visual de post legado migra a arte e os metadados para o Design v3` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:557` | identifier | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:564` | test-title | `update visual de post cuja designKey saiu do catálogo usa o design active padrão` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:604` | test-title | `não usa fallback quando o cliente escolhe explicitamente uma designKey inexistente` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:627` | test-title | `update troca de design usando a mesma versão no render e na persistência` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:662` | identifier | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:667` | test-title | `update não injeta título ou CTA legados default na arte` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:695` | property | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:703` | test-title | `update sem designKey revalida o design já salvo contra o segmento atual` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:732` | test-title | `logo do salão com host de imagem bloqueado` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:733` | test-title | `renderiza sem logo, não falha o post e loga só o host bloqueado` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:769` | property | `data` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:786` | test-title | `falha de carga (não só host bloqueado) também degrada para monograma` |
-| `src/modules/posts/controllers/postsDesignV3.spec.ts:806` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:61` | comment | `// Pipeline de design: devolve arte fake + warnings (o render real está no` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:62` | comment | `// renderDesign.e2e.spec.ts — aqui só importa qual caminho o controller escolhe).` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:127` | test-title | `Design v3 — sempre disponível` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:128` | test-title | `GET /posts/designs devolve o catálogo do segmento do salão + ETag` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:144` | comment | `// O segmento NÃO vem do cliente — só o barbershopId.` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:150` | comment | `// Revalidate: mesmo ETag → 304.` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:159` | test-title | `GET /posts/designs de outro salão (barbershopId alheio) é 403` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:168` | test-title | `ETag é estável para o mesmo segmento e a miniatura não leva escopo de salão` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:226` | test-title | `preview de body não-strict (chave desconhecida) é 400 do Zod` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:255` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:269` | test-title | `create normaliza título e CTA explícitos como conteúdo do dono` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:285` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:298` | test-title | `create limita CTA legado ao bloco Design v3 sem perder a mensagem` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:320` | test-title | `create sem designKey usa a família active padrão do segmento` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:339` | test-title | `update de post legado com estilo usa a família active padrão do segmento` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:375` | test-title | `LAW_FIRM recebe apenas as famílias informativas do catálogo` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:398` | test-title | `LAW_FIRM minimiza preço, promoção e validade antes de persistir e renderizar` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:434` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:443` | test-title | `recusa preview de família comercial em LAW_FIRM` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:465` | test-title | `recusa design de outro segmento no preview` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:481` | test-title | `create com designKey inexistente é 400 (nunca chega no render)` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:492` | test-title | `miniatura estática responde com cache immutable e ETag do hash` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:507` | test-title | `miniatura estática responde 304 para o mesmo ETag` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:526` | test-title | `update visual de post legado migra a arte e os metadados para o Design v3` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:551` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:558` | test-title | `update visual de post cuja designKey saiu do catálogo usa o design active padrão` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:598` | test-title | `não usa fallback quando o cliente escolhe explicitamente uma designKey inexistente` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:621` | test-title | `update troca de design usando a mesma versão no render e na persistência` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:656` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:661` | test-title | `update não injeta título ou CTA legados default na arte` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:689` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:697` | test-title | `update sem designKey revalida o design já salvo contra o segmento atual` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:726` | test-title | `logo do salão com host de imagem bloqueado` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:727` | test-title | `renderiza sem logo, não falha o post e loga só o host bloqueado` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:763` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:780` | test-title | `falha de carga (não só host bloqueado) também degrada para monograma` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:800` | property | `data` |
 | `src/modules/posts/schemas/postsSchemas.spec.ts:10` | test-title | `postsSchemas — Design v3 sempre disponível` |
 | `src/modules/posts/schemas/postsSchemas.spec.ts:11` | test-title | `create aceita os metadados e o conteúdo do Design v3` |
 | `src/modules/posts/schemas/postsSchemas.spec.ts:29` | test-title | `update mantém designKey opcional para posts antigos` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:38` | test-title | `não expõe mais a lista price-split como entrada de create/update/preview` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:57` | test-title | `rejeita conteúdo Design v3 fora do contrato` |
-| `src/modules/posts/schemas/postsSchemas.ts:4` | identifier | `designDataSchema` |
-| `src/modules/posts/schemas/postsSchemas.ts:8` | comment | `/** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:15` | comment | `/** Status (minúsculos, front) ↔ enum Prisma FeedPostStatus (maiúsculos). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:34` | comment | `/** Paleta validada contra o catálogo 'postPalettes' (sem seletor livre). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:41` | comment | `/** 'designKey' do catálogo (mesmo regex do 'designSpecSchema.key'). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:43` | comment | `/** Versão imutável do design (posts preservam a versão em que nasceram). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:46` | comment | `/** * 'GET /posts/designs' — o segmento é lido NO SERVIDOR (a query só traz o * salão); o cliente não escolhe o segmento nem a lista de designs. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:54` | comment | `/** * 'POST /posts/designs/preview' — prévia 540 + 'warnings[]'. '.strict()': * chave desconhecida = 400 (contrato do DesignOverrides também é strict). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:65` | comment | `/** Conteúdo do flyer (textos do dono, foto, logo…). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:66` | property | `data` |
-| `src/modules/posts/schemas/postsSchemas.ts:78` | comment | `/** Sem format, o controller aplica o default do modelo legado. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:103` | comment | `/** Design v3: chave, versão, estilo e conteúdo são opcionais. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:107` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:111` | comment | `/** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:124` | comment | `/** Design v3: trocar design preserva a versão salva. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:128` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:169` | comment | `/** Biblioteca de mídia: filtro da listagem e toggle da galeria pública. */` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:38` | test-title | `rejeita estritamente os campos legados em create` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:50` | test-title | `rejeita estritamente os campos legados em update` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:60` | test-title | `aceita a ausência dos campos legados` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:72` | test-title | `rejeita conteúdo Design v3 fora do contrato` |
+| `src/modules/posts/schemas/postsSchemas.ts:3` | identifier | `designDataSchema` |
+| `src/modules/posts/schemas/postsSchemas.ts:7` | comment | `/** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:14` | comment | `/** Status (minúsculos, front) ↔ enum Prisma FeedPostStatus (maiúsculos). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:27` | comment | `/** * Campos legados removidos do Design v3. * * As colunas Prisma ('templateKey', 'paletteKey', 'designOptions') continuam * existindo para leitura/migração do` |
+| `src/modules/posts/schemas/postsSchemas.ts:41` | comment | `/** * Campo legado rejeitado com erro de validação (HTTP 400 no error handler). * * 'z.never().optional()' aceita a AUSÊNCIA da chave e reprova qualquer * valor` |
+| `src/modules/posts/schemas/postsSchemas.ts:55` | comment | `/** * Primeiro campo legado presente no payload (topo), ou 'null'. * * Usado pelas rotas (antes do AJV) e pelo controller (antes do Zod) para * responder 400 co` |
+| `src/modules/posts/schemas/postsSchemas.ts:77` | comment | `/** 'designKey' do catálogo (mesmo regex do 'designSpecSchema.key'). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:79` | comment | `/** Versão imutável do design (posts preservam a versão em que nasceram). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:82` | comment | `/** * 'GET /posts/designs' — o segmento é lido NO SERVIDOR (a query só traz o * salão); o cliente não escolhe o segmento nem a lista de designs. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:90` | comment | `/** * 'POST /posts/designs/preview' — prévia 540 + 'warnings[]'. '.strict()': * chave desconhecida = 400 (contrato do DesignOverrides também é strict). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:101` | comment | `/** Conteúdo do flyer (textos do dono, foto, logo…). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:102` | property | `data` |
+| `src/modules/posts/schemas/postsSchemas.ts:121` | comment | `/** Design v3: chave, versão, estilo e conteúdo são opcionais. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:125` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:127` | comment | `// Contrato legado removido: presença é erro (400), não é ignorada.` |
+| `src/modules/posts/schemas/postsSchemas.ts:134` | comment | `/** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:144` | comment | `/** Design v3: trocar design preserva a versão salva. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:148` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:150` | comment | `// Contrato legado removido: presença é erro (400), não é ignorada.` |
+| `src/modules/posts/schemas/postsSchemas.ts:185` | comment | `/** Biblioteca de mídia: filtro da listagem e toggle da galeria pública. */` |
 | `src/modules/posts/services/designThumbnailIntegrity.spec.ts:2` | comment | `/** * Integridade do catálogo de miniaturas — o teste falha se catálogo, manifesto * e arquivos em disco divergirem (arquivo ausente, hash do nome diferente do ` |
 | `src/modules/posts/services/designThumbnailIntegrity.spec.ts:12` | test-title | `integridade catálogo ↔ manifesto ↔ miniaturas` |
 | `src/modules/posts/services/designThumbnailIntegrity.spec.ts:13` | test-title | `não há divergência entre catálogo, manifesto e arquivos` |
@@ -7590,14 +7594,6 @@
 | `src/modules/posts/services/legacyPostAdapter.ts:215` | comment | `// ao editor: ele não a encontra no catálogo público. A visão de leitura usa` |
 | `src/modules/posts/services/legacyPostAdapter.ts:216` | comment | `// uma família active válida do segmento, mas a persistência continua` |
 | `src/modules/posts/services/legacyPostAdapter.ts:217` | comment | `// intacta até o dono salvar o post pelo Design v3.` |
-| `src/modules/posts/services/postAiService.spec.ts:184` | test-title | `dispara limite diário com apenas 1 provedor configurado no chain padrão (6 provedores)` |
-| `src/modules/posts/services/postAiService.spec.ts:186` | comment | `// não define AI_PROVIDER_ORDER -> usa a ordem default de 6 provedores, só gemini tem chave` |
-| `src/modules/posts/services/postAiService.ts:205` | identifier | `data` |
-| `src/modules/posts/services/postAiService.ts:253` | identifier | `data` |
-| `src/modules/posts/services/postAiService.ts:301` | identifier | `data` |
-| `src/modules/posts/services/postAiService.ts:349` | identifier | `data` |
-| `src/modules/posts/services/postAiService.ts:397` | identifier | `data` |
-| `src/modules/posts/services/postAiService.ts:445` | identifier | `data` |
 | `src/modules/posts/services/postBroadcastService.spec.ts:19` | comment | `// + 5 MB + magic bytes). O fetch global fica proibido neste fluxo.` |
 | `src/modules/posts/services/postBroadcastService.spec.ts:40` | identifier | `FAKE_DATA_URL` |
 | `src/modules/posts/services/postBroadcastService.spec.ts:57` | property | `FAKE_DATA_URL` |
@@ -7605,38 +7601,6 @@
 | `src/modules/posts/services/postBroadcastService.ts:27` | log-string | `Falha ao baixar imagem do post p/ broadcast` |
 | `src/modules/posts/services/postBroadcastService.ts:32` | comment | `/** * Enfileira jobs de broadcast de post via WhatsApp para todos os clientes * da barbearia. Chamado APENAS pela ação explícita "Enviar pelo WhatsApp" * (POST ` |
 | `src/modules/posts/services/postBroadcastService.ts:58` | log-string | `Broadcast skipped — salão sem WhatsApp conectado` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:62` | test-title | `catálogo de templates v2` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:63` | test-title | `expõe templateVersion 2 e mantém chaves legadas` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:76` | test-title | `foto obrigatória somente nos 4 modelos definidos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:85` | test-title | `novos modelos expõem group/photoMode/stockImageKey coerentes` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:87` | identifier | `item` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:99` | test-title | `todo modelo expõe defaultFormat válido (fonte do default do editor)` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:101` | identifier | `item` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:107` | test-title | `não expõe o modelo especial de tabela de preços` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:111` | test-title | `modelos comerciais usam artes promocionais editáveis como fallback` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:113` | identifier | `item` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:122` | test-title | `novos modelos editoriais — SVG nos 3 formatos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:164` | test-title | `identidade principal é do salão; plataforma aparece discreta no rodapé` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:199` | test-title | `bounds de layout — nada passa de ctaY e nenhum texto sobrepõe foto` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:255` | test-title | `cabeçalho de story respeita safe top de 120px` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:264` | test-title | `depoimento sem conteúdo fictício` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:265` | test-title | `não desenha estrelas fixas nem autoria inventada` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:276` | test-title | `render PNG dos novos modelos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:281` | test-title | `6 modelos x 3 formatos renderizam PNG válidos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:291` | test-title | `modelos com foto renderizam dataURL embutido` |
-| `src/modules/posts/services/postImageService.spec.ts:5` | identifier | `pngToDataUrl` |
-| `src/modules/posts/services/postImageService.spec.ts:21` | test-title | `gera SVG 1080x1080 com o nome do salão` |
-| `src/modules/posts/services/postImageService.spec.ts:37` | test-title | `quebra título longo em duas linhas` |
-| `src/modules/posts/services/postImageService.spec.ts:46` | test-title | `escapa & do nome do salão para XML` |
-| `src/modules/posts/services/postImageService.spec.ts:52` | test-title | `não vaza tags de script no SVG` |
-| `src/modules/posts/services/postImageService.spec.ts:67` | test-title | `renderiza o post completo em PNG com tamanho de arte (fonte empacotada)` |
-| `src/modules/posts/services/postImageService.spec.ts:73` | test-title | `renderiza SVG pequeno em PNG com magic bytes válidos` |
-| `src/modules/posts/services/postImageService.spec.ts:81` | test-title | `produz exatamente os mesmos bytes do render síncrono` |
-| `src/modules/posts/services/postImageService.spec.ts:90` | test-title | `gera data URL base64 decodificável` |
-| `src/modules/posts/services/postImageService.spec.ts:94` | identifier | `dataUrl` |
-| `src/modules/posts/services/postImageService.ts:202` | comment | `/** Kicker editorial: etiqueta pequena em caixa alta com espaçamento. */` |
-| `src/modules/posts/services/postImageService.ts:514` | identifier | `itemCount` |
-| `src/modules/posts/services/postImageService.ts:901` | identifier | `pngToDataUrl` |
 | `src/modules/posts/services/postImageStorageService.spec.ts:30` | identifier | `DATA_URL` |
 | `src/modules/posts/services/postImageStorageService.spec.ts:118` | test-title | `never propagates storage failures (salvar/deletar post não pode cair por limpeza)` |
 | `src/modules/posts/services/postImageStorageService.ts:9` | comment | `/** Pasta no Cloudinary onde a arte final dos posts é guardada. */` |
@@ -7649,29 +7613,6 @@
 | `src/modules/posts/services/postImageStorageService.ts:49` | comment | `/** * Persiste a arte final gerada de um post no Cloudinary (pasta 'posts-art'). * * - Data-URL ('data:image/...;base64,...') → upload → URL pública + assetName` |
 | `src/modules/posts/services/postImageStorageService.ts:83` | log-string | `Falha ao subir arte do post p/ Cloudinary` |
 | `src/modules/posts/services/postImageStorageService.ts:104` | log-string | `Falha ao remover arte do post do storage (asset órfão possible)` |
-| `src/modules/posts/services/postPalettes.ts:2` | comment | `/** * Paletas visuais dos posts — famílias de cores completas e testadas. * * Regras: * - 'brand' é a família padrão (compatível com posts antigos). * - Paleta ` |
-| `src/modules/posts/services/postPalettes.ts:14` | comment | `/** Cor de destaque (barra superior, selos, CTA, preços). */` |
-| `src/modules/posts/services/postPalettes.ts:16` | comment | `/** Cor do texto sobre 'accent' (ex.: texto do botão CTA). */` |
-| `src/modules/posts/services/postPalettes.ts:20` | comment | `/** Cartões internos sobre o fundo. */` |
-| `src/modules/posts/services/postPalettes.ts:26` | comment | `/** Texto secundário. */` |
-| `src/modules/posts/services/postStockImages.spec.ts:2` | comment | `/** Contrato dos 69 fallbacks de stock — somente metadados e hashes. */` |
-| `src/modules/posts/services/postStockImages.spec.ts:34` | test-title | `registra 69 chaves exatas e resolve o sufixo pedido` |
-| `src/modules/posts/services/postStockImages.spec.ts:45` | test-title | `manifesto v2 e disco têm 69 JPEG 1080×1350 com hashes únicos` |
-| `src/modules/posts/services/postStockImages.spec.ts:70` | test-title | `o helper carrega a variante física exata como data-URL` |
-| `src/modules/posts/services/postStockImages.ts:27` | comment | `/** * Arte de apoio opcional da Fase 2. As chaves são determinísticas: * '<segmento>-a\|b\|c'. As 69 variantes físicas curadas estão em * 'templates/assets/stocks` |
-| `src/modules/posts/services/postStockImages.ts:59` | comment | `/** Mapa exato das 69 variantes físicas ('-a', '-b', '-c'). */` |
-| `src/modules/posts/services/postStockImages.ts:84` | identifier | `dataUrl` |
-| `src/modules/posts/services/postStockImages.ts:107` | identifier | `dataUrl` |
-| `src/modules/posts/services/postSvgRenderer.ts:12` | comment | `// é embutido e __dirname deixa de apontar para a pasta do serviço` |
-| `src/modules/posts/services/postSvgRenderer.ts:22` | comment | `/** * Render SVG → PNG (Resvg + fonte empacotada). * * Decisão (B24): é síncrono e CPU-bound, portanto só deve rodar dentro do * worker thread do pool ('shared/` |
-| `src/modules/posts/services/postTemplates.spec.ts:4` | test-title | `catálogo legado compatível` |
-| `src/modules/posts/services/postTemplates.spec.ts:5` | test-title | `mantém os modelos legados ainda consumidos pelo frontend` |
-| `src/modules/posts/services/postTemplates.spec.ts:13` | test-title | `não expõe mais o modelo especial price-split` |
-| `src/modules/posts/services/postTemplates.spec.ts:17` | test-title | `usa square como default legado; format explícito continua prevalecendo` |
-| `src/modules/posts/services/postTemplates.ts:3` | comment | `/** * Formato padrão de um post legado — fonte única (espelho do editor no * frontend, que lê 'defaultFormat' do catálogo em * 'GET /api/posts/templates'). Os m` |
-| `src/modules/posts/services/postTemplates.ts:41` | comment | `/** Quantidade de fotos OBRIGATÓRIAS do cliente (0 = nenhuma). */` |
-| `src/modules/posts/services/postTemplates.ts:46` | comment | `/** Imagem ilustrativa de fallback (assets locais) quando photoMode permite foto e não há upload. */` |
-| `src/modules/posts/services/postTemplates.ts:50` | comment | `/** * Catálogo v2. * * - Chaves legadas preservadas ('agenda-aberta' … 'editorial-minimalista'). * - Foto obrigatória somente em: 'antes-depois' (2), 'transform` |
 | `src/modules/posts/templates/_design/catalog.ts:1` | comment | `/** * Catálogo de designs — 230 designs legados ativos + lote A em revisão. * * O JSON é gerado por 'scripts/posts/build-catalog.ts' e validado no load. * Entra` |
 | `src/modules/posts/templates/_design/catalog.ts:11` | comment | `/** Catálogo validado — falha cedo se o JSON sair do contrato. */` |
 | `src/modules/posts/templates/_design/catalogMerge.spec.ts:12` | test-title | `merge monotônico do catálogo` |
@@ -8340,11 +8281,13 @@
 | `src/modules/posts/templates/_engine/image.spec.ts:70` | test-title | `recusa host fora da allowlist antes de buscar` |
 | `src/modules/posts/templates/_engine/image.spec.ts:76` | test-title | `recusa resposta que não é imagem` |
 | `src/modules/posts/templates/_engine/image.spec.ts:82` | test-title | `carrega e processa uma variante da Fase 2 em 'stocks/gen'` |
-| `src/modules/posts/templates/_engine/image.spec.ts:92` | test-title | `preserva o lookup do stock legado na raiz de 'stocks'` |
-| `src/modules/posts/templates/_engine/image.spec.ts:97` | test-title | `lança PhotoError para stock inexistente` |
+| `src/modules/posts/templates/_engine/image.spec.ts:92` | test-title | `recusa stock fora do registro canônico` |
+| `src/modules/posts/templates/_engine/image.spec.ts:98` | test-title | `lança PhotoError para stock inexistente` |
 | `src/modules/posts/templates/_engine/image.ts:1` | comment | `/** * Fetch + processamento de fotos do motor, com cache LRU. * * Regras: * - Só baixa de HTTPS oficial do projeto: Cloudinary do próprio cloud e GCS * do bucke` |
-| `src/modules/posts/templates/_engine/image.ts:27` | comment | `// ─── Stocks (ilustrações de fallback por segmento) ──────────────────────────` |
-| `src/modules/posts/templates/_engine/image.ts:29` | comment | `// Fallbacks por segmento da Fase 2 (23 peles × 3 chaves registradas).` |
+| `src/modules/posts/templates/_engine/image.ts:28` | comment | `// ─── Stocks (ilustrações de fallback por segmento) ──────────────────────────` |
+| `src/modules/posts/templates/_engine/image.ts:30` | comment | `// Fallbacks por segmento da Fase 2 (23 peles × 3 chaves registradas).` |
+| `src/modules/posts/templates/_engine/image.ts:42` | comment | `// Allowlist canônica: só as 69 chaves de 'stocks/gen' são resolvíveis.` |
+| `src/modules/posts/templates/_engine/image.ts:43` | comment | `// Qualquer outra string é recusada — o motor nunca lê arquivo arbitrário.` |
 | `src/modules/posts/templates/_engine/photoCrop.spec.ts:6` | test-title | `usa o mesmo recorte cover para qualquer fonte do focal` |
 | `src/modules/posts/templates/_engine/photoCrop.spec.ts:20` | test-title | `limita o focal ao espaço realmente croppável` |
 | `src/modules/posts/templates/_engine/photoCrop.spec.ts:21` | comment | `// Fonte 1000×1000 em caixa 1000×500: sobra croppável só na vertical` |
@@ -8411,6 +8354,14 @@
 | `src/modules/posts/templates/_engine/sanitize.ts:68` | comment | `// 2) normaliza espaços (colapsa + trim)` |
 | `src/modules/posts/templates/_engine/sanitize.ts:70` | comment | `// 3) aplica limite SEM cortar no meio de palavra (corta na última fronteira)` |
 | `src/modules/posts/templates/_engine/sanitize.ts:81` | comment | `/** Sanitiza vários campos de uma vez; 'removed' se algum mudou. */` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:2` | comment | `/** Contrato dos 69 fallbacks de stock — somente metadados e hashes. */` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:35` | test-title | `registra 69 chaves exatas e resolve o sufixo pedido` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:46` | test-title | `aceita somente as chaves canônicas como stock do motor` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:53` | comment | `// Chave legada removida: o motor recusa em vez de ler arquivo em disco.` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:58` | test-title | `manifesto v2 e disco têm 69 JPEG 1080×1350 com hashes únicos` |
+| `src/modules/posts/templates/_engine/stocks.spec.ts:83` | test-title | `o motor carrega a variante física exata de cada chave` |
+| `src/modules/posts/templates/_engine/stocks.ts:1` | comment | `/** * Registro canônico das artes de apoio do Design v3 ('stocks/gen'). * * As chaves são determinísticas: '<segmento>-a\|b\|c'. As 69 variantes físicas * curadas` |
+| `src/modules/posts/templates/_engine/stocks.ts:38` | comment | `/** Mapa exato das 69 variantes físicas ('-a', '-b', '-c'). */` |
 | `src/modules/posts/templates/_engine/tokens.ts:1` | comment | `/** * Tokens de tema resolvidos em TS (literais, sem var() no satori). * * 'accentInk' é calculado por luminância WCAG para garantir contraste AA (≥4,5:1) * do ` |
 | `src/modules/posts/templates/_engine/tokens.ts:12` | comment | `/** Texto sobre accent — calculado (preto/branco) por contraste. */` |
 | `src/modules/posts/templates/_engine/tokens.ts:20` | comment | `/** Luminância relativa WCAG (0..1) de uma cor #rrggbb. */` |
@@ -11869,26 +11820,27 @@ Configuração OK.` |
 | `src/shared/infra/cron/postPublisher.cron.spec.ts:129` | property | `data` |
 | `src/shared/infra/cron/postPublisher.cron.spec.ts:132` | comment | `// WhatsApp NUNCA é disparado pelo cron — envio é ação explícita.` |
 | `src/shared/infra/cron/postPublisher.cron.spec.ts:199` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:214` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:221` | test-title | `auto-post de segmento restrito não persiste preço` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:248` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:284` | comment | `// autoPostLastDate não avança → o próximo tick tenta de novo.` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:315` | test-title | `roda o tick dentro de withCronLock com jobName estável e scheduledKey de minuto` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:326` | test-title | `perda do lock interrompe publicação e auto-post` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:213` | comment | `// O auto-post é factual: sem CTA, promoção, validade ou preço inventados.` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:221` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:228` | test-title | `auto-post de segmento restrito não persiste preço, promoção, validade nem CTA` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:255` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:297` | comment | `// autoPostLastDate não avança → o próximo tick tenta de novo.` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:328` | test-title | `roda o tick dentro de withCronLock com jobName estável e scheduledKey de minuto` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:339` | test-title | `perda do lock interrompe publicação e auto-post` |
 | `src/shared/infra/cron/postPublisher.cron.ts:8` | identifier | `minimizeDesignData` |
 | `src/shared/infra/cron/postPublisher.cron.ts:34` | comment | `/** Data/hora atuais no fuso America/Sao_Paulo (dia da semana, HH:MM e YYYY-MM-DD). */` |
 | `src/shared/infra/cron/postPublisher.cron.ts:85` | log-string | `Lock de cron perdido — publicação de posts interrompida` |
 | `src/shared/infra/cron/postPublisher.cron.ts:95` | property | `data` |
 | `src/shared/infra/cron/postPublisher.cron.ts:102` | log-string | `Falha ao publicar post agendado` |
 | `src/shared/infra/cron/postPublisher.cron.ts:127` | log-string | `Lock de cron perdido — auto-post de abertura interrompido` |
-| `src/shared/infra/cron/postPublisher.cron.ts:184` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.ts:196` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.ts:227` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.ts:232` | log-string | `Auto-post de abertura publicado` |
-| `src/shared/infra/cron/postPublisher.cron.ts:237` | log-string | `Falha ao gerar auto-post de abertura` |
-| `src/shared/infra/cron/postPublisher.cron.ts:265` | log-string | `Falha ao rodar cron de publicação de posts` |
-| `src/shared/infra/cron/postPublisher.cron.ts:272` | log-string | `Cron de publicação de posts agendado` |
-| `src/shared/infra/cron/postPublisher.cron.ts:275` | log-string | `Não foi possível agendar cron de publicação de posts` |
+| `src/shared/infra/cron/postPublisher.cron.ts:173` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:185` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:218` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:223` | log-string | `Auto-post de abertura publicado` |
+| `src/shared/infra/cron/postPublisher.cron.ts:228` | log-string | `Falha ao gerar auto-post de abertura` |
+| `src/shared/infra/cron/postPublisher.cron.ts:256` | log-string | `Falha ao rodar cron de publicação de posts` |
+| `src/shared/infra/cron/postPublisher.cron.ts:263` | log-string | `Cron de publicação de posts agendado` |
+| `src/shared/infra/cron/postPublisher.cron.ts:266` | log-string | `Não foi possível agendar cron de publicação de posts` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:43` | test-title | `registra */5 com timezone America/Sao_Paulo` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:50` | test-title | `reconcilia dentro de withCronLock com scheduledKey de slot de 5 minutos` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:63` | test-title | `não reconcilia quando o lock já foi perdido` |
@@ -12199,21 +12151,22 @@ Configuração OK.` |
 | `src/shared/infra/http/routes/notifications.routes.ts:244` | property | `data` |
 | `src/shared/infra/http/routes/plans.routes.ts:24` | comment | `// Planos — leitura pública` |
 | `src/shared/infra/http/routes/plans.routes.ts:44` | comment | `// Assinaturas — admin (economics antes de :id)` |
-| `src/shared/infra/http/routes/posts.routes.ts:23` | comment | `/** * Campos possíveis em qualquer variante de promoção. * * O AJV do Fastify remove propriedades adicionais ao avaliar um 'oneOf'. Se * cada variante declarar ` |
-| `src/shared/infra/http/routes/posts.routes.ts:68` | identifier | `designDataJsonSchema` |
-| `src/shared/infra/http/routes/posts.routes.ts:113` | comment | `/** * Campos de qualquer variante de 'background'. * * Mesmo risco do 'promoJsonSchema': o AJV do Fastify apara propriedades * adicionais ao avaliar um 'oneOf' ` |
-| `src/shared/infra/http/routes/posts.routes.ts:219` | property | `data` |
-| `src/shared/infra/http/routes/posts.routes.ts:230` | comment | `/** * 'designOverrides.style' é interno até o gate visual. Este hook roda no * 'preValidation', antes de o AJV remover propriedades adicionais, e falha * sem al` |
-| `src/shared/infra/http/routes/posts.routes.ts:235` | comment | `/** * O contrato especial de tabela de preços foi removido. A verificação roda * antes do AJV para impedir que 'additionalProperties' apenas descarte o * campo ` |
-| `src/shared/infra/http/routes/posts.routes.ts:323` | property | `designDataJsonSchema` |
-| `src/shared/infra/http/routes/posts.routes.ts:361` | comment | `// Design v3: catálogo do segmento (ETag) + prévia 540.` |
-| `src/shared/infra/http/routes/posts.routes.ts:386` | property | `data` |
-| `src/shared/infra/http/routes/posts.routes.ts:438` | comment | `// Miniatura estática por hash: conteúdo de exemplo, público e imutável.` |
-| `src/shared/infra/http/routes/posts.routes.ts:497` | property | `data` |
-| `src/shared/infra/http/routes/posts.routes.ts:497` | property | `designDataJsonSchema` |
-| `src/shared/infra/http/routes/posts.routes.ts:505` | property | `data` |
-| `src/shared/infra/http/routes/posts.routes.ts:530` | comment | `// CRUD + listagem paginada por status` |
-| `src/shared/infra/http/routes/posts.routes.ts:566` | comment | `// Ações explícitas de transição — publicar ≠ enviar WhatsApp` |
+| `src/shared/infra/http/routes/posts.routes.ts:24` | comment | `/** * Campos possíveis em qualquer variante de promoção. * * O AJV do Fastify remove propriedades adicionais ao avaliar um 'oneOf'. Se * cada variante declarar ` |
+| `src/shared/infra/http/routes/posts.routes.ts:69` | identifier | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:114` | comment | `/** * Campos de qualquer variante de 'background'. * * Mesmo risco do 'promoJsonSchema': o AJV do Fastify apara propriedades * adicionais ao avaliar um 'oneOf' ` |
+| `src/shared/infra/http/routes/posts.routes.ts:220` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:231` | comment | `/** * 'designOverrides.style' é interno até o gate visual. Este hook roda no * 'preValidation', antes de o AJV remover propriedades adicionais, e falha * sem al` |
+| `src/shared/infra/http/routes/posts.routes.ts:237` | comment | `/** * Rejeita o payload legado ANTES do AJV. * * Sem este hook, 'additionalProperties: false' apenas descartaria o campo e * o cliente acreditaria que ele foi s` |
+| `src/shared/infra/http/routes/posts.routes.ts:250` | comment | `// 'POST /posts/designs/preview' recebe o conteúdo do dono em 'data'.` |
+| `src/shared/infra/http/routes/posts.routes.ts:303` | property | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:330` | comment | `// Design v3: catálogo do segmento (ETag) + prévia 540.` |
+| `src/shared/infra/http/routes/posts.routes.ts:355` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:407` | comment | `// Miniatura estática por hash: conteúdo de exemplo, público e imutável.` |
+| `src/shared/infra/http/routes/posts.routes.ts:466` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:466` | property | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:474` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:498` | comment | `// CRUD + listagem paginada por status` |
+| `src/shared/infra/http/routes/posts.routes.ts:534` | comment | `// Ações explícitas de transição — publicar ≠ enviar WhatsApp` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:2` | comment | `/** * Contrato HTTP do Design v3 sempre disponível. * * Matriz coberta aqui (nível HTTP, com as rotas reais): * - catálogo, miniatura, preview, create e update ` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:42` | comment | `// Middlewares de autenticação/assinatura: aqui só o papel do usuário importa.` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:45` | comment | `// O usuário do dono do salão de teste (literal: o factory do mock roda` |
@@ -12241,12 +12194,12 @@ Configuração OK.` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:484` | property | `data` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:512` | test-title | `entrada do modelo especial removido (HTTP)` |
 | `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:513` | test-title | `POST /api/posts rejeita priceSplit sem criar o post` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:548` | test-title | `designOverrides.style — ainda não publicado` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:552` | test-title | `preview rejeita style até o gate visual e não chama o renderer` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:689` | test-title | `Design v3 — famílias do lote A não vazam como draft (HTTP)` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:707` | test-title | `o catálogo tem 92 chaves draft e nenhuma delas aparece em GET /designs` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:738` | test-title | `preview com designKey draft e designVersion explícita responde 400 sem renderizar` |
-| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:778` | test-title | `rota de miniatura não serve arquivo de design draft` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:603` | test-title | `designOverrides.style — ainda não publicado` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:607` | test-title | `preview rejeita style até o gate visual e não chama o renderer` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:744` | test-title | `Design v3 — famílias do lote A não vazam como draft (HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:762` | test-title | `o catálogo tem 92 chaves draft e nenhuma delas aparece em GET /designs` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:793` | test-title | `preview com designKey draft e designVersion explícita responde 400 sem renderizar` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:833` | test-title | `rota de miniatura não serve arquivo de design draft` |
 | `src/shared/infra/http/routes/queue.routes.ts:9` | identifier | `updateQueueItemSchema` |
 | `src/shared/infra/http/routes/queue.routes.ts:12` | identifier | `UpdateQueueItemController` |
 | `src/shared/infra/http/routes/queue.routes.ts:13` | identifier | `DeleteQueueItemController` |
@@ -12538,15 +12491,14 @@ Configuração OK.` |
 | `src/shared/infra/redis/cronLock.ts:185` | log-string | `Retomando execução de cron abandonada` |
 | `src/shared/infra/redis/cronLock.ts:196` | log-string | `Lock de cron não pôde ser renovado — novos efeitos interrompidos` |
 | `src/shared/infra/redis/cronLock.ts:202` | log-string | `Falha ao renovar lock de cron — novos efeitos interrompidos` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:18` | comment | `/** Spec v2 mínimo: camada vetorial pura (sem foto → PNG). */` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:40` | comment | `/** SVG com renderização deliberadamente lenta (>1s) para exercitar timeout. */` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:80` | test-title | `devolve exatamente os mesmos bytes do render síncrono` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:85` | test-title | `erro de render vira AppError previsível e o pool segue utilizável` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:93` | test-title | `encerrar o pool recusa o trabalho em andamento e recria os workers` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:103` | test-title | `timeout por render vira AppError e o worker preso é substituído` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:118` | test-title | `POST_RENDER_WORKERS e POST_RENDER_TIMEOUT_MS são limitados ao clamp` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:146` | test-title | `spec malformado vira AppError POST_RENDER_FAILED e o pool segue utilizável` |
-| `src/shared/infra/worker/postRenderPool.spec.ts:156` | test-title | `falha de foto (host proibido) não derruba o job: segue sem a camada` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:13` | comment | `/** Spec v2 mínimo: camada vetorial pura (sem foto → PNG). */` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:35` | comment | `/** Spec com renderização deliberadamente pesada (>1s) para exercitar timeout. */` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:89` | test-title | `renderiza o motor de camadas no worker thread` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:97` | test-title | `erro de render vira AppError previsível e o pool segue utilizável` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:106` | test-title | `encerrar o pool recusa o trabalho em andamento e recria os workers` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:116` | test-title | `timeout por render vira AppError e o worker preso é substituído` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:131` | test-title | `POST_RENDER_WORKERS e POST_RENDER_TIMEOUT_MS são limitados ao clamp` |
+| `src/shared/infra/worker/postRenderPool.spec.ts:151` | test-title | `falha de foto (host proibido) não derruba o job: segue sem a camada` |
 | `src/shared/infra/worker/postRenderPool.ts:10` | identifier | `PostRenderWorkerData` |
 | `src/shared/infra/worker/postRenderPool.ts:31` | comment | `/** Aquecimento concluído (fontes + 1º render pagos no boot)? */` |
 | `src/shared/infra/worker/postRenderPool.ts:33` | comment | `/** Boot + warm-up da thread em ms (desde o spawn no pool). */` |
@@ -12558,10 +12510,10 @@ Configuração OK.` |
 | `src/shared/infra/worker/postRenderProtocol.ts:1` | comment | `/** * Contrato de mensagens entre o pool e o worker de render de posts. * * Structured clone do 'postMessage' transforma 'Buffer' em 'Uint8Array', * por isso as` |
 | `src/shared/infra/worker/postRenderProtocol.ts:26` | identifier | `PostRenderWorkerData` |
 | `src/shared/infra/worker/postRenderWorker.ts:1` | identifier | `workerData` |
-| `src/shared/infra/worker/postRenderWorker.ts:12` | comment | `/** * Warm-up medido: popula o registry de fontes e paga o 1º render (parse das * fontes + WASM do yoga/harfbuzz + init do resvg) UMA vez no boot. O pool só * r` |
-| `src/shared/infra/worker/postRenderWorker.ts:69` | comment | `// Handler ANTES do warm-up para não perder mensagem; o pool (gate de 'ready')` |
-| `src/shared/infra/worker/postRenderWorker.ts:70` | comment | `// só despacha depois da resposta de aquecimento.` |
-| `src/shared/infra/worker/postRenderWorker.ts:86` | comment | `// Boot falhou (fonte/WASM indisponível) → thread morre e o pool recria.` |
+| `src/shared/infra/worker/postRenderWorker.ts:11` | comment | `/** * Warm-up medido: popula o registry de fontes e paga o 1º render (parse das * fontes + WASM do yoga/harfbuzz + init do resvg) UMA vez no boot. O pool só * r` |
+| `src/shared/infra/worker/postRenderWorker.ts:65` | comment | `// Handler ANTES do warm-up para não perder mensagem; o pool (gate de 'ready')` |
+| `src/shared/infra/worker/postRenderWorker.ts:66` | comment | `// só despacha depois da resposta de aquecimento.` |
+| `src/shared/infra/worker/postRenderWorker.ts:82` | comment | `// Boot falhou (fonte/WASM indisponível) → thread morre e o pool recria.` |
 | `src/shared/messages/pt-BR.ts:1` | comment | `/** * Catálogo central de mensagens exibidas ao usuário (pt-BR). * * Chaves em inglês, texto em pt-BR. Código referencia 'MESSAGES.<módulo>.<chave>' * (ex.: 'Ap` |
 | `src/shared/providers/ml/DemandPredictor.ts:8` | identifier | `dataDays` |
 | `src/shared/providers/ml/DemandPredictor.ts:15` | identifier | `data` |

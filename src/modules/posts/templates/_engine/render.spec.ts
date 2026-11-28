@@ -165,7 +165,7 @@ describe("renderPostLayers — falha de foto nunca derruba o render", () => {
         {
           kind: "photo",
           src: "https://evil.example.com/foto.jpg",
-          fallbackSrc: "barber-editorial",
+          fallbackSrc: "barbershop-a",
           rect: { x: 0, y: 0, w: 120, h: 200 },
         },
         textLayer("COM FALLBACK"),
@@ -184,7 +184,7 @@ describe("renderPostLayers — falha de foto nunca derruba o render", () => {
         {
           kind: "photo",
           src: "http://127.0.0.1:1/foto.jpg",
-          fallbackSrc: "barber-editorial",
+          fallbackSrc: "barbershop-a",
           rect: { x: 0, y: 0, w: 120, h: 200 },
         },
         textLayer("FETCH CAIU"),

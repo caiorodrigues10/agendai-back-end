@@ -51,15 +51,6 @@ export interface Env {
       publicBaseUrl?: string;
     };
   };
-  postAi: {
-    providerOrder?: string;
-    gemini: { apiKey?: string; model: string };
-    openai: { apiKey?: string };
-    anthropic: { apiKey?: string };
-    groq: { apiKey?: string };
-    mistral: { apiKey?: string };
-    deepseek: { apiKey?: string };
-  };
 }
 
 const emptyToUndefined = (value: unknown): unknown =>
@@ -75,7 +66,7 @@ const optionalStringVar = z.preprocess(emptyToUndefined, z.string().optional());
 
 const defaultPostRenderWorkers = Math.max(1, Math.min(4, os.cpus().length));
 
-/** Configuração do pool de render usada pelo Design v3 e pelo preview legado. */
+/** Configuração do pool de render usada pelo Design v3. */
 export const postRenderEnvSchema = z.object({
   POST_RENDER_WORKERS: intVar(1, MAX_POST_RENDER_WORKERS, defaultPostRenderWorkers),
   POST_RENDER_TIMEOUT_MS: intVar(
@@ -101,18 +92,6 @@ export const storageEnvSchema = z.object({
   GCS_PUBLIC_BASE_URL: optionalStringVar,
 });
 
-/** Providers de IA usados pelas sugestões de posts; todos são opcionais. */
-export const postAiEnvSchema = z.object({
-  AI_PROVIDER_ORDER: optionalStringVar,
-  GEMINI_API_KEY: optionalStringVar,
-  GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default("gemini-2.0-flash")),
-  OPENAI_API_KEY: optionalStringVar,
-  ANTHROPIC_API_KEY: optionalStringVar,
-  GROQ_API_KEY: optionalStringVar,
-  MISTRAL_API_KEY: optionalStringVar,
-  DEEPSEEK_API_KEY: optionalStringVar,
-});
-
 const envSchema = z
   .object({
     PORT: intVar(1, 65535, 3333),
@@ -136,8 +115,7 @@ const envSchema = z
     SHUTDOWN_DRAIN_TIMEOUT_MS: intVar(1_000, 25_000, 20_000),
   })
   .merge(postRenderEnvSchema)
-  .merge(storageEnvSchema)
-  .merge(postAiEnvSchema);
+  .merge(storageEnvSchema);
 
 function formatIssues(error: z.ZodError): string[] {
   return error.issues.map(
@@ -163,11 +141,6 @@ export function parsePostRenderEnv(source: NodeJS.ProcessEnv = process.env) {
 /** Leitura dinâmica das credenciais de storage. */
 export function parseStorageEnv(source: NodeJS.ProcessEnv = process.env) {
   return parseSection(storageEnvSchema, source);
-}
-
-/** Leitura dinâmica dos providers de IA. */
-export function parsePostAiEnv(source: NodeJS.ProcessEnv = process.env) {
-  return parseSection(postAiEnvSchema, source);
 }
 
 function resolveProcessRole(
@@ -244,15 +217,6 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
         credentialsJson: data.GCS_CREDENTIALS_JSON,
         publicBaseUrl: data.GCS_PUBLIC_BASE_URL,
       },
-    },
-    postAi: {
-      providerOrder: data.AI_PROVIDER_ORDER,
-      gemini: { apiKey: data.GEMINI_API_KEY, model: data.GEMINI_MODEL },
-      openai: { apiKey: data.OPENAI_API_KEY },
-      anthropic: { apiKey: data.ANTHROPIC_API_KEY },
-      groq: { apiKey: data.GROQ_API_KEY },
-      mistral: { apiKey: data.MISTRAL_API_KEY },
-      deepseek: { apiKey: data.DEEPSEEK_API_KEY },
     },
   };
 }

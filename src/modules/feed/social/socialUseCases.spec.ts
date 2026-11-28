@@ -36,6 +36,28 @@ describe("social published content and verified comments", () => {
     expect(response).toMatchObject({ videoUrl: post.videoUrl, format: "portrait", commentsCount: 1, shopName: "Studio" });
     expect(response).not.toHaveProperty("authorId");
   });
+  it("exposes title and ctaText from the legacy columns", async () => {
+    const response = await useCases.getPost("salon", "post");
+    expect(response).toMatchObject({ title: "Resultado", ctaText: "Agendar" });
+    expect(response).not.toHaveProperty("designContent");
+  });
+  it("falls back to designContent when the legacy columns are empty", async () => {
+    repo.getPost.mockResolvedValue({
+      ...post,
+      title: null,
+      ctaText: null,
+      designContent: { headline: "Corte e barba", cta: "Fila ou agenda" },
+    });
+    const response = await useCases.getPost("salon", "post");
+    expect(response).toMatchObject({ title: "Corte e barba", ctaText: "Fila ou agenda" });
+    expect(response).not.toHaveProperty("designContent");
+  });
+  it("omits title and ctaText when neither the columns nor designContent have text", async () => {
+    repo.getPost.mockResolvedValue({ ...post, title: null, ctaText: null, designContent: null });
+    const response = await useCases.getPost("salon", "post");
+    expect(response.title).toBeUndefined();
+    expect(response.ctaText).toBeUndefined();
+  });
   it("rejects drafts, expired stories and posts belonging to another salon using the scoped lookup", async () => {
     repo.getPost.mockResolvedValue(null);
     await expect(useCases.getPost("other", "post")).rejects.toMatchObject({ statusCode: 404 });

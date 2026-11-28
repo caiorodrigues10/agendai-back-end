@@ -89,9 +89,10 @@ describe("stocks locais", () => {
     expect(Math.max(metadata.width ?? 0, metadata.height ?? 0)).toBeLessThanOrEqual(1080);
   });
 
-  it("preserva o lookup do stock legado na raiz de `stocks`", async () => {
-    const jpeg = await loadProcessedPhoto("barber-editorial");
-    expect(jpeg.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  it("recusa stock fora do registro canônico", async () => {
+    await expect(loadProcessedPhoto("barber-editorial")).rejects.toThrow(
+      /Stock desconhecido/,
+    );
   });
 
   it("lança PhotoError para stock inexistente", async () => {

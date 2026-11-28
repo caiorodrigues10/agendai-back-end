@@ -203,12 +203,19 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
         imageAssetName: "posts-art/auto",
         designKey: "barbershop-ouro-escuro",
         designVersion: 1,
+        title: "Hoje abrimos às 09:00.",
+        ctaText: null,
         designContent: expect.objectContaining({
-          headline: "Abrimos às 09:00! Vem pra cá!",
-          cta: "Entrar na fila",
+          headline: "Hoje abrimos às 09:00.",
         }),
       }),
     });
+    // O auto-post é factual: sem CTA, promoção, validade ou preço inventados.
+    const persistedContent = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
+    expect(persistedContent).not.toHaveProperty("cta");
+    expect(persistedContent).not.toHaveProperty("promo");
+    expect(persistedContent).not.toHaveProperty("validUntil");
+    expect(persistedContent).not.toHaveProperty("services");
     expect(mockBarbershopUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { autoPostLastDate: expect.any(Date) },
@@ -218,7 +225,7 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     vi.useRealTimers();
   });
 
-  it("auto-post de segmento restrito não persiste preço", async () => {
+  it("auto-post de segmento restrito não persiste preço, promoção, validade nem CTA", async () => {
     mockFeedPostFindMany.mockResolvedValue([]);
     mockBarbershopFindMany.mockResolvedValue([
       {
@@ -245,12 +252,18 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
 
     const renderInput = mockRenderDesign.mock.calls[0]?.[0] as {
       advertisingRestricted?: boolean;
-      data: { services?: Array<{ price?: number }> };
+      data: Record<string, unknown>;
     };
     expect(renderInput.advertisingRestricted).toBe(true);
-    expect(renderInput.data.services).toEqual([{ name: "Consulta" }]);
+    expect(renderInput.data.services).toBeUndefined();
+    expect(renderInput.data.cta).toBeUndefined();
+    expect(renderInput.data.promo).toBeUndefined();
+    expect(renderInput.data.validUntil).toBeUndefined();
     const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
-    expect(persisted.services).toEqual([{ name: "Consulta" }]);
+    expect(persisted.services).toBeUndefined();
+    expect(persisted.cta).toBeUndefined();
+    expect(persisted.promo).toBeUndefined();
+    expect(persisted.validUntil).toBeUndefined();
     expect(JSON.stringify(persisted)).not.toContain("250");
     vi.useRealTimers();
   });

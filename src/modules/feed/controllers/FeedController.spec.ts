@@ -38,6 +38,52 @@ describe("public feed regressions", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Título/CTA público — fallback somente-leitura do Design v3
+// ---------------------------------------------------------------------------
+describe("public feed — title/ctaText com fallback do designContent", () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  function firstItem(res: FastifyReply) {
+    const send = res.send as unknown as { mock: { calls: unknown[][] } };
+    return (send.mock.calls.at(-1)?.[0] as { data: Array<Record<string, unknown>> }).data[0];
+  }
+
+  it("usa a coluna legada quando ela tem texto", async () => {
+    mocks.list.mockResolvedValue([
+      { ...row, title: "Bastidores", ctaText: "Agendar", designContent: { headline: "Outro", cta: "Outro CTA" } },
+    ]);
+    const res = reply();
+    await new FeedController().list({ query: { barbershopId: salonId } } as unknown as FastifyRequest, res);
+
+    const item = firstItem(res);
+    expect(item.title).toBe("Bastidores");
+    expect(item.ctaText).toBe("Agendar");
+  });
+
+  it("deriva title/ctaText do designContent quando a coluna está vazia", async () => {
+    mocks.list.mockResolvedValue([
+      { ...row, title: null, ctaText: null, designContent: { headline: "Corte e barba", cta: "Fila ou agenda" } },
+    ]);
+    const res = reply();
+    await new FeedController().list({ query: { barbershopId: salonId } } as unknown as FastifyRequest, res);
+
+    const item = firstItem(res);
+    expect(item.title).toBe("Corte e barba");
+    expect(item.ctaText).toBe("Fila ou agenda");
+  });
+
+  it("omite título e CTA quando não há coluna nem designContent", async () => {
+    mocks.list.mockResolvedValue([{ ...row, title: null, ctaText: null, designContent: null }]);
+    const res = reply();
+    await new FeedController().list({ query: { barbershopId: salonId } } as unknown as FastifyRequest, res);
+
+    const item = firstItem(res);
+    expect(item.title).toBeUndefined();
+    expect(item.ctaText).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Fase 1.5 — arte do post vira asset em posts-art (Cloudinary)
 // ---------------------------------------------------------------------------
 describe("feed image persistence — posts-art (Fase 1.5)", () => {

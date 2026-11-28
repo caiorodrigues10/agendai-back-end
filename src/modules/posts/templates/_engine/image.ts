@@ -20,6 +20,7 @@ import {
   SECURE_IMAGE_MAX_BYTES,
   SECURE_IMAGE_MAX_INPUT_PIXELS,
 } from "@/shared/services/secureImageLoader";
+import { designStockFileNames } from "./stocks";
 
 const MAX_DIM = 1080;
 const MAX_BYTES = SECURE_IMAGE_MAX_BYTES;
@@ -28,24 +29,20 @@ const MAX_BYTES = SECURE_IMAGE_MAX_BYTES;
 const STOCK_DIR_CANDIDATES = [
   // Fallbacks por segmento da Fase 2 (23 peles × 3 chaves registradas).
   path.join(__dirname, "..", "assets", "stocks", "gen"),
-  path.join(__dirname, "..", "assets", "stocks"),
   // bundle compilado do worker: dist/shared/infra/worker → dist/…
   path.join(__dirname, "..", "..", "..", "modules", "posts", "templates", "assets", "stocks", "gen"),
-  path.join(__dirname, "..", "..", "..", "modules", "posts", "templates", "assets", "stocks"),
   path.join(process.cwd(), "dist", "modules", "posts", "templates", "assets", "stocks", "gen"),
-  path.join(process.cwd(), "dist", "modules", "posts", "templates", "assets", "stocks"),
   path.join(process.cwd(), "src", "modules", "posts", "templates", "assets", "stocks", "gen"),
-  path.join(process.cwd(), "src", "modules", "posts", "templates", "assets", "stocks"),
 ];
 const stockCache = new Map<string, Buffer>();
 
 function loadStockBytes(key: string): Buffer {
   const hit = stockCache.get(key);
   if (hit) return hit;
-  const fileNames = [`${key}.jpg`, `${key.replace(/-(?:b|c)$/, "-a")}.jpg`];
-  // Procura em todos os diretórios. O legado vive em `stocks/` e os fallbacks
-  // por segmento em `stocks/gen/`; escolher apenas o primeiro diretório
-  // existente faria a arte da Fase 2 ser silenciosamente descartada.
+  // Allowlist canônica: só as 69 chaves de `stocks/gen` são resolvíveis.
+  // Qualquer outra string é recusada — o motor nunca lê arquivo arbitrário.
+  const fileNames = designStockFileNames(key);
+  if (!fileNames) throw new PhotoError(`Stock desconhecido: ${key}`);
   let file: string | undefined;
   for (const dir of STOCK_DIR_CANDIDATES) {
     for (const fileName of fileNames) {

@@ -35,11 +35,6 @@ vi.mock("../services/postBroadcastService", () => ({ broadcastPostToClients: vi.
 vi.mock("@/shared/infra/queue/redisConnection", () => ({
   getRedisConnection: () => ({ set: vi.fn().mockResolvedValue("OK"), del: vi.fn() }),
 }));
-vi.mock("../services/postImageService", () => ({
-  buildPostSvg: vi.fn().mockReturnValue("<svg></svg>"),
-  renderPostSvgToPng: vi.fn().mockResolvedValue(Buffer.from("png")),
-  pngToDataUrl: vi.fn().mockReturnValue("data:image/png;base64,aWNv"),
-}));
 vi.mock("../services/postImageStorageService", () => ({
   persistPostImage: vi.fn().mockResolvedValue({ imageUrl: "https://cdn/x.jpg", imageAssetName: "x.jpg" }),
   deletePostImage: vi.fn().mockResolvedValue(undefined),
@@ -75,7 +70,6 @@ vi.mock("../templates/_design/renderDesign", () => ({
 const mockRenderPostSpec = vi.fn();
 vi.mock("@/shared/infra/worker/postRenderPool", () => ({
   renderPostSpec: (...a: unknown[]) => mockRenderPostSpec(...a),
-  renderSvgToPng: vi.fn().mockResolvedValue(Buffer.from("png")),
 }));
 
 import { PostsController } from "./PostsController";

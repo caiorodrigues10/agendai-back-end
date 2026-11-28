@@ -279,17 +279,6 @@ function enqueue(job: PostRenderJob): Promise<TaskSuccess> {
   });
 }
 
-/**
- * Envia o SVG para um worker do pool e devolve o PNG pronto (v1 — legado).
- *
- * Decisão (B24): assinatura assíncrona para o event loop da API não disputar
- * CPU com o Resvg; erro vira `AppError` (503 no timeout/morte do worker,
- * 500 na falha do render), nunca exceção não tratada.
- */
-export function renderSvgToPng(svg: string): Promise<Buffer> {
-  return enqueue({ id: nextTaskId++, svg }).then((reply) => Buffer.from(reply.png));
-}
-
 /** Resultado v2: arte final do motor de camadas + metadados p/ upload/prévia. */
 export type PostSpecResult = {
   buffer: Buffer;

@@ -1,5 +1,4 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { renderSvgToPngSync } from "../../../modules/posts/services/postSvgRenderer";
 import { renderPostLayers } from "../../../modules/posts/templates/_engine/render";
 import { getEngineFonts } from "../../../modules/posts/templates/_engine/fonts";
 import type { PostRenderJob, PostRenderReply } from "./postRenderProtocol";
@@ -52,18 +51,15 @@ async function warmUp(): Promise<number> {
 }
 
 async function handleJob(job: PostRenderJob): Promise<PostRenderReply> {
-  if (job.kind === "v2") {
-    const result = await renderPostLayers(job.spec);
-    return {
-      id: job.id,
-      ok: true,
-      png: new Uint8Array(result.buffer),
-      mimeType: result.mimeType,
-      bytes: result.bytes,
-      timings: result.timings,
-    };
-  }
-  return { id: job.id, ok: true, png: renderSvgToPngSync(job.svg) };
+  const result = await renderPostLayers(job.spec);
+  return {
+    id: job.id,
+    ok: true,
+    png: new Uint8Array(result.buffer),
+    mimeType: result.mimeType,
+    bytes: result.bytes,
+    timings: result.timings,
+  };
 }
 
 // Handler ANTES do warm-up para não perder mensagem; o pool (gate de `ready`)

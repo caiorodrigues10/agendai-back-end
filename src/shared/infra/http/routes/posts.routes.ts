@@ -9,6 +9,7 @@ import { checkSubscription } from "../middlewares/checkSubscription";
 import { setRlsContext } from "../middlewares/setRlsContext";
 import { PostsController } from "@/modules/posts/controllers/PostsController";
 import { PostMediaController } from "@/modules/posts/controllers/PostMediaController";
+import { legacyPostField } from "@/modules/posts/schemas/postsSchemas";
 
 const focalJsonSchema = {
   type: "object",
@@ -232,38 +233,30 @@ const designOverridesJsonSchema = {
  * `preValidation`, antes de o AJV remover propriedades adicionais, e falha
  * sem alterar o OpenAPI público (o golden permanece retrocompatível).
  */
+
 /**
- * O contrato especial de tabela de preços foi removido. A verificação roda
- * antes do AJV para impedir que `additionalProperties` apenas descarte o
- * campo e o frontend ACREDITE que os serviços foram salvos.
+ * Rejeita o payload legado ANTES do AJV.
+ *
+ * Sem este hook, `additionalProperties: false` apenas descartaria o campo e
+ * o cliente acreditaria que ele foi salvo. A resposta é 400 explícita.
  */
-async function rejectRemovedPriceSplitPayload(
+async function rejectLegacyPostFields(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<void> {
-  const containsRemovedPriceSplit = (payload: unknown): boolean => {
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      Array.isArray(payload)
-    ) {
-      return false;
-    }
-    const object = payload as Record<string, unknown>;
-    if (Object.prototype.hasOwnProperty.call(object, "priceSplit")) return true;
-    const designOptions = object.designOptions;
-    return (
-      typeof designOptions === "object" &&
-      designOptions !== null &&
-      !Array.isArray(designOptions) &&
-      Object.prototype.hasOwnProperty.call(designOptions, "priceSplit")
+  const field =
+    legacyPostField(request.body) ??
+    legacyPostField(request.query) ??
+    // `POST /posts/designs/preview` recebe o conteúdo do dono em `data`.
+    legacyPostField(
+      typeof request.body === "object" && request.body !== null && !Array.isArray(request.body)
+        ? (request.body as Record<string, unknown>).data
+        : undefined,
     );
-  };
-
-  if (![request.body, request.query].some(containsRemovedPriceSplit)) return;
+  if (!field) return;
   await reply.code(400).send({
     success: false,
-    message: "O contrato priceSplit foi removido; use o editor de Design v3.",
+    message: `O campo legado "${field}" foi removido; use o editor de Design v3.`,
   });
 }
 
@@ -291,16 +284,6 @@ async function rejectUnpublishedDesignStyle(
   }
 }
 
-const designOptionsJsonSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    focalX: { type: "number", minimum: 0, maximum: 100 },
-    focalY: { type: "number", minimum: 0, maximum: 100 },
-    overlay: { type: "number", minimum: 0, maximum: 100 },
-  },
-} as const;
-
 const postBodyProperties = {
   barbershopId: { type: "string", format: "uuid" },
   type: { type: "string", enum: ["haircut", "beard", "announcement"] },
@@ -308,12 +291,9 @@ const postBodyProperties = {
   content: { type: "string", maxLength: 5000 },
   videoUrl: { type: "string", format: "uri", maxLength: 500, nullable: true },
   ctaText: { type: "string", maxLength: 120, nullable: true },
-  templateKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
   format: { type: "string", enum: ["square", "portrait", "story"] },
   primaryMediaId: { type: "string", format: "uuid", nullable: true },
   secondaryMediaId: { type: "string", format: "uuid", nullable: true },
-  paletteKey: { type: "string", pattern: "^[a-z0-9-]{2,32}$" },
-  designOptions: designOptionsJsonSchema,
   postMode: { type: "string", enum: ["queue", "appointments", "both"] },
   scheduledFor: { type: "string", format: "date-time", nullable: true },
   status: { type: "string", enum: ["draft"] },
@@ -347,17 +327,6 @@ export async function postsRoutes(app: FastifyInstance) {
     setRlsContext,
   ];
 
-  app.get(
-    "/posts/preview",
-    {
-      preHandler: staffGuard,
-      preValidation: rejectRemovedPriceSplitPayload,
-    },
-    posts.preview.bind(posts),
-  );
-  app.get("/posts/templates", { preHandler: staffGuard }, posts.templates.bind(posts));
-  app.get("/posts/templates/:key/preview", { preHandler: staffGuard }, posts.templatePreview.bind(posts));
-  app.get("/posts/palettes", { preHandler: staffGuard }, posts.palettes.bind(posts));
   // Design v3: catálogo do segmento (ETag) + prévia 540.
   app.get(
     "/posts/designs",
@@ -478,7 +447,7 @@ export async function postsRoutes(app: FastifyInstance) {
     {
       preHandler: staffGuard,
       preValidation: [
-        rejectRemovedPriceSplitPayload,
+        rejectLegacyPostFields,
         rejectUnpublishedDesignStyle,
       ],
       schema: {
@@ -525,7 +494,6 @@ export async function postsRoutes(app: FastifyInstance) {
   app.post("/posts/media/:barbershopId", { preHandler: staffGuard }, media.upload.bind(media));
   app.patch("/posts/media/:id", { preHandler: staffGuard }, media.update.bind(media));
   app.delete("/posts/media/:id", { preHandler: staffGuard }, media.remove.bind(media));
-  app.post("/posts/generate", { preHandler: staffGuard }, posts.generate.bind(posts));
 
   // CRUD + listagem paginada por status
   app.get("/posts", { preHandler: staffGuard }, posts.list.bind(posts));
@@ -534,7 +502,7 @@ export async function postsRoutes(app: FastifyInstance) {
     {
       preHandler: staffGuard,
       preValidation: [
-        rejectRemovedPriceSplitPayload,
+        rejectLegacyPostFields,
         rejectUnpublishedDesignStyle,
       ],
       schema: {
@@ -550,7 +518,7 @@ export async function postsRoutes(app: FastifyInstance) {
     {
       preHandler: staffGuard,
       preValidation: [
-        rejectRemovedPriceSplitPayload,
+        rejectLegacyPostFields,
         rejectUnpublishedDesignStyle,
       ],
       schema: {

@@ -50,13 +50,6 @@ vi.mock("@/shared/infra/queue/redisConnection", () => ({
   getRedisConnection: () => ({ set: mockRedisSet, del: vi.fn() }),
 }));
 
-// --- Mock postImageService ---
-vi.mock("../services/postImageService", () => ({
-  buildPostSvg: vi.fn().mockReturnValue("<svg></svg>"),
-  renderPostSvgToPng: vi.fn().mockResolvedValue(Buffer.from("png")),
-  pngToDataUrl: vi.fn().mockReturnValue("data:image/png;base64,aWNv"),
-}));
-
 // --- Mock postImageStorageService (Fase 1.5: arte final em posts-art) ---
 vi.mock("../services/postImageStorageService", () => ({
   persistPostImage: (...a: unknown[]) => mockPersistPostImage(...a),
@@ -77,7 +70,6 @@ vi.mock("@/shared/utils/logger", () => ({
 const mockRenderPostSpec = vi.fn();
 vi.mock("@/shared/infra/worker/postRenderPool", () => ({
   renderPostSpec: (...a: unknown[]) => mockRenderPostSpec(...a),
-  renderSvgToPng: vi.fn().mockResolvedValue(Buffer.from("png")),
   postRenderWarmStats: vi.fn(() => ({ workers: 0, ready: 0, warmMs: [] as number[] })),
 }));
 
@@ -173,7 +165,7 @@ describe("PostsController.create — explicit draft by default", () => {
     const mediaId = "00000000-0000-0000-0000-000000000004";
     mockPostMediaFindFirst.mockResolvedValue({ url: "https://storage.example/posts/photo.png" });
     vi.mocked(fetch).mockResolvedValue({ ok: false } as Response);
-    await expect(new PostsController().create({ body: { barbershopId: BARBERSHOP_ID, type: "announcement", templateKey: "editorial-foto", primaryMediaId: mediaId }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())).rejects.toMatchObject({ statusCode: 503 });
+    await expect(new PostsController().create({ body: { barbershopId: BARBERSHOP_ID, type: "announcement", primaryMediaId: mediaId }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())).rejects.toMatchObject({ statusCode: 503 });
     expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
   it("persists an uploaded video and returns it to the editor", async () => {
@@ -271,6 +263,30 @@ describe("PostsController.publish — explicit action, atomic, no WhatsApp", () 
     mockFeedPostFindUnique.mockResolvedValue(makeDraftRow({ templateKey: "antes-depois" }));
     await expect(new PostsController().publish({ params: { id: POST_ID }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())).rejects.toMatchObject({ statusCode: 400 });
     expect(mockFeedPostUpdateMany).not.toHaveBeenCalled();
+  });
+  it.each(["transformacao", "profissional-destaque", "editorial-minimalista"])(
+    "keeps the historical photo requirement of the legacy template %s",
+    async (templateKey) => {
+      mockFeedPostFindUnique.mockResolvedValue(makeDraftRow({ templateKey }));
+      await expect(new PostsController().publish({ params: { id: POST_ID }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining("foto"),
+      });
+      expect(mockFeedPostUpdateMany).not.toHaveBeenCalled();
+    },
+  );
+  it("does not require a photo for legacy templates that never had one", async () => {
+    mockFeedPostFindUnique.mockResolvedValue(makeDraftRow({ templateKey: "agenda-aberta" }));
+    mockFeedPostUpdateMany.mockResolvedValue({ count: 1 });
+    mockFeedPostFindUnique.mockResolvedValueOnce(makeDraftRow({ templateKey: "agenda-aberta" }));
+
+    await expect(
+      new PostsController().publish(
+        { params: { id: POST_ID }, user: fakeUser() } as unknown as FastifyRequest,
+        fakeReply(),
+      ),
+    ).resolves.toBeDefined();
+    expect(mockFeedPostUpdateMany).toHaveBeenCalled();
   });
   it("publishes a DRAFT post without calling WhatsApp", async () => {
     mockFeedPostFindUnique.mockResolvedValue(makeDraftRow());
@@ -657,7 +673,7 @@ describe("PostsController image persistence — posts-art (Fase 1.5)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Compatibilidade dos posts antigos — o modelo especial saiu do catálogo
+// Compatibilidade dos posts antigos — o gerador legado foi removido
 // ---------------------------------------------------------------------------
 describe("PostsController — compatibilidade com posts antigos", () => {
   function sentPayload(reply: FastifyReply) {
@@ -665,55 +681,48 @@ describe("PostsController — compatibilidade com posts antigos", () => {
     return send.mock.calls.at(-1)?.[0];
   }
 
-  it("não expõe mais o modelo especial no catálogo legado", async () => {
-    const reply = fakeReply();
-    await new PostsController().templates({} as FastifyRequest, reply);
-
-    const payload = sentPayload(reply) as { data: { key: string }[] };
-    expect(payload.data.map((item) => item.key)).not.toContain("price-split");
-    expect(payload.data.map((item) => item.key)).toContain("agenda-aberta");
-  });
-
-  it("recusa uma nova criação no modelo especial", async () => {
-    await expect(
-      new PostsController().create(
-        {
-          body: {
-            barbershopId: BARBERSHOP_ID,
-            type: "announcement",
-            templateKey: "price-split",
-          },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Modelo de post não encontrado",
-    });
+  it("recusa create com qualquer campo legado removido", async () => {
+    for (const field of ["templateKey", "paletteKey", "designOptions", "priceSplit"]) {
+      await expect(
+        new PostsController().create(
+          {
+            body: {
+              barbershopId: BARBERSHOP_ID,
+              type: "announcement",
+              [field]: field === "priceSplit" ? { items: [] } : "agenda-aberta",
+            },
+            user: fakeUser(),
+          } as unknown as FastifyRequest,
+          fakeReply(),
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining(field),
+      });
+    }
 
     expect(mockRenderPostSpec).not.toHaveBeenCalled();
     expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 
-  it("recusa a prévia do modelo especial sem tocar no renderer", async () => {
-    await expect(
-      new PostsController().preview(
-        {
-          query: {
-            barbershopId: BARBERSHOP_ID,
-            templateKey: "price-split",
-          },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Modelo de post não encontrado",
-    });
+  it("recusa update com qualquer campo legado removido", async () => {
+    for (const field of ["templateKey", "paletteKey", "designOptions", "priceSplit"]) {
+      await expect(
+        new PostsController().update(
+          {
+            params: { id: POST_ID },
+            body: { [field]: field === "priceSplit" ? { items: [] } : "agenda-aberta" },
+            user: fakeUser(),
+          } as unknown as FastifyRequest,
+          fakeReply(),
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining(field),
+      });
+    }
 
-    expect(mockRenderPostSpec).not.toHaveBeenCalled();
+    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
   });
 
   it("mantém post antigo price-split publicável sem rerenderizar a arte", async () => {
@@ -773,28 +782,6 @@ describe("PostsController — compatibilidade com posts antigos", () => {
       }),
     );
     expect(mockRenderPostSpec).not.toHaveBeenCalled();
-  });
-
-  it("recusa uma templateKey fora do catálogo", async () => {
-    await expect(
-      new PostsController().create(
-        {
-          body: {
-            barbershopId: BARBERSHOP_ID,
-            type: "announcement",
-            templateKey: "modelo-inexistente",
-          },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Modelo de post não encontrado",
-    });
-
-    expect(mockRenderPostSpec).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 
   it("normaliza post legado na listagem sem alterar a persistência", async () => {
@@ -866,7 +853,6 @@ describe("PostsController — compatibilidade com posts antigos", () => {
       {
         params: { id: POST_ID },
         body: {
-          templateKey: "price-split",
           designContent: {
             headline: "Post teste",
             services: [{ name: "Corte", price: 45 }],
@@ -886,6 +872,8 @@ describe("PostsController — compatibilidade com posts antigos", () => {
     });
     // A coluna legada não é apagada; a persistência do Design v3 é aditiva.
     expect(data).not.toHaveProperty("designOptions");
+    expect(data).not.toHaveProperty("templateKey");
+    expect(data).not.toHaveProperty("paletteKey");
   });
 });
 
@@ -912,7 +900,7 @@ describe("Posts — auditoria de rascunhos (Parte 2)", () => {
   });
 
   it("item 2: cria rascunho incompleto (sem título/conteúdo/foto) com 201, sem exigir mídia", async () => {
-    mockFeedPostCreate.mockResolvedValue(makeDraftRow({ title: "Vem pra cá hoje!", content: "" }));
+    mockFeedPostCreate.mockResolvedValue(makeDraftRow({ title: null, content: "" }));
 
     const reply = fakeReply();
     await new PostsController().create(
@@ -924,7 +912,10 @@ describe("Posts — auditoria de rascunhos (Parte 2)", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: "DRAFT",
-          title: "Vem pra cá hoje!",
+          // Sem título/CTA inventados: as colunas ficam vazias e a leitura
+          // pública usa `designContent` como fallback.
+          title: null,
+          ctaText: null,
           content: "",
           primaryMediaId: null,
           secondaryMediaId: null,

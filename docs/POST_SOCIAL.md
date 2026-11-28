@@ -2,11 +2,36 @@
 
 ## Conteúdo e mídia
 
-O catálogo `postTemplates.ts` é a fonte única dos modelos, grupos, formatos e requisitos de foto. O catálogo v2 mantém as chaves antigas e acrescenta seis composições editoriais. Cada modelo informa `photoMode` (`none`, `optional`, `required`) e `requiredMedia`.
+O motor vigente é o **Design v3**: o catálogo por segmento vem de
+`GET /api/posts/designs`, a prévia de `POST /api/posts/designs/preview` e a
+arte final é materializada em `POST /api/posts` / `PATCH /api/posts/:id`.
+O gerador legado (catálogo `postTemplates.ts`, paletas, preview SVG e
+`POST /posts/generate`) foi removido; essas rotas respondem **404**.
 
-As três fotografias geradas em `src/modules/posts/assets/` são **ilustrativas**, não resultados de clientes. Só são fallback nos modelos editoriais que declaram `stockImageKey`. Nunca são usadas para antes/depois, profissionais ou depoimentos. Os prompts e a origem estão no README dos assets. O build copia esses arquivos para `dist`.
+O conjunto curado de apoio vive em
+`src/modules/posts/templates/assets/stocks/gen/` (69 JPEG, chaves
+`<segmento>-a|-b|-c`, allowlist única em `_engine/stocks.ts`). São artes
+**ilustrativas**, não resultados de clientes. O conjunto legado
+`stocks/_legacy/` foi preservado apenas como baseline do gate antimosaico e
+não é usado em runtime.
 
-Fotos enviadas precisam pertencer à biblioteca do salão. Modelos de resultados não podem ser publicados/agendados sem as fotos necessárias. Rascunhos incompletos são permitidos. Vídeos usam o upload existente do salão, limite de 25 MB e identificação de tenant no arquivo. Publicação e envio por WhatsApp permanecem ações diferentes.
+Fotos enviadas precisam pertencer à biblioteca do salão. Posts antigos não podem
+ser publicados/agendados sem as fotos exigidas pelo modelo legado
+(`LEGACY_REQUIRED_MEDIA`: `antes-depois` = 2; `transformacao`,
+`profissional-destaque` e `editorial-minimalista` = 1; qualquer outra chave =
+0). Rascunhos incompletos são permitidos. Vídeos usam o upload existente do
+salão, limite de 25 MB e identificação de tenant no arquivo. Publicação e
+envio por WhatsApp permanecem ações diferentes.
+
+## Título e CTA públicos
+
+`title` e `ctaText` são as colunas legadas preenchidas pelo dono. Quando estão
+vazias — posts antigos gravados sem título/CTA e posts novos salvos pelo editor
+Design v3, que grava o texto em `designContent` — a leitura pública usa
+`designContent.headline` e `designContent.cta` como fallback. O fallback é
+**somente-leitura**: nada é gravado de volta no banco. Vale tanto no feed
+público (`GET /feed`) quanto no perfil social
+(`GET /api/salons/:salonId/posts/:postId`).
 
 ## Perfil público
 

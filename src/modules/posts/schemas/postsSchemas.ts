@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { isValidPaletteKey } from "../services/postPalettes";
 import {
   designDataSchema,
   publicDesignOverridesSchema,
@@ -24,18 +23,55 @@ export type PostModeInput = keyof typeof POST_MODE_MAP;
 export const postModeSchema = z.enum(["queue", "appointments", "both"]);
 export const postTypeSchema = z.enum(["haircut", "beard", "announcement"]);
 export const postFormatSchema = z.enum(["square", "portrait", "story"]);
-export const templateKeySchema = z.string().regex(/^[a-z0-9-]{3,64}$/);
-export const designOptionsSchema = z.object({
-  focalX: z.number().min(0).max(100).optional(),
-  focalY: z.number().min(0).max(100).optional(),
-  overlay: z.number().min(0).max(100).optional(),
-}).optional();
 
-/** Paleta validada contra o catálogo `postPalettes` (sem seletor livre). */
-export const paletteKeySchema = z
-  .string()
-  .regex(/^[a-z0-9-]{2,32}$/)
-  .refine(isValidPaletteKey, { message: "Paleta não suportada" });
+/**
+ * Campos legados removidos do Design v3.
+ *
+ * As colunas Prisma (`templateKey`, `paletteKey`, `designOptions`) continuam
+ * existindo para leitura/migração dos posts antigos, mas NÃO são mais entrada
+ * de create/update. `priceSplit` nunca chegou a ser coluna: era só payload.
+ */
+export const LEGACY_POST_FIELDS = [
+  "templateKey",
+  "paletteKey",
+  "designOptions",
+  "priceSplit",
+] as const;
+
+/**
+ * Campo legado rejeitado com erro de validação (HTTP 400 no error handler).
+ *
+ * `z.never().optional()` aceita a AUSÊNCIA da chave e reprova qualquer
+ * valor enviado — o payload legado não é ignorado em silêncio.
+ */
+function removedLegacyField(field: (typeof LEGACY_POST_FIELDS)[number]) {
+  return z
+    .never({
+      invalid_type_error: `O campo legado "${field}" foi removido; use o editor de Design v3.`,
+    })
+    .optional();
+}
+
+/**
+ * Primeiro campo legado presente no payload (topo), ou `null`.
+ *
+ * Usado pelas rotas (antes do AJV) e pelo controller (antes do Zod) para
+ * responder 400 com mensagem explícita em vez de descartar o campo em silêncio.
+ */
+export function legacyPostField(payload: unknown): string | null {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    return null;
+  }
+  const record = payload as Record<string, unknown>;
+  for (const field of LEGACY_POST_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(record, field)) return field;
+  }
+  return null;
+}
 
 // ─── Design v3 ──────────────────────────────────────────────────────────────
 /** `designKey` do catálogo (mesmo regex do `designSpecSchema.key`). */
@@ -68,21 +104,6 @@ export const designPreviewBodySchema = z
   .strict();
 
 
-export const previewPostQuerySchema = z.object({
-  barbershopId: z.string().uuid(),
-  postMode: postModeSchema.default("both"),
-  type: postTypeSchema.default("announcement"),
-  title: z.string().max(80).optional(),
-  ctaText: z.string().max(40).optional(),
-  templateKey: templateKeySchema.default("agenda-aberta"),
-  /** Sem format, o controller aplica o default do modelo legado. */
-  format: postFormatSchema.optional(),
-  primaryMediaId: z.string().uuid().optional().nullable(),
-  secondaryMediaId: z.string().uuid().optional().nullable(),
-  paletteKey: paletteKeySchema.default("brand"),
-  designOptions: designOptionsSchema,
-});
-
 /** status "draft" salva rascunho; "scheduled" exige scheduledFor futuro. */
 export const createPostSchema = z.object({
   barbershopId: z.string().uuid(),
@@ -91,12 +112,9 @@ export const createPostSchema = z.object({
   content: z.string().max(5000).optional().default(""),
   videoUrl: z.string().url().max(500).refine(url => new URL(url).protocol === "https:", "Use um vídeo enviado pela plataforma").optional().nullable(),
   ctaText: z.string().max(120).optional().nullable(),
-  templateKey: templateKeySchema.optional(),
   format: postFormatSchema.optional(),
   primaryMediaId: z.string().uuid().optional().nullable(),
   secondaryMediaId: z.string().uuid().optional().nullable(),
-  paletteKey: paletteKeySchema.optional(),
-  designOptions: designOptionsSchema,
   postMode: postModeSchema.optional().default("both"),
   scheduledFor: z.string().datetime().optional().nullable(),
   status: z.enum(["draft"]).optional(),
@@ -106,6 +124,11 @@ export const createPostSchema = z.object({
   designOverrides: publicDesignOverridesSchema.optional(),
   /** Conteúdo do dono usado na arte final (persistido com o post). */
   designContent: designDataSchema.optional(),
+  // Contrato legado removido: presença é erro (400), não é ignorada.
+  templateKey: removedLegacyField("templateKey"),
+  paletteKey: removedLegacyField("paletteKey"),
+  designOptions: removedLegacyField("designOptions"),
+  priceSplit: removedLegacyField("priceSplit"),
 });
 
 /** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */
@@ -115,18 +138,20 @@ export const updatePostSchema = z.object({
   content: z.string().max(5000).optional(),
   videoUrl: z.string().url().max(500).refine(url => new URL(url).protocol === "https:", "Use um vídeo enviado pela plataforma").optional().nullable(),
   postMode: postModeSchema.optional(),
-  templateKey: templateKeySchema.optional(),
   format: postFormatSchema.optional(),
-  paletteKey: paletteKeySchema.optional(),
   primaryMediaId: z.string().uuid().optional().nullable(),
   secondaryMediaId: z.string().uuid().optional().nullable(),
-  designOptions: designOptionsSchema,
   /** Design v3: trocar design preserva a versão salva. */
   designKey: designKeySchema.optional(),
   designVersion: designVersionSchema.optional(),
   designOverrides: publicDesignOverridesSchema.optional(),
   /** Conteúdo do dono usado na arte final (persistido com o post). */
   designContent: designDataSchema.optional(),
+  // Contrato legado removido: presença é erro (400), não é ignorada.
+  templateKey: removedLegacyField("templateKey"),
+  paletteKey: removedLegacyField("paletteKey"),
+  designOptions: removedLegacyField("designOptions"),
+  priceSplit: removedLegacyField("priceSplit"),
 });
 
 export const schedulePostSchema = z.object({
@@ -151,15 +176,6 @@ export const getConfigQuerySchema = z.object({
 export const saveConfigBodySchema = z.object({
   barbershopId: z.string().uuid(),
   autoPostEnabled: z.boolean(),
-});
-
-export const generatePostSchema = z.object({
-  barbershopId: z.string().uuid(),
-  type: postTypeSchema,
-  postMode: postModeSchema.default("both"),
-  tone: z.enum(["promocional", "informativo", "divertido"]).optional(),
-  extra: z.string().max(500).optional(),
-  count: z.number().int().min(1).max(5).optional(),
 });
 
 export const postParamsSchema = z.object({

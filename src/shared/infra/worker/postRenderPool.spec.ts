@@ -1,7 +1,6 @@
 /// <reference types="vitest/globals" />
 import os from "node:os";
 import { AppError } from "@/shared/errors/AppError";
-import { renderSvgToPngSync } from "@/modules/posts/services/postSvgRenderer";
 import type { RenderSpec } from "@/modules/posts/templates/_engine/types";
 import {
   closePostRenderPool,
@@ -9,11 +8,7 @@ import {
   postRenderTimeoutMs,
   postRenderWarmStats,
   renderPostSpec,
-  renderSvgToPng,
 } from "./postRenderPool";
-
-const tinySvg =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#0B0F19"/></svg>';
 
 /** Spec v2 mínimo: camada vetorial pura (sem foto → PNG). */
 const tinySpec: RenderSpec = {
@@ -37,13 +32,32 @@ const tinySpec: RenderSpec = {
 
 const PNG_MAGIC = "89504e470d0a1a0a";
 
-/** SVG com renderização deliberadamente lenta (>1s) para exercitar timeout. */
-function heavySvg(rects: number): string {
-  let body = "";
-  for (let i = 0; i < rects; i++) {
-    body += `<rect x="${i % 1080}" y="${(i * 7) % 1000}" width="40" height="30" fill="#10a" filter="url(#b)"/>`;
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080"><defs><filter id="b"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="1080" height="1080" fill="#0B0F19"/>${body}</svg>`;
+/** Spec com renderização deliberadamente pesada (>1s) para exercitar timeout. */
+function heavySpec(layers: number): RenderSpec {
+  return {
+    ...tinySpec,
+    width: 1080,
+    height: 1080,
+    layers: Array.from({ length: layers }, (_, index) => ({
+      kind: "vector" as const,
+      node: {
+        type: "div",
+        props: {
+          style: {
+            width: "1080px",
+            height: "1080px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontFamily: "Inter",
+            fontSize: 24,
+            color: "#ffffff",
+          },
+          children: [`CAMADA ${index}`],
+        },
+      },
+    })),
+  };
 }
 
 async function expectAppError(
@@ -72,37 +86,36 @@ describe("postRenderPool", () => {
     await closePostRenderPool();
   });
 
-  it("renderiza SVG em PNG no worker thread", async () => {
-    const png = await renderSvgToPng(tinySvg);
-    expect(png.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
-  });
-
-  it("devolve exatamente os mesmos bytes do render síncrono", async () => {
-    const pooled = await renderSvgToPng(tinySvg);
-    expect(pooled.equals(renderSvgToPngSync(tinySvg))).toBe(true);
+  it("renderiza o motor de camadas no worker thread", async () => {
+    const result = await renderPostSpec(tinySpec);
+    expect(result.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
+    expect(result.mimeType).toBe("image/png");
+    expect(result.bytes).toBe(result.buffer.length);
+    expect(result.timings.totalMs).toBeGreaterThan(0);
   });
 
   it("erro de render vira AppError previsível e o pool segue utilizável", async () => {
-    const err = await expectAppError(renderSvgToPng("<svg"), "POST_RENDER_FAILED");
+    const badSpec: RenderSpec = { ...tinySpec, width: 0 };
+    const err = await expectAppError(renderPostSpec(badSpec), "POST_RENDER_FAILED");
     expect(err.statusCode).toBe(500);
 
-    const png = await renderSvgToPng(tinySvg);
-    expect(png.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
+    const ok = await renderPostSpec(tinySpec);
+    expect(ok.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
   });
 
   it("encerrar o pool recusa o trabalho em andamento e recria os workers", async () => {
     // handler anexado antes do close para não gerar unhandled rejection
-    const inFlight = expectAppError(renderSvgToPng(tinySvg), "POST_RENDER_UNAVAILABLE");
+    const inFlight = expectAppError(renderPostSpec(tinySpec), "POST_RENDER_UNAVAILABLE");
     await closePostRenderPool();
     await inFlight;
 
-    const png = await renderSvgToPng(tinySvg);
-    expect(png.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
+    const ok = await renderPostSpec(tinySpec);
+    expect(ok.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
   });
 
   it("timeout por render vira AppError e o worker preso é substituído", async () => {
     process.env.POST_RENDER_TIMEOUT_MS = "1000";
-    const err = await expectAppError(renderSvgToPng(heavySvg(30_000)), "POST_RENDER_TIMEOUT");
+    const err = await expectAppError(renderPostSpec(heavySpec(400)), "POST_RENDER_TIMEOUT");
     expect(err.statusCode).toBe(503);
 
     // O worker preso é destruído no timeout e o pool recria a thread sob
@@ -111,8 +124,8 @@ describe("postRenderPool", () => {
     // vitest 4.1.x o boot sob carga da suíte inteira passa de 15s (default),
     // então usamos o teto do clamp (120s) — o teste tem teto próprio de 30s.
     process.env.POST_RENDER_TIMEOUT_MS = "120000";
-    const png = await renderSvgToPng(tinySvg);
-    expect(png.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
+    const ok = await renderPostSpec(tinySpec);
+    expect(ok.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
   }, 30_000);
 
   it("POST_RENDER_WORKERS e POST_RENDER_TIMEOUT_MS são limitados ao clamp", () => {
@@ -135,24 +148,6 @@ describe("postRenderPool", () => {
     expect(postRenderTimeoutMs()).toBe(15_000);
   });
 
-  it("renderiza RenderSpec (v2) dentro do worker com metadados", async () => {
-    const result = await renderPostSpec(tinySpec);
-    expect(result.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
-    expect(result.mimeType).toBe("image/png");
-    expect(result.bytes).toBe(result.buffer.length);
-    expect(result.timings.totalMs).toBeGreaterThan(0);
-  });
-
-  it("spec malformado vira AppError POST_RENDER_FAILED e o pool segue utilizável", async () => {
-    const badSpec: RenderSpec = { ...tinySpec, width: 0 };
-    const err = await expectAppError(renderPostSpec(badSpec), "POST_RENDER_FAILED");
-    expect(err.statusCode).toBe(500);
-
-    // pool segue utilizável
-    const ok = await renderPostSpec(tinySpec);
-    expect(ok.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
-  });
-
   it("falha de foto (host proibido) não derruba o job: segue sem a camada", async () => {
     const photoSpec: RenderSpec = {
       ...tinySpec,
@@ -171,7 +166,7 @@ describe("postRenderPool", () => {
         {
           kind: "photo",
           src: "http://127.0.0.1:1/x.jpg",
-          fallbackSrc: "barber-editorial",
+          fallbackSrc: "barbershop-a",
           rect: { x: 0, y: 0, w: 64, h: 64 },
         },
       ],
@@ -181,7 +176,7 @@ describe("postRenderPool", () => {
   });
 
   it("aquecimento por worker: ready + warmMs medido (boot + 1º render)", async () => {
-    await renderSvgToPng(tinySvg);
+    await renderPostSpec(tinySpec);
     const stats = postRenderWarmStats();
     expect(stats.workers).toBeGreaterThanOrEqual(1);
     expect(stats.ready).toBeGreaterThanOrEqual(1);
