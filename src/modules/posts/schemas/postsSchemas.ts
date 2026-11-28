@@ -31,43 +31,13 @@ export const designOptionsSchema = z.object({
   overlay: z.number().min(0).max(100).optional(),
 }).optional();
 
-/** Item da lista de preços do modelo `price-split` (nome + preço flexível). */
-const priceSplitItemSchema = z.object({
-  name: z.string().max(100).default(""),
-  price: z.union([z.number().min(0).max(1_000_000), z.string().max(16)]).nullable().optional(),
-});
-
-/**
- * Dados do modelo "Tabela de valores · Foto + painel" (até 8 itens — limite
- * do contrato do template). Vazio/pausado é normalizado no controller:
- * prévia mostra placeholder; salvar exige ao menos 1 serviço com nome.
- */
-export const priceSplitSchema = z.object({
-  items: z.array(priceSplitItemSchema).max(8).default([]),
-  businessName: z.string().max(120).optional(),
-  whatsapp: z.string().max(20).optional().nullable(),
-  instagram: z.string().max(40).optional().nullable(),
-});
-
-/**
- * Na query GET o `priceSplit` viaja como string JSON (URLSearchParams não
- * aninha objetos); JSON inválido vira `undefined` em vez de quebrar a prévia.
- */
-const priceSplitQuerySchema = z.preprocess((value) => {
-  if (value === undefined || value === null || value === "") return undefined;
-  if (typeof value === "string") {
-    try { return JSON.parse(value); } catch { return undefined; }
-  }
-  return value;
-}, priceSplitSchema.optional());
-
 /** Paleta validada contra o catálogo `postPalettes` (sem seletor livre). */
 export const paletteKeySchema = z
   .string()
   .regex(/^[a-z0-9-]{2,32}$/)
   .refine(isValidPaletteKey, { message: "Paleta não suportada" });
 
-// ─── Design v3 (POST_DESIGN_V3) ─────────────────────────────────────────────
+// ─── Design v3 ──────────────────────────────────────────────────────────────
 /** `designKey` do catálogo (mesmo regex do `designSpecSchema.key`). */
 export const designKeySchema = z.string().regex(/^[a-z0-9-]{3,64}$/, "Design inválido");
 /** Versão imutável do design (posts preservam a versão em que nasceram). */
@@ -105,13 +75,12 @@ export const previewPostQuerySchema = z.object({
   title: z.string().max(80).optional(),
   ctaText: z.string().max(40).optional(),
   templateKey: templateKeySchema.default("agenda-aberta"),
-  /** Sem format, o controller aplica o default por modelo (price-split → 4:5). */
+  /** Sem format, o controller aplica o default do modelo legado. */
   format: postFormatSchema.optional(),
   primaryMediaId: z.string().uuid().optional().nullable(),
   secondaryMediaId: z.string().uuid().optional().nullable(),
   paletteKey: paletteKeySchema.default("brand"),
   designOptions: designOptionsSchema,
-  priceSplit: priceSplitQuerySchema,
 });
 
 /** status "draft" salva rascunho; "scheduled" exige scheduledFor futuro. */
@@ -131,8 +100,7 @@ export const createPostSchema = z.object({
   postMode: postModeSchema.optional().default("both"),
   scheduledFor: z.string().datetime().optional().nullable(),
   status: z.enum(["draft"]).optional(),
-  priceSplit: priceSplitSchema.optional(),
-  /** Design v3 (flag POST_DESIGN_V3): chave, versão, estilo e conteúdo são opcionais. */
+  /** Design v3: chave, versão, estilo e conteúdo são opcionais. */
   designKey: designKeySchema.optional(),
   designVersion: designVersionSchema.optional(),
   designOverrides: publicDesignOverridesSchema.optional(),
@@ -153,8 +121,7 @@ export const updatePostSchema = z.object({
   primaryMediaId: z.string().uuid().optional().nullable(),
   secondaryMediaId: z.string().uuid().optional().nullable(),
   designOptions: designOptionsSchema,
-  priceSplit: priceSplitSchema.optional(),
-  /** Design v3 (flag POST_DESIGN_V3): trocar design preserva a versão salva. */
+  /** Design v3: trocar design preserva a versão salva. */
   designKey: designKeySchema.optional(),
   designVersion: designVersionSchema.optional(),
   designOverrides: publicDesignOverridesSchema.optional(),

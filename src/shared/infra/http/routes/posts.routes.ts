@@ -232,6 +232,41 @@ const designOverridesJsonSchema = {
  * `preValidation`, antes de o AJV remover propriedades adicionais, e falha
  * sem alterar o OpenAPI público (o golden permanece retrocompatível).
  */
+/**
+ * O contrato especial de tabela de preços foi removido. A verificação roda
+ * antes do AJV para impedir que `additionalProperties` apenas descarte o
+ * campo e o frontend ACREDITE que os serviços foram salvos.
+ */
+async function rejectRemovedPriceSplitPayload(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const containsRemovedPriceSplit = (payload: unknown): boolean => {
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload)
+    ) {
+      return false;
+    }
+    const object = payload as Record<string, unknown>;
+    if (Object.prototype.hasOwnProperty.call(object, "priceSplit")) return true;
+    const designOptions = object.designOptions;
+    return (
+      typeof designOptions === "object" &&
+      designOptions !== null &&
+      !Array.isArray(designOptions) &&
+      Object.prototype.hasOwnProperty.call(designOptions, "priceSplit")
+    );
+  };
+
+  if (![request.body, request.query].some(containsRemovedPriceSplit)) return;
+  await reply.code(400).send({
+    success: false,
+    message: "O contrato priceSplit foi removido; use o editor de Design v3.",
+  });
+}
+
 async function rejectUnpublishedDesignStyle(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -266,38 +301,6 @@ const designOptionsJsonSchema = {
   },
 } as const;
 
-const priceSplitJsonSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    items: {
-      type: "array",
-      maxItems: 8,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          name: { type: "string", maxLength: 100 },
-          // AJV: `nullable` só existe ao lado de `type`. Um `{type:"null"}`
-          // separado nunca é alcançado com `coerceTypes` ativo: o primeiro
-          // ramo (number) converte `null → 0` antes. Ao lado de `type`,
-          // `null` casa direto e `0` continua sendo `0` (mesmo contrato do
-          // Zod: union numérico/string + `.nullable()`).
-          price: {
-            anyOf: [
-              { type: "number", minimum: 0, maximum: 1_000_000, nullable: true },
-              { type: "string", maxLength: 16 },
-            ],
-          },
-        },
-      },
-    },
-    businessName: { type: "string", maxLength: 120 },
-    whatsapp: { type: "string", maxLength: 20, nullable: true },
-    instagram: { type: "string", maxLength: 40, nullable: true },
-  },
-} as const;
-
 const postBodyProperties = {
   barbershopId: { type: "string", format: "uuid" },
   type: { type: "string", enum: ["haircut", "beard", "announcement"] },
@@ -314,7 +317,6 @@ const postBodyProperties = {
   postMode: { type: "string", enum: ["queue", "appointments", "both"] },
   scheduledFor: { type: "string", format: "date-time", nullable: true },
   status: { type: "string", enum: ["draft"] },
-  priceSplit: priceSplitJsonSchema,
   designKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
   designVersion: { type: "integer", minimum: 1, maximum: 9999 },
   designOverrides: designOverridesJsonSchema,
@@ -345,11 +347,18 @@ export async function postsRoutes(app: FastifyInstance) {
     setRlsContext,
   ];
 
-  app.get("/posts/preview", { preHandler: staffGuard }, posts.preview.bind(posts));
+  app.get(
+    "/posts/preview",
+    {
+      preHandler: staffGuard,
+      preValidation: rejectRemovedPriceSplitPayload,
+    },
+    posts.preview.bind(posts),
+  );
   app.get("/posts/templates", { preHandler: staffGuard }, posts.templates.bind(posts));
   app.get("/posts/templates/:key/preview", { preHandler: staffGuard }, posts.templatePreview.bind(posts));
   app.get("/posts/palettes", { preHandler: staffGuard }, posts.palettes.bind(posts));
-  // Design v3 (POST_DESIGN_V3): catálogo do segmento (ETag) + prévia 540.
+  // Design v3: catálogo do segmento (ETag) + prévia 540.
   app.get(
     "/posts/designs",
     {
@@ -442,13 +451,6 @@ export async function postsRoutes(app: FastifyInstance) {
             file: { type: "string", pattern: "^[0-9a-f]{64}\\.jpg$" },
           },
         },
-        querystring: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            barbershopId: { type: "string", format: "uuid" },
-          },
-        },
         response: {
           200: {
             description: "Miniatura JPEG imutável",
@@ -475,7 +477,10 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts/designs/preview",
     {
       preHandler: staffGuard,
-      preValidation: rejectUnpublishedDesignStyle,
+      preValidation: [
+        rejectRemovedPriceSplitPayload,
+        rejectUnpublishedDesignStyle,
+      ],
       schema: {
         tags: ["Posts"],
         summary: "Prévia renderizada de um design do segmento do salão",
@@ -528,10 +533,13 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts",
     {
       preHandler: staffGuard,
-      preValidation: rejectUnpublishedDesignStyle,
+      preValidation: [
+        rejectRemovedPriceSplitPayload,
+        rejectUnpublishedDesignStyle,
+      ],
       schema: {
         tags: ["Posts"],
-        summary: "Cria um post (inclui o contrato opcional de Design v3)",
+        summary: "Cria um post no Design v3",
         body: createPostBodyJsonSchema,
       },
     },
@@ -541,10 +549,13 @@ export async function postsRoutes(app: FastifyInstance) {
     "/posts/:id",
     {
       preHandler: staffGuard,
-      preValidation: rejectUnpublishedDesignStyle,
+      preValidation: [
+        rejectRemovedPriceSplitPayload,
+        rejectUnpublishedDesignStyle,
+      ],
       schema: {
         tags: ["Posts"],
-        summary: "Atualiza um post (inclui o contrato opcional de Design v3)",
+        summary: "Atualiza um post no Design v3",
         body: updatePostBodyJsonSchema,
       },
     },

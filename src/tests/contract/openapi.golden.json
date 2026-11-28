@@ -11843,54 +11843,6 @@
                     ],
                     "type": "string"
                   },
-                  "priceSplit": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "businessName": {
-                        "maxLength": 120,
-                        "type": "string"
-                      },
-                      "instagram": {
-                        "maxLength": 40,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "items": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "name": {
-                              "maxLength": 100,
-                              "type": "string"
-                            },
-                            "price": {
-                              "anyOf": [
-                                {
-                                  "maximum": 1000000,
-                                  "minimum": 0,
-                                  "nullable": true,
-                                  "type": "number"
-                                },
-                                {
-                                  "maxLength": 16,
-                                  "type": "string"
-                                }
-                              ]
-                            }
-                          },
-                          "type": "object"
-                        },
-                        "maxItems": 8,
-                        "type": "array"
-                      },
-                      "whatsapp": {
-                        "maxLength": 20,
-                        "nullable": true,
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
                   "primaryMediaId": {
                     "format": "uuid",
                     "nullable": true,
@@ -11951,7 +11903,7 @@
             "description": "Default Response"
           }
         },
-        "summary": "Cria um post (inclui o contrato opcional de Design v3)",
+        "summary": "Cria um post no Design v3",
         "tags": [
           "Posts"
         ]
@@ -11976,15 +11928,6 @@
     "/api/posts/design-thumbnails/{file}": {
       "get": {
         "parameters": [
-          {
-            "in": "query",
-            "name": "barbershopId",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
           {
             "in": "path",
             "name": "file",
@@ -13940,54 +13883,6 @@
                     ],
                     "type": "string"
                   },
-                  "priceSplit": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "businessName": {
-                        "maxLength": 120,
-                        "type": "string"
-                      },
-                      "instagram": {
-                        "maxLength": 40,
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "items": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "name": {
-                              "maxLength": 100,
-                              "type": "string"
-                            },
-                            "price": {
-                              "anyOf": [
-                                {
-                                  "maximum": 1000000,
-                                  "minimum": 0,
-                                  "nullable": true,
-                                  "type": "number"
-                                },
-                                {
-                                  "maxLength": 16,
-                                  "type": "string"
-                                }
-                              ]
-                            }
-                          },
-                          "type": "object"
-                        },
-                        "maxItems": 8,
-                        "type": "array"
-                      },
-                      "whatsapp": {
-                        "maxLength": 20,
-                        "nullable": true,
-                        "type": "string"
-                      }
-                    },
-                    "type": "object"
-                  },
                   "primaryMediaId": {
                     "format": "uuid",
                     "nullable": true,
@@ -14044,7 +13939,7 @@
             "description": "Default Response"
           }
         },
-        "summary": "Atualiza um post (inclui o contrato opcional de Design v3)",
+        "summary": "Atualiza um post no Design v3",
         "tags": [
           "Posts"
         ]

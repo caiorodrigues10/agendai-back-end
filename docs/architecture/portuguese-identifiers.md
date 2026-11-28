@@ -5,8 +5,8 @@
 > Cuidado com o kind `property`: chaves de objeto podem ser contrato JSON ou campo Prisma (Fase 4 com alias/@@map) — revisar ocorrência a ocorrência, sem rename cego.
 > **Ordem = volume (maior primeiro), não a ordem de refactor** (a ordem das fases está no relatório/PR da Fase 0).
 
-- Arquivos varridos: **1494**
-- Ocorrências: **12875** (17 pastas, 58 arquivos, 2441 identificadores, 3440 chaves de propriedade, 3535 comentários, 3067 títulos de teste, 317 strings de log)
+- Arquivos varridos: **1616**
+- Ocorrências: **13840** (17 pastas, 63 arquivos, 2590 identificadores, 3533 chaves de propriedade, 3995 comentários, 3300 títulos de teste, 342 strings de log)
 - Áreas com ocorrências: **70**
 
 ## Resumo por área (priorizado por volume)
@@ -14,15 +14,15 @@
 | # | Área | Pastas | Arquivos | Identificadores | Propriedades | Comentários | Títulos de teste | Strings de log | Total |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | `modules/dataImport` | 1 | 16 | 437 | 780 | 657 | 358 | 8 | **2257** |
-| 2 | `shared` | 0 | 7 | 253 | 250 | 559 | 507 | 111 | **1687** |
-| 3 | `tests` | 0 | 2 | 134 | 353 | 64 | 261 | 3 | **817** |
-| 4 | `modules/admin` | 0 | 0 | 125 | 278 | 90 | 172 | 3 | **668** |
-| 5 | `modules/whatsappOwnerBot` | 0 | 0 | 149 | 89 | 242 | 120 | 19 | **619** |
-| 6 | `modules/barbershops` | 0 | 0 | 53 | 69 | 148 | 151 | 2 | **423** |
-| 7 | `modules/auth` | 0 | 0 | 19 | 69 | 161 | 143 | 21 | **413** |
-| 8 | `scripts` | 0 | 2 | 110 | 99 | 56 | 26 | 86 | **379** |
-| 9 | `modules/fiado` | 1 | 14 | 149 | 32 | 98 | 70 | 0 | **364** |
-| 10 | `modules/posts` | 0 | 0 | 43 | 58 | 128 | 104 | 4 | **337** |
+| 2 | `shared` | 0 | 7 | 256 | 264 | 582 | 543 | 111 | **1763** |
+| 3 | `modules/posts` | 0 | 5 | 154 | 115 | 534 | 265 | 9 | **1082** |
+| 4 | `tests` | 0 | 2 | 134 | 353 | 64 | 261 | 3 | **817** |
+| 5 | `modules/admin` | 0 | 0 | 125 | 278 | 90 | 172 | 3 | **668** |
+| 6 | `modules/whatsappOwnerBot` | 0 | 0 | 149 | 89 | 242 | 120 | 19 | **619** |
+| 7 | `scripts` | 0 | 2 | 145 | 121 | 84 | 59 | 106 | **517** |
+| 8 | `modules/barbershops` | 0 | 0 | 53 | 69 | 148 | 151 | 2 | **423** |
+| 9 | `modules/auth` | 0 | 0 | 19 | 69 | 161 | 143 | 21 | **413** |
+| 10 | `modules/fiado` | 1 | 14 | 149 | 32 | 98 | 70 | 0 | **364** |
 | 11 | `modules/cases` | 0 | 0 | 49 | 82 | 116 | 51 | 1 | **299** |
 | 12 | `modules/payments` | 0 | 0 | 29 | 91 | 74 | 77 | 13 | **284** |
 | 13 | `modules/traffic` | 0 | 0 | 2 | 8 | 154 | 111 | 7 | **282** |
@@ -49,10 +49,10 @@
 | 34 | `modules/packages` | 0 | 0 | 18 | 20 | 3 | 17 | 0 | **58** |
 | 35 | `modules/catalog` | 0 | 0 | 35 | 18 | 0 | 0 | 0 | **53** |
 | 36 | `modules/clientPortal` | 0 | 0 | 10 | 41 | 0 | 0 | 0 | **51** |
-| 37 | `modules/recurringPackages` | 0 | 0 | 21 | 27 | 1 | 0 | 0 | **49** |
-| 38 | `modules/email` | 0 | 0 | 0 | 0 | 27 | 21 | 0 | **48** |
-| 39 | `modules/feed` | 0 | 0 | 5 | 26 | 16 | 0 | 0 | **47** |
-| 40 | `config` | 0 | 0 | 2 | 1 | 11 | 28 | 1 | **43** |
+| 37 | `config` | 0 | 0 | 2 | 1 | 14 | 31 | 1 | **49** |
+| 38 | `modules/recurringPackages` | 0 | 0 | 21 | 27 | 1 | 0 | 0 | **49** |
+| 39 | `modules/email` | 0 | 0 | 0 | 0 | 27 | 21 | 0 | **48** |
+| 40 | `modules/feed` | 0 | 0 | 5 | 26 | 16 | 0 | 0 | **47** |
 | 41 | `modules/profit` | 0 | 0 | 13 | 9 | 9 | 7 | 0 | **38** |
 | 42 | `modules/purchasing` | 0 | 0 | 21 | 17 | 0 | 0 | 0 | **38** |
 | 43 | `modules/deposits` | 0 | 0 | 10 | 19 | 6 | 0 | 0 | **35** |
@@ -83,7 +83,7 @@
 | 68 | `modules/monitoring` | 0 | 0 | 1 | 5 | 0 | 4 | 0 | **10** |
 | 69 | `@types` | 0 | 0 | 2 | 0 | 5 | 0 | 0 | **7** |
 | 70 | `modules/shared` | 0 | 0 | 5 | 0 | 1 | 0 | 0 | **6** |
-| | **Total** | 17 | 58 | 2441 | 3440 | 3535 | 3067 | 317 | **12875** |
+| | **Total** | 17 | 63 | 2590 | 3533 | 3995 | 3300 | 342 | **13840** |
 
 ## Detalhe por área
 
@@ -108,20 +108,26 @@
 | `src/config/auth.ts:29` | comment | `// Sessões sem essa opção continuam sendo descartadas quando o navegador fecha.` |
 | `src/config/brand.ts:1` | comment | `/** Nome de marca exibido pelo backend (e-mails, cobranças, posts e API). */` |
 | `src/config/brand.ts:4` | comment | `/** Versão em caixa alta para contextos visuais (marca de e-mail). */` |
-| `src/config/env.spec.ts:6` | test-title | `aplica defaults quando as variáveis estão ausentes` |
-| `src/config/env.spec.ts:22` | test-title | `coage PORT para inteiro dentro da faixa` |
-| `src/config/env.spec.ts:31` | test-title | `valida inteiros de pool e timeouts de banco` |
-| `src/config/env.spec.ts:59` | test-title | `não ecoa o valor de REDIS_URL na mensagem de erro` |
-| `src/config/env.spec.ts:72` | test-title | `valida os timeouts de Redis sem aceitar NaN` |
-| `src/config/env.spec.ts:85` | test-title | `limita o timeout de drenagem abaixo do stop_grace_period de 30s` |
-| `src/config/env.spec.ts:94` | test-title | `falha o boot com PROCESS_ROLE inválido em produção` |
-| `src/config/env.spec.ts:100` | test-title | `avisa e usa o default para PROCESS_ROLE inválido fora de produção` |
-| `src/config/env.spec.ts:110` | test-title | `aceita PROCESS_ROLE válidos sem avisar` |
-| `src/config/env.spec.ts:123` | test-title | `agrupa múltiplos erros em uma única mensagem` |
-| `src/config/env.ts:6` | comment | `/** * PROCESS_ROLE: * - default explícito 'all' (mesmo comportamento histórico de processRole.ts, * que faz fallback para 'all' quando a env está ausente/inváli` |
-| `src/config/env.ts:50` | comment | `//, "deve iniciar com redis:// ou rediss://")` |
-| `src/config/env.ts:80` | log-string | `'[env] PROCESS_ROLE="${raw}" inválido — usando default "${DEFAULT_PROCESS_ROLE}"'` |
-| `src/config/env.ts:107` | identifier | `data` |
+| `src/config/env.spec.ts:11` | test-title | `aplica defaults quando as variáveis estão ausentes` |
+| `src/config/env.spec.ts:27` | test-title | `coage PORT para inteiro dentro da faixa` |
+| `src/config/env.spec.ts:36` | test-title | `valida inteiros de pool e timeouts de banco` |
+| `src/config/env.spec.ts:64` | test-title | `não ecoa o valor de REDIS_URL na mensagem de erro` |
+| `src/config/env.spec.ts:77` | test-title | `valida os timeouts de Redis sem aceitar NaN` |
+| `src/config/env.spec.ts:90` | test-title | `limita o timeout de drenagem abaixo do stop_grace_period de 30s` |
+| `src/config/env.spec.ts:99` | test-title | `falha o boot com PROCESS_ROLE inválido em produção` |
+| `src/config/env.spec.ts:105` | test-title | `avisa e usa o default para PROCESS_ROLE inválido fora de produção` |
+| `src/config/env.spec.ts:115` | test-title | `aceita PROCESS_ROLE válidos sem avisar` |
+| `src/config/env.spec.ts:128` | test-title | `agrupa múltiplos erros em uma única mensagem` |
+| `src/config/env.spec.ts:132` | test-title | `valida a configuração do pool de render` |
+| `src/config/env.spec.ts:160` | test-title | `trata credenciais de storage ausentes ou vazias como opcionais` |
+| `src/config/env.spec.ts:177` | test-title | `valida a ordem e o modelo dos providers de IA` |
+| `src/config/env.ts:7` | comment | `/** * PROCESS_ROLE: * - default explícito 'all' (mesmo comportamento histórico de processRole.ts, * que faz fallback para 'all' quando a env está ausente/inváli` |
+| `src/config/env.ts:78` | comment | `/** Configuração do pool de render usada pelo Design v3 e pelo preview legado. */` |
+| `src/config/env.ts:92` | comment | `/** Credenciais de storage; a ausência é válida porque o provider é lazy. */` |
+| `src/config/env.ts:104` | comment | `/** Providers de IA usados pelas sugestões de posts; todos são opcionais. */` |
+| `src/config/env.ts:126` | comment | `//, "deve iniciar com redis:// ou rediss://")` |
+| `src/config/env.ts:190` | log-string | `'[env] PROCESS_ROLE="${raw}" inválido — usando default "${DEFAULT_PROCESS_ROLE}"'` |
+| `src/config/env.ts:215` | identifier | `data` |
 | `src/config/swagger.spec.ts:36` | test-title | `fora de produção serve /docs e /docs/json` |
 | `src/config/swagger.spec.ts:49` | test-title | `em produção /docs e /docs/json respondem 404` |
 | `src/config/swagger.spec.ts:61` | test-title | `em produção ENABLE_API_DOCS=true volta a servir o Swagger` |
@@ -7371,110 +7377,219 @@
 | `src/modules/posts/controllers/PostMediaController.ts:131` | property | `data` |
 | `src/modules/posts/controllers/PostMediaController.ts:132` | property | `data` |
 | `src/modules/posts/controllers/PostsController.spec.ts:57` | property | `pngToDataUrl` |
-| `src/modules/posts/controllers/PostsController.spec.ts:76` | comment | `// --- Mock do pool de render (motor de camadas v2 / price-split) ---` |
+| `src/modules/posts/controllers/PostsController.spec.ts:76` | comment | `// --- Mock do pool de render (motor de camadas do Design v3) ---` |
 | `src/modules/posts/controllers/PostsController.spec.ts:84` | comment | `// --- Mock fetch para loadMediaDataUrl ---` |
-| `src/modules/posts/controllers/PostsController.spec.ts:140` | comment | `// Data-URL vira asset em posts-art; URL http legada passa adiante sem asset.` |
-| `src/modules/posts/controllers/PostsController.spec.ts:167` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:168` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:198` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:223` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:250` | comment | `// publish — ação explícita, atômica, sem WhatsApp` |
-| `src/modules/posts/controllers/PostsController.spec.ts:275` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:335` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:357` | comment | `// sendWhatsapp — ação separada com lock` |
-| `src/modules/posts/controllers/PostsController.spec.ts:419` | comment | `// lock not acquired — já existe` |
-| `src/modules/posts/controllers/PostsController.spec.ts:436` | comment | `// whatsappAudience — prévia de público` |
-| `src/modules/posts/controllers/PostsController.spec.ts:457` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:467` | comment | `// list — paginação por status` |
-| `src/modules/posts/controllers/PostsController.spec.ts:488` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:489` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.spec.ts:533` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:542` | test-title | `removes the uploaded asset when the post cannot be saved (compensação)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:564` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:587` | test-title | `keeps the previous asset when regeneration fails after upload (compensação)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:598` | comment | `// O asset novo (recém-subido) é removido; o antigo não é tocado.` |
-| `src/modules/posts/controllers/PostsController.spec.ts:643` | comment | `// price-split — modelo v2 no catálogo (flag) + render pelo motor de camadas` |
-| `src/modules/posts/controllers/PostsController.spec.ts:656` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:657` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.spec.ts:660` | test-title | `exibe o modelo no catálogo apenas com POST_PRICE_SPLIT=1` |
-| `src/modules/posts/controllers/PostsController.spec.ts:672` | comment | `// flag não vaza os demais modelos` |
-| `src/modules/posts/controllers/PostsController.spec.ts:676` | test-title | `prévia price-split renderiza pelo pool v2 (preview 540) e não pelo SVG` |
-| `src/modules/posts/controllers/PostsController.spec.ts:709` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:713` | test-title | `recusa price-split com POST_PRICE_SPLIT desligado em criar, atualizar e pré-visualizar` |
-| `src/modules/posts/controllers/PostsController.spec.ts:762` | test-title | `recusa uma templateKey fora do catálogo` |
-| `src/modules/posts/controllers/PostsController.spec.ts:777` | test-title | `criar sem serviço na lista falha antes de gerar a arte` |
-| `src/modules/posts/controllers/PostsController.spec.ts:792` | test-title | `criar com itens renderiza pelo pool e grava priceSplit em designOptions` |
-| `src/modules/posts/controllers/PostsController.spec.ts:818` | comment | `// salvar gera a arte final (sem flag de prévia)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:826` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:834` | test-title | `editar só o focal preserva a lista de preços já gravada e re-renderiza` |
-| `src/modules/posts/controllers/PostsController.spec.ts:856` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:868` | comment | `// Auditoria Parte 2 — fluxo de rascunhos (itens 1, 2, 6 e 9)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:870` | test-title | `Posts — auditoria de rascunhos (Parte 2)` |
-| `src/modules/posts/controllers/PostsController.spec.ts:871` | test-title | `item 1: list com status=draft filtra findMany por DRAFT` |
-| `src/modules/posts/controllers/PostsController.spec.ts:885` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.spec.ts:889` | test-title | `item 2: cria rascunho incompleto (sem título/conteúdo/foto) com 201, sem exigir mídia` |
-| `src/modules/posts/controllers/PostsController.spec.ts:900` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:914` | test-title | `item 6: editar rascunho preserva status DRAFT (update não recebe status nem valida mídia)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:157` | comment | `// Data-URL vira asset em posts-art; URL http legada passa adiante sem asset.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:184` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:185` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:215` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:240` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:267` | comment | `// publish — ação explícita, atômica, sem WhatsApp` |
+| `src/modules/posts/controllers/PostsController.spec.ts:292` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:352` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:374` | comment | `// sendWhatsapp — ação separada com lock` |
+| `src/modules/posts/controllers/PostsController.spec.ts:436` | comment | `// lock not acquired — já existe` |
+| `src/modules/posts/controllers/PostsController.spec.ts:453` | comment | `// whatsappAudience — prévia de público` |
+| `src/modules/posts/controllers/PostsController.spec.ts:474` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:484` | comment | `// list — paginação por status` |
+| `src/modules/posts/controllers/PostsController.spec.ts:505` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:506` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.spec.ts:550` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:559` | test-title | `removes the uploaded asset when the post cannot be saved (compensação)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:581` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:604` | test-title | `keeps the previous asset when regeneration fails after upload (compensação)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:615` | comment | `// O asset novo (recém-subido) é removido; o antigo não é tocado.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:660` | comment | `// Compatibilidade dos posts antigos — o modelo especial saiu do catálogo` |
+| `src/modules/posts/controllers/PostsController.spec.ts:668` | test-title | `não expõe mais o modelo especial no catálogo legado` |
+| `src/modules/posts/controllers/PostsController.spec.ts:672` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:673` | identifier | `item` |
+| `src/modules/posts/controllers/PostsController.spec.ts:674` | identifier | `item` |
+| `src/modules/posts/controllers/PostsController.spec.ts:677` | test-title | `recusa uma nova criação no modelo especial` |
+| `src/modules/posts/controllers/PostsController.spec.ts:699` | test-title | `recusa a prévia do modelo especial sem tocar no renderer` |
+| `src/modules/posts/controllers/PostsController.spec.ts:719` | test-title | `mantém post antigo price-split publicável sem rerenderizar a arte` |
+| `src/modules/posts/controllers/PostsController.spec.ts:740` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:746` | test-title | `mantém post antigo price-split agendável sem rerenderizar a arte` |
+| `src/modules/posts/controllers/PostsController.spec.ts:772` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:778` | test-title | `recusa uma templateKey fora do catálogo` |
+| `src/modules/posts/controllers/PostsController.spec.ts:800` | test-title | `normaliza post legado na listagem sem alterar a persistência` |
+| `src/modules/posts/controllers/PostsController.spec.ts:830` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:845` | test-title | `migra post legado salvo pelo editor novo e preserva os dados legados` |
+| `src/modules/posts/controllers/PostsController.spec.ts:880` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:887` | comment | `// A coluna legada não é apagada; a persistência do Design v3 é aditiva.` |
+| `src/modules/posts/controllers/PostsController.spec.ts:893` | comment | `// Auditoria Parte 2 — fluxo de rascunhos (itens 1, 2, 6 e 9)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:895` | test-title | `Posts — auditoria de rascunhos (Parte 2)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:896` | test-title | `item 1: list com status=draft filtra findMany por DRAFT` |
+| `src/modules/posts/controllers/PostsController.spec.ts:910` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.spec.ts:914` | test-title | `item 2: cria rascunho incompleto (sem título/conteúdo/foto) com 201, sem exigir mídia` |
 | `src/modules/posts/controllers/PostsController.spec.ts:925` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:929` | property | `data` |
-| `src/modules/posts/controllers/PostsController.spec.ts:933` | test-title | `item 9: update de post de outro salão responde 403 sem gravar` |
-| `src/modules/posts/controllers/PostsController.spec.ts:945` | test-title | `item 9: publish de post de outro salão responde 403 sem publicar` |
-| `src/modules/posts/controllers/PostsController.spec.ts:956` | test-title | `item 9: delete de post de outro salão responde 403 sem apagar` |
-| `src/modules/posts/controllers/PostsController.ts:21` | identifier | `pngToDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:41` | identifier | `PriceSplitData` |
-| `src/modules/posts/controllers/PostsController.ts:103` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
-| `src/modules/posts/controllers/PostsController.ts:130` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
-| `src/modules/posts/controllers/PostsController.ts:155` | comment | `/** Carrega o contexto visual do post: salão, serviços top 3 e horário de hoje. */` |
-| `src/modules/posts/controllers/PostsController.ts:179` | identifier | `loadMediaDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:215` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:252` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:253` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:289` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:319` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:325` | identifier | `data` |
-| `src/modules/posts/controllers/PostsController.ts:330` | property | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:381` | identifier | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:391` | identifier | `item` |
-| `src/modules/posts/controllers/PostsController.ts:396` | property | `logoDataUrl` |
-| `src/modules/posts/controllers/PostsController.ts:421` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:425` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:429` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:451` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:463` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:526` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:556` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:654` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:685` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:708` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:715` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:740` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:744` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:765` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:769` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:818` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:848` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:885` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:886` | property | `meta` |
-| `src/modules/posts/controllers/PostsController.ts:905` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:922` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:933` | property | `data` |
-| `src/modules/posts/controllers/PostsController.ts:939` | property | `data` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:6` | test-title | `priceSplitSchema — contrato items[] (máx. 8)` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:7` | test-title | `aceita até 8 serviços com preço número ou string` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:14` | test-title | `rejeita 9 serviços (limite do modelo)` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:19` | test-title | `lista vazia é válida na schema (o controller decide placeholder x 400)` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:34` | test-title | `JSON inválido não derruba a prévia (vira undefined)` |
-| `src/modules/posts/schemas/postsSchemas.spec.ts:55` | test-title | `update aceita priceSplit sem tocar nos demais campos` |
-| `src/modules/posts/schemas/postsSchemas.ts:4` | comment | `/** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:11` | comment | `/** Status (minúsculos, front) ↔ enum Prisma FeedPostStatus (maiúsculos). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:30` | comment | `/** Item da lista de preços do modelo 'price-split' (nome + preço flexível). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:31` | identifier | `priceSplitItemSchema` |
-| `src/modules/posts/schemas/postsSchemas.ts:36` | comment | `/** * Dados do modelo "Tabela de valores · Foto + painel" (até 8 itens — limite * do contrato do template). Vazio/pausado é normalizado no controller: * prévia ` |
-| `src/modules/posts/schemas/postsSchemas.ts:48` | comment | `/** * Na query GET o 'priceSplit' viaja como string JSON (URLSearchParams não * aninha objetos); JSON inválido vira 'undefined' em vez de quebrar a prévia. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:60` | comment | `/** Paleta validada contra o catálogo 'postPalettes' (sem seletor livre). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:73` | comment | `/** Sem format, o controller aplica o default por modelo (price-split → 4:5). */` |
-| `src/modules/posts/schemas/postsSchemas.ts:102` | comment | `/** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */` |
-| `src/modules/posts/schemas/postsSchemas.ts:155` | comment | `/** Biblioteca de mídia: filtro da listagem e toggle da galeria pública. */` |
+| `src/modules/posts/controllers/PostsController.spec.ts:939` | test-title | `item 6: editar rascunho preserva status DRAFT (update não recebe status nem valida mídia)` |
+| `src/modules/posts/controllers/PostsController.spec.ts:950` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:954` | property | `data` |
+| `src/modules/posts/controllers/PostsController.spec.ts:958` | test-title | `item 9: update de post de outro salão responde 403 sem gravar` |
+| `src/modules/posts/controllers/PostsController.spec.ts:970` | test-title | `item 9: publish de post de outro salão responde 403 sem publicar` |
+| `src/modules/posts/controllers/PostsController.spec.ts:981` | test-title | `item 9: delete de post de outro salão responde 403 sem apagar` |
+| `src/modules/posts/controllers/PostsController.ts:24` | identifier | `pngToDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:53` | identifier | `designDataSchema` |
+| `src/modules/posts/controllers/PostsController.ts:55` | identifier | `DesignData` |
+| `src/modules/posts/controllers/PostsController.ts:58` | identifier | `minimizeDesignData` |
+| `src/modules/posts/controllers/PostsController.ts:149` | comment | `/** Converte a linha do banco para o formato consumido pelo front. */` |
+| `src/modules/posts/controllers/PostsController.ts:190` | comment | `/** Garante que o staff autenticado pode operar posts desta barbearia. */` |
+| `src/modules/posts/controllers/PostsController.ts:215` | comment | `/** Carrega o contexto visual do post: salão, serviços top 3 e horário de hoje. */` |
+| `src/modules/posts/controllers/PostsController.ts:239` | identifier | `loadMediaDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:279` | log-string | `Logo não pôde ser carregada; render seguirá sem logo` |
+| `src/modules/posts/controllers/PostsController.ts:371` | identifier | `item` |
+| `src/modules/posts/controllers/PostsController.ts:471` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:489` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:492` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:514` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:545` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:556` | identifier | `item` |
+| `src/modules/posts/controllers/PostsController.ts:561` | property | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:586` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:590` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:594` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:646` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:710` | identifier | `bodyData` |
+| `src/modules/posts/controllers/PostsController.ts:712` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:719` | identifier | `data` |
+| `src/modules/posts/controllers/PostsController.ts:734` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:742` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:768` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:780` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:847` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:878` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:913` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1096` | identifier | `logoDataUrl` |
+| `src/modules/posts/controllers/PostsController.ts:1134` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1180` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1203` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1210` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1235` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1239` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1260` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1264` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1313` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1343` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1380` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1381` | property | `meta` |
+| `src/modules/posts/controllers/PostsController.ts:1400` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1417` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1428` | property | `data` |
+| `src/modules/posts/controllers/PostsController.ts:1434` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:2` | comment | `/** * Design v3 — rotas sempre disponíveis: * - catálogo do segmento lido no servidor + ETag; * - preview 540 com warnings[]; * - create/update persistem design` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:41` | property | `pngToDataUrl` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:66` | comment | `// Pipeline de design: devolve arte fake + warnings (o render real está no` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:67` | comment | `// renderDesign.e2e.spec.ts — aqui só importa qual caminho o controller escolhe).` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:133` | test-title | `Design v3 — sempre disponível` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:134` | test-title | `GET /posts/designs devolve o catálogo do segmento do salão + ETag` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:150` | comment | `// O segmento NÃO vem do cliente — só o barbershopId.` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:156` | comment | `// Revalidate: mesmo ETag → 304.` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:165` | test-title | `GET /posts/designs de outro salão (barbershopId alheio) é 403` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:174` | test-title | `ETag é estável para o mesmo segmento e a miniatura não leva escopo de salão` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:232` | test-title | `preview de body não-strict (chave desconhecida) é 400 do Zod` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:261` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:275` | test-title | `create normaliza título e CTA explícitos como conteúdo do dono` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:291` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:304` | test-title | `create limita CTA legado ao bloco Design v3 sem perder a mensagem` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:326` | test-title | `create sem designKey usa a família active padrão do segmento` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:345` | test-title | `update de post legado com estilo usa a família active padrão do segmento` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:381` | test-title | `LAW_FIRM recebe apenas as famílias informativas do catálogo` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:404` | test-title | `LAW_FIRM minimiza preço, promoção e validade antes de persistir e renderizar` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:440` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:449` | test-title | `recusa preview de família comercial em LAW_FIRM` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:471` | test-title | `recusa design de outro segmento no preview` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:487` | test-title | `create com designKey inexistente é 400 (nunca chega no render)` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:498` | test-title | `miniatura estática responde com cache immutable e ETag do hash` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:513` | test-title | `miniatura estática responde 304 para o mesmo ETag` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:532` | test-title | `update visual de post legado migra a arte e os metadados para o Design v3` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:557` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:564` | test-title | `update visual de post cuja designKey saiu do catálogo usa o design active padrão` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:604` | test-title | `não usa fallback quando o cliente escolhe explicitamente uma designKey inexistente` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:627` | test-title | `update troca de design usando a mesma versão no render e na persistência` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:662` | identifier | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:667` | test-title | `update não injeta título ou CTA legados default na arte` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:695` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:703` | test-title | `update sem designKey revalida o design já salvo contra o segmento atual` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:732` | test-title | `logo do salão com host de imagem bloqueado` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:733` | test-title | `renderiza sem logo, não falha o post e loga só o host bloqueado` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:769` | property | `data` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:786` | test-title | `falha de carga (não só host bloqueado) também degrada para monograma` |
+| `src/modules/posts/controllers/postsDesignV3.spec.ts:806` | property | `data` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:10` | test-title | `postsSchemas — Design v3 sempre disponível` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:11` | test-title | `create aceita os metadados e o conteúdo do Design v3` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:29` | test-title | `update mantém designKey opcional para posts antigos` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:38` | test-title | `não expõe mais a lista price-split como entrada de create/update/preview` |
+| `src/modules/posts/schemas/postsSchemas.spec.ts:57` | test-title | `rejeita conteúdo Design v3 fora do contrato` |
+| `src/modules/posts/schemas/postsSchemas.ts:4` | identifier | `designDataSchema` |
+| `src/modules/posts/schemas/postsSchemas.ts:8` | comment | `/** Modos do CTA (minúsculos, front) ↔ enum Prisma PostMode (maiúsculos). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:15` | comment | `/** Status (minúsculos, front) ↔ enum Prisma FeedPostStatus (maiúsculos). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:34` | comment | `/** Paleta validada contra o catálogo 'postPalettes' (sem seletor livre). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:41` | comment | `/** 'designKey' do catálogo (mesmo regex do 'designSpecSchema.key'). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:43` | comment | `/** Versão imutável do design (posts preservam a versão em que nasceram). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:46` | comment | `/** * 'GET /posts/designs' — o segmento é lido NO SERVIDOR (a query só traz o * salão); o cliente não escolhe o segmento nem a lista de designs. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:54` | comment | `/** * 'POST /posts/designs/preview' — prévia 540 + 'warnings[]'. '.strict()': * chave desconhecida = 400 (contrato do DesignOverrides também é strict). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:65` | comment | `/** Conteúdo do flyer (textos do dono, foto, logo…). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:66` | property | `data` |
+| `src/modules/posts/schemas/postsSchemas.ts:78` | comment | `/** Sem format, o controller aplica o default do modelo legado. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:103` | comment | `/** Design v3: chave, versão, estilo e conteúdo são opcionais. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:107` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:111` | comment | `/** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:124` | comment | `/** Design v3: trocar design preserva a versão salva. */` |
+| `src/modules/posts/schemas/postsSchemas.ts:128` | comment | `/** Conteúdo do dono usado na arte final (persistido com o post). */` |
+| `src/modules/posts/schemas/postsSchemas.ts:169` | comment | `/** Biblioteca de mídia: filtro da listagem e toggle da galeria pública. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.spec.ts:2` | comment | `/** * Integridade do catálogo de miniaturas — o teste falha se catálogo, manifesto * e arquivos em disco divergirem (arquivo ausente, hash do nome diferente do ` |
+| `src/modules/posts/services/designThumbnailIntegrity.spec.ts:12` | test-title | `integridade catálogo ↔ manifesto ↔ miniaturas` |
+| `src/modules/posts/services/designThumbnailIntegrity.spec.ts:13` | test-title | `não há divergência entre catálogo, manifesto e arquivos` |
+| `src/modules/posts/services/designThumbnailIntegrity.spec.ts:31` | test-title | `preserva byte a byte o prefixo append-only das 230 miniaturas legadas` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:19` | comment | `/** Designs do catálogo verificados. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:21` | comment | `/** Entradas do catálogo resolvidas pelo manifesto. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:25` | comment | `/** Design sem miniatura resolvível. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:27` | comment | `/** Arquivo referenciado que não existe no disco. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:29` | comment | `/** Nome do arquivo ≠ SHA-256 do conteúdo (ou ≠ sha256 do manifesto). */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:31` | comment | `/** * Entradas acumuladas que não estão no catálogo atual. São válidas quando * referenciam versões históricas e não invalidam a integridade. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:36` | comment | `/** Designs do catálogo sem entrada no manifesto. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:38` | comment | `/** Arquivos no diretório que o manifesto não lista. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:42` | comment | `/** Filename referenciado por mais de uma identidade. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:44` | comment | `/** Identidades duplicadas no catálogo atual. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:46` | comment | `/** Divergências que quebram o contrato catálogo ↔ manifesto ↔ disco. */` |
+| `src/modules/posts/services/designThumbnailIntegrity.ts:50` | comment | `/** * Verifica (sem abrir as imagens) que catálogo, manifesto e arquivos em disco * estão em acordo: * * - todo design do catálogo resolve uma miniatura existen` |
+| `src/modules/posts/services/designThumbnailManifest.spec.ts:37` | test-title | `manifesto acumulado de miniaturas` |
+| `src/modules/posts/services/designThumbnailManifest.spec.ts:38` | test-title | `preserva generatedAt, entradas e ordem ao mesclar novas versões` |
+| `src/modules/posts/services/designThumbnailManifest.spec.ts:70` | test-title | `recusa o mesmo filename em identidades diferentes` |
+| `src/modules/posts/services/designThumbnailManifest.spec.ts:81` | test-title | `recusa mesclar identidade já existente` |
+| `src/modules/posts/services/designThumbnailManifest.spec.ts:89` | test-title | `serializa de forma estável e com newline final` |
+| `src/modules/posts/services/designThumbnailManifest.ts:36` | comment | `/** Erro de contrato do manifesto, com todos os problemas encontrados. */` |
+| `src/modules/posts/services/designThumbnails.spec.ts:2` | comment | `/** Manifesto e arquivos das miniaturas estáticas — validação por metadados/hash. */` |
+| `src/modules/posts/services/designThumbnails.spec.ts:20` | test-title | `miniaturas estáticas de designs` |
+| `src/modules/posts/services/designThumbnails.spec.ts:21` | test-title | `manifesto cobre os 322 designs com arquivos hash-imutáveis` |
+| `src/modules/posts/services/designThumbnails.spec.ts:35` | test-title | `cada arquivo existe, tem 320×400 e o SHA-256 do nome` |
+| `src/modules/posts/services/designThumbnails.spec.ts:49` | test-title | `resolução por design e por hash rejeita entradas desconhecidas` |
+| `src/modules/posts/services/designThumbnails.ts:43` | comment | `/** URL estável da miniatura de um design (o hash fica no próprio arquivo). */` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:11` | test-title | `atribui uma família active do segmento a um post sem designKey` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:22` | test-title | `normaliza preço, foco e contatos sem alterar a linha persistida` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:56` | test-title | `limita CTA legado sem perder o restante do conteúdo` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:69` | test-title | `normaliza preço acima do teto como sob consulta` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:82` | test-title | `remove preço e promoção da visão sintética de segmento restrito` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:105` | test-title | `preenche apenas campos ausentes quando há conteúdo Design v3 persistido` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:142` | test-title | `preserva conteúdo Design v3 já persistido` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:157` | test-title | `oferece uma família active quando a designKey salva saiu do catálogo` |
+| `src/modules/posts/services/legacyPostAdapter.spec.ts:170` | test-title | `degrada com segurança quando o segmento não está disponível` |
+| `src/modules/posts/services/legacyPostAdapter.ts:4` | identifier | `minimizeDesignData` |
+| `src/modules/posts/services/legacyPostAdapter.ts:6` | identifier | `designDataSchema` |
+| `src/modules/posts/services/legacyPostAdapter.ts:7` | identifier | `DesignData` |
+| `src/modules/posts/services/legacyPostAdapter.ts:11` | comment | `/** Campos legados necessários para adaptar um post sem 'designKey'. */` |
+| `src/modules/posts/services/legacyPostAdapter.ts:19` | comment | `/** * O segmento é obrigatório para escolher uma família sintética. Ele pode * faltar em respostas parciais/antigas; nesse caso a adaptação degrada * para o con` |
+| `src/modules/posts/services/legacyPostAdapter.ts:37` | identifier | `LegacyPriceItem` |
+| `src/modules/posts/services/legacyPostAdapter.ts:66` | comment | `/** Texto legado limitado ao mesmo teto do contrato Design v3. */` |
+| `src/modules/posts/services/legacyPostAdapter.ts:80` | comment | `/** Preço legado ('45', '"45"', '"45,90"') → número ou null. */` |
+| `src/modules/posts/services/legacyPostAdapter.ts:94` | identifier | `item` |
+| `src/modules/posts/services/legacyPostAdapter.ts:103` | identifier | `item` |
+| `src/modules/posts/services/legacyPostAdapter.ts:126` | comment | `/** * Converte os campos legados em 'DesignData' sem alterar a linha persistida. * * Mapeamentos: 'title → headline', 'ctaText → cta', foco 0..100 → 0..1 e * 'd` |
+| `src/modules/posts/services/legacyPostAdapter.ts:179` | comment | `/** * Visão Design v3 de um post. * * - Post já Design v3: chave/versão/conteúdo persistidos são preservados. * - Post legado: recebe uma família 'active' válid` |
+| `src/modules/posts/services/legacyPostAdapter.ts:214` | comment | `// Uma identidade salva que saiu do catálogo não pode ser enviada de volta` |
+| `src/modules/posts/services/legacyPostAdapter.ts:215` | comment | `// ao editor: ele não a encontra no catálogo público. A visão de leitura usa` |
+| `src/modules/posts/services/legacyPostAdapter.ts:216` | comment | `// uma família active válida do segmento, mas a persistência continua` |
+| `src/modules/posts/services/legacyPostAdapter.ts:217` | comment | `// intacta até o dono salvar o post pelo Design v3.` |
 | `src/modules/posts/services/postAiService.spec.ts:184` | test-title | `dispara limite diário com apenas 1 provedor configurado no chain padrão (6 provedores)` |
 | `src/modules/posts/services/postAiService.spec.ts:186` | comment | `// não define AI_PROVIDER_ORDER -> usa a ordem default de 6 provedores, só gemini tem chave` |
 | `src/modules/posts/services/postAiService.ts:205` | identifier | `data` |
@@ -7483,13 +7598,13 @@
 | `src/modules/posts/services/postAiService.ts:349` | identifier | `data` |
 | `src/modules/posts/services/postAiService.ts:397` | identifier | `data` |
 | `src/modules/posts/services/postAiService.ts:445` | identifier | `data` |
-| `src/modules/posts/services/postBroadcastService.spec.ts:33` | identifier | `FAKE_DATA_URL` |
-| `src/modules/posts/services/postBroadcastService.spec.ts:50` | property | `FAKE_DATA_URL` |
-| `src/modules/posts/services/postBroadcastService.ts:8` | comment | `/** Teto do download de arte hospedada (posts-art no Cloudinary). */` |
-| `src/modules/posts/services/postBroadcastService.ts:11` | comment | `/** * Resolve a imagem do post para base64 cru (sem prefixo data:), como a fila * de broadcast exige. Aceita data-URL (legado) e URL http(s) (arte em * 'posts-a` |
-| `src/modules/posts/services/postBroadcastService.ts:31` | log-string | `Falha ao baixar imagem do post p/ broadcast` |
-| `src/modules/posts/services/postBroadcastService.ts:36` | comment | `/** * Enfileira jobs de broadcast de post via WhatsApp para todos os clientes * da barbearia. Chamado APENAS pela ação explícita "Enviar pelo WhatsApp" * (POST ` |
-| `src/modules/posts/services/postBroadcastService.ts:62` | log-string | `Broadcast skipped — salão sem WhatsApp conectado` |
+| `src/modules/posts/services/postBroadcastService.spec.ts:19` | comment | `// + 5 MB + magic bytes). O fetch global fica proibido neste fluxo.` |
+| `src/modules/posts/services/postBroadcastService.spec.ts:40` | identifier | `FAKE_DATA_URL` |
+| `src/modules/posts/services/postBroadcastService.spec.ts:57` | property | `FAKE_DATA_URL` |
+| `src/modules/posts/services/postBroadcastService.ts:9` | comment | `/** * Resolve a imagem do post para base64 cru (sem prefixo data:), como a fila * de broadcast exige. Aceita data-URL (legado) e URL https oficial (arte em * 'p` |
+| `src/modules/posts/services/postBroadcastService.ts:27` | log-string | `Falha ao baixar imagem do post p/ broadcast` |
+| `src/modules/posts/services/postBroadcastService.ts:32` | comment | `/** * Enfileira jobs de broadcast de post via WhatsApp para todos os clientes * da barbearia. Chamado APENAS pela ação explícita "Enviar pelo WhatsApp" * (POST ` |
+| `src/modules/posts/services/postBroadcastService.ts:58` | log-string | `Broadcast skipped — salão sem WhatsApp conectado` |
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:62` | test-title | `catálogo de templates v2` |
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:63` | test-title | `expõe templateVersion 2 e mantém chaves legadas` |
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:76` | test-title | `foto obrigatória somente nos 4 modelos definidos` |
@@ -7497,18 +7612,18 @@
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:87` | identifier | `item` |
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:99` | test-title | `todo modelo expõe defaultFormat válido (fonte do default do editor)` |
 | `src/modules/posts/services/postEditorialTemplates.spec.ts:101` | identifier | `item` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:107` | test-title | `price-split (flag ligada) expõe defaultFormat portrait` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:116` | test-title | `modelos comerciais usam artes promocionais editáveis como fallback` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:118` | identifier | `item` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:127` | test-title | `novos modelos editoriais — SVG nos 3 formatos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:169` | test-title | `identidade principal é do salão; plataforma aparece discreta no rodapé` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:204` | test-title | `bounds de layout — nada passa de ctaY e nenhum texto sobrepõe foto` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:260` | test-title | `cabeçalho de story respeita safe top de 120px` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:269` | test-title | `depoimento sem conteúdo fictício` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:270` | test-title | `não desenha estrelas fixas nem autoria inventada` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:281` | test-title | `render PNG dos novos modelos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:286` | test-title | `6 modelos x 3 formatos renderizam PNG válidos` |
-| `src/modules/posts/services/postEditorialTemplates.spec.ts:296` | test-title | `modelos com foto renderizam dataURL embutido` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:107` | test-title | `não expõe o modelo especial de tabela de preços` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:111` | test-title | `modelos comerciais usam artes promocionais editáveis como fallback` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:113` | identifier | `item` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:122` | test-title | `novos modelos editoriais — SVG nos 3 formatos` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:164` | test-title | `identidade principal é do salão; plataforma aparece discreta no rodapé` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:199` | test-title | `bounds de layout — nada passa de ctaY e nenhum texto sobrepõe foto` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:255` | test-title | `cabeçalho de story respeita safe top de 120px` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:264` | test-title | `depoimento sem conteúdo fictício` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:265` | test-title | `não desenha estrelas fixas nem autoria inventada` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:276` | test-title | `render PNG dos novos modelos` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:281` | test-title | `6 modelos x 3 formatos renderizam PNG válidos` |
+| `src/modules/posts/services/postEditorialTemplates.spec.ts:291` | test-title | `modelos com foto renderizam dataURL embutido` |
 | `src/modules/posts/services/postImageService.spec.ts:5` | identifier | `pngToDataUrl` |
 | `src/modules/posts/services/postImageService.spec.ts:21` | test-title | `gera SVG 1080x1080 com o nome do salão` |
 | `src/modules/posts/services/postImageService.spec.ts:37` | test-title | `quebra título longo em duas linhas` |
@@ -7539,14 +7654,637 @@
 | `src/modules/posts/services/postPalettes.ts:16` | comment | `/** Cor do texto sobre 'accent' (ex.: texto do botão CTA). */` |
 | `src/modules/posts/services/postPalettes.ts:20` | comment | `/** Cartões internos sobre o fundo. */` |
 | `src/modules/posts/services/postPalettes.ts:26` | comment | `/** Texto secundário. */` |
-| `src/modules/posts/services/postStockImages.ts:36` | identifier | `dataUrl` |
+| `src/modules/posts/services/postStockImages.spec.ts:2` | comment | `/** Contrato dos 69 fallbacks de stock — somente metadados e hashes. */` |
+| `src/modules/posts/services/postStockImages.spec.ts:34` | test-title | `registra 69 chaves exatas e resolve o sufixo pedido` |
+| `src/modules/posts/services/postStockImages.spec.ts:45` | test-title | `manifesto v2 e disco têm 69 JPEG 1080×1350 com hashes únicos` |
+| `src/modules/posts/services/postStockImages.spec.ts:70` | test-title | `o helper carrega a variante física exata como data-URL` |
+| `src/modules/posts/services/postStockImages.ts:27` | comment | `/** * Arte de apoio opcional da Fase 2. As chaves são determinísticas: * '<segmento>-a\|b\|c'. As 69 variantes físicas curadas estão em * 'templates/assets/stocks` |
+| `src/modules/posts/services/postStockImages.ts:59` | comment | `/** Mapa exato das 69 variantes físicas ('-a', '-b', '-c'). */` |
+| `src/modules/posts/services/postStockImages.ts:84` | identifier | `dataUrl` |
+| `src/modules/posts/services/postStockImages.ts:107` | identifier | `dataUrl` |
 | `src/modules/posts/services/postSvgRenderer.ts:12` | comment | `// é embutido e __dirname deixa de apontar para a pasta do serviço` |
 | `src/modules/posts/services/postSvgRenderer.ts:22` | comment | `/** * Render SVG → PNG (Resvg + fonte empacotada). * * Decisão (B24): é síncrono e CPU-bound, portanto só deve rodar dentro do * worker thread do pool ('shared/` |
-| `src/modules/posts/services/postTemplates.ts:5` | comment | `/** * Rollout do modelo "Tabela de valores · Foto + painel" (price-split). * Flag lida em runtime (mesmo padrão das flags de ambiente do serviço): sem '1' * o c` |
-| `src/modules/posts/services/postTemplates.ts:14` | comment | `/** * Formato padrão de um post — fonte única (espelho do editor no frontend, * que lê 'defaultFormat' do catálogo em 'GET /api/posts/templates'). * 'price-spli` |
-| `src/modules/posts/services/postTemplates.ts:54` | comment | `/** Quantidade de fotos OBRIGATÓRIAS do cliente (0 = nenhuma). */` |
-| `src/modules/posts/services/postTemplates.ts:59` | comment | `/** Imagem ilustrativa de fallback (assets locais) quando photoMode permite foto e não há upload. */` |
-| `src/modules/posts/services/postTemplates.ts:63` | comment | `/** * Catálogo v2. * * - Chaves legadas preservadas ('agenda-aberta' … 'editorial-minimalista'). * - Foto obrigatória somente em: 'antes-depois' (2), 'transform` |
+| `src/modules/posts/services/postTemplates.spec.ts:4` | test-title | `catálogo legado compatível` |
+| `src/modules/posts/services/postTemplates.spec.ts:5` | test-title | `mantém os modelos legados ainda consumidos pelo frontend` |
+| `src/modules/posts/services/postTemplates.spec.ts:13` | test-title | `não expõe mais o modelo especial price-split` |
+| `src/modules/posts/services/postTemplates.spec.ts:17` | test-title | `usa square como default legado; format explícito continua prevalecendo` |
+| `src/modules/posts/services/postTemplates.ts:3` | comment | `/** * Formato padrão de um post legado — fonte única (espelho do editor no * frontend, que lê 'defaultFormat' do catálogo em * 'GET /api/posts/templates'). Os m` |
+| `src/modules/posts/services/postTemplates.ts:41` | comment | `/** Quantidade de fotos OBRIGATÓRIAS do cliente (0 = nenhuma). */` |
+| `src/modules/posts/services/postTemplates.ts:46` | comment | `/** Imagem ilustrativa de fallback (assets locais) quando photoMode permite foto e não há upload. */` |
+| `src/modules/posts/services/postTemplates.ts:50` | comment | `/** * Catálogo v2. * * - Chaves legadas preservadas ('agenda-aberta' … 'editorial-minimalista'). * - Foto obrigatória somente em: 'antes-depois' (2), 'transform` |
+| `src/modules/posts/templates/_design/catalog.ts:1` | comment | `/** * Catálogo de designs — 230 designs legados ativos + lote A em revisão. * * O JSON é gerado por 'scripts/posts/build-catalog.ts' e validado no load. * Entra` |
+| `src/modules/posts/templates/_design/catalog.ts:11` | comment | `/** Catálogo validado — falha cedo se o JSON sair do contrato. */` |
+| `src/modules/posts/templates/_design/catalogMerge.spec.ts:12` | test-title | `merge monotônico do catálogo` |
+| `src/modules/posts/templates/_design/catalogMerge.spec.ts:23` | test-title | `nunca rebaixa nem reescreve uma entrada existente` |
+| `src/modules/posts/templates/_design/catalogMerge.spec.ts:32` | test-title | `reprova drift imutável e identidade duplicada` |
+| `src/modules/posts/templates/_design/catalogMerge.spec.ts:45` | test-title | `não remove nem reordena entradas históricas fora do candidato` |
+| `src/modules/posts/templates/_design/catalogMerge.ts:31` | identifier | `item` |
+| `src/modules/posts/templates/_design/catalogMerge.ts:34` | identifier | `item` |
+| `src/modules/posts/templates/_design/catalogPlan.spec.ts:16` | test-title | `plano puro do catálogo` |
+| `src/modules/posts/templates/_design/catalogPlan.spec.ts:17` | test-title | `mantém as 230 specs legadas e anexa as 92 do lote A` |
+| `src/modules/posts/templates/_design/catalogPlan.spec.ts:31` | test-title | `mantém as 14 famílias em cada segmento e a ordem aditiva` |
+| `src/modules/posts/templates/_design/catalogPlan.spec.ts:42` | test-title | `gera fingerprint e inventário determinísticos` |
+| `src/modules/posts/templates/_design/catalogPlan.ts:44` | property | `PRIVATE_CLASSES` |
+| `src/modules/posts/templates/_design/catalogPlan.ts:120` | identifier | `item` |
+| `src/modules/posts/templates/_design/catalogPlan.ts:123` | identifier | `item` |
+| `src/modules/posts/templates/_design/catalogPlan.ts:127` | comment | `/** Fingerprint estável do candidato, sem o status de publicação. */` |
+| `src/modules/posts/templates/_design/contentPolicy.spec.ts:3` | identifier | `minimizeDesignData` |
+| `src/modules/posts/templates/_design/contentPolicy.spec.ts:5` | identifier | `ownerData` |
+| `src/modules/posts/templates/_design/contentPolicy.spec.ts:22` | test-title | `mantém o conteúdo comercial quando o segmento não é restrito` |
+| `src/modules/posts/templates/_design/contentPolicy.spec.ts:26` | test-title | `remove preço, promoção e validade em segmento restrito` |
+| `src/modules/posts/templates/_design/contentPolicy.spec.ts:42` | test-title | `normaliza dados ausentes para um objeto vazio` |
+| `src/modules/posts/templates/_design/contentPolicy.ts:1` | comment | `/** * Política de minimização do conteúdo de design. * * A regra vem da configuração do segmento ('advertisingRestricted'), nunca do * nome do segmento. Para um` |
+| `src/modules/posts/templates/_design/contentPolicy.ts:10` | identifier | `designDataSchema` |
+| `src/modules/posts/templates/_design/contentPolicy.ts:10` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/contentPolicy.ts:12` | identifier | `minimizeDesignData` |
+| `src/modules/posts/templates/_design/contentPolicy.ts:13` | identifier | `data` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:6` | comment | `/** PNG sintético 1000×1000: metade 'value' no topo, metade 0 na base. */` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:7` | identifier | `halfToneDataUri` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:17` | identifier | `halfToneDataUriVertical` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:27` | test-title | `exige mais scrim para uma zona clara do que para uma zona escura` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:36` | test-title | `mantém o scrim dentro do teto configurado` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:46` | test-title | `respeita o focal vertical ao escolher a faixa da foto` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:59` | test-title | `respeita o focal horizontal ao escolher a coluna da foto` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:81` | test-title | `considera só a interseção entre zona e foto e devolve null sem interseção` |
+| `src/modules/posts/templates/_design/contrast.spec.ts:93` | test-title | `devolve null quando a foto não carrega (o chamador usa o scrim padrão)` |
+| `src/modules/posts/templates/_design/contrast.ts:1` | comment | `/** * Guarda de contraste do gerador de designs (Fase 1, item 4). * * - Texto × fundo sólido/painel: WCAG AA (≥4,5:1). Abaixo disso o motor * escolhe a tinta de` |
+| `src/modules/posts/templates/_design/contrast.ts:25` | comment | `/** Texto sobre cor sólida: garante ≥ 'min' trocando a tinta se preciso. */` |
+| `src/modules/posts/templates/_design/contrast.ts:31` | comment | `// Escolhe a melhor entre a tinta calculada e o próprio preto/branco puro.` |
+| `src/modules/posts/templates/_design/contrast.ts:40` | comment | `/** * Escolhe uma tinta que mantenha contraste AA em TODAS as superfícies onde * o texto pode aparecer (fundo + painel). Overrides livres podem trocar só o * fu` |
+| `src/modules/posts/templates/_design/contrast.ts:73` | comment | `/** Média RGB + luminância relativa (WCAG) de um retângulo da foto. */` |
+| `src/modules/posts/templates/_design/contrast.ts:87` | comment | `/** * Média da zona 'zone' (coords do canvas) sobre a foto retangular 'rect'. * 'src' = data-URL/URL/stock key (processado pelo mesmo caminho do motor). * Devol` |
+| `src/modules/posts/templates/_design/contrast.ts:109` | identifier | `meta` |
+| `src/modules/posts/templates/_design/contrast.ts:112` | comment | `// Exatamente o mesmo recorte cover/focal do render final.` |
+| `src/modules/posts/templates/_design/contrast.ts:114` | comment | `// Janela exibida = o mesmo recorte que o motor desenha ('crop.width/height'` |
+| `src/modules/posts/templates/_design/contrast.ts:115` | comment | `// a partir de 'crop.left/top'); a zona do canvas é mapeada para dentro dela.` |
+| `src/modules/posts/templates/_design/contrast.ts:120` | comment | `// 'sharp.stats()' calcula sobre a imagem INTEIRA e ignora um 'extract'` |
+| `src/modules/posts/templates/_design/contrast.ts:121` | comment | `// pendente: a zona precisa ser materializada antes de medir, senão o scrim` |
+| `src/modules/posts/templates/_design/contrast.ts:122` | comment | `// é calibrado pela média da foto toda (e o focal é descartado).` |
+| `src/modules/posts/templates/_design/contrast.ts:123` | identifier | `data` |
+| `src/modules/posts/templates/_design/contrast.ts:142` | comment | `/** * Opacidade de scrim (0..0.8, passos de 0.05) necessária para o texto * 'textColor' sobre a média da zona atingir 'target' (4,5:1). O scrim * aproxima a fot` |
+| `src/modules/posts/templates/_design/creativeBrief.spec.ts:46` | test-title | `declara três paletas por segmento com contraste AA e métricas corretas` |
+| `src/modules/posts/templates/_design/creativeBrief.spec.ts:69` | test-title | `usa somente pares tipográficos e ícones Lucide disponíveis` |
+| `src/modules/posts/templates/_design/creativeBrief.spec.ts:89` | test-title | `descreve as três composições recomendadas por segmento` |
+| `src/modules/posts/templates/_design/creativeBrief.spec.ts:99` | test-title | `torna explícitas as proibições de saúde regulada e de advocacia` |
+| `src/modules/posts/templates/_design/creativeBrief.spec.ts:120` | test-title | `preserva o contrato aditivo e o lote A fechado` |
+| `src/modules/posts/templates/_design/families.ts:1` | comment | `/** * Manifesto das 14 famílias: 10 legadas da Fase 2 + 4 do lote A. * * O layout (composição) continua em código; este manifesto só declara a * identidade da f` |
+| `src/modules/posts/templates/_design/families.ts:51` | comment | `/** Desenho comercial por natureza (não oferecido no gate restrito). */` |
+| `src/modules/posts/templates/_design/families.ts:57` | comment | `/** Par recomendado por segmento; as famílias legadas usam 'fontPair'. */` |
+| `src/modules/posts/templates/_design/families.ts:59` | comment | `/** Capacidade declarada — presente nas famílias do lote A. */` |
+| `src/modules/posts/templates/_design/families.ts:247` | comment | `/** As dez famílias legadas mantêm posição, chave e variantes originais. */` |
+| `src/modules/posts/templates/_design/families.ts:254` | comment | `/** Famílias aditivas do lote A da Fase A. */` |
+| `src/modules/posts/templates/_design/fontPairs.ts:1` | comment | `/** * Pares tipográficos curados (6) sobre as 10 famílias OFL do motor. * * Cada par declara as famílias de título/corpo e o caso de texto: a Bebas * Neue só te` |
+| `src/modules/posts/templates/_design/fontPairs.ts:17` | comment | `/** Família manuscrita para toques de destaque (Caveat). */` |
+| `src/modules/posts/templates/_design/fontPairs.ts:21` | comment | `/** Pesos estáticos disponíveis por família (espelho de '_engine/fonts.ts'). */` |
+| `src/modules/posts/templates/_design/fontPairs.ts:45` | comment | `/** Peso estático mais próximo do pedido (nunca abaixo do mínimo disponível). */` |
+| `src/modules/posts/templates/_design/fontPairs.ts:51` | comment | `/** Família sem minúsculas → texto sempre em caixa-alta. */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:1` | comment | `/** * Layout #1 — "Capa: foto cheia + título grande" (família base da Fase 1). * * Posições em **frações do canvas** por formato (square/portrait/story), com * ` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:18` | identifier | `CoverData` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:19` | comment | `/** Textos já sanitizados ("" = ausente → bloco não renderiza). */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:39` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:40` | comment | `/** Foto de fundo (upload/fallback) quando o tratamento usa imagem. */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:43` | comment | `/** Opacidade do scrim calibrada pela luminância da zona do texto. */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:46` | comment | `/** Selo de promoção (só renderiza se o dono preencheu; label pronto). */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:62` | comment | `/** Retângulo da foto por tratamento (frações do canvas). Exportado p/ resolve. */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:72` | comment | `/** Bloco decorativo do motivo (atrás do conteúdo, baixa opacidade). */` |
+| `src/modules/posts/templates/_design/layouts/cover.ts:156` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/index.ts:1` | comment | `/** * Registro das famílias de layout (10 legadas + 4 do lote A + Capa da Fase 1). * * Cada família declara: * - 'promotional': desenho comercial por natureza; ` |
+| `src/modules/posts/templates/_design/layouts/index.ts:22` | identifier | `buildFotoCheiaCartao` |
+| `src/modules/posts/templates/_design/layouts/index.ts:23` | identifier | `buildGeometricoColorido` |
+| `src/modules/posts/templates/_design/layouts/index.ts:24` | identifier | `buildTipograficoMinimo` |
+| `src/modules/posts/templates/_design/layouts/index.ts:26` | identifier | `buildTicketServicos` |
+| `src/modules/posts/templates/_design/layouts/index.ts:34` | comment | `/** Capa (Fase 1) adaptada ao contrato das famílias. */` |
+| `src/modules/posts/templates/_design/layouts/index.ts:43` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/index.ts:108` | property | `buildFotoCheiaCartao` |
+| `src/modules/posts/templates/_design/layouts/index.ts:115` | property | `buildGeometricoColorido` |
+| `src/modules/posts/templates/_design/layouts/index.ts:122` | property | `buildTipograficoMinimo` |
+| `src/modules/posts/templates/_design/layouts/index.ts:139` | property | `buildTicketServicos` |
+| `src/modules/posts/templates/_design/layouts/index.ts:159` | comment | `/** Família do layout (fallback = Capa, como no render de designs v1). */` |
+| `src/modules/posts/templates/_design/layouts/index.ts:164` | comment | `/** Ids conhecidos (catálogo/validação de build). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:1` | comment | `/** * Kit dos layouts — geometria por formato, presença de blocos, motivos, * foto+scrim e pilhas de âncoras (top-down / bottom-up). * * Tudo em **frações do ca` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:15` | comment | `/** Margem lateral/topo (fração da largura). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:17` | comment | `/** Espaço vertical entre blocos (fração da altura). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:21` | comment | `/** Largura da coluna de conteúdo. */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:25` | comment | `/** Geometria padrão por formato/densidade (mesma régua do layout Capa). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:43` | comment | `/** Bloco presente: dono preencheu E não ocultou (regra de ouro §1.3). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:48` | comment | `/** Retângulo da foto por tratamento (default = cobertura total). */` |
+| `src/modules/posts/templates/_design/layouts/kit.ts:63` | comment | `/** * Camada de foto + scrim de proteção. 'direction' escolhe onde o degradê * escurece (default = base, como no Capa); 'edgeFade' usa o degradê suave * de foto` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:1` | comment | `/** * Layout #2 — "Dourado escuro" (família 1 da Fase 2). * * Fundo escuro + dourado: moldura fina de acento, logo no topo-esquerdo, * selo de promoção no topo-` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:39` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:56` | comment | `// ── Presença (só o que o dono preencheu) ────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:71` | comment | `// ── Recomposição: menos blocos ⇒ chamada maior (regra 3) ─────────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:75` | comment | `// ── Pilha de baixo para cima (cada bloco só reserva espaço se existe) ───` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:90` | comment | `// ── Cabeçalho (logo à esquerda, selo à direita) ──────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:101` | comment | `// ── Recomposição geométrica da chamada ───────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:102` | comment | `// A chamada ocupa o espaço entre o cabeçalho e o primeiro bloco da pilha.` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:103` | comment | `// Quando QR + tagline (e demais blocos) estão presentes, a pilha sobe e a` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:104` | comment | `// headline é reposicionada para nunca invadir a tagline.` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:174` | comment | `// ── Contatos (largura desconta o QR quando ele existe) ───────────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:241` | comment | `// ── Chamada ancorada no topo (espaço = até o próximo bloco) ──────────────` |
+| `src/modules/posts/templates/_design/layouts/ouro-escuro.ts:266` | comment | `// ── Zona de texto (medição de luminância sobre a foto) ───────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:1` | comment | `/** * Utilitários privados das famílias da Fase 2. * * Este arquivo fica deliberadamente dentro de 'layouts/phase2': as famílias * podem partilhar a mesma polít` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:22` | identifier | `LayoutData` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:38` | identifier | `Phase2ServiceItem` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:40` | comment | `/** Serviços válidos do dono (sem entradas vazias e no limite do contrato). */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:41` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:43` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:47` | comment | `/** * Presença de todos os blocos editáveis. 'visible' continua sendo respeitado: * o dado do dono pode existir e, ainda assim, o elemento estar oculto. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:52` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:56` | comment | `// Uma imagem de logo também é dado do dono e pode existir sem nome. Quando` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:57` | comment | `// só existe monograma, ocultar 'businessName' oculta as duas representações.` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:78` | comment | `/** Métricas compactas para a lista opcional de serviços. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:86` | comment | `// 'servicesList' multiplica a fonte pelo textScale. O tamanho base é` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:87` | comment | `// reduzido para que a fonte efetiva continue cabendo na linha.` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:95` | comment | `/** * Métrica de uma lista com 1–8 serviços em qualquer formato. * * A lista usa a altura realmente disponível, respeitando um teto por linha. * A fonte e o íco` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:139` | comment | `/** * Métrica para listas que contêm apenas nomes de serviços/áreas de atuação. * * Em segmentos sem publicidade, preço e promoção são removidos pelo gate de * ` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:162` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:168` | comment | `/** * Métrica das listas esparsas em story. * * Com 1–4 serviços, a família precisa ocupar a altura útil disponível em vez * de deixar um bloco minúsculo no mei` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:209` | comment | `/** Altura real ocupada pela validade depois de aplicar 'textScale'. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:225` | comment | `/** Altura desejada. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:227` | comment | `/** Altura mínima ainda legível. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:229` | comment | `/** Espaço entre este bloco e o próximo acima. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:232` | comment | `/** Lista opcional: a altura é 'count × rowHeight' + folgas dos filetes. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:245` | comment | `/** * Encolhe a pilha de baixo para cima até ela caber no espaço disponível. * * Primeiro são preservados todos os blocos. Se a soma desejada não cabe, * os blo` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:316` | comment | `/** Limite conservador de caracteres para uma linha de largura 'width'. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:328` | comment | `/** Texto de promoção do dono, limitado para não estourar o selo. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/_common.ts:342` | comment | `/** * Texto de uma linha com fallback de reticências. É usado apenas para * linhas cujo primitive não possui 'fit' (CTA/contatos/validade); o valor * continua s` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:19` | comment | `/** * Família "Editorial": fotografia editorial no topo, título em grande e uma * coluna lateral opcional para serviços. A faixa inferior é ancorada no * rodapé` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:25` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:32` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:50` | comment | `/** * Em conteúdo apenas nominal (sem preço, promoção ou validade), os mesmos * elementos reais precisam ocupar melhor a composição. O modo comercial * preserva` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:57` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:163` | comment | `// ── Colunas do corpo ─────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/editorial.ts:340` | comment | `// ── Rodapé ───────────────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts/` | file | `foto-cheia-cartao.ts` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:1` | comment | `/** * Família Fase 2 — "Foto cheia com cartão". * * A fotografia cobre o canvas e recebe um scrim; um cartão opaco é sobreposto * na parte inferior para garanti` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:50` | identifier | `buildFotoCheiaCartao` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:51` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:88` | comment | `// Blocos da base da pilha, na ordem de baixo para cima.` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:135` | comment | `// Se muitos serviços ocuparem espaço, a chamada encolhe; o texto continua` |
+| `src/modules/posts/templates/_design/layouts/phase2/foto-cheia-cartao.ts:136` | comment | `// dentro da caixa e é fittingizado pela primitiva.` |
+| `src/modules/posts/templates/_design/layouts/phase2/geometrico-colorido.ts/` | file | `geometrico-colorido.ts` |
+| `src/modules/posts/templates/_design/layouts/phase2/geometrico-colorido.ts:1` | comment | `/** * Família Fase 2 — "Geométrico colorido". * * A identidade vem de blocos, círculos e faixas em cores vivas. O conteúdo * do dono fica num painel claro com t` |
+| `src/modules/posts/templates/_design/layouts/phase2/geometrico-colorido.ts:38` | comment | `/** Mistura dois hexadecimais para criar variações decorativas da pele. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/geometrico-colorido.ts:57` | identifier | `buildGeometricoColorido` |
+| `src/modules/posts/templates/_design/layouts/phase2/geometrico-colorido.ts:58` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:2` | comment | `/** Contrato de densidade do conteúdo nominal de LAW_FIRM. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:7` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:77` | identifier | `DATA_WITH_SERVICES` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:99` | identifier | `NOMINAL_DATA` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:115` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:115` | identifier | `DATA_WITH_SERVICES` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:122` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:130` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:137` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/law-firm-density.spec.ts:143` | test-title | `LAW_FIRM — listas nominais densas e conteúdo restrito` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:22` | comment | `/** * Família "Neon vidro": cartões translúcidos sobre foto escura. CTA e contatos * ficam em compartimentos separados no rodapé; mesmo presentes simultaneament` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:28` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:35` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:55` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:65` | comment | `// ── Cabeçalho ────────────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:126` | comment | `// ── Corpo em colunas ─────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:129` | comment | `// Em story, uma lista com 1–4 serviços ocupa a largura inteira abaixo do` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:130` | comment | `// conteúdo textual. A coluna estreita do formato quadrado/vertical deixa` |
+| `src/modules/posts/templates/_design/layouts/phase2/neon-vidro.ts:131` | comment | `// uma faixa vertical vazia mesmo quando os serviços presentes são poucos.` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:22` | comment | `/** * Família "Poster Promo": uma grande área visual concentra a oferta. Quando * não existe promoção, a headline do dono ocupa essa mesma área — nenhum * númer` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:28` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:35` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:60` | comment | `// ── Cabeçalho da marca ───────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:134` | comment | `// ── Pilha inferior + área visual da oferta ───────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:135` | comment | `// A pilha é calculada antes da oferta para que a área útil do story possa` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:136` | comment | `// ser distribuída entre a circle e a lista, sem deixar um vazio central.` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:161` | comment | `// No story sparse, a oferta ocupa o topo da área livre e a lista de serviços` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:162` | comment | `// usa toda a largura abaixo dela. Isso evita a coluna estreita que deixava` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:163` | comment | `// a maior parte do story vazia nos formatos de 1–4 serviços.` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:276` | comment | `// Sem promoção, a headline do dono é o próprio elemento visual do poster.` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:297` | comment | `// Quando há promoção, a headline fica ao lado da oferta. Sem promoção ela` |
+| `src/modules/posts/templates/_design/layouts/phase2/poster-promo.ts:298` | comment | `// já foi composta dentro do círculo e não é duplicada.` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:1` | comment | `/** * Família Fase 2 — "Retrô vintage". * * Composição de papel antigo: fundo sépia, moldura dupla, um cartão creme * deslocado como sombra e pequenos tapedes. ` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:49` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:51` | comment | `// A textura vintage vem da composição; tinta, painel e destaque pertencem` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:52` | comment | `// à pele do segmento e passam pelas guardas de contraste do resolve.` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:63` | comment | `// ── Geometria do papel e do cartão (proporções por formato) ───────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:93` | comment | `// ── Pilha inferior: só entram blocos realmente preenchidos ───────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:101` | comment | `// No quadrado, uma escala extrema precisa ceder parte da faixa da headline` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:102` | comment | `// para a validade e para a lista de serviços; o texto ainda sofre fit.` |
+| `src/modules/posts/templates/_design/layouts/phase2/retro-vintage.ts:150` | comment | `// ── Papel/fundo + foto sépia ──────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:2` | comment | `/** Contrato das três famílias que densificam listas esparsas no formato story. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:7` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:52` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:67` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:101` | test-title | `story esparsas — serviços presentes ocupam espaço e ampliam a leitura` |
+| `src/modules/posts/templates/_design/layouts/phase2/sparse-story.spec.ts:119` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:18` | comment | `/** * Família "Split claro": a foto ocupa uma metade e o conteúdo fica num painel * claro na outra. Em story o corte é horizontal; nos demais formatos é * verti` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:25` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:37` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:112` | comment | `// ── Marca + QR no cabeçalho ──────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:178` | comment | `// ── Corpo: headline + serviços, sem reservar espaço para blocos ausentes ─` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:232` | comment | `// ── Promoção opcional sobre a área da foto ───────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/split-claro.ts:348` | comment | `/** Encurta uma linha para caber no menor tamanho permitido pela primitiva. */` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts/` | file | `tipografico-minimo.ts` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:1` | comment | `/** * Família Fase 2 — "Tipográfico mínimo". * * Tipografia, espaço negativo e uma linha de acento. A foto é opcional e * só aparece quando o dono a forneceu (e` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:41` | identifier | `buildTipograficoMinimo` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:42` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:55` | comment | `// ── Foto opcional: somente quando o dono a forneceu ───────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:126` | comment | `// A headline ocupa uma faixa mínima; o restante da altura fica com a` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:127` | comment | `// pilha inferior. A lista de serviços é a primeira a compactar.` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:130` | comment | `// O QR fica no rodapé; mesmo sem outros blocos, a headline deve parar` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:131` | comment | `// acima dele para não sobrepor a matriz.` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:181` | comment | `// ── Fundo tipográfico ─────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase2/tipografico-minimo.ts:205` | comment | `// A foto fica entre o fundo e o conteúdo para nunca ser coberta pela arte.` |
+| `src/modules/posts/templates/_design/layouts/phase2/vale-presente.ts:22` | comment | `/** * Família "Vale-presente": composição de ticket, com canhoto, recorte lateral, * título centralizado e dados auxiliares abaixo do cartão. O título só é * ce` |
+| `src/modules/posts/templates/_design/layouts/phase2/vale-presente.ts:28` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase2/vale-presente.ts:35` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase2/vale-presente.ts:61` | comment | `// ── Cartão / ticket ──────────────────────────────────────────────────────` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:1` | comment | `/** * Utilitários privados das famílias do lote A (Fase A / Design v3). * * As quatro famílias compartilham apenas a política de presença, a * geometria da list` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:23` | identifier | `LayoutData` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:39` | identifier | `Phase3ServiceItem` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:41` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:43` | identifier | `item` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:48` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:72` | comment | `/** Métrica da lista para 1–8 serviços, limitada à altura realmente disponível. */` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:105` | comment | `/** * Reserva a lista antes do rodapé e fecha a faixa superior quando 8 serviços * não cabem. A redução é devolvida ao layout para que nenhum texto fique * sobr` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:175` | comment | `/** Contato em uma linha, com todos os dados realmente fornecidos. */` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:178` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:198` | comment | `/** Selo/promoção no formato escolhido pelo token de estilo. */` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:201` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:233` | comment | `/** Opacidade visual do padrão/textura a partir da intensidade 0–100. */` |
+| `src/modules/posts/templates/_design/layouts/phase3/_common.ts:244` | comment | `/** * Camada procedural de fundo. É desenhada antes da foto; nenhum asset de * cliente, fonte remota ou CSS arbitrário entra aqui. */` |
+| `src/modules/posts/templates/_design/layouts/phase3/grade-modular.ts:17` | comment | `/** * Família "Grade modular": assimetria em células, faixa de marca no topo, * chamada à esquerda e serviços numa faixa inferior. A foto do dono, quando * exis` |
+| `src/modules/posts/templates/_design/layouts/phase3/grade-modular.ts:23` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/grade-modular.ts:207` | comment | `// A borda da célula deixa explícita a grade mesmo quando a paleta usa` |
+| `src/modules/posts/templates/_design/layouts/phase3/grade-modular.ts:208` | comment | `// panel == bg; não é uma camada de conteúdo e não colide no gate.` |
+| `src/modules/posts/templates/_design/layouts/phase3/ribbon-editorial.ts:17` | comment | `/** * Família "Ribbon editorial": uma faixa diagonal de destaque organiza a * chamada em display. A foto, quando enviada, ocupa o lado oposto da fita; * serviço` |
+| `src/modules/posts/templates/_design/layouts/phase3/ribbon-editorial.ts:23` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/spotlight-circulo.ts:18` | comment | `/** * Família "Spotlight circular": um foco geométrico (ou foto circular do * dono) ancora a chamada; serviços e contato permanecem em faixas limpas * abaixo do` |
+| `src/modules/posts/templates/_design/layouts/phase3/spotlight-circulo.ts:24` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/phase3/spotlight-circulo.ts:139` | comment | `// Halos procedurais: o foco existe mesmo sem foto do dono.` |
+| `src/modules/posts/templates/_design/layouts/phase3/ticket-servicos.ts/` | file | `ticket-servicos.ts` |
+| `src/modules/posts/templates/_design/layouts/phase3/ticket-servicos.ts:18` | comment | `/** * Família "Ticket de serviços": painel estreito com borda perfurada, linhas * de serviço e selo promocional. É a única família do lote marcada como * promoc` |
+| `src/modules/posts/templates/_design/layouts/phase3/ticket-servicos.ts:23` | identifier | `buildTicketServicos` |
+| `src/modules/posts/templates/_design/layouts/phase3/ticket-servicos.ts:24` | identifier | `data` |
+| `src/modules/posts/templates/_design/layouts/types.ts:1` | comment | `/** * Contrato dos layouts do gerador (10 famílias legadas + 4 do lote A). * * Um layout é função pura: (ctx, dados, foto, tratamento, scrim, motivo) * ⇒ camada` |
+| `src/modules/posts/templates/_design/layouts/types.ts:14` | identifier | `ServiceItem` |
+| `src/modules/posts/templates/_design/layouts/types.ts:18` | comment | `/** Textos já sanitizados ("" = ausente → bloco não renderiza). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:28` | comment | `/** Forma da logo fornecida pelo dono (round, square ou none). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:32` | identifier | `LayoutData` |
+| `src/modules/posts/templates/_design/layouts/types.ts:33` | comment | `/** Serviços do dono (≤8, já sanitizados; preço pode ser null). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:35` | comment | `/** Promoção do dono (null = sem selo). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:37` | comment | `/** Validade escrita pelo dono ("" = sem bloco). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:53` | property | `data` |
+| `src/modules/posts/templates/_design/layouts/types.ts:56` | comment | `/** Opacidade do scrim calibrada pela luminância da zona do texto. */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:63` | comment | `/** Zona do texto principal (medição de luminância → scrim). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:65` | comment | `/** Onde a foto ocupa o canvas (default = cobertura total). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:71` | comment | `/** Família com bloco promocional/preço → não serve segmento R1. */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:73` | comment | `/** Blocos comerciais possíveis nesta família (gate por segmento). */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:75` | comment | `/** Este layout desenha QR quando o dono informa o destino. */` |
+| `src/modules/posts/templates/_design/layouts/types.ts:77` | comment | `/** Tratamento aplicado quando a foto é opcional e o dono a enviou. */` |
+| `src/modules/posts/templates/_design/policy.ts:1` | comment | `/** * Política única do gerador de designs. * * A mesma função decide o que o catálogo oferece e o que o controller aceita * em prévia/create/update. O segmento` |
+| `src/modules/posts/templates/_design/policy.ts:15` | comment | `/** Blocos comerciais que uma design pode exibir (metadado + fallback da família). */` |
+| `src/modules/posts/templates/_design/policy.ts:22` | comment | `// Em contexto restrito, somente a lista de serviços/áreas permanece. Os` |
+| `src/modules/posts/templates/_design/policy.ts:23` | comment | `// preços são removidos pelo gate; os demais blocos comerciais somem.` |
+| `src/modules/posts/templates/_design/policy.ts:27` | comment | `/** O design pertence ao segmento e respeita o gate de publicidade? */` |
+| `src/modules/posts/templates/_design/policy.ts:41` | comment | `/** Motivo estável para logs/400 — sem revelar dados do config. */` |
+| `src/modules/posts/templates/_design/primitives/badge.ts:1` | comment | `/** * Primitiva Badge — selo de promoção/destaque (pílula, círculo ou retângulo). * * Largura automática estimada pelo texto (conservador 0.62·fontSize por * ca` |
+| `src/modules/posts/templates/_design/primitives/badge.ts:16` | comment | `/** Largura fixa; omitido = estimada pelo label. */` |
+| `src/modules/posts/templates/_design/primitives/badge.ts:32` | comment | `// selo vazio não renderiza (promoção ausente)` |
+| `src/modules/posts/templates/_design/primitives/contact.ts:1` | comment | `/** * Primitiva Contact — linha única de contatos (WhatsApp · Instagram · endereço). * * Só o que o dono preencheu: partes vazias são descartadas e, se nenhuma ` |
+| `src/modules/posts/templates/_design/primitives/contact.ts:14` | comment | `/** Partes já formatadas (ex.: "(11) 99999-9999", "@loja", "Rua X, 10"). */` |
+| `src/modules/posts/templates/_design/primitives/contact.ts:36` | comment | `// Estimativa conservadora de largura (0.55·fontSize/caractere em corpo).` |
+| `src/modules/posts/templates/_design/primitives/cta.ts:1` | comment | `/** * Primitiva CTA — botão de agendamento (fundo accent + rótulo). * Rótulo vem do dono ('ctaText'); sem rótulo o botão não existe. */` |
+| `src/modules/posts/templates/_design/primitives/cta.ts:21` | comment | `/** Borda fina (estilos claros com botão outline). */` |
+| `src/modules/posts/templates/_design/primitives/cta.ts:28` | comment | `// sem CTA do dono → sem botão` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:1` | comment | `/** * Primitiva Headline — chamada principal com **palavra de destaque**, * inclinação opcional ('skew') e linha de acento abaixo. * * O destaque pinta só a oco` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:23` | comment | `/** Trecho do texto pintado na cor de destaque (1ª ocorrência). */` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:31` | comment | `/** Cor da palavra de destaque (default = accent do ctx). */` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:39` | comment | `/** Inclinação em graus (ex.: -4 = ascendente). \|skew\| ≤ 8. */` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:41` | comment | `/** Linha de acento abaixo do texto (decoração). */` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:44` | comment | `/** Largura da linha (default 45% da coluna). */` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:56` | comment | `// sem chamada → sem bloco (regra de ouro)` |
+| `src/modules/posts/templates/_design/primitives/headline.ts:73` | comment | `// Último recurso: corta por palavra e preserva a regra de acento.` |
+| `src/modules/posts/templates/_design/primitives/icon.ts:1` | comment | `/** * Primitiva Icon — desenha paths SVG da biblioteca Lucide (ISC) via satori. * * O satori só consome VNodes (não string de SVG), então o markup dos paths * é` |
+| `src/modules/posts/templates/_design/primitives/icon.ts:27` | comment | `/** '"<path d=…/> <circle …/>"' → nós filhos do '<svg>' do satori. */` |
+| `src/modules/posts/templates/_design/primitives/icon.ts:50` | comment | `/** Nodo SVG do ícone **sem posicionamento** (para compor em blocos). */` |
+| `src/modules/posts/templates/_design/primitives/icons.ts:1` | comment | `/** * Ícones vetoriais embutidos (paths SVG) — biblioteca **Lucide** (licença ISC). * * Fonte: github.com/lucide-icons/lucide (SVGs stroke, viewBox 24×24, * str` |
+| `src/modules/posts/templates/_design/primitives/index.ts:1` | comment | `/** * Primitivas do gerador de designs — todas com 'id' estável e suporte a * 'nudge' (posição/escala do dono). Texto usa 'fit.ts'; ícones são paths * Lucide (I` |
+| `src/modules/posts/templates/_design/primitives/index.ts:19` | identifier | `ServiceItem` |
+| `src/modules/posts/templates/_design/primitives/logo.ts:1` | comment | `/** * Primitiva Logo — logo do negócio (upload) ou monograma + nome. * * Sem logo cadastrada, o motor desenha monograma (iniciais) em tipografia — * nunca caixa` |
+| `src/modules/posts/templates/_design/primitives/logo.ts:15` | comment | `/** Data-URL da logo (upload do salão). Null → monograma. */` |
+| `src/modules/posts/templates/_design/primitives/logo.ts:17` | comment | `/** Nome do negócio (alimenta o monograma). */` |
+| `src/modules/posts/templates/_design/primitives/logo.ts:23` | comment | `/** Placa branca atrás da logo (auto quando há src). */` |
+| `src/modules/posts/templates/_design/primitives/logo.ts:80` | comment | `// sem logo e sem nome → sem bloco (regra de ouro)` |
+| `src/modules/posts/templates/_design/primitives/price.ts:1` | comment | `/** * Primitiva Price — valor em reais com formatação pt-BR (fitPrice). * * Preço é opcional por serviço: sem valor o bloco não renderiza (regra de * ouro — nen` |
+| `src/modules/posts/templates/_design/primitives/price.ts:14` | comment | `/** Número ou null/undefined (não renderiza). */` |
+| `src/modules/posts/templates/_design/primitives/price.ts:16` | comment | `/** Exibe "sob consulta" quando ausente (só se o layout pedir). */` |
+| `src/modules/posts/templates/_design/primitives/promo.ts:1` | comment | `/** * Primitiva PromoBadge — selo de promoção do dono (Fase 2). * * Cinco tipos, todos derivados do dado do dono (nada inventado): * - 'percent' → "20%" + 'prom` |
+| `src/modules/posts/templates/_design/primitives/promo.ts:24` | comment | `/** Selos circulares quebram em 2 linhas (ex.: "20%" / "de desconto"). */` |
+| `src/modules/posts/templates/_design/primitives/promo.ts:28` | comment | `/** Partes textuais do dono, na ordem em que aparecem no selo. */` |
+| `src/modules/posts/templates/_design/primitives/promo.ts:35` | comment | `/** * Rótulo final da promoção (puro — testável sem render). * * A saída pode conter apenas: * 1. valor numérico/currency derivado do campo numérico do dono; e ` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:1` | comment | `/** * Primitiva QR — QR Code real do destino escolhido pelo dono (Fase 2). * * Matriz gerada pela lib 'qrcode' (MIT) e desenhada como módulos escuros * posicion` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:17` | comment | `/** URL/texto do QR (do dono). */` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:21` | comment | `/** Largura/altura do bloco (placa incluída). */` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:23` | comment | `/** Cor dos módulos (default preto — contraste garantido). */` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:30` | comment | `/** Matriz do QR (true = módulo escuro). Exportado p/ testes sem render. */` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:34` | identifier | `data` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:50` | comment | `// sem dado → sem bloco (regra de ouro)` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:54` | log-string | `'Conteúdo de QR inválido em "${opts.id}" (o bloco não foi desenhado).'` |
+| `src/modules/posts/templates/_design/primitives/qr.ts:59` | comment | `// margem de silêncio (módulos)` |
+| `src/modules/posts/templates/_design/primitives/services.ts:1` | comment | `/** * Primitiva ServicesList — lista de serviços do dono (≤8 itens). * * Cada linha: [ícone opcional] nome …… preço ('fitPrice'). Preço ausente = * só o nome (n` |
+| `src/modules/posts/templates/_design/primitives/services.ts:19` | identifier | `ServiceItem` |
+| `src/modules/posts/templates/_design/primitives/services.ts:22` | comment | `/** Nome de ícone Lucide (do dono) — desconhecido = sem ícone. */` |
+| `src/modules/posts/templates/_design/primitives/services.ts:32` | comment | `/** Altura de cada linha (default 64). */` |
+| `src/modules/posts/templates/_design/primitives/services.ts:35` | comment | `/** Painel de fundo atrás da lista. */` |
+| `src/modules/posts/templates/_design/primitives/services.ts:43` | comment | `/** Filete entre linhas. */` |
+| `src/modules/posts/templates/_design/primitives/services.ts:55` | comment | `/** Altura total do bloco (painel + N linhas) — para ancorar o layout. */` |
+| `src/modules/posts/templates/_design/primitives/services.ts:66` | comment | `// sem serviços → sem bloco` |
+| `src/modules/posts/templates/_design/primitives/services.ts:76` | identifier | `item` |
+| `src/modules/posts/templates/_design/primitives/services.ts:77` | identifier | `item` |
+| `src/modules/posts/templates/_design/primitives/services.ts:82` | identifier | `item` |
+| `src/modules/posts/templates/_design/primitives/shape.ts:1` | comment | `/** * Primitiva Shape — retângulos, cantos, linhas, degradês e motivos. * * 'background' aceita cor sólida ou 'linear-gradient(...)' (satori já * suporta; o res` |
+| `src/modules/posts/templates/_design/primitives/shape.ts:16` | comment | `/** Cor sólida ou CSS de degradê. */` |
+| `src/modules/posts/templates/_design/primitives/shape.ts:20` | comment | `/** Borda (ex.: moldura tracejada do vale-presente). */` |
+| `src/modules/posts/templates/_design/primitives/shape.ts:22` | comment | `/** Rotação em graus (faixa diagonal). */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:1` | comment | `/** * Contexto compartilhado das primitivas do gerador de designs. * * Todo elemento tem **id estável** (contrato do 'DesignSpec.editable' e da * tabela de 'nud` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:28` | comment | `/** Perfil cromático selecionado (ausente = paleta legada da pele). */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:48` | comment | `/** Escala global de texto (override 'textScale'). */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:50` | comment | `/** Tokens de estilo rico já resolvidos; defaults não alteram o legado. */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:54` | comment | `/** Famílias realmente usadas (o motor carrega só estas no satori). */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:60` | comment | `/** Registra uso de família (chamado pelas primitivas de texto). */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:64` | comment | `/** Limites globais do contrato de nudge, aplicados quando o design não declara outros. */` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:72` | comment | `/** * Efeito de texto limitado ao token do contrato. A lista é fechada e não * aceita CSS arbitrário; 'none' devolve um objeto vazio para preservar os * bytes d` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:96` | comment | `/** * Resolve o nudge respeitando as capacidades do elemento. * * - somente ids declarados em 'editable' podem ser transformados; * - 'canMove: false' impede tr` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:120` | log-string | `'Escala de "${id}" limitada a ${scale} (permitido: ${minScale}–${maxScale}).'` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:127` | log-string | `'O elemento "${id}" não pode ser movido.'` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:139` | comment | `// Se a caixa escalada é maior que o canvas, o centro é a única posição` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:140` | comment | `// estável; ainda assim a escala e o translate ficam dentro dos limites.` |
+| `src/modules/posts/templates/_design/primitives/shared.ts:167` | comment | `// Identificador estável para auditoria geométrica/QA (não altera pixels).` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:1` | comment | `/** * Primitiva Tagline — linha de apoio (legenda) com decoração opcional. * * 'role: "script"' usa a família manuscrita do par (Caveat) para toques * editoriai` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:30` | comment | `/** Traço de acento acima do texto. */` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:44` | comment | `// O fit encolhe a fonte enquanto a estimativa de linhas couber na caixa` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:45` | comment | `// descontando o traço (quando existir).` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:62` | comment | `// fit já resolvido acima (com desconto do traço)` |
+| `src/modules/posts/templates/_design/primitives/tagline.ts:63` | comment | `// a escala global já foi incluída no fit` |
+| `src/modules/posts/templates/_design/primitives/text.ts:1` | comment | `/** * Primitiva Text — texto posicional com fit automático e nudge. * * - 'fit': reduz 'fontSize' (passos de 2px, até 'minFontSize') enquanto a * estimativa de ` |
+| `src/modules/posts/templates/_design/primitives/text.ts:24` | comment | `/** Papel da família no par (título/corpo/manuscrita). */` |
+| `src/modules/posts/templates/_design/primitives/text.ts:32` | comment | `/** Reduz a fonte até caber em 'h' (estimativa conservadora). */` |
+| `src/modules/posts/templates/_design/primitives/text.ts:34` | comment | `/** Quando false, 'ctx.textScale' não é aplicado (fit pré-calculado). */` |
+| `src/modules/posts/templates/_design/primitives/text.ts:41` | comment | `// mesmo fator do estimateTitleH (medido em renders)` |
+| `src/modules/posts/templates/_design/primitives/text.ts:43` | comment | `/** * Nodo de texto **sem posicionamento** (para compor dentro de blocos: * services-list, tagline, headline…). Aplica fit/caixa-alta/peso igual ao * 'text()'; ` |
+| `src/modules/posts/templates/_design/primitives/text.ts:51` | comment | `// sem dado → sem bloco (regra de ouro)` |
+| `src/modules/posts/templates/_design/primitives/text.ts:68` | comment | `// Ainda não coube? Corta com reticências na caixa (fitName é por largura).` |
+| `src/modules/posts/templates/_design/primitives/validUntil.ts:1` | comment | `/** * Primitiva ValidUntil — validade da oferta escrita pelo dono. * * O texto é LITERALMENTE o do dono ('data.validUntil', ex.: "Válido até * 30/11") — o bloco` |
+| `src/modules/posts/templates/_design/primitives/validUntil.ts:20` | comment | `/** Largura máxima disponível (a linha encolhe/corta dentro dela). */` |
+| `src/modules/posts/templates/_design/primitives/validUntil.ts:24` | comment | `/** 'pill' (com placa) ou 'text' (só a linha com ícone). */` |
+| `src/modules/posts/templates/_design/qa/design-baseline.spec.ts:14` | test-title | `fixa os 1.380 tuples do relatório v4 aceito` |
+| `src/modules/posts/templates/_design/qa/design-baseline.spec.ts:31` | test-title | `aceita a reprodução exata e ignora apenas os renders novos` |
+| `src/modules/posts/templates/_design/qa/renderFingerprint.ts:5` | comment | `/** * Versão do contrato de fingerprint do renderer. * * Alterar a lista de entradas ou o algoritmo exige incrementar este valor. * O valor impede que um relató` |
+| `src/modules/posts/templates/_design/qa/renderFingerprint.ts:23` | comment | `/** Caminho relativo à raiz do backend. */` |
+| `src/modules/posts/templates/_design/qa/renderFingerprint.ts:25` | comment | `/** Quando presente, restringe os arquivos incluídos. */` |
+| `src/modules/posts/templates/_design/qa/renderFingerprint.ts:95` | comment | `/** * Fingerprint do código, dos assets e do ambiente que produzem os renders. * * O catálogo tem seu próprio fingerprint de metadados. Este fingerprint * compl` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:2` | comment | `/** * Prova E2E da Fase 2: três famílias × BARBERSHOP × três formatos pelo * pipeline completo (resolve → medição de foto → pool → satori/sharp). * * Valida sem` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:23` | identifier | `data` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:49` | test-title | `prova E2E — 3 famílias × BARBERSHOP × 3 formatos` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:51` | test-title | `renderiza os 9 combos com dimensões exatas, ≤400 KB e hashes distintos` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:59` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:63` | identifier | `meta` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:84` | test-title | `mesmo input devolve os mesmos bytes e cacheKey` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:88` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:103` | test-title | `prévia 540 sai em JPEG com largura 540 e warnings[]` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:107` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:111` | identifier | `meta` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:120` | test-title | `buildDesignSpec é puro: duas chamadas produzem specs idênticos` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:124` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:142` | test-title | `gate oficial de LAW_FIRM — no pipeline de renderização` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:143` | test-title | `remove preço, promoção e validade, mas preserva o nome da área` |
+| `src/modules/posts/templates/_design/renderDesign.e2e.spec.ts:147` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.logo.spec.ts:2` | comment | `/** * Logo do design (data.logoUrl / overrides.logo.src) — degradação segura: * host fora da allowlist ou falha de carga NUNCA quebram o render. O layout * cai ` |
+| `src/modules/posts/templates/_design/renderDesign.logo.spec.ts:35` | test-title | `não quebra o build da spec: logo vira null e o log não vaza a URL` |
+| `src/modules/posts/templates/_design/renderDesign.logo.spec.ts:44` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.logo.spec.ts:63` | test-title | `falha de carga (HTTP) também degrada para monograma` |
+| `src/modules/posts/templates/_design/renderDesign.logo.spec.ts:72` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:1` | comment | `/** * buildDesignSpec — entrada única do motor para o Design v3. * * Pipeline em 2 passos (medição → render): * 1. 'resolveDesign' puro com scrim padrão → devol` |
+| `src/modules/posts/templates/_design/renderDesign.ts:25` | identifier | `minimizeDesignData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:29` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:42` | comment | `/** Versão salva no post; ausente = versão mais recente do catálogo. */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:46` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:48` | comment | `/** Prévia 540 (jpeg q78) em vez da arte final. */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:50` | comment | `/** Gate do config do segmento (remove blocos comerciais no servidor). */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:52` | comment | `/** Largura da prévia (padrão 540; thumbnails estáticas usam 320). */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:59` | comment | `/** Sugestões do design não aceitas pelo dono (placeholder no editor). */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:63` | comment | `/** * Converte uma logo remota oficial em data-URI antes do satori. * * Host fora da allowlist ou falha de carga nunca quebram o render: o layout * degrada para` |
+| `src/modules/posts/templates/_design/renderDesign.ts:85` | log-string | `Logo do design não pôde ser carregada; render seguirá sem logo` |
+| `src/modules/posts/templates/_design/renderDesign.ts:97` | identifier | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:99` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:100` | identifier | `nextData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:105` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:105` | property | `nextData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:115` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:115` | property | `nextData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:129` | comment | `/** Monta o 'RenderSpec' (resolve 2 passos) sem renderizar — p/ testes/preview. */` |
+| `src/modules/posts/templates/_design/renderDesign.ts:138` | comment | `/** * Renderiza uma spec diretamente, sem lookup no catálogo publicado. O QA e * os geradores de revisão usam esta entrada para validar um candidato antes * da ` |
+| `src/modules/posts/templates/_design/renderDesign.ts:150` | comment | `// A minimização precede o resolve e a chave de cache: preço/promoção/` |
+| `src/modules/posts/templates/_design/renderDesign.ts:151` | comment | `// validade de um segmento restrito nunca chegam ao pipeline nem ao cache.` |
+| `src/modules/posts/templates/_design/renderDesign.ts:152` | identifier | `minimizedData` |
+| `src/modules/posts/templates/_design/renderDesign.ts:153` | identifier | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:158` | comment | `// Passo 1: resolve com scrim padrão para descobrir a zona de texto.` |
+| `src/modules/posts/templates/_design/renderDesign.ts:163` | property | `data` |
+| `src/modules/posts/templates/_design/renderDesign.ts:169` | comment | `// Passo 2: medir a luminância da zona sobre a foto e calibrar o scrim.` |
+| `src/modules/posts/templates/_design/renderDesign.ts:183` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:2` | comment | `/** * resolveDesign — contrato da Fase 2. * Cobre formatos, dados do dono, gate de publicidade, contraste AA, fit, * recomposição sparse, nudge, determinismo, f` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:12` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:17` | identifier | `fullData` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:41` | identifier | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:48` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:84` | test-title | `resolveDesign — regra de ouro (só o que o dono preencheu)` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:85` | test-title | `sem dado algum não renderiza texto nem reserva blocos comerciais` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:97` | test-title | `elemento oculto via overrides.visible não renderiza` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:103` | test-title | `slots viram suggestions e nunca entram no render` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:111` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:120` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:128` | test-title | `dados sparse ampliam a tipografia e devolvem ids auditáveis` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:143` | test-title | `fundo claro + texto claro é ajustado com warning contrast-text` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:148` | test-title | `combinação já legível não gera warning de contraste` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:154` | test-title | `destaque sem contraste é ajustado e gera warning accent-contrast` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:163` | test-title | `resolveDesign — texto (limites, fit e conteúdo literal)` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:164` | test-title | `texto acima do limite do editable é truncado` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:170` | test-title | `headline gigante é fittingizado e não deixa tamanho de fonte sem limite` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:181` | test-title | `contato vazio some (nada de placeholder de contato)` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:187` | test-title | `promoção usa somente valor e rótulos literais do dono` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:199` | test-title | `resolveDesign — nudge, escala e determinismo` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:200` | test-title | `nudge aplica translate no wrapper do elemento` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:222` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:222` | property | `fullData` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:230` | test-title | `ignora nudge em id que não existe no design` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:244` | test-title | `mesmo input produz as mesmas camadas` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:250` | test-title | `fontFamilies contém Anton e Barlow Condensed usados pela família` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:257` | test-title | `resolveDesign — null explícito e fallback` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:258` | test-title | `null explícito suprime o fallback de contato e logo` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:267` | comment | `// O null do dono vence o valor do override — nada do fallback reaparece.` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:270` | comment | `// Só o campo null é suprimido: os demais seguem o dado do dono.` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:274` | test-title | `null explícito em todos os contatos remove o bloco de contatos` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:283` | test-title | `ausência do campo preserva o fallback do override` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:309` | test-title | `sem foto do dono e tratamento full cai no stock do segmento` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:319` | test-title | `seleciona as variantes de stock de forma determinística` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:326` | test-title | `tratamento none não cria camada photo` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:334` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:334` | property | `fullData` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:341` | test-title | `foto do dono vence o stock` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:347` | test-title | `QR é renderizado sem passar pelo sanitizer de texto` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:348` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:353` | test-title | `gate advertisingRestricted preserva nomes reais e remove preço, promoção e validade` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:358` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.spec.ts:358` | property | `fullData` |
+| `src/modules/posts/templates/_design/resolve.ts:1` | comment | `/** * resolveDesign — função pura: (design, pele, overrides, dados, formato) * ⇒ { layers, warnings, meta }. * * Responsabilidades: * 1. mesclar paleta do segme` |
+| `src/modules/posts/templates/_design/resolve.ts:26` | identifier | `LayoutData` |
+| `src/modules/posts/templates/_design/resolve.ts:31` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/resolve.ts:44` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.ts:46` | comment | `/** Média da zona de texto sobre a foto (2º passo); ausente → scrim padrão. */` |
+| `src/modules/posts/templates/_design/resolve.ts:48` | comment | `/** * Gate de publicidade lido do config do segmento. Quando true, remoção de * promoção, preços/serviços e validade acontece no servidor antes do layout. */` |
+| `src/modules/posts/templates/_design/resolve.ts:55` | comment | `/** Limite padrão de caracteres quando o elemento não declara 'maxChars'. */` |
+| `src/modules/posts/templates/_design/resolve.ts:69` | comment | `/** Serviços do dono: nome sanitizado (≤80); preço só em contexto não restrito. */` |
+| `src/modules/posts/templates/_design/resolve.ts:77` | identifier | `item` |
+| `src/modules/posts/templates/_design/resolve.ts:113` | comment | `/** * Escolhe uma das três variantes de stock sem randomizar o render. A mesma * chave/formato sempre recebe a mesma arte; designs diferentes da pele * distribu` |
+| `src/modules/posts/templates/_design/resolve.ts:137` | identifier | `data` |
+| `src/modules/posts/templates/_design/resolve.ts:382` | identifier | `layoutData` |
+| `src/modules/posts/templates/_design/resolve.ts:399` | property | `data` |
+| `src/modules/posts/templates/_design/resolve.ts:399` | property | `layoutData` |
+| `src/modules/posts/templates/_design/resolve.ts:420` | property | `meta` |
+| `src/modules/posts/templates/_design/skins.ts:1` | comment | `/** * Peles (skins) por segmento — dados puros, sem lógica. * * Uma pele traz: 3 paletas, par tipográfico preferido, até 8 ícones, * ícone-herói, vocabulário PT` |
+| `src/modules/posts/templates/_design/skins.ts:29` | identifier | `PRIVATE_CLASSES_SKIN` |
+| `src/modules/posts/templates/_design/skins.ts:49` | comment | `/** Biblioteca de ícones do segmento (até 8; o layout usa os que quiser). */` |
+| `src/modules/posts/templates/_design/skins.ts:51` | comment | `/** Ícone representativo da pele, usado como elemento decorativo/sugestão. */` |
+| `src/modules/posts/templates/_design/skins.ts:53` | comment | `/** Base do stock usada quando o dono não sobe foto; a variante é determinística. */` |
+| `src/modules/posts/templates/_design/skins.ts:55` | comment | `/** Sugestões de texto por intenção — placeholder/editor, nunca no render. */` |
+| `src/modules/posts/templates/_design/skins.ts:57` | comment | `/** Restrição R1: lista branca de layouts (ausente = todos permitidos). */` |
+| `src/modules/posts/templates/_design/skins.ts:80` | property | `PRIVATE_CLASSES` |
+| `src/modules/posts/templates/_design/skins.ts:80` | property | `PRIVATE_CLASSES_SKIN` |
+| `src/modules/posts/templates/_design/skins.ts:87` | comment | `/** Pele específica do segmento (as 23-segmentos têm pele própria). */` |
+| `src/modules/posts/templates/_design/skins.ts:92` | comment | `/** Segmentos com pele própria implementada. */` |
+| `src/modules/posts/templates/_design/skins/aesthetics.ts:1` | comment | `/** Pele AESTHETICS — Estética, harmonização e cuidado personalizado. */` |
+| `src/modules/posts/templates/_design/skins/auto-repair.ts:1` | comment | `/** Pele AUTO_REPAIR — Manutenção, mecânica e confiança. */` |
+| `src/modules/posts/templates/_design/skins/barbershop.ts:1` | comment | `/** Pele BARBERSHOP — Ícones, paletas e vocabulário em PT-BR. */` |
+| `src/modules/posts/templates/_design/skins/car-wash.ts:1` | comment | `/** Pele CAR_WASH — Lavagem, brilho e cuidado automotivo. */` |
+| `src/modules/posts/templates/_design/skins/coaching.ts:1` | comment | `/** Pele COACHING — Metas, evolução e acompanhamento. */` |
+| `src/modules/posts/templates/_design/skins/hair-salon.ts:1` | comment | `/** Pele HAIR_SALON — Elegância, cor e cuidado dos fios. */` |
+| `src/modules/posts/templates/_design/skins/home-services.ts:1` | comment | `/** Pele HOME_SERVICES — Serviços com praticidade no conforto da sua casa. */` |
+| `src/modules/posts/templates/_design/skins/lash-brow-studio.ts:1` | comment | `/** Pele LASH_BROW_STUDIO — Cílios e sobrancelhas com precisão. */` |
+| `src/modules/posts/templates/_design/skins/law-firm.ts:1` | comment | `/** Pele LAW_FIRM — Advocacia, direito e orientação confiável. */` |
+| `src/modules/posts/templates/_design/skins/makeup-studio.ts:1` | comment | `/** Pele MAKEUP_STUDIO — Maquiagem, estilo e expressão. */` |
+| `src/modules/posts/templates/_design/skins/nail-studio.ts:1` | comment | `/** Pele NAIL_STUDIO — Unhas, acabamento e pequenos detalhes. */` |
+| `src/modules/posts/templates/_design/skins/nutrition.ts:1` | comment | `/** Pele NUTRITION — Alimentação, equilíbrio e hábitos saudáveis. */` |
+| `src/modules/posts/templates/_design/skins/other.ts:1` | comment | `/** Pele OTHER — Direção neutra para negócios de outros segmentos. */` |
+| `src/modules/posts/templates/_design/skins/petshop.ts:1` | comment | `/** Pele PETSHOP — Cuidado, carinho e bem-estar dos pets. */` |
+| `src/modules/posts/templates/_design/skins/photo-studio.ts:1` | comment | `/** Pele PHOTO_STUDIO — Ensaios, memórias e histórias em imagens. */` |
+| `src/modules/posts/templates/_design/skins/physiotherapy.ts:1` | comment | `/** Pele PHYSIOTHERAPY — Movimento, recuperação e saúde. */` |
+| `src/modules/posts/templates/_design/skins/private-classes.ts/` | file | `private-classes.ts` |
+| `src/modules/posts/templates/_design/skins/private-classes.ts:1` | comment | `/** Pele PRIVATE_CLASSES — Aulas particulares e aprendizado personalizado. */` |
+| `src/modules/posts/templates/_design/skins/private-classes.ts:7` | identifier | `PRIVATE_CLASSES_SKIN` |
+| `src/modules/posts/templates/_design/skins/spa.ts:1` | comment | `/** Pele SPA — Pausa, massagem e bem-estar. */` |
+| `src/modules/posts/templates/_design/skins/tech-support.ts:1` | comment | `/** Pele TECH_SUPPORT — Tecnologia, suporte e solução de problemas. */` |
+| `src/modules/posts/templates/_design/skins/veterinary.ts:1` | comment | `/** Pele VETERINARY — Saúde e cuidado para cães e gatos. */` |
+| `src/modules/posts/templates/_design/spec.spec.ts:2` | comment | `/** * DesignSpec/DesignOverrides — contrato do gerador de designs (Fases 1 e 2). * Cobre: válido/inválido, limites (8 KB, contagens), strict (chave desconhecida` |
+| `src/modules/posts/templates/_design/spec.spec.ts:11` | identifier | `designDataSchema` |
+| `src/modules/posts/templates/_design/spec.spec.ts:43` | test-title | `aceita uma spec válida` |
+| `src/modules/posts/templates/_design/spec.spec.ts:47` | test-title | `rejeita chave fora do padrão, versão ≤0 e status desconhecido` |
+| `src/modules/posts/templates/_design/spec.spec.ts:58` | test-title | `é .strict(): chave desconhecida na spec é erro` |
+| `src/modules/posts/templates/_design/spec.spec.ts:73` | test-title | `aceita overrides mínimos e vazios` |
+| `src/modules/posts/templates/_design/spec.spec.ts:80` | test-title | `mantém style fora do contrato público antes do gate visual` |
+| `src/modules/posts/templates/_design/spec.spec.ts:87` | test-title | `rejeita hex inválido, escala fora da faixa e chave desconhecida (.strict)` |
+| `src/modules/posts/templates/_design/spec.spec.ts:133` | test-title | `aceita dados vazios (regra de ouro: flyer só com o que o dono preencheu)` |
+| `src/modules/posts/templates/_design/spec.spec.ts:136` | test-title | `limita serviços a 8 e preço a 1 milhão` |
+| `src/modules/posts/templates/_design/spec.spec.ts:145` | test-title | `free/custom exigem rótulo literal do dono` |
+| `src/modules/posts/templates/_design/spec.spec.ts:153` | test-title | `percent preserva valor e rótulos sem inventar texto` |
+| `src/modules/posts/templates/_design/spec.spec.ts:169` | test-title | `catálogo (Fase 2 + lote A em revisão)` |
+| `src/modules/posts/templates/_design/spec.spec.ts:170` | test-title | `valida 322 entradas: 14 famílias × 23 segmentos, com identidades únicas` |
+| `src/modules/posts/templates/_design/spec.spec.ts:190` | test-title | `findDesign resolve por chave e por versão (R2: versão salva vence)` |
+| `src/modules/posts/templates/_design/spec.spec.ts:197` | test-title | `R1: segmento regulado não recebe as duas famílias comerciais` |
+| `src/modules/posts/templates/_design/spec.spec.ts:209` | test-title | `mantém as 92 entradas do lote A fora do catálogo público até aprovação` |
+| `src/modules/posts/templates/_design/spec.spec.ts:216` | test-title | `uma versão draft mais recente não oculta a versão ativa anterior` |
+| `src/modules/posts/templates/_design/spec.spec.ts:236` | test-title | `design draft não é permitido para criação/preview` |
+| `src/modules/posts/templates/_design/spec.ts:1` | comment | `/** * DesignSpec/DesignOverrides — contrato versionado do gerador de designs. * Layout = código tipado, design = JSON (este * arquivo), pele = dados do segmento` |
+| `src/modules/posts/templates/_design/spec.ts:57` | comment | `// eixos de variação independentes` |
+| `src/modules/posts/templates/_design/spec.ts:62` | comment | `/** 'optional': a família aceita foto do dono, mas segue procedural sem ela. */` |
+| `src/modules/posts/templates/_design/spec.ts:71` | comment | `/** Máx. de caracteres que o dono digita. */` |
+| `src/modules/posts/templates/_design/spec.ts:73` | comment | `/** Escala aplicável (nível 2). */` |
+| `src/modules/posts/templates/_design/spec.ts:76` | comment | `/** Pode ser ocultado pelo dono. */` |
+| `src/modules/posts/templates/_design/spec.ts:84` | comment | `/** Blocos comerciais que uma família pode exibir quando o dado existe. */` |
+| `src/modules/posts/templates/_design/spec.ts:95` | comment | `/** Blocos de conteúdo que uma família pode apresentar. */` |
+| `src/modules/posts/templates/_design/spec.ts:119` | comment | `/** Sugestão por elemento (placeholder; não renderiza). */` |
+| `src/modules/posts/templates/_design/spec.ts:121` | comment | `/** O que o dono edita, por id estável. */` |
+| `src/modules/posts/templates/_design/spec.ts:123` | comment | `/** 'draft' fora do catálogo público (R4). */` |
+| `src/modules/posts/templates/_design/spec.ts:125` | comment | `/** * Peça com bloco promocional/preço (selo, lista com valores, vale-presente). * Gate R1: segmentos com 'advertisingRestricted' nunca recebem estas * entradas` |
+| `src/modules/posts/templates/_design/spec.ts:131` | comment | `/** Capacidade comercial da família — usada pelo gate do segmento. */` |
+| `src/modules/posts/templates/_design/spec.ts:133` | comment | `/** * Capacidade declarativa da família. O campo é opcional para preservar * byte a byte as 230 entradas legadas; as famílias novas o declaram. */` |
+| `src/modules/posts/templates/_design/spec.ts:170` | comment | `/** Entrada do catálogo — versão imutável. */` |
+| `src/modules/posts/templates/_design/spec.ts:173` | comment | `/** Overrides do dono: teto de 8 KB (storage irrisório). */` |
+| `src/modules/posts/templates/_design/spec.ts:181` | comment | `/** * Estilo rico por tokens. É estrito em todos os níveis: não existe CSS, * SVG, posição ou camada livre. A fonte continua no 'fontPair' legado. */` |
+| `src/modules/posts/templates/_design/spec.ts:187` | comment | `/** Perfil cromático do segmento (claro, escuro ou vibrante). */` |
+| `src/modules/posts/templates/_design/spec.ts:213` | comment | `/** Escala global de texto. */` |
+| `src/modules/posts/templates/_design/spec.ts:246` | comment | `/** QR (Fase 1 valida/grava; render na Fase 2). */` |
+| `src/modules/posts/templates/_design/spec.ts:248` | property | `data` |
+| `src/modules/posts/templates/_design/spec.ts:251` | comment | `/** Posição/escala por elemento (Nível 2). */` |
+| `src/modules/posts/templates/_design/spec.ts:253` | comment | `/** Personalização procedural limitada a tokens. */` |
+| `src/modules/posts/templates/_design/spec.ts:327` | identifier | `designDataSchema` |
+| `src/modules/posts/templates/_design/spec.ts:362` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/style.ts:1` | comment | `/** * API pública do sistema de estilo rico. * * Os 69 perfis de paleta são uma camada **paralela** às três paletas legadas * de cada pele. Eles nunca renomeiam` |
+| `src/modules/posts/templates/_design/style.ts:25` | comment | `/** Alias semântico usado pelo resolve e pelo catálogo. */` |
+| `src/modules/posts/templates/_design/style.ts:28` | comment | `/** Dois pares tipográficos recomendados por segmento. */` |
+| `src/modules/posts/templates/_design/style.ts:51` | property | `PRIVATE_CLASSES` |
+| `src/modules/posts/templates/_design/style/harmonyPalette.ts:1` | comment | `/** * Gerador determinístico de paletas por harmonia cromática. * * A semente define o matiz; a harmonia escolhe o matiz de destaque e o modo * escolhe o nível ` |
+| `src/modules/posts/templates/_design/style/harmonyPalette.ts:32` | comment | `/** Harmonias derivadas, expostas para preview e testes determinísticos. */` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:49` | test-title | `catálogo de paletas do estilo rico` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:60` | test-title | `mantém as 69 paletas do briefing byte a byte nos tokens de cor` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:78` | test-title | `garante contraste AA de acento, texto e secundário contra fundo/painel` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:97` | test-title | `é determinístico para a mesma semente, harmonia e tom` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:107` | test-title | `mantém contraste AA em todas as combinações de harmonia e tom` |
+| `src/modules/posts/templates/_design/style/palette.spec.ts:130` | test-title | `deriva as cores de harmonia a partir do matiz da semente` |
+| `src/modules/posts/templates/_design/style/paletteCatalog.ts:1` | comment | `/** * Paletas do sistema de estilo rico — 23 segmentos × 3 modos. * * São tokens novos: 'skin.palettes' continua intacto e é a única fonte dos * 230 designs leg` |
+| `src/modules/posts/templates/_design/style/paletteCatalog.ts:136` | property | `PRIVATE_CLASSES` |
+| `src/modules/posts/templates/_design/style/procedural.ts:1` | comment | `/** * Fundos e decoração 100% procedurais do sistema de estilo rico. * * Não há imagem, asset remoto, gradient de foto ou rasterização: apenas * formas SVG/CSS ` |
+| `src/modules/posts/templates/_design/style/procedural.ts:22` | comment | `/** 0..100. Zero remove todas as camadas. */` |
+| `src/modules/posts/templates/_design/style/procedural.ts:24` | comment | `/** Semente textual; a mesma semente produz sempre os mesmos pixels. */` |
+| `src/modules/posts/templates/_design/style/safeArea.ts:1` | comment | `/** * Áreas seguras das famílias novas. * * São margens determinísticas de composição, não áreas reservadas para * conteúdo: um bloco sem dado continua não rend` |
+| `src/modules/posts/templates/_design/style/safeArea.ts:44` | comment | `/** Reduz uma caixa para caber na área segura, sem inverter seus eixos. */` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:25` | test-title | `áreas seguras` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:26` | test-title | `mantém uma caixa útil positiva e contida em cada formato` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:40` | test-title | `limita caixas fora da área sem inverter eixos` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:50` | test-title | `calcula grades determinísticas sem sobrepor colunas` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:59` | test-title | `não cria camada com intensidade zero` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:71` | test-title | `gera todas as combinações de padrão e textura sem asset externo` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:98` | test-title | `é determinístico para a mesma semente` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:111` | test-title | `tokens de estilo rico` |
+| `src/modules/posts/templates/_design/style/style.spec.ts:112` | test-title | `normaliza limites e preserva defaults quando ausente` |
+| `src/modules/posts/templates/_design/style/types.ts:1` | comment | `/** * Tokens do sistema de estilo rico. * * Este módulo define o vocabulary; a extensão pública de 'designOverrides' * acontece em etapa posterior, com Zod + va` |
+| `src/modules/posts/templates/_design/types.ts:1` | comment | `/** * Tipos do pipeline de resolve (design + pele + overrides + dados → camadas). */` |
+| `src/modules/posts/templates/_design/types.ts:5` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/types.ts:9` | comment | `/** Código estável para o editor traduzir/exibir. */` |
+| `src/modules/posts/templates/_design/types.ts:12` | comment | `/** Id do elemento (quando o aviso é localizado). */` |
+| `src/modules/posts/templates/_design/types.ts:19` | comment | `/** Enquadramento usado no recorte final; a medição deve usar o mesmo valor. */` |
+| `src/modules/posts/templates/_design/types.ts:21` | comment | `/** Zona onde o texto principal cai (para medir luminância da foto). */` |
+| `src/modules/posts/templates/_design/types.ts:28` | property | `meta` |
+| `src/modules/posts/templates/_design/types.ts:32` | comment | `/** Cores finais depois das guardas de contraste (auditoria/QA). */` |
+| `src/modules/posts/templates/_design/types.ts:42` | comment | `/** Famílias usadas → 'RenderSpec.fontFamilies'. */` |
+| `src/modules/posts/templates/_design/types.ts:44` | comment | `/** Sugestões do design não aceitas pelo dono (placeholder, nunca no render). */` |
+| `src/modules/posts/templates/_design/types.ts:46` | comment | `/** Foto detectada para o chamador medir luminância (scrim). */` |
+| `src/modules/posts/templates/_design/types.ts:48` | comment | `/** Zona de texto sobre a foto (scrim é aplicado no 2º passo). */` |
+| `src/modules/posts/templates/_design/types.ts:53` | identifier | `DesignData` |
+| `src/modules/posts/templates/_design/typography.spec.ts:21` | test-title | `catálogo tipográfico do sistema de estilo` |
+| `src/modules/posts/templates/_design/typography.spec.ts:22` | test-title | `cobre exatamente as dez famílias empacotadas pelo motor` |
+| `src/modules/posts/templates/_design/typography.spec.ts:27` | test-title | `mantém arquivo, peso e licença OFL ao lado de cada família` |
+| `src/modules/posts/templates/_design/typography.spec.ts:42` | test-title | `confere cobertura pt-BR real no cmap de todos os pesos` |
+| `src/modules/posts/templates/_design/typography.spec.ts:56` | test-title | `mantém as métricas do catálogo dentro das métricas reais` |
+| `src/modules/posts/templates/_design/typography.spec.ts:98` | test-title | `estimar largura e linhas de forma determinística e conservadora` |
+| `src/modules/posts/templates/_design/typography.ts:1` | comment | `/** * Catálogo tipográfico do sistema de estilo rico. * * As dez famílias são estáticas, locais e licenciadas sob OFL. Este catálogo * centraliza arquivo, peso,` |
+| `src/modules/posts/templates/_design/typography.ts:17` | comment | `/** Ascendente em fração de em. */` |
+| `src/modules/posts/templates/_design/typography.ts:19` | comment | `/** Descendente em fração de em (valor negativo). */` |
+| `src/modules/posts/templates/_design/typography.ts:24` | comment | `/** Largura média conservada entre os pesos disponíveis. */` |
+| `src/modules/posts/templates/_design/typography.ts:26` | comment | `/** '(ascender - descender + lineGap)', em fração de em. */` |
+| `src/modules/posts/templates/_design/typography.ts:40` | comment | `/** Fallbacks empacotados; a cadeia nunca termina em fonte do sistema. */` |
+| `src/modules/posts/templates/_design/typography.ts:43` | comment | `/** Silentosa, mas o sanitizador remove CJK/emoji antes do render. */` |
+| `src/modules/posts/templates/_design/typography.ts:240` | comment | `/** Sequência mínima para validar cobertura pt-BR em todos os pesos. */` |
+| `src/modules/posts/templates/_design/typography.ts:248` | comment | `/** Resolve uma família empacotada e qualquer fallback empacotado. */` |
+| `src/modules/posts/templates/_design/typography.ts:280` | comment | `/** Largura estimada, conservadora, em pixels. */` |
+| `src/modules/posts/templates/_design/typography.ts:297` | comment | `/** Linhas estimadas por palavra, usando as métricas da família. */` |
 | `src/modules/posts/templates/_engine/fit.spec.ts:11` | test-title | `fitPills (sem altura disponível — comportamento clássico)` |
 | `src/modules/posts/templates/_engine/fit.spec.ts:12` | test-title | `1–6 itens → linha alta 84/30, tudo visível` |
 | `src/modules/posts/templates/_engine/fit.spec.ts:15` | test-title | `7–8 itens → linha 68/26, tudo visível` |
@@ -7576,48 +8314,75 @@
 | `src/modules/posts/templates/_engine/fit.ts:57` | comment | `// sem aviso: sempre sai "+N serviços").` |
 | `src/modules/posts/templates/_engine/fit.ts:71` | comment | `/** Fator de escala de fonte para nome longo (preço nunca afeta). */` |
 | `src/modules/posts/templates/_engine/fit.ts:78` | comment | `/** * Trunca nome com reticências se ainda não couber após a escala. * 'maxChars' = largura efetiva em caracteres para a fonte/escala dadas. */` |
-| `src/modules/posts/templates/_engine/fonts.ts:1` | comment | `/** * Registry de fontes do motor — TTF estáticos OFL, carregados 1× (lazy). * * O "frio" do satori (parse de fontes, ~1,4 s) é pago uma única vez quando o * re` |
-| `src/modules/posts/templates/_engine/fonts.ts:15` | property | `data` |
-| `src/modules/posts/templates/_engine/fonts.ts:62` | property | `data` |
-| `src/modules/posts/templates/_engine/image.spec.ts:46` | test-title | `aceita data-URI e rejeita host/protocolo fora da allowlist` |
-| `src/modules/posts/templates/_engine/image.spec.ts:53` | test-title | `aceita só o cloudinary do projeto (CLOUDINARY_CLOUD_NAME)` |
-| `src/modules/posts/templates/_engine/image.spec.ts:62` | test-title | `sem CLOUDINARY_CLOUD_NAME nenhum URL do cloudinary é aceito` |
-| `src/modules/posts/templates/_engine/image.spec.ts:67` | test-title | `loopback é SSRF: liberado fora de produção, bloqueado em production` |
-| `src/modules/posts/templates/_engine/image.spec.ts:85` | test-title | `em production o fetch de loopback é recusado (sem tocar a rede)` |
-| `src/modules/posts/templates/_engine/image.spec.ts:99` | test-title | `rejeita redirect para host fora da allowlist antes de buscar o destino` |
-| `src/modules/posts/templates/_engine/image.spec.ts:105` | test-title | `rejeita resposta que não é imagem` |
-| `src/modules/posts/templates/_engine/image.ts:1` | comment | `/** * Fetch + processamento de fotos do motor, com cache LRU. * * Regras: * - Só baixa de hosts permitidos: Cloudinary do próprio projeto * ('/CLOUDINARY_CLOUD_` |
-| `src/modules/posts/templates/_engine/image.ts:20` | comment | `// 8 MB (imagem de entrada)` |
-| `src/modules/posts/templates/_engine/image.ts:22` | comment | `/** Cloudinary do projeto — aceito só sob '/<CLOUDINARY_CLOUD_NAME>/'. */` |
-| `src/modules/posts/templates/_engine/image.ts:25` | comment | `/** * Loopback (dev/serviços internos). Em produção é SSRF contra a própria * infraestrutura: liberado SOMENTE fora de produção ('NODE_ENV !== * "production"') ` |
-| `src/modules/posts/templates/_engine/image.ts:40` | comment | `/** Primeiro segmento do path: '/<cloud_name>/...' */` |
-| `src/modules/posts/templates/_engine/image.ts:45` | comment | `// ─── Stocks (ilustrações de fallback por segmento) ──────────────────────────` |
+| `src/modules/posts/templates/_engine/fontMetadata.ts:1` | comment | `/** * Leitor mínimo de metadados TrueType/OpenType. * * O motor do Satori recebe os TTF já validados, mas o catálogo de estilo * precisa de duas garantias que n` |
+| `src/modules/posts/templates/_engine/fontMetadata.ts:34` | comment | `/** Pontos de código presentes no cmap Unicode. */` |
+| `src/modules/posts/templates/_engine/fontMetadata.ts:79` | comment | `// Os campos Mac usados no catálogo são ASCII. Bytes altos viram U+FFFD em` |
+| `src/modules/posts/templates/_engine/fontMetadata.ts:80` | comment | `// vez de serem interpretados com o encoding local da máquina.` |
+| `src/modules/posts/templates/_engine/fontMetadata.ts:157` | comment | `// Limite defensivo: fontes legítimas não têm grupos de uma linha gigantes.` |
+| `src/modules/posts/templates/_engine/fonts.ts:1` | comment | `/** * Registry de fontes do motor — TTF estáticos OFL, carregados 1× (lazy). * * O "frio" do satori (parse de fontes, ~1,4 s) é pago uma única vez POR * FAMÍLIA` |
+| `src/modules/posts/templates/_engine/fonts.ts:23` | property | `data` |
+| `src/modules/posts/templates/_engine/fonts.ts:38` | comment | `/** Catálogo de famílias → arquivos estáticos (TTF) e pesos disponíveis. */` |
+| `src/modules/posts/templates/_engine/fonts.ts:49` | comment | `// ── Fase 1 do gerador de designs (6 famílias OFL novas, TTF estático) ──` |
+| `src/modules/posts/templates/_engine/fonts.ts:60` | comment | `// Bebas Neue só tem caixa-alta: layouts que a usam aplicam uppercase.` |
+| `src/modules/posts/templates/_engine/fonts.ts:71` | comment | `// ── Fase 2 (2 famílias novas, TTF estático OFL) ──────────────────────────` |
+| `src/modules/posts/templates/_engine/fonts.ts:74` | comment | `// Barlow Condensed: corpo condensado (3 faces estáticas).` |
+| `src/modules/posts/templates/_engine/fonts.ts:82` | comment | `/** Famílias carregadas no warm-up do worker (legado + as 2 mais usadas). */` |
+| `src/modules/posts/templates/_engine/fonts.ts:85` | comment | `/** Famílias conhecidas (para validação de 'RenderSpec.fontFamilies'). */` |
+| `src/modules/posts/templates/_engine/fonts.ts:116` | property | `data` |
+| `src/modules/posts/templates/_engine/image.spec.ts:5` | comment | `/** * Suíte do carregador do motor. Cobertura original (allowlist, data-URI, * Cloudinary, bloqueio de SSRF e resposta que não é imagem) preservada e * atualiza` |
+| `src/modules/posts/templates/_engine/image.spec.ts:19` | test-title | `aceita data-URI e rejeita host/protocolo fora da allowlist` |
+| `src/modules/posts/templates/_engine/image.spec.ts:26` | test-title | `aceita só o Cloudinary do projeto (CLOUDINARY_CLOUD_NAME)` |
+| `src/modules/posts/templates/_engine/image.spec.ts:35` | test-title | `sem CLOUDINARY_CLOUD_NAME nenhum URL do cloudinary é aceito` |
+| `src/modules/posts/templates/_engine/image.spec.ts:40` | test-title | `bloqueia HTTP e loopback em qualquer ambiente` |
+| `src/modules/posts/templates/_engine/image.spec.ts:53` | test-title | `recusa o destino de um redirect que sai da allowlist` |
+| `src/modules/posts/templates/_engine/image.spec.ts:54` | comment | `// O motor não precisa baixar para saber: o host de destino é recusado` |
+| `src/modules/posts/templates/_engine/image.spec.ts:55` | comment | `// antes de qualquer requisição (a revalidação por salto vive no loader).` |
+| `src/modules/posts/templates/_engine/image.spec.ts:70` | test-title | `recusa host fora da allowlist antes de buscar` |
+| `src/modules/posts/templates/_engine/image.spec.ts:76` | test-title | `recusa resposta que não é imagem` |
+| `src/modules/posts/templates/_engine/image.spec.ts:82` | test-title | `carrega e processa uma variante da Fase 2 em 'stocks/gen'` |
+| `src/modules/posts/templates/_engine/image.spec.ts:92` | test-title | `preserva o lookup do stock legado na raiz de 'stocks'` |
+| `src/modules/posts/templates/_engine/image.spec.ts:97` | test-title | `lança PhotoError para stock inexistente` |
+| `src/modules/posts/templates/_engine/image.ts:1` | comment | `/** * Fetch + processamento de fotos do motor, com cache LRU. * * Regras: * - Só baixa de HTTPS oficial do projeto: Cloudinary do próprio cloud e GCS * do bucke` |
+| `src/modules/posts/templates/_engine/image.ts:27` | comment | `// ─── Stocks (ilustrações de fallback por segmento) ──────────────────────────` |
+| `src/modules/posts/templates/_engine/image.ts:29` | comment | `// Fallbacks por segmento da Fase 2 (23 peles × 3 chaves registradas).` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:6` | test-title | `usa o mesmo recorte cover para qualquer fonte do focal` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:20` | test-title | `limita o focal ao espaço realmente croppável` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:21` | comment | `// Fonte 1000×1000 em caixa 1000×500: sobra croppável só na vertical` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:22` | comment | `// (500 px). No eixo horizontal não há folga → left = 0, mesmo com` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:23` | comment | `// focal.x = 1. Na vertical o focal y = 1 mantém a metade inferior` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:24` | comment | `// visível (top = 500) — é a mesma matemática do render e da medição` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:32` | comment | `// Focal no topo: a metade superior fica visível.` |
+| `src/modules/posts/templates/_engine/photoCrop.spec.ts:37` | comment | `// Sem folga nos dois eixos: o recorte é a própria imagem.` |
+| `src/modules/posts/templates/_engine/photoCrop.ts:1` | comment | `/** Geometria de recorte cover compartilhada entre render e medição de scrim. */` |
+| `src/modules/posts/templates/_engine/photoCrop.ts:13` | comment | `/** * Calcula o mesmo recorte cover para a medição de contraste e para a arte * final. O focal (0..1) escolhe a origem do recorte; o centro é o default. */` |
 | `src/modules/posts/templates/_engine/render.spec.ts:8` | comment | `/** * Foto 8×8 em data-URI (PNG válido, sem rede). 'seed' muda o tom p/ cada teste * usar uma URL distinta e não dividir a entrada de cache entre si. */` |
 | `src/modules/posts/templates/_engine/render.spec.ts:12` | identifier | `pngDataUri` |
-| `src/modules/posts/templates/_engine/render.spec.ts:70` | test-title | `renderPostLayers — formatos de saída` |
-| `src/modules/posts/templates/_engine/render.spec.ts:71` | test-title | `com foto → JPEG (4:4:4, sem subamostragem de croma)` |
-| `src/modules/posts/templates/_engine/render.spec.ts:89` | identifier | `meta` |
-| `src/modules/posts/templates/_engine/render.spec.ts:94` | test-title | `sem foto (só vetores) → PNG otimizado` |
-| `src/modules/posts/templates/_engine/render.spec.ts:103` | identifier | `meta` |
-| `src/modules/posts/templates/_engine/render.spec.ts:108` | test-title | `prévia → JPEG de 540 px (q75–80) com cache LRU do resultado` |
-| `src/modules/posts/templates/_engine/render.spec.ts:119` | identifier | `meta` |
-| `src/modules/posts/templates/_engine/render.spec.ts:131` | test-title | `renderPostLayers — falha de foto nunca derruba o render` |
-| `src/modules/posts/templates/_engine/render.spec.ts:132` | test-title | `host não permitido cai no stock do segmento (fallbackSrc)` |
-| `src/modules/posts/templates/_engine/render.spec.ts:151` | test-title | `fetch que falha cai no stock do segmento (nunca 500)` |
-| `src/modules/posts/templates/_engine/render.spec.ts:170` | test-title | `bytes inválidos sem fallback → renderiza sem a camada` |
-| `src/modules/posts/templates/_engine/render.spec.ts:184` | test-title | `protocolo não permitido sem fallback também não vira erro` |
-| `src/modules/posts/templates/_engine/render.spec.ts:197` | test-title | `reaproveita a foto já processada (o LRU não cresce no 2º render)` |
+| `src/modules/posts/templates/_engine/render.spec.ts:70` | test-title | `teto de exportação` |
+| `src/modules/posts/templates/_engine/render.spec.ts:71` | test-title | `reduz a qualidade até a arte caber em 400 KiB sem alterar dimensões` |
+| `src/modules/posts/templates/_engine/render.spec.ts:97` | test-title | `renderPostLayers — formatos de saída` |
+| `src/modules/posts/templates/_engine/render.spec.ts:98` | test-title | `com foto → JPEG (4:4:4, sem subamostragem de croma)` |
+| `src/modules/posts/templates/_engine/render.spec.ts:116` | identifier | `meta` |
+| `src/modules/posts/templates/_engine/render.spec.ts:121` | test-title | `sem foto (só vetores) → PNG otimizado` |
+| `src/modules/posts/templates/_engine/render.spec.ts:130` | identifier | `meta` |
+| `src/modules/posts/templates/_engine/render.spec.ts:135` | test-title | `prévia → JPEG de 540 px (q75–80) com cache LRU do resultado` |
+| `src/modules/posts/templates/_engine/render.spec.ts:146` | identifier | `meta` |
+| `src/modules/posts/templates/_engine/render.spec.ts:158` | test-title | `renderPostLayers — falha de foto nunca derruba o render` |
+| `src/modules/posts/templates/_engine/render.spec.ts:159` | test-title | `host não permitido cai no stock do segmento (fallbackSrc)` |
+| `src/modules/posts/templates/_engine/render.spec.ts:178` | test-title | `fetch que falha cai no stock do segmento (nunca 500)` |
+| `src/modules/posts/templates/_engine/render.spec.ts:197` | test-title | `bytes inválidos sem fallback → renderiza sem a camada` |
+| `src/modules/posts/templates/_engine/render.spec.ts:211` | test-title | `protocolo não permitido sem fallback também não vira erro` |
+| `src/modules/posts/templates/_engine/render.spec.ts:224` | test-title | `reaproveita a foto já processada (o LRU não cresce no 2º render)` |
 | `src/modules/posts/templates/_engine/render.ts:1` | comment | `/** * Motor de render em pilha de camadas. * * Um template devolve 'Layer[]' ordenada. Para cada camada: * - 'photo': sharp (fetch cacheado + resize/focal + blu` |
-| `src/modules/posts/templates/_engine/render.ts:19` | comment | `/** Teto de peso do arte final (meta ≤400 KB — seguro p/ IG/WhatsApp). */` |
-| `src/modules/posts/templates/_engine/render.ts:22` | comment | `/** Prévia: JPEG q75–80 (aqui 78), largura padrão 540. */` |
-| `src/modules/posts/templates/_engine/render.ts:26` | comment | `/** * Processa uma camada photo aplicando a regra "falha de foto → fallback do * segmento → nunca 500": tenta 'src'; se falhar, tenta 'fallbackSrc' (stock); * s` |
-| `src/modules/posts/templates/_engine/render.ts:38` | comment | `// foto falhou (fetch/host/bytes/decode) → tenta a próxima origem` |
-| `src/modules/posts/templates/_engine/render.ts:44` | comment | `/** Processa uma camada photo → PNG RGBA do tamanho do rect (com alpha p/ masks). */` |
-| `src/modules/posts/templates/_engine/render.ts:47` | comment | `// Cacheia pela URL (o JPEG ≤1080 é independente do rect — foco/corte` |
-| `src/modules/posts/templates/_engine/render.ts:48` | comment | `// acontecem depois), p/ uma mesma foto não ocupar N entradas do LRU.` |
-| `src/modules/posts/templates/_engine/render.ts:51` | comment | `// Resize cover + focal (via extract offset quando focal explícito).` |
-| `src/modules/posts/templates/_engine/render.ts:52` | identifier | `meta` |
-| `src/modules/posts/templates/_engine/render.ts:88` | comment | `// Máscara (circle/polygon) via alpha dest-in.` |
+| `src/modules/posts/templates/_engine/render.ts:20` | comment | `/** Teto de peso do arte final (meta ≤400 KiB — seguro p/ IG/WhatsApp). */` |
+| `src/modules/posts/templates/_engine/render.ts:23` | comment | `/** Prévia: JPEG q75–80 (aqui 78), largura padrão 540. */` |
+| `src/modules/posts/templates/_engine/render.ts:27` | comment | `/** * Processa uma camada photo aplicando a regra "falha de foto → fallback do * segmento → nunca 500": tenta 'src'; se falhar, tenta 'fallbackSrc' (stock); * s` |
+| `src/modules/posts/templates/_engine/render.ts:39` | comment | `// foto falhou (fetch/host/bytes/decode) → tenta a próxima origem` |
+| `src/modules/posts/templates/_engine/render.ts:45` | comment | `/** Processa uma camada photo → PNG RGBA do tamanho do rect (com alpha p/ masks). */` |
+| `src/modules/posts/templates/_engine/render.ts:48` | comment | `// Cacheia pela URL (o JPEG ≤1080 é independente do rect — foco/corte` |
+| `src/modules/posts/templates/_engine/render.ts:49` | comment | `// acontecem depois), p/ uma mesma foto não ocupar N entradas do LRU.` |
+| `src/modules/posts/templates/_engine/render.ts:52` | comment | `// Recorte cover + focal. A mesma matemática é usada na medição do scrim.` |
+| `src/modules/posts/templates/_engine/render.ts:53` | identifier | `meta` |
+| `src/modules/posts/templates/_engine/render.ts:90` | comment | `// Máscara (circle/polygon) via alpha dest-in.` |
 | `src/modules/posts/templates/_engine/sanitize.spec.ts:20` | test-title | `remove emojis e mantém o texto útil (pt-BR)` |
 | `src/modules/posts/templates/_engine/sanitize.spec.ts:26` | test-title | `remove caracteres CJK (sem glifo nas fontes do motor)` |
 | `src/modules/posts/templates/_engine/sanitize.spec.ts:32` | test-title | `remove emoji+CJK misturado com acentuação preservada` |
@@ -7660,23 +8425,9 @@
 | `src/modules/posts/templates/_engine/types.ts:54` | comment | `/** Cor de fundo base (fica atrás de tudo). */` |
 | `src/modules/posts/templates/_engine/types.ts:59` | comment | `/** Prévia 540: jpeg q75–80 (composto lossless → resize → encode). */` |
 | `src/modules/posts/templates/_engine/types.ts:61` | comment | `/** Largura da prévia (padrão 540). */` |
+| `src/modules/posts/templates/_engine/types.ts:63` | comment | `/** * Famílias de fonte usadas pela arte (lazy por família no motor). Omitido = * conjunto legado (Montserrat/Inter) — compatível com os modelos v1. */` |
+| `src/modules/posts/templates/_engine/types.ts:68` | comment | `/** * Chave de cache da prévia p/ designs v3: 'designKey+version+overrides+ * dados' (+formato). Entra no JSON da chave do LRU junto com as camadas — * hits con` |
 | `src/modules/posts/templates/_shared/h.ts:1` | comment | `/** * Helper h() — hyperscript mínimo (estilo React.createElement) p/ construir a * árvore que o Satori consome, SEM React e sem JSX no backend (tsconfig intoca` |
-| `src/modules/posts/templates/price-split/manifest.ts:1` | comment | `/** * Manifesto do Modelo #1 — "Tabela de valores · Foto + painel" (Ref A). * * Declara identidade, formatos, campos editáveis e segmentos compatíveis. * O edit` |
-| `src/modules/posts/templates/price-split/manifest.ts:25` | comment | `/** * Formato padrão da arte deste modelo (4:5). O catálogo expõe o campo em * 'GET /api/posts/templates' e o frontend lê daí — regra e paridade * registradas e` |
-| `src/modules/posts/templates/price-split/manifest.ts:43` | comment | `// Segmentos com ilustração de fallback pronta (stock). Demais usam neutro.` |
-| `src/modules/posts/templates/price-split/manifest.ts:45` | comment | `/** * Regra de saída da arte (decisão registrada em docs/agents/BUSINESS_RULES.md): * foto presente (upload ou stock do segmento) → JPEG q90 4:4:4; só tipografi` |
-| `src/modules/posts/templates/price-split/sample.ts:1` | comment | `/** * Dados de exemplo do Modelo #1 — melhor caso e pior caso. * Pior caso: nome longo, 8+ itens, sem foto, sem logo, sem Instagram. */` |
-| `src/modules/posts/templates/price-split/sample.ts:5` | identifier | `PriceSplitData` |
-| `src/modules/posts/templates/price-split/template.ts:1` | comment | `/** * Modelo #1 — "Tabela de valores · Foto + painel" (Ref A), formato de CAMADAS. * * Função pura: (data, tokens, size) => Layer[]. Sem lógica de negócio, sem ` |
-| `src/modules/posts/templates/price-split/template.ts:14` | identifier | `PriceItem` |
-| `src/modules/posts/templates/price-split/template.ts:16` | identifier | `PriceSplitData` |
-| `src/modules/posts/templates/price-split/template.ts:20` | comment | `/** URL de foto ou stock key (ex.: "barber"). Sem foto → stock do segmento. */` |
-| `src/modules/posts/templates/price-split/template.ts:59` | identifier | `data` |
-| `src/modules/posts/templates/price-split/template.ts:66` | comment | `// Foto ou fallback de segmento (nunca caixa vazia). 'fallbackSrc' cobre o caso` |
-| `src/modules/posts/templates/price-split/template.ts:67` | comment | `// de a URL existir e falhar no fetch/decode (host caído, bytes inválidos).` |
-| `src/modules/posts/templates/price-split/template.ts:71` | comment | `// Título: 1ª palavra(s) branca(s), última em accent (sanitiza corte em fronteira).` |
-| `src/modules/posts/templates/price-split/template.ts:79` | comment | `// Rodapé: nome ajustado à coluna e ancorado embaixo (nunca estoura o canvas).` |
-| `src/modules/posts/templates/price-split/template.ts:80` | comment | `// Limite 60 p/ o nome completo da marca sobreviver (fit encolhe p/ caber).` |
 
 ### `modules/pricing`
 
@@ -10503,6 +11254,7 @@ Configuração OK.` |
 | `scripts/generate-import-fixtures.mjs:382` | identifier | `odsDeTextoBuffer` |
 | `scripts/generate-import-fixtures.mjs:406` | identifier | `oled2InvalidoBuffer` |
 | `scripts/generateSegmentParity.ts:1` | comment | `/** * Gera 'src/shared/segments/segmentParity.json' a partir da config central. * * O JSON é o contrato lido pelo teste de paridade do frontend (pacote separado` |
+| `scripts/list-advertising-restricted.ts:1` | comment | `/** * Fase 0.2 — lista 'advertisingRestricted' por segmento em SEGMENT_CONFIGS. * Rodar: npx tsx scripts/list-advertising-restricted.ts */` |
 | `scripts/migrate-images-to-cloudinary.ts:1` | comment | `/** * Migra imagens legadas do GCS para o Cloudinary (sob demanda). * * Escopo: users.avatarUrl, barbershops.logoUrl/logoPublicId, * barbershop_page_theme.cover` |
 | `scripts/migrate-images-to-cloudinary.ts:46` | log-string | `--limit deve ser um inteiro positivo.` |
 | `scripts/migrate-images-to-cloudinary.ts:62` | comment | `/** public_id determinístico no Cloudinary */` |
@@ -10645,19 +11397,156 @@ Configuração OK.` |
 | `scripts/ocr-preprocess-bench.ts:527` | log-string | `'### ${finalConfig.nome} — por campo'` |
 | `scripts/ocr-preprocess-bench.ts:533` | identifier | `erro` |
 | `scripts/ocr-preprocess-bench.ts:534` | log-string | `'[ocr:bench] FALHOU: ${erro instanceof Error ? erro.message : String(erro)}'` |
+| `scripts/posts/build-catalog.ts:1` | comment | `/** * Gera o catálogo público de designs de forma monotônica e fail-closed. * * Uso: * npx tsx scripts/posts/build-catalog.ts \ * --qa-report tmp/design-qa/repo` |
+| `scripts/posts/build-catalog.ts:150` | log-string | `'Catálogo sem mudança: ${merged.catalog.length} designs (${merged.appended} anexados)'` |
+| `scripts/posts/build-catalog.ts:177` | log-string | `'Catálogo monotônico: ${merged.catalog.length} designs (${active} active, ${draft} draft); ${merged.appended} anexado(s)'` |
+| `scripts/posts/build-stock-fallbacks.ts:1` | comment | `/** * Preflight do conjunto canonico de 69 artes de apoio. * * O antigo gerador procedural (com mosaico e molduras herdadas) foi aposentado. * Este comando nao ` |
+| `scripts/posts/build-stock-fallbacks.ts:76` | log-string | `'Mosaico: max ${(result.mosaic!.maxRatio * 100).toFixed(2)}% (limite ${25}%)'` |
+| `scripts/posts/build-thumbnails.ts:1` | comment | `/** * Gera as miniaturas estáticas do catálogo (320 px, JPEG, hash no nome). * * A geração é append-only: entradas já presentes no manifesto são preservadas * e` |
+| `scripts/posts/build-thumbnails.ts:32` | identifier | `DesignData` |
+| `scripts/posts/build-thumbnails.ts:52` | identifier | `EXAMPLE_DATA` |
+| `scripts/posts/build-thumbnails.ts:179` | identifier | `item` |
+| `scripts/posts/build-thumbnails.ts:194` | identifier | `item` |
+| `scripts/posts/build-thumbnails.ts:261` | property | `data` |
+| `scripts/posts/build-thumbnails.ts:261` | property | `EXAMPLE_DATA` |
+| `scripts/posts/build-thumbnails.ts:320` | log-string | `'Nenhuma miniatura ausente; ${existing.manifest.thumbnails.length} entradas preservadas.'` |
+| `scripts/posts/build-thumbnails.ts:322` | log-string | `Nenhum arquivo ou manifesto foi alterado.` |
+| `scripts/posts/build-thumbnails.ts:329` | identifier | `item` |
+| `scripts/posts/build-thumbnails.ts:331` | identifier | `item` |
+| `scripts/posts/build-thumbnails.ts:340` | log-string | `'Miniaturas existentes preservadas: ${existing.manifest.thumbnails.length}'` |
+| `scripts/posts/build-thumbnails.ts:342` | log-string | `'Miniaturas novas renderizadas: ${rendered.length}'` |
+| `scripts/posts/qa-designs.ts:1` | comment | `/** * QA automatizado do lote A — 322 designs × 3 formatos = 966 renders * completos + 966 renders realistas (4 serviços e 1 promoção quando permitido). * * Val` |
+| `scripts/posts/qa-designs.ts:72` | identifier | `DesignData` |
+| `scripts/posts/qa-designs.ts:96` | comment | `// A validação longa não deve reprovar por um worker lento momentâneo. O` |
+| `scripts/posts/qa-designs.ts:97` | comment | `// timeout padrão do produto continua 15 s; somente o QA usa 120 s e ainda` |
+| `scripts/posts/qa-designs.ts:98` | comment | `// repete até duas vezes um render que falhou por timeout.` |
+| `scripts/posts/qa-designs.ts:127` | identifier | `FULL_DATA` |
+| `scripts/posts/qa-designs.ts:155` | comment | `/** * Perfil realista: quatro serviços e uma promoção, como uma agenda comercial * comum. Ele gera um segundo conjunto de 966 renders para validar a arte * espa` |
+| `scripts/posts/qa-designs.ts:160` | identifier | `REALISTIC_DATA` |
+| `scripts/posts/qa-designs.ts:184` | identifier | `dataWithServiceCount` |
+| `scripts/posts/qa-designs.ts:191` | comment | `/** O perfil realista mantém exatamente quatro serviços e uma promoção. */` |
+| `scripts/posts/qa-designs.ts:196` | comment | `/** Cenário completo: inclui QR real, que participa da pilha/recomposição. */` |
+| `scripts/posts/qa-designs.ts:199` | property | `data` |
+| `scripts/posts/qa-designs.ts:204` | identifier | `MINIMAL_DATA` |
+| `scripts/posts/qa-designs.ts:341` | comment | `/** Foto técnica procedural para exercitar a opcionalidade sem asset externo. */` |
+| `scripts/posts/qa-designs.ts:342` | identifier | `proceduralOwnerPhotoDataUrl` |
+| `scripts/posts/qa-designs.ts:547` | identifier | `data` |
+| `scripts/posts/qa-designs.ts:649` | identifier | `data` |
+| `scripts/posts/qa-designs.ts:731` | identifier | `item` |
+| `scripts/posts/qa-designs.ts:732` | identifier | `item` |
+| `scripts/posts/qa-designs.ts:836` | identifier | `ownerPhotoDataUrl` |
+| `scripts/posts/qa-designs.ts:887` | identifier | `item` |
+| `scripts/posts/qa-designs.ts:906` | property | `data` |
+| `scripts/posts/qa-designs.ts:906` | property | `MINIMAL_DATA` |
+| `scripts/posts/qa-designs.ts:927` | property | `data` |
+| `scripts/posts/qa-designs.ts:927` | property | `FULL_DATA` |
+| `scripts/posts/qa-designs.ts:973` | property | `data` |
+| `scripts/posts/qa-designs.ts:973` | property | `FULL_DATA` |
+| `scripts/posts/qa-designs.ts:1021` | property | `data` |
+| `scripts/posts/qa-designs.ts:1021` | property | `REALISTIC_DATA` |
+| `scripts/posts/qa-designs.ts:1029` | property | `data` |
+| `scripts/posts/qa-designs.ts:1029` | property | `REALISTIC_DATA` |
+| `scripts/posts/qa-designs.ts:1122` | identifier | `capacityData` |
+| `scripts/posts/qa-designs.ts:1126` | property | `data` |
+| `scripts/posts/qa-designs.ts:1126` | property | `capacityData` |
+| `scripts/posts/qa-designs.ts:1194` | identifier | `optionalPhotoData` |
+| `scripts/posts/qa-designs.ts:1196` | property | `ownerPhotoDataUrl` |
+| `scripts/posts/qa-designs.ts:1202` | property | `data` |
+| `scripts/posts/qa-designs.ts:1202` | property | `optionalPhotoData` |
+| `scripts/posts/qa-designs.ts:1776` | log-string | `'Relatório: ${path.relative(ROOT, reportFile)}'` |
+| `scripts/posts/qa-law-firm.spec.ts:2` | comment | `/** Gate geométrico rápido de LAW_FIRM; não renderiza nem abre imagens. */` |
+| `scripts/posts/qa-law-firm.spec.ts:7` | identifier | `DesignData` |
+| `scripts/posts/qa-law-firm.spec.ts:14` | identifier | `FULL_DATA` |
+| `scripts/posts/qa-law-firm.spec.ts:42` | identifier | `REALISTIC_DATA` |
+| `scripts/posts/qa-law-firm.spec.ts:48` | test-title | `gate de área vazia — LAW_FIRM` |
+| `scripts/posts/qa-law-firm.spec.ts:49` | test-title | `mantém os dois perfis dentro dos tetos em todos os designs e formatos` |
+| `scripts/posts/qa-law-firm.spec.ts:68` | property | `data` |
+| `scripts/posts/qa-law-firm.spec.ts:73` | property | `data` |
+| `scripts/posts/qa-metrics.spec.ts:9` | test-title | `métrica de área vazia` |
+| `scripts/posts/qa-metrics.spec.ts:10` | test-title | `calcula a fração de linhas sem conteúdo do dono` |
+| `scripts/posts/qa-metrics.spec.ts:18` | test-title | `trata o limite exato como alerta sem reprovar` |
+| `scripts/posts/qa-metrics.spec.ts:27` | test-title | `alerta quando a folga é menor que 3 pontos percentuais` |
+| `scripts/posts/qa-metrics.spec.ts:33` | test-title | `não alerta quando a folga é exatamente 3 pontos percentuais` |
+| `scripts/posts/qa-metrics.spec.ts:39` | test-title | `reprova acima do teto e rejeita razões inválidas` |
+| `scripts/posts/qa-metrics.ts:61` | comment | `/** Lê translate/scale do wrapper e devolve a caixa visual já transformada. */` |
+| `scripts/posts/qa-metrics.ts:84` | comment | `/** Caixas absolutas de primeiro nível: são os blocos posicionados pelo layout. */` |
+| `scripts/posts/qa-metrics.ts:109` | comment | `/** * Fração da altura sem nenhum bloco de conteúdo do dono. * * Uma linha vertical é considerada ocupada quando existe ao menos um bloco de * conteúdo que a in` |
+| `scripts/posts/qa-metrics.ts:128` | comment | `/** * Classifica a folga contra o teto vigente do formato. * * Acima do teto é reprovação. Entre zero e menos de três pontos percentuais de * folga é alerta edi` |
+| `scripts/posts/qa-policy.spec.ts:45` | comment | `/** * Máximos sintéticos do fixture: sempre ≥ ao máximo de referência e com pelo * menos 3 pontos percentuais de folga, para que nenhum alerta seja obrigatório.` |
+| `scripts/posts/qa-policy.spec.ts:59` | identifier | `item` |
+| `scripts/posts/qa-policy.spec.ts:67` | identifier | `item` |
+| `scripts/posts/qa-policy.spec.ts:429` | test-title | `evaluateCatalogQa — catálogo fail-closed` |
+| `scripts/posts/qa-policy.spec.ts:443` | test-title | `recusa QA v5 sem fingerprint do renderer ou com fingerprint divergente` |
+| `scripts/posts/qa-policy.spec.ts:507` | test-title | `recusa distância dHash realista abaixo de 10 no QA v5` |
+| `scripts/posts/qa-policy.spec.ts:516` | test-title | `recusa colisão dHash nova↔legada mesmo quando os agregados batem` |
+| `scripts/posts/qa-policy.spec.ts:544` | test-title | `mantém colisão legada↔legada como alerta informativo, sem reprovar` |
+| `scripts/posts/qa-policy.spec.ts:576` | test-title | `recusa relatório parcial, scope por segmento ou gate antigo` |
+| `scripts/posts/qa-policy.spec.ts:631` | test-title | `recusa inventário, fingerprint ou baseline divergentes` |
+| `scripts/posts/qa-policy.spec.ts:649` | test-title | `recusa agregado que não bate com os detalhes completos` |
+| `scripts/posts/qa-policy.spec.ts:672` | test-title | `recusa detalhe com dimensão, MIME ou bytes fora do contrato` |
+| `scripts/posts/qa-policy.spec.ts:702` | test-title | `reprova a família nova quando os detalhes excedem 400 KiB ou a área vazia` |
+| `scripts/posts/qa-policy.spec.ts:736` | test-title | `recusa mosaico ou área vazia fora da calibração vigente` |
+| `scripts/posts/qa-policy.spec.ts:771` | test-title | `recusa SHA duplicado ou agregado de arte acima do teto` |
+| `scripts/posts/qa-policy.spec.ts:784` | test-title | `recusa cenários de capacidade e de foto opcional incompletos ou adulterados` |
+| `scripts/posts/qa-policy.spec.ts:793` | identifier | `scenario` |
+| `scripts/posts/qa-policy.spec.ts:815` | test-title | `aceita alerta de folga pequena sem reprovar o design` |
+| `scripts/posts/qa-policy.spec.ts:842` | test-title | `recusa alerta estruturalmente inválido ou duplicado` |
+| `scripts/posts/qa-policy.spec.ts:885` | test-title | `aceita falhas coerentes e mantém somente os designs reprovados em draft` |
+| `scripts/posts/qa-policy.spec.ts:900` | test-title | `recusa defeito legado convertido em falha` |
+| `scripts/posts/qa-policy.spec.ts:911` | test-title | `recusa relatório e arquivo de falhas divergentes` |
+| `scripts/posts/qa-policy.spec.ts:926` | test-title | `mantém as descrições dos dois perfis explícitas no contrato` |
+| `scripts/posts/qa-policy.ts:32` | comment | `/** Catálogo legado preservado: 10 famílias × 23 segmentos. */` |
+| `scripts/posts/qa-policy.ts:34` | comment | `/** Lote A: 4 famílias × 23 segmentos. */` |
+| `scripts/posts/qa-policy.ts:43` | comment | `/** Versão do relatório/QA do lote A; o v4 continua aceito só como baseline legado. */` |
+| `scripts/posts/qa-policy.ts:47` | comment | `/** Distância mínima entre duas famílias no mesmo segmento/formato. */` |
+| `scripts/posts/qa-policy.ts:50` | comment | `/** Folga máxima, em pontos percentuais, para gerar alerta sem reprovar. */` |
+| `scripts/posts/qa-policy.ts:53` | comment | `/** Perfis de composição submetidos ao gate de área vertical. */` |
+| `scripts/posts/qa-policy.ts:56` | comment | `/** Teto de bytes da arte final por render (400 KiB). */` |
+| `scripts/posts/qa-policy.ts:59` | comment | `/** * Teto da altura sem elemento de conteúdo nos dois perfis do QA. * * A métrica é a fração das linhas verticais do canvas sem nenhum bloco de * conteúdo do d` |
+| `scripts/posts/qa-policy.ts:73` | comment | `/** Máximos observados nas duas famílias de referência, por perfil. */` |
+| `scripts/posts/qa-policy.ts:87` | comment | `/** Descrições dos contextos efetivamente renderizados em cada perfil. */` |
+| `scripts/posts/qa-policy.ts:234` | comment | `/** O relatório é confiável para a cobertura declarada. */` |
+| `scripts/posts/qa-policy.ts:237` | comment | `/** 'full' cobre todo o catálogo; 'legacy' cobre apenas as 230 chaves antigas. */` |
+| `scripts/posts/render-timing.ts:1` | comment | `/** * Medição SERIAL do tempo de render por design (Lote A + legado). * * Por que um script próprio: 'qa-designs.ts' não registra duração por render e * roda co` |
+| `scripts/posts/render-timing.ts:30` | identifier | `DesignData` |
+| `scripts/posts/render-timing.ts:41` | identifier | `FULL_DATA` |
+| `scripts/posts/render-timing.ts:69` | identifier | `REALISTIC_DATA` |
+| `scripts/posts/render-timing.ts:81` | property | `data` |
+| `scripts/posts/render-timing.ts:100` | comment | `/** Espelha 'renderPostSpecWithRetry' do QA: retry só em POST_RENDER_TIMEOUT. */` |
+| `scripts/posts/render-timing.ts:175` | identifier | `data` |
+| `scripts/posts/render-timing.ts:182` | property | `data` |
+| `scripts/posts/render-timing.ts:276` | log-string | `
+=== TEMPO DE RENDER (serial, timeout de produção 15 s) ===` |
+| `scripts/posts/render-timing.ts:286` | log-string | `'retries=${report.retries.rendersWithRetry} (tentativas extras ${report.retries.totalExtraAttempts}); >15s=${report.over15s}; falhas=${failures.length}'` |
+| `scripts/posts/render-timing.ts:294` | log-string | `'relatório: ${path.relative(ROOT, OUT_FILE)}'` |
+| `scripts/posts/stock-assets.spec.ts:96` | test-title | `aceita exatamente 69 JPEG e produz manifesto deterministico` |
+| `scripts/posts/stock-assets.spec.ts:112` | test-title | `falha fechado para arquivo ausente, inesperado ou JPEG invalido` |
+| `scripts/posts/stock-assets.spec.ts:183` | test-title | `nao grava manifesto quando a validacao do arquivo falha` |
+| `scripts/posts/stock-assets.spec.ts:193` | test-title | `reprova JPEG com dimensoes diferentes de 1080x1350` |
+| `scripts/posts/stock-assets.spec.ts:207` | test-title | `reprova o mosaico quadriculado` |
+| `scripts/posts/stock-assets.spec.ts:224` | test-title | `calibra o detector: pacote novo passa e todos os 69 legados falham` |
+| `scripts/posts/stock-assets.ts:15` | comment | `/** Slugs canonicos dos 23 segmentos de DesignSpec. */` |
+| `scripts/posts/stock-assets.ts:229` | identifier | `data` |
+| `scripts/posts/verify-thumbnails.ts:1` | comment | `/** * Verifica (sem abrir as imagens) que catálogo, manifesto e arquivos de * miniaturas estão em acordo, e lista os órfãos encontrados. * * Uso: npx tsx script` |
+| `scripts/posts/verify-thumbnails.ts:11` | log-string | `'Designs no catálogo: ${report.designs}'` |
+| `scripts/posts/verify-thumbnails.ts:14` | log-string | `'Entradas históricas fora do catálogo atual: ${report.manifestOnly.length}'` |
+| `scripts/posts/verify-thumbnails.ts:15` | log-string | `'Designs sem miniatura: ${report.missingThumbnail.length}'` |
+| `scripts/posts/verify-thumbnails.ts:18` | log-string | `'Somente no catálogo: ${report.catalogOnly.length}'` |
+| `scripts/posts/verify-thumbnails.ts:19` | log-string | `'Órfãos no diretório: ${report.orphanFiles.length}'` |
+| `scripts/posts/verify-thumbnails.ts:22` | log-string | `'Identidades duplicadas no catálogo: ${report.catalogDuplicates.length}'` |
+| `scripts/posts/verify-thumbnails.ts:25` | log-string | `Órfãos (não apagados):` |
+| `scripts/posts/verify-thumbnails.ts:30` | identifier | `item` |
+| `scripts/posts/verify-thumbnails.ts:31` | log-string | `'  - ${item.designKey}@${item.version} → ${item.file}'` |
+| `scripts/posts/verify-thumbnails.ts:36` | identifier | `item` |
+| `scripts/posts/verify-thumbnails.ts:37` | log-string | `'  - ${item.designKey}@${item.version} → ${item.file}'` |
+| `scripts/posts/verify-thumbnails.ts:42` | identifier | `item` |
+| `scripts/posts/verify-thumbnails.ts:43` | log-string | `'  - ${item.designKey}@${item.version} → ${item.files.join(", ")}'` |
+| `scripts/posts/verify-thumbnails.ts:48` | identifier | `item` |
+| `scripts/posts/verify-thumbnails.ts:49` | log-string | `'  - ${item.file} → ${item.identities.join(", ")}'` |
+| `scripts/posts/verify-thumbnails.ts:54` | log-string | `Divergência encontrada entre catálogo, manifesto e miniaturas.` |
+| `scripts/posts/verify-thumbnails.ts:57` | log-string | `OK: catálogo, manifesto e miniaturas consistentes.` |
 | `scripts/remediateSensitiveAuditLogs.ts:22` | log-string | `Dry-run concluído. Faça backup e use --apply com CONFIRM_AUDIT_REMEDIATION=yes para limpar details.` |
 | `scripts/remediateSensitiveAuditLogs.ts:34` | property | `data` |
-| `scripts/render-dist-probe.ts:1` | comment | `/** * Sonda 1.3 (dist) — Modelo #1 compilado: motor standalone e pool de workers. * * Roda contra 'dist/' (build 'npm run build'), cobrindo o que a 1.3 precisa ` |
-| `scripts/render-pool-warm-probe.ts:1` | comment | `/** * Sonda 1.3 — aquecimento por worker do pool de render de posts. * * Mede: (1) custo de boot+warm de cada thread e a latência da onda fria; * (2) latências ` |
-| `scripts/render-pool-warm-probe.ts:24` | comment | `// Monta o spec REAL do Modelo #1 (pior caso, feed 4x5) no processo de teste;` |
-| `scripts/render-pool-warm-probe.ts:25` | comment | `// no pool o mesmo objeto viaja por structured clone para a thread.` |
-| `scripts/render-pool-warm-probe.ts:34` | comment | `// Só confere que o motor local renderiza antes de medir o pool.` |
-| `scripts/render-pool-warm-probe.ts:76` | log-string | `'\nfinal: ${stats.ready}/${stats.workers} workers prontos; warmMs médio=${Math.round(stats.warmMs.reduce((a, b) => a + b, 0) / Math.max(1, stats.warmMs.length))}ms'` |
-| `scripts/render-price-split-demo.ts:1` | comment | `/** * Demo 1.2 — renderiza o Modelo #1 pelo MOTOR REAL (pilha de camadas), * nos 3 formatos × pior caso + melhor caso. Mede tempos e pesos. * * Rodar: npx tsx s` |
-| `scripts/render-price-split-demo.ts:64` | log-string | `
-=== Prévia 540 (feed-4x5, pior caso) ===` |
-| `scripts/render-price-split-demo.ts:86` | log-string | `'[prévia 540 · cache hit] ${Math.round(cached.timings.totalMs)}ms (${cached.bytes} bytes iguais)'` |
-| `scripts/render-price-split-demo.ts:88` | log-string | `'\n[cache] fotos=${photoCacheStats().photos} prévias=${photoCacheStats().previews}'` |
 | `scripts/seed-demo-showcase.spec.ts:5` | test-title | `usa seed como modo padrão` |
 | `scripts/seed-demo-showcase.spec.ts:27` | test-title | `interpreta o filtro e as opções de paths` |
 | `scripts/seed-demo-showcase.spec.ts:41` | test-title | `interpreta a troca isolada de imagens` |
@@ -10977,27 +11866,29 @@ Configuração OK.` |
 | `src/shared/infra/cron/ownerBotPush.cron.ts:38` | log-string | `Falha ao rodar cron de push do assistente` |
 | `src/shared/infra/cron/ownerBotPush.cron.ts:43` | log-string | `Cron de push do assistente agendado (a cada minuto)` |
 | `src/shared/infra/cron/ownerBotPush.cron.ts:45` | log-string | `Não foi possível agendar cron de push do assistente` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:36` | property | `pngToDataUrl` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:120` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:123` | comment | `// WhatsApp NUNCA é disparado pelo cron — envio é ação explícita.` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:180` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:189` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:220` | comment | `// autoPostLastDate não avança → o próximo tick tenta de novo.` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:251` | test-title | `roda o tick dentro de withCronLock com jobName estável e scheduledKey de minuto` |
-| `src/shared/infra/cron/postPublisher.cron.spec.ts:262` | test-title | `perda do lock interrompe publicação e auto-post` |
-| `src/shared/infra/cron/postPublisher.cron.ts:5` | identifier | `pngToDataUrl` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:129` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:132` | comment | `// WhatsApp NUNCA é disparado pelo cron — envio é ação explícita.` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:199` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:214` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:221` | test-title | `auto-post de segmento restrito não persiste preço` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:248` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:284` | comment | `// autoPostLastDate não avança → o próximo tick tenta de novo.` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:315` | test-title | `roda o tick dentro de withCronLock com jobName estável e scheduledKey de minuto` |
+| `src/shared/infra/cron/postPublisher.cron.spec.ts:326` | test-title | `perda do lock interrompe publicação e auto-post` |
+| `src/shared/infra/cron/postPublisher.cron.ts:8` | identifier | `minimizeDesignData` |
 | `src/shared/infra/cron/postPublisher.cron.ts:34` | comment | `/** Data/hora atuais no fuso America/Sao_Paulo (dia da semana, HH:MM e YYYY-MM-DD). */` |
 | `src/shared/infra/cron/postPublisher.cron.ts:85` | log-string | `Lock de cron perdido — publicação de posts interrompida` |
 | `src/shared/infra/cron/postPublisher.cron.ts:95` | property | `data` |
 | `src/shared/infra/cron/postPublisher.cron.ts:102` | log-string | `Falha ao publicar post agendado` |
-| `src/shared/infra/cron/postPublisher.cron.ts:125` | log-string | `Lock de cron perdido — auto-post de abertura interrompido` |
-| `src/shared/infra/cron/postPublisher.cron.ts:179` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.ts:204` | property | `data` |
-| `src/shared/infra/cron/postPublisher.cron.ts:209` | log-string | `Auto-post de abertura publicado` |
-| `src/shared/infra/cron/postPublisher.cron.ts:214` | log-string | `Falha ao gerar auto-post de abertura` |
-| `src/shared/infra/cron/postPublisher.cron.ts:242` | log-string | `Falha ao rodar cron de publicação de posts` |
-| `src/shared/infra/cron/postPublisher.cron.ts:249` | log-string | `Cron de publicação de posts agendado` |
-| `src/shared/infra/cron/postPublisher.cron.ts:252` | log-string | `Não foi possível agendar cron de publicação de posts` |
+| `src/shared/infra/cron/postPublisher.cron.ts:127` | log-string | `Lock de cron perdido — auto-post de abertura interrompido` |
+| `src/shared/infra/cron/postPublisher.cron.ts:184` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:196` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:227` | property | `data` |
+| `src/shared/infra/cron/postPublisher.cron.ts:232` | log-string | `Auto-post de abertura publicado` |
+| `src/shared/infra/cron/postPublisher.cron.ts:237` | log-string | `Falha ao gerar auto-post de abertura` |
+| `src/shared/infra/cron/postPublisher.cron.ts:265` | log-string | `Falha ao rodar cron de publicação de posts` |
+| `src/shared/infra/cron/postPublisher.cron.ts:272` | log-string | `Cron de publicação de posts agendado` |
+| `src/shared/infra/cron/postPublisher.cron.ts:275` | log-string | `Não foi possível agendar cron de publicação de posts` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:43` | test-title | `registra */5 com timezone America/Sao_Paulo` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:50` | test-title | `reconcilia dentro de withCronLock com scheduledKey de slot de 5 minutos` |
 | `src/shared/infra/cron/refundReconciliation.cron.spec.ts:63` | test-title | `não reconcilia quando o lock já foi perdido` |
@@ -11033,6 +11924,7 @@ Configuração OK.` |
 | `src/shared/infra/http/app.csp.spec.ts:86` | test-title | `com ENABLE_API_DOCS=true, /docs responde 200 sem script inline (CSP não quebra)` |
 | `src/shared/infra/http/app.csp.spec.ts:105` | comment | `// Garantia de compatibilidade: nenhum <script> sem src (inline seria` |
 | `src/shared/infra/http/app.csp.spec.ts:106` | comment | `// bloqueado por script-src 'self' e derrubaria a UI do Swagger).` |
+| `src/shared/infra/http/app.errorHandler.spec.ts:140` | test-title | `preserva o code estável de um AppError 404` |
 | `src/shared/infra/http/app.security.spec.ts:14` | comment | `// O CORS vive neste escopo (/api); o ping daqui embaixo também fica sob /api.` |
 | `src/shared/infra/http/app.security.spec.ts:15` | comment | `// O mock preserva o plugin CORS real com as opções reais (corsOptions.ts) — só` |
 | `src/shared/infra/http/app.security.spec.ts:16` | comment | `// as rotas de domínio é que ficam de fora.` |
@@ -11307,8 +12199,54 @@ Configuração OK.` |
 | `src/shared/infra/http/routes/notifications.routes.ts:244` | property | `data` |
 | `src/shared/infra/http/routes/plans.routes.ts:24` | comment | `// Planos — leitura pública` |
 | `src/shared/infra/http/routes/plans.routes.ts:44` | comment | `// Assinaturas — admin (economics antes de :id)` |
-| `src/shared/infra/http/routes/posts.routes.ts:30` | comment | `// CRUD + listagem paginada por status` |
-| `src/shared/infra/http/routes/posts.routes.ts:36` | comment | `// Ações explícitas de transição — publicar ≠ enviar WhatsApp` |
+| `src/shared/infra/http/routes/posts.routes.ts:23` | comment | `/** * Campos possíveis em qualquer variante de promoção. * * O AJV do Fastify remove propriedades adicionais ao avaliar um 'oneOf'. Se * cada variante declarar ` |
+| `src/shared/infra/http/routes/posts.routes.ts:68` | identifier | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:113` | comment | `/** * Campos de qualquer variante de 'background'. * * Mesmo risco do 'promoJsonSchema': o AJV do Fastify apara propriedades * adicionais ao avaliar um 'oneOf' ` |
+| `src/shared/infra/http/routes/posts.routes.ts:219` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:230` | comment | `/** * 'designOverrides.style' é interno até o gate visual. Este hook roda no * 'preValidation', antes de o AJV remover propriedades adicionais, e falha * sem al` |
+| `src/shared/infra/http/routes/posts.routes.ts:235` | comment | `/** * O contrato especial de tabela de preços foi removido. A verificação roda * antes do AJV para impedir que 'additionalProperties' apenas descarte o * campo ` |
+| `src/shared/infra/http/routes/posts.routes.ts:323` | property | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:361` | comment | `// Design v3: catálogo do segmento (ETag) + prévia 540.` |
+| `src/shared/infra/http/routes/posts.routes.ts:386` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:438` | comment | `// Miniatura estática por hash: conteúdo de exemplo, público e imutável.` |
+| `src/shared/infra/http/routes/posts.routes.ts:497` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:497` | property | `designDataJsonSchema` |
+| `src/shared/infra/http/routes/posts.routes.ts:505` | property | `data` |
+| `src/shared/infra/http/routes/posts.routes.ts:530` | comment | `// CRUD + listagem paginada por status` |
+| `src/shared/infra/http/routes/posts.routes.ts:566` | comment | `// Ações explícitas de transição — publicar ≠ enviar WhatsApp` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:2` | comment | `/** * Contrato HTTP do Design v3 sempre disponível. * * Matriz coberta aqui (nível HTTP, com as rotas reais): * - catálogo, miniatura, preview, create e update ` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:42` | comment | `// Middlewares de autenticação/assinatura: aqui só o papel do usuário importa.` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:45` | comment | `// O usuário do dono do salão de teste (literal: o factory do mock roda` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:46` | comment | `// antes das constantes do arquivo).` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:101` | comment | `// Mesmo contrato do app real: AppError → statusCode + message.` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:103` | comment | `// Mesmo contrato do handleAppError real: ZodError é entrada inválida` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:104` | comment | `// (400 com campos); AppError preserva status e code; o resto é 500.` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:232` | comment | `/** As 5 rotas de Design v3 + as duas operações de CRUD com campos de design. */` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:282` | test-title | `Design v3 — rotas sempre disponíveis (HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:283` | test-title | `catálogo, miniatura, preview, create e update respondem normalmente` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:296` | test-title | `a miniatura é pública e não exige o salão na URL` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:307` | test-title | `Design v3 — catálogo público e gate de LAW_FIRM (HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:317` | test-title | `GET /api/posts/designs omite as famílias comerciais de LAW_FIRM` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:335` | test-title | `preview com promoção percentual válida responde 200 para LAW_FIRM` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:342` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:352` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:361` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:378` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:392` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:412` | test-title | `Promoção por kind — criação (POST /api/posts, HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:432` | identifier | `createData` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:433` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:465` | test-title | `Promoção por kind — atualização (PATCH /api/posts/:id, HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:483` | identifier | `updateData` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:484` | property | `data` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:512` | test-title | `entrada do modelo especial removido (HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:513` | test-title | `POST /api/posts rejeita priceSplit sem criar o post` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:548` | test-title | `designOverrides.style — ainda não publicado` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:552` | test-title | `preview rejeita style até o gate visual e não chama o renderer` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:689` | test-title | `Design v3 — famílias do lote A não vazam como draft (HTTP)` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:707` | test-title | `o catálogo tem 92 chaves draft e nenhuma delas aparece em GET /designs` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:738` | test-title | `preview com designKey draft e designVersion explícita responde 400 sem renderizar` |
+| `src/shared/infra/http/routes/postsDesignV3.routes.spec.ts:778` | test-title | `rota de miniatura não serve arquivo de design draft` |
 | `src/shared/infra/http/routes/queue.routes.ts:9` | identifier | `updateQueueItemSchema` |
 | `src/shared/infra/http/routes/queue.routes.ts:12` | identifier | `UpdateQueueItemController` |
 | `src/shared/infra/http/routes/queue.routes.ts:13` | identifier | `DeleteQueueItemController` |
@@ -11901,6 +12839,33 @@ Configuração OK.` |
 | `src/shared/services/realtimeService.ts:33` | comment | `/** * Teto global de sockets por instância: 50 salões × 'MAX_SOCKETS_PER_SHOP'. * Protege a instância inteira (memória e file descriptors) quando há muitos * sa` |
 | `src/shared/services/realtimeService.ts:40` | comment | `/** * Teto de dados pendurados no buffer de envio de um socket (1 MB). Acima disso * o cliente deixou de consumir a mensagem e manter o socket só acumula memóri` |
 | `src/shared/services/realtimeService.ts:323` | log-string | `Realtime socket sem consumir dados — descartado` |
+| `src/shared/services/secureImageLoader.spec.ts:2` | comment | `/** * Hardening do carregador remoto de imagens. * * Os testes usam DNS/requester injetados: nenhuma conexão externa é aberta. * As imagens são geradas em memór` |
+| `src/shared/services/secureImageLoader.spec.ts:66` | test-title | `aceita somente o Cloudinary e o bucket GCS do próprio projeto` |
+| `src/shared/services/secureImageLoader.spec.ts:71` | test-title | `recusa host genérico, outro tenant, protocolo, credenciais e porta alternativa` |
+| `src/shared/services/secureImageLoader.spec.ts:92` | test-title | `falha fechado quando o provider não está configurado` |
+| `src/shared/services/secureImageLoader.spec.ts:104` | test-title | `isPublicIpAddress — bloqueio de redes especiais` |
+| `src/shared/services/secureImageLoader.spec.ts:130` | test-title | `aceita endereços IPv4 e IPv6 globais` |
+| `src/shared/services/secureImageLoader.spec.ts:137` | test-title | `loadSecureExternalImage — controles de rede e conteúdo` |
+| `src/shared/services/secureImageLoader.spec.ts:138` | test-title | `resolve, fixa o IP validado e devolve imagem decodificada` |
+| `src/shared/services/secureImageLoader.spec.ts:159` | test-title | `bloqueia DNS privado/reservado antes de qualquer requisição` |
+| `src/shared/services/secureImageLoader.spec.ts:170` | test-title | `recusa qualquer resposta DNS que contenha um endereço não público` |
+| `src/shared/services/secureImageLoader.spec.ts:184` | test-title | `revalida allowlist e DNS em cada redirect` |
+| `src/shared/services/secureImageLoader.spec.ts:221` | test-title | `limita a quantidade de redirects` |
+| `src/shared/services/secureImageLoader.spec.ts:238` | test-title | `recusa Content-Length acima do teto de 5 MB antes de ler o body` |
+| `src/shared/services/secureImageLoader.spec.ts:256` | test-title | `recusa body que ultrapassa o limite durante o streaming` |
+| `src/shared/services/secureImageLoader.spec.ts:270` | test-title | `recusa content-type não imagem e magic bytes divergentes` |
+| `src/shared/services/secureImageLoader.spec.ts:290` | test-title | `recusa bytes que não são imagem raster` |
+| `src/shared/services/secureImageLoader.spec.ts:299` | test-title | `recusa imagem acima do limite de pixels` |
+| `src/shared/services/secureImageLoader.spec.ts:311` | test-title | `aplica deadline global e classifica o timeout` |
+| `src/shared/services/secureImageLoader.spec.ts:327` | test-title | `usa a classe de erro tipada para todas as violações` |
+| `src/shared/services/secureImageLoader.ts:1` | comment | `/** * Carregador seguro de imagens remotas. * * Contrato do hardening: * - somente HTTPS, sem credenciais na URL e sem porta alternativa; * - allowlist dos asse` |
+| `src/shared/services/secureImageLoader.ts:64` | comment | `/** * Host de uma URL de imagem, sem caminho/query — seguro para log estruturado. * A URL completa nunca deve ser registrada (pode conter credenciais ou * ident` |
+| `src/shared/services/secureImageLoader.ts:77` | comment | `/** * Motivo estável da falha de carregamento. A mensagem original pode conter a * URL — por isso só o código é exposto para log. */` |
+| `src/shared/services/secureImageLoader.ts:91` | comment | `/** Interrompe o body quando o redirect é descartado. */` |
+| `src/shared/services/secureImageLoader.ts:141` | comment | `/** * Allowlist fechada dos URLs públicos produzidos pelos providers do projeto. * O bucket/nome do cloud não vem da URL: precisa bater com a configuração do * ` |
+| `src/shared/services/secureImageLoader.ts:192` | comment | `// pathname malformado simplesmente não casa com o bucket configurado.` |
+| `src/shared/services/secureImageLoader.ts:200` | comment | `// O provider GCS aceita uma base pública customizada. Quando configurada,` |
+| `src/shared/services/secureImageLoader.ts:201` | comment | `// somente esse origin/path exato é aceito; nenhum host genérico é liberado.` |
 | `src/shared/services/whatsappNotificationService.spec.ts:30` | test-title | `prefixa 55 para números BR com DDD` |
 | `src/shared/services/whatsappNotificationService.spec.ts:35` | test-title | `não duplica 55 se já vier com DDI` |
 | `src/shared/services/whatsappNotificationService.spec.ts:64` | test-title | `POST em sendText com apikey e body number/text` |

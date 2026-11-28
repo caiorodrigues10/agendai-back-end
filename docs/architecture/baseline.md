@@ -5,7 +5,35 @@
 > Comando: `npm run architecture:check` (dependency-cruiser 18.7.2, config
 > `.dependency-cruiser.cjs`).
 
-## 1. Números medidos (hoje)
+## 0. Atualização de 2026-11-27 — ativação permanente do Design v3
+
+A entrega de remoção do rollout legacy foi remedida com o mesmo comando e
+configuração. Resultado: **1.646 módulos, 5.274 dependências, 113 avisos e
+0 erros**. A contagem permanece idêntica à Fase 0; nenhuma regra nova de
+arquitetura foi adicionada e nenhum ciclo foi criado.
+
+Escopo arquitetural da entrega:
+
+- `PostsController` continua sendo uma borda com acesso direto ao Prisma e,
+  portanto, mantém uma violação `no-prisma-runtime-in-controllers` já
+  contabilizada no baseline;
+- o novo `services/legacyPostAdapter.ts` isola a adaptação read-only de posts
+  legados e não importa infraestrutura de persistência;
+- o auto-post em `shared/infra/cron/postPublisher.cron.ts` passou a depender
+  do motor `_design`/`_engine`, que permanece no mesmo grafo de runtime;
+- o renderer SVG geral, o job v1 do pool, `postImageService.ts`,
+  `postSvgRenderer.ts`, `_engine/`, `_shared/h.ts` e os stocks `gen/` foram
+  **mantidos** porque ainda têm consumidores vivos;
+- somente o modelo especial `price-split` e scripts exclusivos a ele foram
+  removidos. Não houve alteração estrutural no schema Prisma, migration `DROP`
+  ou remoção de coluna legada;
+- as rotas legadas de catálogo/paletas/preview continuam registradas até uma
+  leva frontend coordenada eliminar seus consumidores.
+
+O gate continua verde: as violações são warnings preexistentes e as regras
+`clean-architecture-*` permanecem com 0 erros.
+
+## 1. Números medidos (Fase 0)
 
 `depcruise --config .dependency-cruiser.cjs --output-type json src`
 

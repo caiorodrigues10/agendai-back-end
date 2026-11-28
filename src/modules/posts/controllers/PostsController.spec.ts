@@ -73,7 +73,7 @@ vi.mock("@/shared/utils/logger", () => ({
   getModuleLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-// --- Mock do pool de render (motor de camadas v2 / price-split) ---
+// --- Mock do pool de render (motor de camadas do Design v3) ---
 const mockRenderPostSpec = vi.fn();
 vi.mock("@/shared/infra/worker/postRenderPool", () => ({
   renderPostSpec: (...a: unknown[]) => mockRenderPostSpec(...a),
@@ -118,9 +118,18 @@ function makeDraftRow(overrides: Record<string, unknown> = {}) {
     format: "SQUARE",
     paletteKey: "brand",
     designOptions: null,
+    designKey: null,
+    designVersion: null,
+    designOverrides: null,
+    designContent: null,
     primaryMediaId: null,
     secondaryMediaId: null,
     author: { name: "Admin" },
+    barbershop: {
+      businessSegment: "BARBERSHOP",
+      name: "Barber Test",
+      whatsapp: null,
+    },
     ...overrides,
   };
 }
@@ -132,11 +141,19 @@ beforeEach(() => {
     id: BARBERSHOP_ID,
     name: "Barber Test",
     logoUrl: null,
+    whatsapp: null,
+    businessSegment: "BARBERSHOP",
     evolutionInstanceName: "shop-connected",
   });
   mockServiceFindMany.mockResolvedValue([]);
   mockScheduleFindFirst.mockResolvedValue(null);
   mockRedisSet.mockResolvedValue("OK");
+  mockRenderPostSpec.mockResolvedValue({
+    buffer: Buffer.from("jpeg"),
+    mimeType: "image/jpeg",
+    bytes: 4,
+    timings: { photoMs: 1, vectorMs: 1, composeMs: 1, totalMs: 3 },
+  });
   // Data-URL vira asset em posts-art; URL http legada passa adiante sem asset.
   mockPersistPostImage.mockImplementation(async (_barbershopId: string, imageUrl: string) =>
     imageUrl.startsWith("data:")
@@ -527,7 +544,7 @@ describe("PostsController image persistence — posts-art (Fase 1.5)", () => {
 
     await new PostsController().create(createRequest(), fakeReply());
 
-    expect(mockPersistPostImage).toHaveBeenCalledWith(BARBERSHOP_ID, "data:image/png;base64,aWNv");
+    expect(mockPersistPostImage).toHaveBeenCalledWith(BARBERSHOP_ID, "data:image/jpeg;base64,anBlZw==");
     expect(mockFeedPostCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -558,7 +575,7 @@ describe("PostsController image persistence — posts-art (Fase 1.5)", () => {
 
     await new PostsController().update(request, fakeReply());
 
-    expect(mockPersistPostImage).toHaveBeenCalledWith(BARBERSHOP_ID, expect.stringMatching(/^data:image\/png/));
+    expect(mockPersistPostImage).toHaveBeenCalledWith(BARBERSHOP_ID, expect.stringMatching(/^data:image\/jpeg/));
     expect(mockFeedPostUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -640,80 +657,24 @@ describe("PostsController image persistence — posts-art (Fase 1.5)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// price-split — modelo v2 no catálogo (flag) + render pelo motor de camadas
+// Compatibilidade dos posts antigos — o modelo especial saiu do catálogo
 // ---------------------------------------------------------------------------
-describe("PostsController price-split — modelo por flag + motor v2", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
+describe("PostsController — compatibilidade com posts antigos", () => {
   function sentPayload(reply: FastifyReply) {
     const send = reply.send as unknown as { mock: { calls: unknown[][] } };
     return send.mock.calls.at(-1)?.[0];
   }
 
-  function templateKeys(reply: ReturnType<typeof fakeReply>) {
-    const payload = sentPayload(reply) as { data: { key: string }[] };
-    return payload.data.map(item => item.key);
-  }
-
-  it("exibe o modelo no catálogo apenas com POST_PRICE_SPLIT=1", async () => {
-    const controller = new PostsController();
-
-    const off = fakeReply();
-    await controller.templates({} as FastifyRequest, off);
-    expect(templateKeys(off)).not.toContain("price-split");
-
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    const on = fakeReply();
-    await controller.templates({} as FastifyRequest, on);
-    const keys = templateKeys(on);
-    expect(keys).toContain("price-split");
-    // flag não vaza os demais modelos
-    expect(keys).toContain("agenda-aberta");
-  });
-
-  it("prévia price-split renderiza pelo pool v2 (preview 540) e não pelo SVG", async () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    mockRenderPostSpec.mockResolvedValue({
-      buffer: Buffer.from("jpeg"),
-      mimeType: "image/jpeg",
-      bytes: 4,
-      timings: { photoMs: 1, vectorMs: 1, composeMs: 1, totalMs: 3 },
-    });
+  it("não expõe mais o modelo especial no catálogo legado", async () => {
     const reply = fakeReply();
-    await new PostsController().preview(
-      {
-        query: {
-          barbershopId: BARBERSHOP_ID,
-          templateKey: "price-split",
-          format: "portrait",
-          title: "TABELA DE VALORES",
-          priceSplit: JSON.stringify({ items: [{ name: "Corte", price: 45 }], businessName: "Barber Test" }),
-        },
-        user: fakeUser(),
-      } as unknown as FastifyRequest,
-      reply
-    );
+    await new PostsController().templates({} as FastifyRequest, reply);
 
-    expect(mockRenderPostSpec).toHaveBeenCalledTimes(1);
-    expect(mockRenderPostSpec).toHaveBeenCalledWith(
-      expect.objectContaining({
-        width: 1080,
-        height: 1350,
-        preview: true,
-        bg: expect.stringMatching(/^#/),
-        layers: expect.arrayContaining([expect.objectContaining({ kind: "photo" })]),
-      })
-    );
-    const sent = sentPayload(reply) as { data: { imageUrl: string } };
-    expect(sent.data.imageUrl.startsWith("data:image/jpeg;base64,")).toBe(true);
+    const payload = sentPayload(reply) as { data: { key: string }[] };
+    expect(payload.data.map((item) => item.key)).not.toContain("price-split");
+    expect(payload.data.map((item) => item.key)).toContain("agenda-aberta");
   });
 
-  it("recusa price-split com POST_PRICE_SPLIT desligado em criar, atualizar e pré-visualizar", async () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "0");
-    mockFeedPostFindUnique.mockResolvedValue(makeDraftRow());
-
+  it("recusa uma nova criação no modelo especial", async () => {
     await expect(
       new PostsController().create(
         {
@@ -721,146 +682,210 @@ describe("PostsController price-split — modelo por flag + motor v2", () => {
             barbershopId: BARBERSHOP_ID,
             type: "announcement",
             templateKey: "price-split",
-            priceSplit: { items: [{ name: "Corte", price: 45 }] },
           },
           user: fakeUser(),
         } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 400, message: "Modelo de post não encontrado" });
+        fakeReply(),
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Modelo de post não encontrado",
+    });
 
-    await expect(
-      new PostsController().update(
-        {
-          params: { id: POST_ID },
-          body: { templateKey: "price-split" },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 400, message: "Modelo de post não encontrado" });
+    expect(mockRenderPostSpec).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+  });
 
+  it("recusa a prévia do modelo especial sem tocar no renderer", async () => {
     await expect(
       new PostsController().preview(
         {
           query: {
             barbershopId: BARBERSHOP_ID,
             templateKey: "price-split",
-            priceSplit: JSON.stringify({ items: [{ name: "Corte", price: 45 }] }),
           },
           user: fakeUser(),
         } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 400, message: "Modelo de post não encontrado" });
+        fakeReply(),
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Modelo de post não encontrado",
+    });
 
     expect(mockRenderPostSpec).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
+  });
+
+  it("mantém post antigo price-split publicável sem rerenderizar a arte", async () => {
+    mockFeedPostFindUnique
+      .mockResolvedValueOnce(makeDraftRow({ templateKey: "price-split" }))
+      .mockResolvedValueOnce(
+        makeDraftRow({
+          templateKey: "price-split",
+          status: "PUBLISHED",
+          publishedAt: new Date("2026-01-02"),
+        }),
+      );
+    mockFeedPostUpdateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      new PostsController().publish(
+        { params: { id: POST_ID }, user: fakeUser() } as unknown as FastifyRequest,
+        fakeReply(),
+      ),
+    ).resolves.toBeDefined();
+
+    expect(mockFeedPostUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "PUBLISHED" }),
+      }),
+    );
+    expect(mockRenderPostSpec).not.toHaveBeenCalled();
+  });
+
+  it("mantém post antigo price-split agendável sem rerenderizar a arte", async () => {
+    const scheduledFor = new Date(Date.now() + 60_000).toISOString();
+    mockFeedPostFindUnique.mockResolvedValueOnce(
+      makeDraftRow({ templateKey: "price-split" }),
+    );
+    mockFeedPostUpdate.mockResolvedValue(
+      makeDraftRow({
+        templateKey: "price-split",
+        status: "SCHEDULED",
+        scheduledFor: new Date(scheduledFor),
+      }),
+    );
+
+    await expect(
+      new PostsController().schedule(
+        {
+          params: { id: POST_ID },
+          body: { scheduledFor },
+          user: fakeUser(),
+        } as unknown as FastifyRequest,
+        fakeReply(),
+      ),
+    ).resolves.toBeDefined();
+
+    expect(mockFeedPostUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "SCHEDULED" }),
+      }),
+    );
+    expect(mockRenderPostSpec).not.toHaveBeenCalled();
   });
 
   it("recusa uma templateKey fora do catálogo", async () => {
     await expect(
       new PostsController().create(
         {
-          body: { barbershopId: BARBERSHOP_ID, type: "announcement", templateKey: "modelo-inexistente" },
+          body: {
+            barbershopId: BARBERSHOP_ID,
+            type: "announcement",
+            templateKey: "modelo-inexistente",
+          },
           user: fakeUser(),
         } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 400, message: "Modelo de post não encontrado" });
-
-    expect(mockRenderPostSpec).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-  });
-
-  it("criar sem serviço na lista falha antes de gerar a arte", async () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    await expect(
-      new PostsController().create(
-        {
-          body: { barbershopId: BARBERSHOP_ID, type: "announcement", templateKey: "price-split", priceSplit: { items: [] } },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 400, message: "Adicione ao menos um serviço à lista de preços" });
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-    expect(mockRenderPostSpec).not.toHaveBeenCalled();
-  });
-
-  it("criar com itens renderiza pelo pool e grava priceSplit em designOptions", async () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    mockRenderPostSpec.mockResolvedValue({
-      buffer: Buffer.from("jpeg"),
-      mimeType: "image/jpeg",
-      bytes: 4,
-      timings: { photoMs: 1, vectorMs: 1, composeMs: 1, totalMs: 3 },
+        fakeReply(),
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Modelo de post não encontrado",
     });
-    const priceSplit = {
-      items: [
-        { name: "Corte", price: 45 },
-        { name: "Barba", price: "30,50" },
-      ],
-      businessName: "Barber Test",
-    };
-    mockFeedPostCreate.mockResolvedValue(makeDraftRow({ templateKey: "price-split" }));
 
-    await new PostsController().create(
+    expect(mockRenderPostSpec).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+  });
+
+  it("normaliza post legado na listagem sem alterar a persistência", async () => {
+    mockFeedPostFindMany.mockResolvedValue([
+      makeDraftRow({
+        title: "Tabela antiga",
+        ctaText: "Agende",
+        templateKey: "price-split",
+        designOptions: {
+          priceSplit: {
+            items: [{ name: "Corte", price: "45,50" }],
+          },
+        },
+      }),
+    ]);
+    mockFeedPostCount.mockResolvedValue(1);
+
+    const reply = fakeReply();
+    await new PostsController().list(
       {
-        body: { barbershopId: BARBERSHOP_ID, type: "announcement", templateKey: "price-split", format: "portrait", priceSplit },
+        query: {
+          barbershopId: BARBERSHOP_ID,
+          status: "draft",
+          page: 1,
+          limit: 12,
+        },
         user: fakeUser(),
       } as unknown as FastifyRequest,
-      fakeReply()
+      reply,
     );
 
-    expect(mockRenderPostSpec).toHaveBeenCalledWith(expect.objectContaining({ height: 1350 }));
-    // salvar gera a arte final (sem flag de prévia)
-    expect((mockRenderPostSpec.mock.calls[0]?.[0] as { preview?: boolean }).preview).toBeUndefined();
-    expect(mockPersistPostImage).toHaveBeenCalledWith(
-      BARBERSHOP_ID,
-      expect.stringMatching(/^data:image\/jpeg;base64,/)
-    );
-    expect(mockFeedPostCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          templateKey: "price-split",
-          designOptions: expect.objectContaining({ priceSplit }),
-        }),
-      })
-    );
+    const payload = sentPayload(reply) as {
+      data: Array<{
+        designKey?: string;
+        designVersion?: number;
+        designContent?: { headline?: string; services?: Array<{ price?: number }> };
+      }>;
+    };
+    expect(payload.data[0]?.designKey).toBe("barbershop-ouro-escuro");
+    expect(payload.data[0]?.designVersion).toBe(1);
+    expect(payload.data[0]?.designContent).toMatchObject({
+      headline: "Tabela antiga",
+      services: [{ name: "Corte", price: 45.5 }],
+    });
+    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
   });
 
-  it("editar só o focal preserva a lista de preços já gravada e re-renderiza", async () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    const storedPriceSplit = { items: [{ name: "Corte", price: 45 }], businessName: "Barber Test" };
+  it("migra post legado salvo pelo editor novo e preserva os dados legados", async () => {
+    const storedPriceSplit = {
+      items: [{ name: "Corte", price: 45 }],
+      businessName: "Barber Test",
+    };
     mockFeedPostFindUnique.mockResolvedValue(
-      makeDraftRow({ templateKey: "price-split", designOptions: { priceSplit: storedPriceSplit } })
+      makeDraftRow({
+        templateKey: "price-split",
+        designOptions: { priceSplit: storedPriceSplit },
+      }),
     );
-    mockFeedPostUpdate.mockResolvedValue(makeDraftRow({ templateKey: "price-split" }));
-    mockRenderPostSpec.mockResolvedValue({
-      buffer: Buffer.from("png"),
-      mimeType: "image/png",
-      bytes: 4,
-      timings: { photoMs: 1, vectorMs: 1, composeMs: 1, totalMs: 3 },
-    });
+    mockFeedPostUpdate.mockResolvedValue(
+      makeDraftRow({
+        templateKey: "price-split",
+        designKey: "barbershop-ouro-escuro",
+        designVersion: 1,
+        designContent: { headline: "Post teste" },
+      }),
+    );
 
     await new PostsController().update(
-      { params: { id: POST_ID }, body: { designOptions: { focalX: 60, focalY: 40 } }, user: fakeUser() } as unknown as FastifyRequest,
-      fakeReply()
+      {
+        params: { id: POST_ID },
+        body: {
+          templateKey: "price-split",
+          designContent: {
+            headline: "Post teste",
+            services: [{ name: "Corte", price: 45 }],
+          },
+        },
+        user: fakeUser(),
+      } as unknown as FastifyRequest,
+      fakeReply(),
     );
 
-    expect(mockRenderPostSpec).toHaveBeenCalledTimes(1);
-    expect(mockFeedPostUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          designOptions: expect.objectContaining({
-            focalX: 60,
-            priceSplit: storedPriceSplit,
-          }),
-        }),
-      })
-    );
+    const data = mockFeedPostUpdate.mock.calls[0][0].data;
+    expect(data.designKey).toBe("barbershop-ouro-escuro");
+    expect(data.designVersion).toBe(1);
+    expect(data.designContent).toMatchObject({
+      headline: "Post teste",
+      services: [{ name: "Corte", price: 45 }],
+    });
+    // A coluna legada não é apagada; a persistência do Design v3 é aditiva.
+    expect(data).not.toHaveProperty("designOptions");
   });
 });
 

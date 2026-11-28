@@ -26,9 +26,8 @@ vi.mock("./routes", () => ({
     app.get("/test/boom", async () => {
       throw new Error("secret internal stack");
     });
-    app.get("/test/design-disabled", async () => {
-      // Mesmo erro do designFeatureDisabledError() do PostsController.
-      throw new AppError("Rota não encontrada", 404, undefined, "DESIGN_V3_DISABLED");
+    app.get("/test/not-found", async () => {
+      throw new AppError("Rota não encontrada", 404, undefined, "RESOURCE_NOT_FOUND");
     });
     app.post(
       "/test/schema",
@@ -138,14 +137,14 @@ describe("HTTP error handler", () => {
     expect(body.correlationId).toEqual(expect.any(String));
   });
 
-  it("preserva o code estável de feature desligada (404 DESIGN_V3_DISABLED)", async () => {
-    const response = await app.inject({ method: "GET", url: "/test/design-disabled" });
+  it("preserva o code estável de um AppError 404", async () => {
+    const response = await app.inject({ method: "GET", url: "/test/not-found" });
     expect(response.statusCode).toBe(404);
     const body = response.json();
     expect(body).toMatchObject({
       success: false,
       message: "Rota não encontrada",
-      code: "DESIGN_V3_DISABLED",
+      code: "RESOURCE_NOT_FOUND",
     });
     expect(body.correlationId).toEqual(expect.any(String));
     expect(JSON.stringify(body)).not.toContain("stack");

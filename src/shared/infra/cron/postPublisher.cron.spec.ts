@@ -8,6 +8,7 @@ const mockBarbershopFindMany = vi.fn();
 const mockScheduleFindFirst = vi.fn();
 const mockServiceFindMany = vi.fn();
 const mockBarbershopUpdate = vi.fn();
+const { mockRenderDesign } = vi.hoisted(() => ({ mockRenderDesign: vi.fn() }));
 
 vi.mock("@/libs/prismaClient", () => ({
   prisma: {
@@ -29,11 +30,9 @@ vi.mock("@/libs/prismaClient", () => ({
   },
 }));
 
-// --- Mock postImageService ---
-vi.mock("@/modules/posts/services/postImageService", () => ({
-  buildPostSvg: vi.fn().mockReturnValue("<svg></svg>"),
-  renderPostSvgToPng: vi.fn().mockResolvedValue(Buffer.from("png")),
-  pngToDataUrl: vi.fn().mockReturnValue("data:image/png;base64,aWNv"),
+// --- Mock do motor Design v3 ---
+vi.mock("@/modules/posts/templates/_design/renderDesign", () => ({
+  renderDesign: (...args: unknown[]) => mockRenderDesign(...args),
 }));
 
 // --- Mock postImageStorageService (Fase 1.5: arte em posts-art) ---
@@ -83,6 +82,16 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
       imageAssetName: "posts-art/auto",
     }));
     mockDeletePostImage.mockResolvedValue(undefined);
+    mockRenderDesign.mockResolvedValue({
+      result: {
+        buffer: Buffer.from("jpeg"),
+        mimeType: "image/jpeg",
+        bytes: 4,
+        timings: { photoMs: 1, vectorMs: 1, composeMs: 1, totalMs: 3 },
+      },
+      warnings: [],
+      suggestions: {},
+    });
 
     // Mock node-cron to capture the handler
     vi.doMock("node-cron", () => ({
@@ -154,6 +163,8 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
         id: BARBERSHOP_ID,
         name: "Barber Shop",
         logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
         autoPostLastDate: null,
       },
     ]);
@@ -175,6 +186,14 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
 
     await handler();
 
+    expect(mockRenderDesign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        designKey: "barbershop-ouro-escuro",
+        designVersion: 1,
+        segment: "BARBERSHOP",
+        format: "portrait",
+      }),
+    );
     expect(mockPersistPostImage).toHaveBeenCalledTimes(1);
     expect(mockFeedPostCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -182,6 +201,12 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
         status: "PUBLISHED",
         imageUrl: "https://res.cloudinary.com/test/image/upload/posts-art/auto.png",
         imageAssetName: "posts-art/auto",
+        designKey: "barbershop-ouro-escuro",
+        designVersion: 1,
+        designContent: expect.objectContaining({
+          headline: "Abrimos às 09:00! Vem pra cá!",
+          cta: "Entrar na fila",
+        }),
       }),
     });
     expect(mockBarbershopUpdate).toHaveBeenCalledWith(
@@ -193,6 +218,43 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     vi.useRealTimers();
   });
 
+  it("auto-post de segmento restrito não persiste preço", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Advocacia Central",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "LAW_FIRM",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([{ name: "Consulta", price: 250 }]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    const renderInput = mockRenderDesign.mock.calls[0]?.[0] as {
+      advertisingRestricted?: boolean;
+      data: { services?: Array<{ price?: number }> };
+    };
+    expect(renderInput.advertisingRestricted).toBe(true);
+    expect(renderInput.data.services).toEqual([{ name: "Consulta" }]);
+    const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
+    expect(persisted.services).toEqual([{ name: "Consulta" }]);
+    expect(JSON.stringify(persisted)).not.toContain("250");
+    vi.useRealTimers();
+  });
+
   it("skips the auto-post when the art upload fails — never falls back to base64", async () => {
     mockFeedPostFindMany.mockResolvedValue([]);
     mockBarbershopFindMany.mockResolvedValue([
@@ -200,6 +262,8 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
         id: BARBERSHOP_ID,
         name: "Barber Shop",
         logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
         autoPostLastDate: null,
       },
     ]);
@@ -265,7 +329,14 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
       { id: POST_ID_1, barbershopId: BARBERSHOP_ID, title: "P1", ctaText: null },
     ]);
     mockBarbershopFindMany.mockResolvedValue([
-      { id: BARBERSHOP_ID, name: "Barber Shop", logoUrl: null, autoPostLastDate: null },
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
     ]);
     mockScheduleFindFirst.mockResolvedValue({
       isOpen: true,

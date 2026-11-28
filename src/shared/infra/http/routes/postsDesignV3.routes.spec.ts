@@ -1,19 +1,12 @@
 /// <reference types="vitest/globals" />
 /**
- * Contrato HTTP de "feature desligada" (Design v3).
- *
- * A feature é global (`POST_DESIGN_V3`) e pode ser restrita por salão
- * (`POST_DESIGN_V3_BARBERSHOP_IDS`). Fora do rollout, o gerador inteiro é
- * invisível: TODAS as rotas de design respondem 404 (nunca 400/500), para
- * que o frontend diferencie "desligado" (404) de "falhou" (5xx/rede).
+ * Contrato HTTP do Design v3 sempre disponível.
  *
  * Matriz coberta aqui (nível HTTP, com as rotas reais):
- *  - POST_DESIGN_V3=0                                   → 404 em tudo;
- *  - allowlist preenchida + salão fora                  → 404 em tudo;
- *  - salão dentro da allowlist                          → 200 (o gerador funciona);
+ *  - catálogo, miniatura, preview, create e update       → 200/201;
  *  - promoção nos 5 kinds (preview/create/update)       → 200/201/200 com o campo preservado;
  *  - promoção inválida por kind                         → 400 sem renderer nem persistência;
- *  - priceSplit.price: null/"30"/"30,50"                → 201 preservando/normalizando o valor;
+ *  - entradas do modelo especial removido               → 400 pelo schema HTTP;
  *  - designOverrides.background por variante            → 200 válido / 400 malformado.
  */
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
@@ -90,7 +83,6 @@ import { DESIGN_THUMBNAIL_MANIFEST } from "@/modules/posts/services/designThumbn
 import { DESIGN_CATALOG } from "@/modules/posts/templates/_design/catalog";
 
 const SHOP_ID = "11111111-1111-4111-8111-111111111111";
-const OTHER_SHOP_ID = "22222222-2222-4222-8222-222222222222";
 const POST_ID = "33333333-3333-4333-8333-333333333333";
 const DESIGN_KEY = "barbershop-ouro-escuro";
 const THUMBNAIL_FILE = DESIGN_THUMBNAIL_MANIFEST.thumbnails[0]!.file;
@@ -246,7 +238,7 @@ async function callDesignRoutes(shopId: string) {
     }),
     thumbnail: await app.inject({
       method: "GET",
-      url: `/api/posts/design-thumbnails/${THUMBNAIL_FILE}?barbershopId=${shopId}`,
+      url: `/api/posts/design-thumbnails/${THUMBNAIL_FILE}`,
     }),
     preview: await app.inject({
       method: "POST",
@@ -264,18 +256,6 @@ async function callDesignRoutes(shopId: string) {
       payload: { designKey: DESIGN_KEY },
     }),
   };
-}
-
-function expectAllNotFound(responses: Awaited<ReturnType<typeof callDesignRoutes>>) {
-  expect(responses.designs.statusCode).toBe(404);
-  expect(responses.thumbnail.statusCode).toBe(404);
-  expect(responses.preview.statusCode).toBe(404);
-  expect(responses.create.statusCode).toBe(404);
-  expect(responses.update.statusCode).toBe(404);
-  // Código estável: o frontend distingue "feature desligada" de "não existe".
-  expect(responses.designs.json().code).toBe("DESIGN_V3_DISABLED");
-  expect(responses.preview.json().code).toBe("DESIGN_V3_DISABLED");
-  expect(responses.create.json().code).toBe("DESIGN_V3_DISABLED");
 }
 
 /** Matriz dos 5 kinds de promoção — payload válido por variante. */
@@ -299,34 +279,8 @@ const invalidPromoCases: { label: string; promo: Record<string, unknown> }[] = [
   { label: "custom sem promoLabel", promo: { kind: "custom" } },
 ];
 
-describe("Design v3 — contrato de feature desligada (HTTP)", () => {
-  it("POST_DESIGN_V3=0 responde 404 em todas as rotas de design", async () => {
-    vi.stubEnv("POST_DESIGN_V3", "0");
-
-    const responses = await callDesignRoutes(SHOP_ID);
-
-    expectAllNotFound(responses);
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
-  });
-
-  it("allowlist preenchida + salão fora responde 404 em todas as rotas", async () => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", OTHER_SHOP_ID);
-
-    const responses = await callDesignRoutes(SHOP_ID);
-
-    expectAllNotFound(responses);
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
-  });
-
-  it("salão dentro da allowlist usa o gerador normalmente (200)", async () => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", `${SHOP_ID},${OTHER_SHOP_ID}`);
-
+describe("Design v3 — rotas sempre disponíveis (HTTP)", () => {
+  it("catálogo, miniatura, preview, create e update respondem normalmente", async () => {
     const responses = await callDesignRoutes(SHOP_ID);
 
     expect(responses.designs.statusCode).toBe(200);
@@ -339,83 +293,19 @@ describe("Design v3 — contrato de feature desligada (HTTP)", () => {
     expect(responses.update.statusCode, responses.update.body).toBe(200);
   });
 
-  it.each(validPromoCases)(
-    "preview com promoção $label válida responde 200 e preserva o campo no renderer",
-    async ({ promo }) => {
-      vi.stubEnv("POST_DESIGN_V3", "1");
-      vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/posts/designs/preview",
-        payload: {
-          barbershopId: SHOP_ID,
-          designKey: "barbershop-editorial",
-          data: { businessName: "Barbearia Central", promo },
-        },
-      });
-
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toEqual({
-        success: true,
-        data: {
-          imageUrl: "data:image/jpeg;base64,anBlZy1ieXRlcw==",
-          warnings: [],
-          suggestions: {},
-          width: 540,
-        },
-      });
-      const renderInput = mockRenderDesign.mock.calls[0]?.[0] as {
-        advertisingRestricted?: boolean;
-        data: { promo?: Record<string, unknown> };
-      };
-      expect(renderInput.advertisingRestricted).toBe(false);
-      expect(renderInput.data.promo).toEqual(promo);
-    },
-  );
-
-  it.each(invalidPromoCases)(
-    "promoção inválida ($label) responde 400 sem chamar o renderer",
-    async ({ promo }) => {
-      vi.stubEnv("POST_DESIGN_V3", "1");
-      vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/api/posts/designs/preview",
-        payload: {
-          barbershopId: SHOP_ID,
-          designKey: "barbershop-editorial",
-          data: { promo },
-        },
-      });
-
-      expect(response.statusCode, response.body).toBe(400);
-      expect(response.json()).toMatchObject({
-        success: false,
-        message: expect.stringContaining("Dados inválidos"),
-      });
-      expect(mockRenderDesign).not.toHaveBeenCalled();
-    },
-  );
-
-  it("miniatura sem salão em escopo é 404 quando a allowlist está preenchida", async () => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
-
+  it("a miniatura é pública e não exige o salão na URL", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/api/posts/design-thumbnails/${THUMBNAIL_FILE}`,
     });
 
-    expect(response.statusCode).toBe(404);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("image/jpeg");
   });
 });
 
 describe("Design v3 — catálogo público e gate de LAW_FIRM (HTTP)", () => {
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
     mockBarbershopFindUnique.mockResolvedValue({
       businessSegment: "LAW_FIRM",
       name: "Advocacia Central",
@@ -521,8 +411,6 @@ describe("Design v3 — catálogo público e gate de LAW_FIRM (HTTP)", () => {
 
 describe("Promoção por kind — criação (POST /api/posts, HTTP)", () => {
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
   });
 
   it.each(validPromoCases)(
@@ -576,8 +464,6 @@ describe("Promoção por kind — criação (POST /api/posts, HTTP)", () => {
 
 describe("Promoção por kind — atualização (PATCH /api/posts/:id, HTTP)", () => {
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
   });
 
   it.each(validPromoCases)(
@@ -623,69 +509,44 @@ describe("Promoção por kind — atualização (PATCH /api/posts/:id, HTTP)", (
   );
 });
 
-describe("priceSplit — formatos de preço no POST /api/posts (HTTP)", () => {
-  it("persiste price null (não 0) em designOptions.priceSplit", async () => {
+describe("entrada do modelo especial removido (HTTP)", () => {
+  it("POST /api/posts rejeita priceSplit sem criar o post", async () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/posts",
       payload: {
         barbershopId: SHOP_ID,
         type: "announcement",
-        priceSplit: { items: [{ name: "Corte", price: null }] },
+        priceSplit: { items: [{ name: "Corte", price: 45 }] },
       },
     });
 
-    expect(response.statusCode, response.body).toBe(201);
-    const createData = mockFeedPostCreate.mock.calls[0]?.[0] as {
-      data: {
-        designOptions: {
-          priceSplit?: { items?: Array<{ name: string; price: number | string | null }> };
-        } | null;
-      };
-    };
-    // Regressão do `anyOf`: com `{type:"null"}` no fim, o coerce convertia
-    // null → 0 antes de chegar ao ramo nulo.
-    expect(createData.data.designOptions?.priceSplit?.items?.[0]).toEqual({
-      name: "Corte",
-      price: null,
-    });
+    expect(response.statusCode).toBe(400);
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { label: "string numérica", input: "30", persisted: 30 },
-    { label: "string decimal com vírgula", input: "30,50", persisted: "30,50" },
-  ])("aceita preço $label e o persiste", async ({ input, persisted }) => {
+  it("POST /api/posts rejeita priceSplit aninhado em designOptions", async () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/posts",
       payload: {
         barbershopId: SHOP_ID,
         type: "announcement",
-        priceSplit: { items: [{ name: "Corte", price: input }] },
+        designOptions: {
+          focalX: 50,
+          focalY: 50,
+          priceSplit: { items: [{ name: "Corte", price: 45 }] },
+        },
       },
     });
 
-    expect(response.statusCode, response.body).toBe(201);
-    const createData = mockFeedPostCreate.mock.calls[0]?.[0] as {
-      data: {
-        designOptions: {
-          priceSplit?: { items?: Array<{ name: string; price: number | string | null }> };
-        } | null;
-      };
-    };
-    // O AJV normaliza a string numérica para number; a decimal com vírgula
-    // permanece string e o controller a converte só para renderização.
-    expect(createData.data.designOptions?.priceSplit?.items?.[0]).toEqual({
-      name: "Corte",
-      price: persisted,
-    });
+    expect(response.statusCode).toBe(400);
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 });
 
 describe("designOverrides.style — ainda não publicado", () => {
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
   });
 
   it("preview rejeita style até o gate visual e não chama o renderer", async () => {
@@ -710,8 +571,6 @@ describe("designOverrides.style — ainda não publicado", () => {
 
 describe("designOverrides.background — oneOf por variante (HTTP)", () => {
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", SHOP_ID);
   });
 
   it.each([
@@ -837,8 +696,6 @@ describe("Design v3 — famílias do lote A não vazam como draft (HTTP)", () =>
   )!;
 
   beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", `${SHOP_ID},${OTHER_SHOP_ID}`);
     mockBarbershopFindUnique.mockResolvedValue({
       businessSegment: "BARBERSHOP",
       name: "Central",

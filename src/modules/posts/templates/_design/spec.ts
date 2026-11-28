@@ -1,6 +1,6 @@
 /**
- * DesignSpec/DesignOverrides — contrato versionado do gerador de designs
- * (Fase 2, POST_DESIGN_V3). Layout = código tipado, design = JSON (este
+ * DesignSpec/DesignOverrides — contrato versionado do gerador de designs.
+ * Layout = código tipado, design = JSON (este
  * arquivo), pele = dados do segmento. `key`+`version` imutáveis (R2);
  * overrides `.strict()` ≤8 KB; `slots` só viram placeholder (§1.3).
  */

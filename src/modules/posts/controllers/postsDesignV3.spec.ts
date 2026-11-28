@@ -1,11 +1,10 @@
 /// <reference types="vitest/globals" />
 /**
- * Design v3 (POST_DESIGN_V3) — rotas e flag:
- *  - flag off: GET/POST /posts/designs* = 404 e create/update com campos de
- *    design = 404 (feature invisível, nunca 400/500);
- *  - allowlist preenchida + salão fora = 404 em todas as rotas de design;
- *  - flag on: catálogo do segmento lido no servidor + ETag, preview 540 com
- *    warnings[], create persiste designKey/designVersion/designOverrides.
+ * Design v3 — rotas sempre disponíveis:
+ *  - catálogo do segmento lido no servidor + ETag;
+ *  - preview 540 com warnings[];
+ *  - create/update persistem designKey/designVersion/designOverrides;
+ *  - miniaturas públicas só servem famílias active.
  */
 import type { FastifyRequest, FastifyReply } from "fastify";
 import { createHash } from "node:crypto";
@@ -107,7 +106,6 @@ const fakeImage = { buffer: Buffer.from("jpeg-bytes"), mimeType: "image/jpeg", b
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("POST_DESIGN_V3", "0");
   mockBarbershopFindUnique.mockResolvedValue({ businessSegment: "BARBERSHOP", name: "Central", logoUrl: null, whatsapp: "11999990000" });
   mockLoadSecureExternalImage.mockResolvedValue({
     buffer: Buffer.from("jpeg-bytes"),
@@ -124,121 +122,15 @@ beforeEach(() => {
     format: "PORTRAIT", paletteKey: "brand", designOptions: null,
     designKey: DESIGN_KEY, designVersion: 1, designOverrides: null, designContent: null,
     primaryMediaId: null, secondaryMediaId: null, author: null,
+    barbershop: {
+      businessSegment: "BARBERSHOP",
+      name: "Central",
+      whatsapp: "11999990000",
+    },
   });
 });
 
-afterEach(() => vi.unstubAllEnvs());
-
-describe("POST_DESIGN_V3 desligada (flag off)", () => {
-  it("GET /posts/designs, miniatura e POST /posts/designs/preview respondem 404", async () => {
-    const controller = new PostsController();
-    await expect(
-      controller.designs({ query: { barbershopId: BARBERSHOP_ID }, user: fakeUser(), headers: {} } as unknown as FastifyRequest, fakeReply())
-    ).rejects.toMatchObject({ statusCode: 404 });
-    await expect(
-      controller.designThumbnail(
-        {
-          params: { file: DESIGN_THUMBNAIL_MANIFEST.thumbnails[0]!.file },
-          query: { barbershopId: BARBERSHOP_ID },
-          headers: {},
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      )
-    ).rejects.toMatchObject({ statusCode: 404 });
-    await expect(
-      controller.designPreview({ body: { barbershopId: BARBERSHOP_ID, designKey: DESIGN_KEY }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())
-    ).rejects.toMatchObject({ statusCode: 404 });
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-  });
-
-  it("create/update com campos de design é recusado com 404 (feature invisível)", async () => {
-    const controller = new PostsController();
-    await expect(
-      controller.create(
-        { body: { barbershopId: BARBERSHOP_ID, type: "announcement", designKey: DESIGN_KEY }, user: fakeUser() } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({
-      statusCode: 404,
-      message: "Rota não encontrada",
-      code: "DESIGN_V3_DISABLED",
-    });
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-
-    mockFeedPostFindUnique.mockResolvedValue({
-      id: "post-1", barbershopId: BARBERSHOP_ID, status: "DRAFT", title: "T", ctaText: null,
-      postMode: "BOTH", templateKey: "agenda-aberta", format: "PORTRAIT", paletteKey: "brand",
-      designOptions: null, designKey: null, designVersion: null, designOverrides: null,
-      designContent: null, primaryMediaId: null, secondaryMediaId: null, imageAssetName: null,
-    });
-    await expect(
-      controller.update(
-        {
-          params: { id: "33333333-3333-4333-8333-333333333333" },
-          body: { designKey: DESIGN_KEY },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      )
-    ).rejects.toMatchObject({
-      statusCode: 404,
-      message: "Rota não encontrada",
-      code: "DESIGN_V3_DISABLED",
-    });
-    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
-  });
-});
-
-describe("POST_DESIGN_V3 com allowlist (rollout por salão)", () => {
-  const OUTSIDE_SHOP_ID = "22222222-2222-4222-8222-222222222222";
-
-  beforeEach(() => {
-    vi.stubEnv("POST_DESIGN_V3", "1");
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", OUTSIDE_SHOP_ID);
-  });
-
-  it("salão fora da allowlist recebe 404 em todas as rotas de design", async () => {
-    const controller = new PostsController();
-    await expect(
-      controller.designs({ query: { barbershopId: BARBERSHOP_ID }, user: fakeUser(), headers: {} } as unknown as FastifyRequest, fakeReply())
-    ).rejects.toMatchObject({ statusCode: 404 });
-    await expect(
-      controller.designThumbnail(
-        {
-          params: { file: DESIGN_THUMBNAIL_MANIFEST.thumbnails[0]!.file },
-          query: { barbershopId: BARBERSHOP_ID },
-          headers: {},
-        } as unknown as FastifyRequest,
-        fakeReply(),
-      )
-    ).rejects.toMatchObject({ statusCode: 404 });
-    await expect(
-      controller.designPreview({ body: { barbershopId: BARBERSHOP_ID, designKey: DESIGN_KEY }, user: fakeUser() } as unknown as FastifyRequest, fakeReply())
-    ).rejects.toMatchObject({ statusCode: 404 });
-    await expect(
-      controller.create(
-        { body: { barbershopId: BARBERSHOP_ID, type: "announcement", designKey: DESIGN_KEY }, user: fakeUser() } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({ statusCode: 404 });
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
-  });
-
-  it("salão dentro da allowlist usa o gerador normalmente", async () => {
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", `${OUTSIDE_SHOP_ID},${BARBERSHOP_ID}`);
-    const reply = fakeReply();
-    await new PostsController().designs(
-      { query: { barbershopId: BARBERSHOP_ID }, user: fakeUser(), headers: {} } as unknown as FastifyRequest,
-      reply,
-    );
-    expect(sentPayload(reply).data.designs.length).toBeGreaterThan(0);
-  });
-});
-
-describe("POST_DESIGN_V3 ligada (flag on)", () => {
-  beforeEach(() => vi.stubEnv("POST_DESIGN_V3", "1"));
-
+describe("Design v3 — sempre disponível", () => {
   it("GET /posts/designs devolve o catálogo do segmento do salão + ETag", async () => {
     const reply = fakeReply();
     await new PostsController().designs(
@@ -279,41 +171,34 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it("ETag do catálogo é do payload já com thumbnailUrl escopado por salão", async () => {
+  it("ETag é estável para o mesmo segmento e a miniatura não leva escopo de salão", async () => {
     const SECOND_SHOP_ID = "22222222-2222-4222-8222-222222222222";
-    vi.stubEnv("POST_DESIGN_V3_BARBERSHOP_IDS", `${BARBERSHOP_ID},${SECOND_SHOP_ID}`);
     const userOf = (barbershopId: string) =>
       ({ id: `user-${barbershopId}`, role: "OWNER", barbershopId }) as unknown as FastifyRequest["user"];
 
-    // Salão A: catálogo + ETag.
     const replyA = fakeReply();
     await new PostsController().designs(
       { query: { barbershopId: BARBERSHOP_ID }, user: userOf(BARBERSHOP_ID), headers: {} } as unknown as FastifyRequest,
-      replyA
+      replyA,
     );
     const payloadA = sentPayload(replyA);
-    const thumbA = payloadA.data.designs[0].thumbnailUrl as string;
-    expect(thumbA).toContain(`?barbershopId=${BARBERSHOP_ID}`);
-    const etagA = (replyA.header.mock.calls.find((c: unknown[]) => c[0] === "ETag")?.[1] ?? "") as string;
-    // O ETag é o hash do payload servido (com o salão no thumbnailUrl).
+    const thumbnailA = payloadA.data.designs[0].thumbnailUrl as string;
+    expect(thumbnailA).not.toContain("barbershopId");
+    const etagA = (replyA.header.mock.calls.find((call: unknown[]) => call[0] === "ETag")?.[1] ?? "") as string;
     expect(etagA).toBe(
-      `"${createHash("sha256").update(JSON.stringify(payloadA.data.designs)).digest("hex").slice(0, 32)}"`
+      `"${createHash("sha256").update(JSON.stringify(payloadA.data.designs)).digest("hex").slice(0, 32)}"`,
     );
 
-    // Salão B, mesmo segmento: mesmo catálogo, escopo diferente.
     const replyB = fakeReply();
     await new PostsController().designs(
       { query: { barbershopId: SECOND_SHOP_ID }, user: userOf(SECOND_SHOP_ID), headers: {} } as unknown as FastifyRequest,
-      replyB
+      replyB,
     );
     const payloadB = sentPayload(replyB);
-    const thumbB = payloadB.data.designs[0].thumbnailUrl as string;
-    expect(thumbB).toContain(`?barbershopId=${SECOND_SHOP_ID}`);
-    const etagB = (replyB.header.mock.calls.find((c: unknown[]) => c[0] === "ETag")?.[1] ?? "") as string;
-    expect(etagB).toMatch(/^"[0-9a-f]{32}"$/);
-    expect(etagB).not.toBe(etagA);
+    expect(payloadB.data.designs[0].thumbnailUrl).toBe(thumbnailA);
+    const etagB = (replyB.header.mock.calls.find((call: unknown[]) => call[0] === "ETag")?.[1] ?? "") as string;
+    expect(etagB).toBe(etagA);
 
-    // If-None-Match do salão A não pode dar 304 para o salão B.
     const replyBRevalidate = fakeReply();
     await new PostsController().designs(
       {
@@ -321,10 +206,9 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
         user: userOf(SECOND_SHOP_ID),
         headers: { "if-none-match": etagA },
       } as unknown as FastifyRequest,
-      replyBRevalidate
+      replyBRevalidate,
     );
-    expect(replyBRevalidate.status).not.toHaveBeenCalledWith(304);
-    expect(replyBRevalidate.status).toHaveBeenCalledWith(200);
+    expect(replyBRevalidate.status).toHaveBeenCalledWith(304);
   });
 
   it("POST /posts/designs/preview devolve imageUrl 540 + warnings[]", async () => {
@@ -417,49 +301,81 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
     });
   });
 
-  it("create com conteúdo de design sem designKey é 400", async () => {
-    await expect(
-      new PostsController().create(
-        {
-          body: {
-            barbershopId: BARBERSHOP_ID,
-            type: "announcement",
-            designContent: { headline: "Só com owner data" },
-          },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "designKey é obrigatório para usar dados de design",
+  it("create limita CTA legado ao bloco Design v3 sem perder a mensagem", async () => {
+    await new PostsController().create(
+      {
+        body: {
+          barbershopId: BARBERSHOP_ID,
+          type: "announcement",
+          designKey: DESIGN_KEY,
+          title: "Mensagem do dono",
+          ctaText: "A".repeat(120),
+        },
+        user: fakeUser(),
+      } as unknown as FastifyRequest,
+      fakeReply(),
+    );
+
+    const persisted = mockFeedPostCreate.mock.calls[0][0].data;
+    expect(persisted.designContent).toEqual({
+      headline: "Mensagem do dono",
+      cta: "A".repeat(60),
     });
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-    expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 
-  it("update com estilo de design sem chave efetiva é 400", async () => {
+  it("create sem designKey usa a família active padrão do segmento", async () => {
+    await new PostsController().create(
+      {
+        body: {
+          barbershopId: BARBERSHOP_ID,
+          type: "announcement",
+          designContent: { headline: "Só com owner data" },
+        },
+        user: fakeUser(),
+      } as unknown as FastifyRequest,
+      fakeReply(),
+    );
+
+    const persisted = mockFeedPostCreate.mock.calls[0][0].data;
+    expect(persisted.designKey).toBe(DESIGN_KEY);
+    expect(persisted.designVersion).toBe(1);
+    expect(persisted.designContent).toEqual({ headline: "Só com owner data" });
+  });
+
+  it("update de post legado com estilo usa a família active padrão do segmento", async () => {
     mockFeedPostFindUnique.mockResolvedValue({
       id: "post-1", barbershopId: BARBERSHOP_ID, status: "DRAFT", title: "T", ctaText: null,
       postMode: "BOTH", templateKey: "agenda-aberta", format: "PORTRAIT", paletteKey: "brand",
       designOptions: null, designKey: null, designVersion: null, designOverrides: null,
       designContent: null, primaryMediaId: null, secondaryMediaId: null, imageAssetName: null,
     });
-    await expect(
-      new PostsController().update(
-        {
-          params: { id: "33333333-3333-4333-8333-333333333333" },
-          body: { designOverrides: { textScale: 1.1 } },
-          user: fakeUser(),
-        } as unknown as FastifyRequest,
-        fakeReply()
-      )
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "designKey é obrigatório para usar dados de design",
+    mockFeedPostUpdate.mockResolvedValue({
+      id: "post-1", barbershopId: BARBERSHOP_ID, type: "ANNOUNCEMENT", title: "T", content: "",
+      imageUrl: null, likes: 0, createdAt: new Date(), status: "DRAFT", scheduledFor: null,
+      publishedAt: null, postMode: "BOTH", ctaText: null, templateKey: "agenda-aberta",
+      format: "PORTRAIT", paletteKey: "brand", designOptions: null,
+      designKey: DESIGN_KEY, designVersion: 1, designOverrides: { textScale: 1.1 },
+      designContent: null, primaryMediaId: null, secondaryMediaId: null, author: null,
+      barbershop: {
+        businessSegment: "BARBERSHOP",
+        name: "Central",
+        whatsapp: "11999990000",
+      },
     });
-    expect(mockRenderDesign).not.toHaveBeenCalled();
-    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
+
+    await new PostsController().update(
+      {
+        params: { id: "33333333-3333-4333-8333-333333333333" },
+        body: { designOverrides: { textScale: 1.1 } },
+        user: fakeUser(),
+      } as unknown as FastifyRequest,
+      fakeReply(),
+    );
+
+    const persisted = mockFeedPostUpdate.mock.calls[0][0].data;
+    expect(persisted.designKey).toBe(DESIGN_KEY);
+    expect(persisted.designVersion).toBe(1);
+    expect(persisted.designOverrides).toEqual({ textScale: 1.1 });
   });
 
   it("LAW_FIRM recebe apenas as famílias informativas do catálogo", async () => {
@@ -613,11 +529,44 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
     expect(headers.get("ETag")).toBe(`"${entry.sha256}"`);
   });
 
-  it("update sem campos de design não toca nas colunas de design", async () => {
+  it("update visual de post legado migra a arte e os metadados para o Design v3", async () => {
     mockFeedPostFindUnique.mockResolvedValue({
       id: "post-1", barbershopId: BARBERSHOP_ID, status: "DRAFT", title: "T", ctaText: null,
       postMode: "BOTH", templateKey: "agenda-aberta", format: "PORTRAIT", paletteKey: "brand",
       designOptions: null, designKey: null, designVersion: null, designOverrides: null,
+      designContent: null, primaryMediaId: null, secondaryMediaId: null, imageAssetName: null,
+    });
+    mockFeedPostUpdate.mockResolvedValue({
+      id: "post-1", barbershopId: BARBERSHOP_ID, type: "ANNOUNCEMENT", title: "Novo", content: "",
+      imageUrl: null, likes: 0, createdAt: new Date(), status: "DRAFT", scheduledFor: null,
+      publishedAt: null, postMode: "BOTH", ctaText: null, templateKey: "agenda-aberta",
+      format: "PORTRAIT", paletteKey: "brand", designOptions: null,
+      designKey: DESIGN_KEY, designVersion: 1, designOverrides: null,
+      designContent: { headline: "Novo" }, primaryMediaId: null, secondaryMediaId: null, author: null,
+      barbershop: {
+        businessSegment: "BARBERSHOP",
+        name: "Central",
+        whatsapp: "11999990000",
+      },
+    });
+    const reply = fakeReply();
+    await new PostsController().update(
+      { params: { id: "33333333-3333-4333-8333-333333333333" }, body: { title: "Novo" }, user: fakeUser() } as unknown as FastifyRequest,
+      reply,
+    );
+    const data = mockFeedPostUpdate.mock.calls[0][0].data;
+    expect(data.designKey).toBe(DESIGN_KEY);
+    expect(data.designVersion).toBe(1);
+    expect(data.designContent).toEqual({ headline: "Novo" });
+    expect(mockRenderDesign).toHaveBeenCalled();
+  });
+
+  it("update visual de post cuja designKey saiu do catálogo usa o design active padrão", async () => {
+    mockFeedPostFindUnique.mockResolvedValue({
+      id: "post-1", barbershopId: BARBERSHOP_ID, status: "DRAFT", title: "Antigo", ctaText: null,
+      postMode: "BOTH", templateKey: "agenda-aberta", format: "PORTRAIT", paletteKey: "brand",
+      designOptions: null, designKey: "design-removido-do-catalogo", designVersion: 1,
+      designOverrides: null, designContent: { headline: "Antigo" },
       primaryMediaId: null, secondaryMediaId: null, imageAssetName: null,
     });
     mockFeedPostUpdate.mockResolvedValue({
@@ -625,18 +574,54 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
       imageUrl: null, likes: 0, createdAt: new Date(), status: "DRAFT", scheduledFor: null,
       publishedAt: null, postMode: "BOTH", ctaText: null, templateKey: "agenda-aberta",
       format: "PORTRAIT", paletteKey: "brand", designOptions: null,
-      designKey: null, designVersion: null, designOverrides: null,
-      primaryMediaId: null, secondaryMediaId: null, author: null,
+      designKey: DESIGN_KEY, designVersion: 1, designOverrides: null,
+      designContent: { headline: "Novo" }, primaryMediaId: null, secondaryMediaId: null, author: null,
+      barbershop: {
+        businessSegment: "BARBERSHOP",
+        name: "Central",
+        whatsapp: "11999990000",
+      },
     });
-    const reply = fakeReply();
+
     await new PostsController().update(
-      { params: { id: "33333333-3333-4333-8333-333333333333" }, body: { title: "Novo" }, user: fakeUser() } as unknown as FastifyRequest,
-      reply
+      {
+        params: { id: "33333333-3333-4333-8333-333333333333" },
+        body: { title: "Novo" },
+        user: fakeUser(),
+      } as unknown as FastifyRequest,
+      fakeReply()
     );
-    const data = mockFeedPostUpdate.mock.calls[0][0].data;
-    expect(data).not.toHaveProperty("designKey");
-    expect(data).not.toHaveProperty("designOverrides");
+
+    expect(mockRenderDesign).toHaveBeenCalledWith(
+      expect.objectContaining({ designKey: DESIGN_KEY, designVersion: 1 })
+    );
+    const persisted = mockFeedPostUpdate.mock.calls[0][0].data;
+    expect(persisted.designKey).toBe(DESIGN_KEY);
+    expect(persisted.designVersion).toBe(1);
+    expect(persisted.designContent).toEqual({ headline: "Novo" });
+  });
+
+  it("não usa fallback quando o cliente escolhe explicitamente uma designKey inexistente", async () => {
+    mockFeedPostFindUnique.mockResolvedValue({
+      id: "post-1", barbershopId: BARBERSHOP_ID, status: "DRAFT", title: "Antigo", ctaText: null,
+      postMode: "BOTH", templateKey: "agenda-aberta", format: "PORTRAIT", paletteKey: "brand",
+      designOptions: null, designKey: DESIGN_KEY, designVersion: 1, designOverrides: null,
+      designContent: { headline: "Antigo" }, primaryMediaId: null, secondaryMediaId: null,
+      imageAssetName: null,
+    });
+
+    await expect(
+      new PostsController().update(
+        {
+          params: { id: "33333333-3333-4333-8333-333333333333" },
+          body: { designKey: "design-removido-do-catalogo" },
+          user: fakeUser(),
+        } as unknown as FastifyRequest,
+        fakeReply()
+      )
+    ).rejects.toMatchObject({ statusCode: 400, message: "Design não encontrado no catálogo" });
     expect(mockRenderDesign).not.toHaveBeenCalled();
+    expect(mockFeedPostUpdate).not.toHaveBeenCalled();
   });
 
   it("update troca de design usando a mesma versão no render e na persistência", async () => {
@@ -744,9 +729,7 @@ describe("POST_DESIGN_V3 ligada (flag on)", () => {
   });
 });
 
-describe("logo do salão fora da allowlist", () => {
-  beforeEach(() => vi.stubEnv("POST_DESIGN_V3", "1"));
-
+describe("logo do salão com host de imagem bloqueado", () => {
   it("renderiza sem logo, não falha o post e loga só o host bloqueado", async () => {
     const blockedLogo = "https://blocked.example/private/logo.png";
     mockBarbershopFindUnique.mockResolvedValue({

@@ -61,6 +61,40 @@ export function listDesignsForSegment(
   return listDesignsForSegmentFromCatalog(DESIGN_CATALOG, segment, opts);
 }
 
+/**
+ * Design padrão público de um segmento.
+ *
+ * A ordem do catálogo é estável e a primeira entrada elegível é a família
+ * `ouro-escuro@1` de cada segmento. Ela serve à normalização de posts antigos
+ * e ao auto-post: assim um post legado ganha uma chave real do Design v3 sem
+ * backfill e sem expor uma família `draft`.
+ */
+export function defaultDesignForSegment(
+  segment: DesignSegment,
+  opts: DesignPolicy = {},
+): DesignSpec | undefined {
+  return listDesignsForSegment(segment, opts)[0];
+}
+
+/**
+ * Lookup da identidade persistida, independentemente do status.
+ *
+ * Serve para distinguir uma chave que realmente saiu do catálogo de uma
+ * família que existe, mas está `draft` ou fora do segmento. A primeira pode
+ * receber fallback ao editar um post antigo; a segunda deve continuar
+ * sujeita à validação estrita da política.
+ */
+export function findDesignIdentity(key: string, version?: number): DesignSpec | undefined {
+  const candidates = DESIGN_CATALOG.filter((design) => design.key === key);
+  if (!candidates.length) return undefined;
+  if (version !== undefined) return candidates.find((design) => design.version === version);
+  return candidates.reduce<DesignSpec | undefined>(
+    (latest, design) =>
+      !latest || design.version > latest.version ? design : latest,
+    undefined,
+  );
+}
+
 /** Lookup por chave e versão (post salvo preserva a versão original). */
 export function findDesign(key: string, version?: number): DesignSpec | undefined {
   const candidates = DESIGN_CATALOG.filter((design) => design.key === key);

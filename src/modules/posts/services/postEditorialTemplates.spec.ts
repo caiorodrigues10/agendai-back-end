@@ -104,13 +104,8 @@ describe("catálogo de templates v2", () => {
     expect(catalog.find((t) => t.key === "agenda-aberta")!.defaultFormat).toBe("square");
   });
 
-  it("price-split (flag ligada) expõe defaultFormat portrait", () => {
-    vi.stubEnv("POST_PRICE_SPLIT", "1");
-    try {
-      expect(listPostTemplates().find((t) => t.key === "price-split")!.defaultFormat).toBe("portrait");
-    } finally {
-      vi.unstubAllEnvs();
-    }
+  it("não expõe o modelo especial de tabela de preços", () => {
+    expect(listPostTemplates().some((template) => template.key === "price-split")).toBe(false);
   });
 
   it("modelos comerciais usam artes promocionais editáveis como fallback", () => {

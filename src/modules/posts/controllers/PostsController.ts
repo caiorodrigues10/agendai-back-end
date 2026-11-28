@@ -1,7 +1,7 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { createHash } from "node:crypto";
 import { prisma } from "@/libs/prismaClient";
-import { Prisma } from "@prisma/client";
+import { Prisma, type BusinessSegment } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { FEED_TYPE_MAP } from "@/modules/feed/schemas/feedSchemas";
 import {
@@ -36,17 +36,18 @@ import {
 } from "../services/postImageStorageService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { whatsAppNotConnectedError } from "@/modules/barbershops/utils/shopEvolutionInstance";
-import { defaultPostFormat, listPostTemplates, designV3Enabled } from "../services/postTemplates";
+import { defaultPostFormat, listPostTemplates } from "../services/postTemplates";
 import { loadPostStockImage } from "../services/postStockImages";
 import { assertOwnedPostVideo } from "../services/postVideoOwnership";
-import { POST_PALETTES, listPostPalettes } from "../services/postPalettes";
+import { listPostPalettes } from "../services/postPalettes";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
-import { priceSplitLayers, type PriceSplitData } from "../templates/price-split/template";
-import type { PriceSplitSizeKey } from "../templates/price-split/manifest";
-import { resolveTokens, type PostTokens } from "../templates/_engine/tokens";
-import type { RenderSpec } from "../templates/_engine/types";
-import { renderPostSpec } from "@/shared/infra/worker/postRenderPool";
-import { listDesignsForSegment, findDesign } from "../templates/_design/catalog";
+import { adaptPostDesign, normalizeLegacyDesignContent } from "../services/legacyPostAdapter";
+import {
+  listDesignsForSegment,
+  findDesign,
+  findDesignIdentity,
+  defaultDesignForSegment,
+} from "../templates/_design/catalog";
 import { buildDesignSpec, renderDesign } from "../templates/_design/renderDesign";
 import {
   designDataSchema,
@@ -103,6 +104,13 @@ const postSelect = {
   primaryMediaId: true,
   secondaryMediaId: true,
   author: { select: { name: true } },
+  barbershop: {
+    select: {
+      businessSegment: true,
+      name: true,
+      whatsapp: true,
+    },
+  },
 } as const;
 
 type PostRow = {
@@ -131,10 +139,25 @@ type PostRow = {
   primaryMediaId: string | null;
   secondaryMediaId: string | null;
   author: { name: string } | null;
+  barbershop?: {
+    businessSegment: BusinessSegment;
+    name: string;
+    whatsapp: string | null;
+  } | null;
 };
 
 /** Converte a linha do banco para o formato consumido pelo front. */
 function toPostResponse(post: PostRow) {
+  const adaptedDesign = adaptPostDesign({
+    title: post.title,
+    ctaText: post.ctaText,
+    designOptions: post.designOptions,
+    designContent: post.designContent,
+    designKey: post.designKey,
+    designVersion: post.designVersion,
+    barbershop: post.barbershop ?? undefined,
+  });
+
   return {
     id: post.id,
     barbershopId: post.barbershopId,
@@ -155,10 +178,10 @@ function toPostResponse(post: PostRow) {
     format: (post.format ?? "SQUARE").toLowerCase(),
     paletteKey: post.paletteKey ?? "brand",
     designOptions: post.designOptions,
-    designKey: post.designKey ?? undefined,
-    designVersion: post.designVersion ?? undefined,
+    designKey: adaptedDesign.designKey,
+    designVersion: adaptedDesign.designVersion,
     designOverrides: post.designOverrides ?? undefined,
-    designContent: post.designContent ?? undefined,
+    designContent: adaptedDesign.designContent ?? post.designContent ?? undefined,
     primaryMediaId: post.primaryMediaId ?? undefined,
     secondaryMediaId: post.secondaryMediaId ?? undefined,
   };
@@ -265,36 +288,27 @@ function assertPostTemplateKey(templateKey: string): void {
   }
 }
 
-/** URL da miniatura com o salão em escopo (o rollout é por salão). */
-function scopedThumbnailUrl(url: string | null, barbershopId: string): string | null {
-  if (!url) return null;
-  return `${url}?barbershopId=${encodeURIComponent(barbershopId)}`;
-}
-
 type DesignSelection = { key: string; version: number };
 
 /**
- * Erro único de "gerador desligado" para o salão.
+ * Design público padrão do salão.
  *
- * O status é 404 (a rota inteira some do rollout — nunca 400/500) e o código
- * `DESIGN_V3_DISABLED` é estável: o frontend distingue "feature desligada" de
- * "post não encontrado" sem adivinhar pelo status.
+ * É a chave real usada para criar posts legados e para adaptar posts antigos
+ * ao editor novo. A seleção respeita segmento e restrição de publicidade;
+ * famílias `draft` nunca entram por este caminho.
  */
-function designFeatureDisabledError(): AppError {
-  return new AppError("Rota não encontrada", 404, undefined, "DESIGN_V3_DISABLED");
-}
-
-/**
- * Qualquer campo de design no payload exige a feature habilitada para o salão.
- *
- * Feature desligada responde 404 ("rota não encontrada"), igual ao catálogo e
- * à prévia: o frontend só entra em modo "design desligado" com 404 e nunca
- * trata o 404 como falha transitória.
- */
-function assertDesignEnabled(hasDesignPayload: boolean, barbershopId: string): void {
-  if (hasDesignPayload && !designV3Enabled(barbershopId)) {
-    throw designFeatureDisabledError();
-  }
+async function resolveDefaultDesignSelection(barbershopId: string): Promise<DesignSelection> {
+  const shop = await prisma.barbershop.findUnique({
+    where: { id: barbershopId },
+    select: { businessSegment: true },
+  });
+  if (!shop) throw new AppError("Barbearia não encontrada", 404);
+  const segment = shop.businessSegment as DesignSegment;
+  const design = defaultDesignForSegment(segment, {
+    advertisingRestricted: isAdvertisingRestricted(shop.businessSegment),
+  });
+  if (!design) throw new AppError("Nenhum design disponível para este salão", 400);
+  return { key: design.key, version: design.version };
 }
 
 /**
@@ -318,16 +332,6 @@ function resolveDesignSelection(
     );
   }
   return { key: design.key, version: design.version };
-}
-
-/** Estilo/conteúdo de design sempre precisam de uma chave efetiva. */
-function assertDesignPayloadHasKey(
-  hasDesignPayload: boolean,
-  hasDesignKey: boolean
-): void {
-  if (hasDesignPayload && !hasDesignKey) {
-    throw new AppError("designKey é obrigatório para usar dados de design", 400);
-  }
 }
 
 /**
@@ -365,142 +369,47 @@ async function assertDesignAllowedForShop(
 
 async function assertRequiredPostMedia(post: { barbershopId: string; templateKey: string; primaryMediaId: string | null; secondaryMediaId: string | null }) {
   const template = listPostTemplates().find(item => item.key === post.templateKey);
-  if (!template) throw new AppError("Modelo de post não encontrado", 400);
-  if (template.requiredMedia > 0 && !post.primaryMediaId) throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
-  if (template.requiredMedia > 1 && !post.secondaryMediaId) throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
+  // Um post antigo pode guardar uma chave que saiu do catálogo (por exemplo,
+  // `price-split`). Ele continua publicável/agendável e as mídias vinculadas
+  // continuam sendo validadas; a chave legada não pode publicar arte nova.
+  const requiredMedia = template?.requiredMedia ?? 0;
+  if (requiredMedia > 0 && !post.primaryMediaId) throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
+  if (requiredMedia > 1 && !post.secondaryMediaId) throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
   await Promise.all([
     loadMediaDataUrl(post.primaryMediaId, post.barbershopId),
     loadMediaDataUrl(post.secondaryMediaId, post.barbershopId),
   ]);
 }
 
-type PriceSplitInput = {
-  items: { name: string; price?: number | string | null }[];
-  businessName?: string;
-  whatsapp?: string | null;
-  instagram?: string | null;
-};
-
-/** Formato do post → tamanho do manifesto price-split (portrait = 4:5). */
-const PRICE_SPLIT_SIZE: Record<"square" | "portrait" | "story", PriceSplitSizeKey> = {
-  square: "square",
-  portrait: "feed-4x5",
-  story: "story",
-};
-
-/** Preço flexível do editor ("45", "45,90", 45) → número ou null. */
-function toPrice(value: number | string | null | undefined): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string") {
-    const parsed = Number(value.replace(",", ".").trim());
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-/** Normaliza a lista do editor: trim, preço numérico e descarta nome vazio. */
-function normalizePriceItems(items: PriceSplitInput["items"]): { name: string; price: number | null }[] {
-  return items
-    .map(item => ({ name: item.name.trim(), price: toPrice(item.price) }))
-    .filter(item => item.name);
-}
-
-/** Lê a lista price-split gravada em designOptions (edição de post existente). */
-function readPriceSplit(designOptions: unknown): PriceSplitInput | undefined {
-  if (typeof designOptions !== "object" || designOptions === null) return undefined;
-  const value = (designOptions as { priceSplit?: unknown }).priceSplit;
-  return value && typeof value === "object" ? (value as PriceSplitInput) : undefined;
-}
-
 /**
- * designOptions é o JSON único do post (foco/overlay + priceSplit). A lista
- * gravada só muda quando `priceSplit` vem no payload — trocar só o focal ou
- * uma foto não pode apagar os serviços já salvos.
+ * Atualiza `designOptions` sem apagar metadados legados já gravados.
+ *
+ * O objeto legado pode conter `priceSplit`; ele é preservado para leitura e
+ * rollback, mas não existe mais como entrada de criação/edição.
  */
 function mergeDesignOptions(
   current: unknown,
-  designOptions: { focalX?: number; focalY?: number; overlay?: number } | null | undefined,
-  priceSplit: PriceSplitInput | undefined
+  designOptions: { focalX?: number; focalY?: number; overlay?: number } | null | undefined
 ): Prisma.InputJsonValue | undefined {
-  const currentObject = typeof current === "object" && current !== null ? (current as Record<string, unknown>) : undefined;
-  const hasDesign = typeof designOptions === "object" && designOptions !== null;
-  if (priceSplit === undefined && !hasDesign && !currentObject) return undefined;
-  if (priceSplit === undefined && !hasDesign) return currentObject as Prisma.InputJsonValue | undefined;
-  const base: Record<string, unknown> = hasDesign
-    ? { ...(designOptions as Record<string, unknown>) }
-    : { ...(currentObject ?? {}) };
-  if (priceSplit !== undefined) base.priceSplit = priceSplit;
-  else if (currentObject?.priceSplit !== undefined && base.priceSplit === undefined) {
-    base.priceSplit = currentObject.priceSplit;
-  }
-  return base as Prisma.InputJsonValue;
+  const currentObject =
+    typeof current === "object" && current !== null && !Array.isArray(current)
+      ? (current as Record<string, unknown>)
+      : undefined;
+  const nextObject =
+    typeof designOptions === "object" && designOptions !== null
+      ? (designOptions as Record<string, unknown>)
+      : undefined;
+  if (!currentObject && !nextObject) return undefined;
+  return {
+    ...(currentObject ?? {}),
+    ...(nextObject ?? {}),
+  } as Prisma.InputJsonValue;
 }
 
-/** Tokens do motor de camadas a partir da mesma paleta do catálogo v2. */
-function priceSplitTokens(paletteKey?: string): PostTokens {
-  const palette = POST_PALETTES.find(item => item.key === (paletteKey ?? "brand")) ?? POST_PALETTES[0];
-  return resolveTokens({
-    bg: palette.background,
-    // painel = fundo: o fade da foto usa tokens.panel e precisa casar com o canvas.
-    panel: palette.background,
-    accent: palette.accent,
-    text: palette.foreground,
-    muted: palette.muted,
-  });
-}
-
-/**
- * Renderiza o modelo price-split pelo motor de camadas (pool v2) e devolve
- * data-URL — mesma saída do fluxo SVG, então persistPostImage/consumidores
- * não mudam. Vazio na prévia vira placeholder; em salvar, 400.
- */
-async function buildPriceSplitImage(
-  barbershopId: string,
-  opts: {
-    title?: string | null;
-    format?: "square" | "portrait" | "story";
-    paletteKey?: string;
-    designOptions?: { focalX?: number; focalY?: number } | undefined;
-    priceSplit?: PriceSplitInput;
-    primaryMediaId?: string | null;
-    allowEmptyPriceItems?: boolean;
-    renderPreview?: boolean;
-  },
-  ctx: Awaited<ReturnType<typeof loadPostContext>>,
-  primaryImageUrl: string | null,
-  logoDataUrl: string | null
-) {
-  const items = normalizePriceItems(opts.priceSplit?.items ?? []);
-  if (!items.length && !opts.allowEmptyPriceItems) {
-    throw new AppError("Adicione ao menos um serviço à lista de preços", 400);
-  }
-  const data: PriceSplitData = {
-    title: opts.title ?? undefined,
-    items: items.length ? items : [{ name: "Adicione seus serviços", price: null }],
-    businessName: opts.priceSplit?.businessName?.trim() || ctx.barbershop.name,
-    photoUrl: primaryImageUrl,
-    logoUrl: logoDataUrl,
-    whatsapp: opts.priceSplit?.whatsapp !== undefined ? opts.priceSplit.whatsapp : (ctx.barbershop.whatsapp || null),
-    instagram: opts.priceSplit?.instagram ?? null,
-    segment: ctx.barbershop.businessSegment,
-    focal:
-      opts.designOptions?.focalX !== undefined && opts.designOptions?.focalY !== undefined
-        ? { x: opts.designOptions.focalX / 100, y: opts.designOptions.focalY / 100 }
-        : undefined,
-  };
-  const size = PRICE_SPLIT_SIZE[opts.format ?? "portrait"];
-  const tokens = priceSplitTokens(opts.paletteKey);
-  const layers = priceSplitLayers(data, tokens, size);
-  const spec: RenderSpec = {
-    width: size === "story" ? 1080 : 1080,
-    height: size === "story" ? 1920 : size === "square" ? 1080 : 1350,
-    bg: tokens.bg,
-    layers,
-    // Saída decide sozinha (foto → JPEG q90; só tipografia → PNG).
-    ...(opts.renderPreview ? { preview: true } : {}),
-  };
-  const result = await renderPostSpec(spec);
-  return `data:${result.mimeType};base64,${result.buffer.toString("base64")}`;
+/** Normaliza texto do dono para o limite canônico do bloco Design v3. */
+function fitDesignText(value: string, maxLength: number): string | undefined {
+  const normalized = value.trim();
+  return normalized ? normalized.slice(0, maxLength) : undefined;
 }
 
 /**
@@ -516,17 +425,38 @@ function resolveOwnerDesignContent(args: {
   content?: DesignData;
   title?: string | null;
   ctaText?: string | null;
+  designOptions?: { focalX?: number; focalY?: number; overlay?: number } | null;
 }): DesignData | null {
   const source = args.content !== undefined ? args.content : (args.base ?? {});
   const merged: Record<string, unknown> = { ...source };
 
   if (args.title !== undefined && args.content?.headline === undefined) {
-    if (args.title === null) delete merged.headline;
-    else merged.headline = args.title;
+    if (args.title === null) {
+      delete merged.headline;
+    } else {
+      const headline = fitDesignText(args.title, 200);
+      if (headline) merged.headline = headline;
+      else delete merged.headline;
+    }
   }
   if (args.ctaText !== undefined && args.content?.cta === undefined) {
-    if (args.ctaText === null) delete merged.cta;
-    else merged.cta = args.ctaText;
+    if (args.ctaText === null) {
+      delete merged.cta;
+    } else {
+      const cta = fitDesignText(args.ctaText, 60);
+      if (cta) merged.cta = cta;
+      else delete merged.cta;
+    }
+  }
+  if (
+    args.content?.focal === undefined &&
+    typeof args.designOptions?.focalX === "number" &&
+    typeof args.designOptions?.focalY === "number"
+  ) {
+    merged.focal = {
+      x: args.designOptions.focalX / 100,
+      y: args.designOptions.focalY / 100,
+    };
   }
 
   const parsed = designDataSchema.parse(merged);
@@ -602,10 +532,6 @@ async function buildPostImage(
     designOptions?: { focalX?: number; focalY?: number; overlay?: number };
     primaryMediaId?: string | null;
     secondaryMediaId?: string | null;
-    /** Lista de preços do modelo price-split (contrato items[] ≤ 8). */
-    priceSplit?: PriceSplitInput;
-    /** Prévia aceita lista vazia (placeholder); salvar exige serviço. */
-    allowEmptyPriceItems?: boolean;
     /** Prévia em 540/q78 (jpeg) em vez da arte final. */
     renderPreview?: boolean;
   }
@@ -627,10 +553,6 @@ async function buildPostImage(
         })
       : Promise.resolve(null),
   ]);
-  // price-split: motor de camadas (pool v2), não o fluxo SVG legado.
-  if (templateKey === "price-split") {
-    return buildPriceSplitImage(barbershopId, { ...opts, format }, { barbershop, services, schedule }, primaryImageUrl, logoDataUrl);
-  }
   const template = listPostTemplates().find(item => item.key === templateKey) as { stockImageKey?: string } | undefined;
   const stockImageUrl = primaryImageUrl ? null : loadPostStockImage(template?.stockImageKey);
   const illustrativeBackground = Boolean(stockImageUrl && template?.stockImageKey?.startsWith("promo-"));
@@ -661,7 +583,7 @@ export class PostsController {
     assertSameBarbershop(request.user!, query.barbershopId);
     return reply.send({
       success: true,
-      data: { imageUrl: await buildPostImage(query.barbershopId, { ...query, allowEmptyPriceItems: true, renderPreview: true }) },
+      data: { imageUrl: await buildPostImage(query.barbershopId, { ...query, renderPreview: true }) },
     });
   }
   async templates(_request: FastifyRequest, reply: FastifyReply) {
@@ -673,13 +595,12 @@ export class PostsController {
   }
 
   /**
-   * Catálogo de designs do segmento do salão (Fase 2, POST_DESIGN_V3).
+   * Catálogo de designs do segmento do salão.
    * O segmento é lido NO SERVIDOR — o cliente não escolhe a lista. ETag
    * (hash do payload) permite 304 no revalidate do editor.
    */
   async designs(request: FastifyRequest, reply: FastifyReply) {
     const query = listDesignsQuerySchema.parse(request.query);
-    if (!designV3Enabled(query.barbershopId)) throw designFeatureDisabledError();
     assertSameBarbershop(request.user!, query.barbershopId);
 
     const shop = await prisma.barbershop.findUnique({
@@ -705,10 +626,7 @@ export class PostsController {
       commercialBlocks: commercialBlocksForDesign(design, advertisingRestricted),
       vocabulary: skin.vocabulary,
       heroIcon: skin.heroIcon,
-      thumbnailUrl: scopedThumbnailUrl(
-        designThumbnailUrl(design.key, design.version),
-        query.barbershopId,
-      ),
+      thumbnailUrl: designThumbnailUrl(design.key, design.version),
     }));
     const etag = `"${createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 32)}"`;
 
@@ -739,14 +657,11 @@ export class PostsController {
    * Miniatura estática imutável do catálogo. O nome do arquivo é o SHA-256
    * dos bytes; a rota valida o manifesto antes de tocar o disco.
    *
-   * A miniatura acompanha o rollout por salão: sem a feature habilitada para
-   * o salão informado (`?barbershopId=`), a rota responde 404 — o gerador
-   * inteiro fica invisível fora da allowlist.
+   * A URL é pública e não carrega o salão: o arquivo é o mesmo para todos.
+   * A proteção editorial continua no status `active` do design.
    */
   async designThumbnail(request: FastifyRequest, reply: FastifyReply) {
     const { file } = request.params as { file: string };
-    const query = request.query as { barbershopId?: string };
-    if (!designV3Enabled(query.barbershopId)) throw designFeatureDisabledError();
     const thumbnail = loadDesignThumbnail(file);
     if (!thumbnail) throw new AppError("Miniatura não encontrada", 404);
     // Miniatura acompanha o gate do catálogo: famílias em revisão (`draft`)
@@ -782,7 +697,6 @@ export class PostsController {
    */
   async designPreview(request: FastifyRequest, reply: FastifyReply) {
     const body = designPreviewBodySchema.parse(request.body);
-    if (!designV3Enabled(body.barbershopId)) throw designFeatureDisabledError();
     assertSameBarbershop(request.user!, body.barbershopId);
     const selection = resolveDesignSelection(body.designKey, body.designVersion);
     await assertDesignAllowedForShop(body.barbershopId, selection);
@@ -849,8 +763,6 @@ export class PostsController {
       primaryMediaId: query.primaryMediaId,
       secondaryMediaId: query.secondaryMediaId,
       designOptions: query.designOptions,
-      priceSplit: query.priceSplit,
-      allowEmptyPriceItems: true,
       renderPreview: true,
     });
     return reply.status(200).send({ success: true, data: { imageUrl } });
@@ -888,29 +800,24 @@ export class PostsController {
     const body = createPostSchema.parse(request.body);
 
     assertSameBarbershop(user, body.barbershopId);
-    assertPostTemplateKey(body.templateKey ?? "agenda-aberta");
-    const hasDesignPayload =
-      body.designKey !== undefined ||
-      body.designVersion !== undefined ||
-      body.designOverrides !== undefined ||
-      body.designContent !== undefined;
-    assertDesignEnabled(hasDesignPayload, body.barbershopId);
+    if (body.templateKey !== undefined) assertPostTemplateKey(body.templateKey);
+    if (body.designVersion !== undefined && body.designKey === undefined) {
+      throw new AppError("designKey é obrigatório para informar designVersion", 400);
+    }
+    // Todo post novo nasce no Design v3. Payload legado ainda é aceito como
+    // compatibilidade, mas usa a família pública padrão do segmento.
     const designSelection = body.designKey
       ? resolveDesignSelection(body.designKey, body.designVersion)
-      : null;
-    assertDesignPayloadHasKey(hasDesignPayload, designSelection !== null);
-    const designPolicy = designSelection
-      ? await assertDesignAllowedForShop(body.barbershopId, designSelection)
-      : null;
-    const resolvedDesignContent = designSelection
-      ? resolveOwnerDesignContent({
-          content: body.designContent,
-          title: body.title,
-          ctaText: body.ctaText,
-        })
-      : null;
+      : await resolveDefaultDesignSelection(body.barbershopId);
+    const designPolicy = await assertDesignAllowedForShop(body.barbershopId, designSelection);
+    const resolvedDesignContent = resolveOwnerDesignContent({
+      content: body.designContent,
+      title: body.title,
+      ctaText: body.ctaText,
+      designOptions: body.designOptions,
+    });
     const effectiveDesignContent = resolvedDesignContent
-      ? minimizeDesignData(resolvedDesignContent, designPolicy?.advertisingRestricted === true)
+      ? minimizeDesignData(resolvedDesignContent, designPolicy.advertisingRestricted)
       : null;
 
     assertOwnedPostVideo(body.videoUrl, body.barbershopId);
@@ -932,58 +839,38 @@ export class PostsController {
       primaryMediaId: body.primaryMediaId ?? null, secondaryMediaId: body.secondaryMediaId ?? null,
     });
 
-    // Arte: design v3 (flag ligada + designKey) usa o pipeline de design;
-    // senão, o caminho legado (template SVG / price-split / motor de camadas).
-    let art: PersistedPostImage;
-    const effectiveFormat = designSelection
-      ? (body.format ?? "portrait")
-      : (body.format ?? defaultPostFormat(body.templateKey ?? "agenda-aberta"));
-    if (designSelection) {
-      const ctx = await loadPostContext(body.barbershopId);
-      const [primaryImageUrl, logoDataUrl] = await Promise.all([
-        loadMediaDataUrl(body.primaryMediaId, body.barbershopId),
-        ctx.barbershop.logoUrl &&
-        !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
-          ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
-              barbershopId: body.barbershopId,
-              source: "barbershop-logo",
-            })
-          : Promise.resolve(null),
-      ]);
-      art = await persistPostImage(
+    // Arte: o Design v3 é o único caminho de persistência. O renderer SVG
+    // legado continua disponível apenas nas rotas de preview consumidas pelo
+    // frontend atual.
+    const effectiveFormat = body.format ?? "portrait";
+    const ctx = await loadPostContext(body.barbershopId);
+    const [primaryImageUrl, logoDataUrl] = await Promise.all([
+      loadMediaDataUrl(body.primaryMediaId, body.barbershopId),
+      ctx.barbershop.logoUrl &&
+      !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
+        ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
+            barbershopId: body.barbershopId,
+            source: "barbershop-logo",
+          })
+        : Promise.resolve(null),
+    ]);
+    const art = await persistPostImage(
+      body.barbershopId,
+      await buildDesignPostImage(
         body.barbershopId,
-        await buildDesignPostImage(
-          body.barbershopId,
-          {
-            designKey: designSelection.key,
-            designVersion: designSelection.version,
-            designOverrides: body.designOverrides,
-            format: effectiveFormat,
-            designContent: effectiveDesignContent,
-            primaryMediaId: body.primaryMediaId,
-          },
-          ctx,
-          primaryImageUrl,
-          logoDataUrl
-        )
-      );
-    } else {
-      art = await persistPostImage(
-        body.barbershopId,
-        await buildPostImage(body.barbershopId, {
-          title: body.title,
-          ctaText: body.ctaText,
-          postMode: body.postMode,
-          templateKey: body.templateKey ?? "agenda-aberta",
-          format: body.format,
-          paletteKey: body.paletteKey ?? "brand",
-          designOptions: body.designOptions ?? undefined,
+        {
+          designKey: designSelection.key,
+          designVersion: designSelection.version,
+          designOverrides: body.designOverrides,
+          format: effectiveFormat,
+          designContent: effectiveDesignContent,
           primaryMediaId: body.primaryMediaId,
-          secondaryMediaId: body.secondaryMediaId,
-          priceSplit: body.priceSplit,
-        })
-      );
-    }
+        },
+        ctx,
+        primaryImageUrl,
+        logoDataUrl
+      )
+    );
 
     let post;
     try {
@@ -992,31 +879,23 @@ export class PostsController {
           barbershopId: body.barbershopId,
           authorId: user.id,
           type: FEED_TYPE_MAP[body.type],
-          title: designSelection
-            ? body.title ?? null
-            : body.title ?? "Vem pra cá hoje!",
+          title: body.title ?? "Vem pra cá hoje!",
           content: body.content,
           imageUrl: art.imageUrl,
           imageAssetName: art.imageAssetName,
           videoUrl: body.videoUrl ?? null,
           status,
           postMode: POST_MODE_MAP[body.postMode],
-          ctaText: designSelection
-            ? body.ctaText ?? null
-            : body.ctaText ?? defaultCtaText(body.postMode),
+          ctaText: body.ctaText ?? defaultCtaText(body.postMode),
           templateKey: body.templateKey ?? "agenda-aberta",
           format: effectiveFormat.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
           paletteKey: body.paletteKey ?? "brand",
-          designOptions: mergeDesignOptions(undefined, body.designOptions, body.priceSplit),
-          // Design v3 (flag POST_DESIGN_V3): versão imutável + overrides do dono.
-          ...(designSelection
-            ? {
-                designKey: designSelection.key,
-                designVersion: designSelection.version,
-                designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-                designContent: (effectiveDesignContent ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-              }
-            : {}),
+          designOptions: mergeDesignOptions(undefined, body.designOptions),
+          // Design v3: versão imutável + overrides e conteúdo do dono.
+          designKey: designSelection.key,
+          designVersion: designSelection.version,
+          designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+          designContent: (effectiveDesignContent ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           primaryMediaId: body.primaryMediaId ?? null,
           secondaryMediaId: body.secondaryMediaId ?? null,
           scheduledFor: parsedScheduledFor,
@@ -1064,32 +943,37 @@ export class PostsController {
         primaryMediaId: true,
         secondaryMediaId: true,
         imageAssetName: true,
+        barbershop: {
+          select: {
+            businessSegment: true,
+            name: true,
+            whatsapp: true,
+          },
+        },
       },
     });
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     assertSameBarbershop(user, existing.barbershopId);
-    assertPostTemplateKey(body.templateKey ?? existing.templateKey);
-    const hasDesignPayload =
-      body.designKey !== undefined ||
-      body.designVersion !== undefined ||
-      body.designOverrides !== undefined ||
-      body.designContent !== undefined;
-    assertDesignEnabled(hasDesignPayload, existing.barbershopId);
+    // Uma chave legada já persistida pode continuar sendo enviada pelo
+    // frontend antigo. Ela não vira uma entrada nova: apenas posts antigos
+    // podem preservá-la enquanto são migrados para o Design v3.
+    if (
+      body.templateKey !== undefined &&
+      body.templateKey !== existing.templateKey
+    ) {
+      assertPostTemplateKey(body.templateKey);
+    }
+    if (
+      body.designVersion !== undefined &&
+      body.designKey === undefined &&
+      !existing.designKey
+    ) {
+      throw new AppError("designKey é obrigatório para informar designVersion", 400);
+    }
     const effectiveDesignKey = body.designKey ?? existing.designKey ?? undefined;
-    assertDesignPayloadHasKey(hasDesignPayload, effectiveDesignKey !== undefined);
     const designKeyChanged =
       body.designKey !== undefined && body.designKey !== existing.designKey;
-    const designSelection = effectiveDesignKey
-      ? resolveDesignSelection(
-          effectiveDesignKey,
-          body.designVersion,
-          designKeyChanged ? null : existing.designVersion
-        )
-      : null;
-    const designPolicy = designSelection
-      ? await assertDesignAllowedForShop(existing.barbershopId, designSelection)
-      : null;
     const visualChanged =
       body.title !== undefined ||
       body.ctaText !== undefined ||
@@ -1097,20 +981,80 @@ export class PostsController {
       body.format !== undefined ||
       body.paletteKey !== undefined ||
       body.designOptions !== undefined ||
-      body.priceSplit !== undefined ||
       body.designKey !== undefined ||
       body.designVersion !== undefined ||
       body.designOverrides !== undefined ||
       body.designContent !== undefined ||
       body.primaryMediaId !== undefined ||
       body.secondaryMediaId !== undefined;
+    const storedDesignIdentity = existing.designKey
+      ? findDesignIdentity(existing.designKey, existing.designVersion ?? undefined)
+      : undefined;
+    const storedDesignUnavailable = Boolean(existing.designKey) && !storedDesignIdentity;
+    const explicitlySelectedDesign =
+      body.designKey !== undefined || body.designVersion !== undefined;
+
+    // Uma alteração visual de post legado migra a arte para o Design v3. Uma
+    // edição apenas textual preserva a arte já materializada.
+    //
+    // Se a identidade salva não existe mais no catálogo, o update visual cai
+    // para uma família active do segmento. Uma escolha explícita do cliente,
+    // uma família draft ou uma família fora do segmento continuam estritas e
+    // retornam HTTP 400 — o fallback serve apenas para posts antigos cuja
+    // designKey foi removida pelo próprio catálogo.
+    let designSelection: DesignSelection | null;
+    if (explicitlySelectedDesign) {
+      designSelection = effectiveDesignKey
+        ? resolveDesignSelection(
+            effectiveDesignKey,
+            body.designVersion,
+            designKeyChanged ? null : existing.designVersion
+          )
+        : null;
+    } else if (storedDesignUnavailable) {
+      designSelection = visualChanged
+        ? await resolveDefaultDesignSelection(existing.barbershopId)
+        : null;
+    } else if (effectiveDesignKey) {
+      designSelection = resolveDesignSelection(
+        effectiveDesignKey,
+        body.designVersion,
+        designKeyChanged ? null : existing.designVersion
+      );
+    } else {
+      designSelection = visualChanged
+        ? await resolveDefaultDesignSelection(existing.barbershopId)
+        : null;
+    }
+    const designPolicy = designSelection
+      ? await assertDesignAllowedForShop(existing.barbershopId, designSelection)
+      : null;
+    const designIdentityChanged =
+      designSelection !== null &&
+      (designSelection.key !== existing.designKey ||
+        designSelection.version !== existing.designVersion);
     const parsedExistingContent = designDataSchema.safeParse(existing.designContent);
+    // Conteúdo Design v3 válido tem precedência. Quando a identidade salva
+    // saiu do catálogo, os campos legados preenchem as lacunas para que o
+    // editor novo ainda consiga abrir o post.
+    const legacyBaseContent = storedDesignIdentity
+      ? parsedExistingContent.success
+        ? parsedExistingContent.data
+        : null
+      : normalizeLegacyDesignContent({
+          title: existing.title,
+          ctaText: existing.ctaText,
+          designOptions: existing.designOptions,
+          designContent: existing.designContent,
+          barbershop: existing.barbershop,
+        });
     const resolvedDesignContent = designSelection
       ? resolveOwnerDesignContent({
-          base: parsedExistingContent.success ? parsedExistingContent.data : null,
+          base: legacyBaseContent,
           content: body.designContent,
           title: body.title,
           ctaText: body.ctaText,
+          designOptions: body.designOptions,
         })
       : null;
     const effectiveDesignContent = resolvedDesignContent
@@ -1126,7 +1070,7 @@ export class PostsController {
       (body.designContent !== undefined ||
         body.title !== undefined ||
         body.ctaText !== undefined ||
-        (visualChanged && parsedExistingContent.success));
+        (visualChanged && legacyBaseContent !== null));
 
     assertOwnedPostVideo(body.videoUrl, existing.barbershopId);
 
@@ -1136,12 +1080,6 @@ export class PostsController {
       secondaryMediaId: body.secondaryMediaId !== undefined ? body.secondaryMediaId : existing.secondaryMediaId,
     });
 
-    // Um post já nascido no gerador não pode voltar ao pipeline legado por
-    // acidente. Edições apenas textuais continuam possíveis com a flag off.
-    if (effectiveDesignKey && visualChanged && !designV3Enabled(existing.barbershopId)) {
-      throw designFeatureDisabledError();
-    }
-
     let art: PersistedPostImage | undefined;
     if (visualChanged) {
       const formatEnumToInput: Record<"SQUARE" | "PORTRAIT" | "STORY", "square" | "portrait" | "story"> = {
@@ -1149,75 +1087,44 @@ export class PostsController {
         PORTRAIT: "portrait",
         STORY: "story",
       };
-      const modeEnumToInput: Record<"QUEUE" | "APPOINTMENTS" | "BOTH", "queue" | "appointments" | "both"> = {
-        QUEUE: "queue",
-        APPOINTMENTS: "appointments",
-        BOTH: "both",
-      };
       const effectiveFormat =
         body.format ?? formatEnumToInput[(existing.format ?? "SQUARE") as "SQUARE" | "PORTRAIT" | "STORY"];
-      // Post já é de design v3 (ou está trocando para) → pipeline de design.
-      if (designSelection) {
-        const ctx = await loadPostContext(existing.barbershopId);
-        const [primaryImageUrl, logoDataUrl] = await Promise.all([
-          loadMediaDataUrl(
-            body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
-            existing.barbershopId
-          ),
-          ctx.barbershop.logoUrl &&
-        !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
-          ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
-              barbershopId: existing.barbershopId,
-              source: "barbershop-logo",
-            })
-          : Promise.resolve(null),
-        ]);
-        art = await persistPostImage(
-          existing.barbershopId,
-          await buildDesignPostImage(
-            existing.barbershopId,
-            {
-              designKey: designSelection.key,
-              designVersion: designSelection.version,
-              designOverrides:
-                body.designOverrides !== undefined ? body.designOverrides : existing.designOverrides ?? undefined,
-              format: effectiveFormat,
-              designContent: effectiveDesignContent,
-              primaryMediaId:
-                body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
-            },
-            ctx,
-            primaryImageUrl,
-            logoDataUrl
-          )
-        );
-      } else {
+      if (!designSelection) {
+        throw new AppError("Não foi possível resolver o design do post", 400);
+      }
+      const ctx = await loadPostContext(existing.barbershopId);
+      const [primaryImageUrl, logoDataUrl] = await Promise.all([
+        loadMediaDataUrl(
+          body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
+          existing.barbershopId
+        ),
+        ctx.barbershop.logoUrl &&
+      !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
+        ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
+            barbershopId: existing.barbershopId,
+            source: "barbershop-logo",
+          })
+        : Promise.resolve(null),
+      ]);
       art = await persistPostImage(
         existing.barbershopId,
-        await buildPostImage(existing.barbershopId, {
-        title: body.title !== undefined ? body.title : existing.title,
-        ctaText: body.ctaText !== undefined ? body.ctaText : existing.ctaText,
-        postMode: body.postMode ?? modeEnumToInput[existing.postMode as "QUEUE" | "APPOINTMENTS" | "BOTH"],
-        templateKey: body.templateKey ?? existing.templateKey,
-        format:
-          body.format ?? formatEnumToInput[(existing.format ?? "SQUARE") as "SQUARE" | "PORTRAIT" | "STORY"],
-        paletteKey: body.paletteKey ?? existing.paletteKey,
-        designOptions:
-          body.designOptions !== undefined
-            ? body.designOptions ?? undefined
-            : (existing.designOptions as { focalX?: number; focalY?: number; overlay?: number } | undefined) ?? undefined,
-        priceSplit: body.priceSplit ?? readPriceSplit(existing.designOptions),
-        primaryMediaId:
-          body.primaryMediaId !== undefined
-            ? body.primaryMediaId
-            : existing.primaryMediaId,
-        secondaryMediaId:
-          body.secondaryMediaId !== undefined
-            ? body.secondaryMediaId
-            : existing.secondaryMediaId,
-        })
+        await buildDesignPostImage(
+          existing.barbershopId,
+          {
+            designKey: designSelection.key,
+            designVersion: designSelection.version,
+            designOverrides:
+              body.designOverrides !== undefined ? body.designOverrides : existing.designOverrides ?? undefined,
+            format: effectiveFormat,
+            designContent: effectiveDesignContent,
+            primaryMediaId:
+              body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
+          },
+          ctx,
+          primaryImageUrl,
+          logoDataUrl
+        )
       );
-      }
     }
 
     let post;
@@ -1233,10 +1140,10 @@ export class PostsController {
           ...(body.templateKey && { templateKey: body.templateKey }),
           ...(body.format && { format: body.format.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY" }),
           ...(body.paletteKey && { paletteKey: body.paletteKey }),
-          ...((body.designOptions !== undefined || body.priceSplit !== undefined) && {
-            designOptions: mergeDesignOptions(existing.designOptions, body.designOptions, body.priceSplit),
+          ...(body.designOptions !== undefined && {
+            designOptions: mergeDesignOptions(existing.designOptions, body.designOptions),
           }),
-          ...(designSelection && (body.designKey !== undefined || body.designVersion !== undefined)
+          ...(designSelection && (!existing.designKey || body.designKey !== undefined || body.designVersion !== undefined || designIdentityChanged)
             ? {
                 designKey: designSelection.key,
                 designVersion: designSelection.version,

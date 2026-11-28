@@ -1,48 +1,15 @@
-import { PRICE_SPLIT_MANIFEST } from "../templates/price-split/manifest";
-
 export const TEMPLATE_VERSION = 2;
 
 /**
- * Rollout do modelo "Tabela de valores · Foto + painel" (price-split).
- * Flag lida em runtime (mesmo padrão das flags de ambiente do serviço): sem `1`
- * o catálogo volta ao v2 legado e o modelo nem aparece no editor.
- */
-export function priceSplitEnabled(): boolean {
-  return process.env.POST_PRICE_SPLIT === "1";
-}
-
-/**
- * Rollout do gerador de posts por design (Fase 2, `POST_DESIGN_V3`).
- *
- * A flag global é obrigatória:
- * - global off: nenhuma rota/operação de design é liberada;
- * - global on sem allowlist: liberada para todos os salões;
- * - global on com allowlist: liberada somente para os IDs de
- *   `POST_DESIGN_V3_BARBERSHOP_IDS` (separados por vírgula).
- */
-export function designV3Enabled(barbershopId?: string): boolean {
-  if (process.env.POST_DESIGN_V3 !== "1") return false;
-
-  const allowlist = (process.env.POST_DESIGN_V3_BARBERSHOP_IDS ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-  if (!allowlist.length) return true;
-  return barbershopId !== undefined && allowlist.includes(barbershopId);
-}
-
-/**
- * Formato padrão de um post — fonte única (espelho do editor no frontend,
- * que lê `defaultFormat` do catálogo em `GET /api/posts/templates`).
- * `price-split` nasce em 4:5 (portrait) para prévia e arte final saírem no
- * mesmo formato; os demais modelos seguem 1:1. Um `format` explícito vence.
+ * Formato padrão de um post legado — fonte única (espelho do editor no
+ * frontend, que lê `defaultFormat` do catálogo em
+ * `GET /api/posts/templates`). Os modelos ainda publicados usam 1:1; um
+ * `format` explícito sempre vence.
  */
 export function defaultPostFormat(
-  templateKey: string | undefined,
+  _templateKey: string | undefined,
 ): "square" | "portrait" | "story" {
-  return templateKey === PRICE_SPLIT_MANIFEST.key
-    ? PRICE_SPLIT_MANIFEST.defaultFormat
-    : "square";
+  return "square";
 }
 
 export type PostTemplateGroup = "agenda" | "ofertas" | "resultados" | "equipe" | "depoimentos" | "editorial";
@@ -121,7 +88,7 @@ export const POST_TEMPLATES: PostTemplate[] = [
 ];
 
 export function listPostTemplates() {
-  const list = POST_TEMPLATES.map(({ key, name, description, requiredMedia, group, photoMode, stockImageKey }) => ({
+  return POST_TEMPLATES.map(({ key, name, description, requiredMedia, group, photoMode, stockImageKey }) => ({
     key,
     name,
     description,
@@ -134,24 +101,4 @@ export function listPostTemplates() {
     previewUrl: `/api/posts/templates/${key}/preview`,
     templateVersion: TEMPLATE_VERSION,
   }));
-  if (priceSplitEnabled()) list.push(priceSplitTemplate());
-  return list;
-}
-
-/** Entrada do catálogo v2 derivada do manifesto (fonte única dos campos). */
-function priceSplitTemplate() {
-  const key = PRICE_SPLIT_MANIFEST.key;
-  return {
-    key,
-    name: PRICE_SPLIT_MANIFEST.name,
-    description: PRICE_SPLIT_MANIFEST.description,
-    /** Lista de preços dispensa foto obrigatória (stock do segmento na falta). */
-    requiredMedia: 0 as const,
-    group: "ofertas" as const,
-    photoMode: PRICE_SPLIT_MANIFEST.photoMode,
-    formats: ["square", "portrait", "story"],
-    defaultFormat: PRICE_SPLIT_MANIFEST.defaultFormat,
-    previewUrl: `/api/posts/templates/${key}/preview`,
-    templateVersion: TEMPLATE_VERSION,
-  };
 }

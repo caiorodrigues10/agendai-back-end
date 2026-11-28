@@ -1,14 +1,14 @@
 import cron from "node-cron";
 import { prisma } from "@/libs/prismaClient";
 import {
-  buildPostSvg,
-  pngToDataUrl,
-  renderPostSvgToPng,
-} from "@/modules/posts/services/postImageService";
-import {
   persistPostImage,
   deletePostImage,
 } from "@/modules/posts/services/postImageStorageService";
+import { defaultDesignForSegment } from "@/modules/posts/templates/_design/catalog";
+import { minimizeDesignData } from "@/modules/posts/templates/_design/contentPolicy";
+import { renderDesign } from "@/modules/posts/templates/_design/renderDesign";
+import type { DesignSegment } from "@/modules/posts/templates/_design/spec";
+import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { withCronLock, spMinuteKey, type CronLockContext } from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
@@ -114,6 +114,8 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
       id: true,
       name: true,
       logoUrl: true,
+      whatsapp: true,
+      businessSegment: true,
       autoPostLastDate: true,
     },
   });
@@ -155,22 +157,37 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
 
       const title = `Abrimos às ${schedule.openTime}! Vem pra cá!`;
       const ctaText = "Entrar na fila";
-      const svg = buildPostSvg({
-        shopName: shop.name,
-        logoUrl: shop.logoUrl,
-        services,
-        todaySchedule: {
-          isOpen: true,
-          openTime: schedule.openTime,
-          closeTime: schedule.closeTime,
+      const segment = shop.businessSegment as DesignSegment;
+      const advertisingRestricted = isAdvertisingRestricted(shop.businessSegment);
+      const design = defaultDesignForSegment(segment, { advertisingRestricted });
+      if (!design) {
+        throw new Error(`Nenhum design Design v3 disponível para o segmento ${shop.businessSegment}`);
+      }
+      const designContent = minimizeDesignData(
+        {
+          businessName: shop.name,
+          headline: title,
+          cta: ctaText,
+          whatsapp: shop.whatsapp || null,
+          logoUrl: shop.logoUrl || null,
+          services: services.map((service) => ({
+            name: service.name,
+            price: service.price,
+          })),
         },
-        postMode: "both",
-        ctaText,
-        title,
+        advertisingRestricted,
+      );
+      const { result } = await renderDesign({
+        designKey: design.key,
+        designVersion: design.version,
+        segment,
+        data: designContent,
+        format: "portrait",
+        advertisingRestricted,
       });
       const art = await persistPostImage(
         shop.id,
-        pngToDataUrl(await renderPostSvgToPng(svg)),
+        `data:${result.mimeType};base64,${result.buffer.toString("base64")}`,
       );
 
       let createdPost;
@@ -187,6 +204,12 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
             status: "PUBLISHED",
             postMode: "BOTH",
             ctaText,
+            templateKey: "agenda-aberta",
+            format: "PORTRAIT",
+            paletteKey: "brand",
+            designKey: design.key,
+            designVersion: design.version,
+            designContent,
             publishedAt: new Date(),
           },
         });

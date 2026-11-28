@@ -1,7 +1,11 @@
 # Checklist de deploy — compartilhamento `/s/salon/:id` + grade 4:5
 
-> **Status: RASCUNHO para revisão — nenhum passo de deploy deste checklist foi executado.**
-> Escopo: back `#6` (`feat/post-format-portrait-default`) e `#7` (`feat/share-salon-meta`);
+> **Status: RASCUNHO histórico para revisão — nenhum passo de deploy deste checklist foi executado.**
+> **Nota de estado (2026-11-27):** o rollout `price-split` e o gate por
+> allowlist do Design v3 foram encerrados no backend. O modelo especial não
+> faz mais parte do catálogo e o Design v3 está sempre disponível; as linhas
+> históricas de PR abaixo não descrevem o contrato vigente.
+> Escopo original: back `#6` (`feat/post-format-portrait-default`) e `#7` (`feat/share-salon-meta`);
 > front `#2` (`feat/post-grid-4x5-og-cap`) e `#3` (`feat/share-url-salon-route`);
 > ativação do rewrite `/s/*` no host do front; e PR1 de tráfego do backend (§9).
 > Documentos relacionados: [RELEASE_PLAN.md](RELEASE_PLAN.md) (processo de merge/segredos),

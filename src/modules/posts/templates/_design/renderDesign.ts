@@ -1,5 +1,5 @@
 /**
- * buildDesignSpec — entrada única do motor p/ designs v3 (POST_DESIGN_V3).
+ * buildDesignSpec — entrada única do motor para o Design v3.
  *
  * Pipeline em 2 passos (medição → render):
  *  1. `resolveDesign` puro com scrim padrão → devolve `meta.photo` +
@@ -209,7 +209,7 @@ export async function buildDesignSpecFromDesign(
   return { spec, warnings: resolved.warnings, suggestions: resolved.meta.suggestions };
 }
 
-/** Resolve + render via pool worker (mesmo caminho do price-split). */
+/** Resolve + render via pool worker. */
 export async function renderDesign(
   input: DesignRenderInput
 ): Promise<DesignRenderOutput & { result: PostSpecResult }> {

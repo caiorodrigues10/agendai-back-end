@@ -1,6 +1,11 @@
 /// <reference types="vitest/globals" />
 
-import { parseEnv } from "./env";
+import {
+  parseEnv,
+  parsePostAiEnv,
+  parsePostRenderEnv,
+  parseStorageEnv,
+} from "./env";
 
 describe("parseEnv", () => {
   it("aplica defaults quando as variáveis estão ausentes", () => {
@@ -122,5 +127,65 @@ describe("parseEnv", () => {
 
   it("agrupa múltiplos erros em uma única mensagem", () => {
     expect(() => parseEnv({ PORT: "0", DB_POOL_MAX: "0" })).toThrow(/PORT[\s\S]*DB_POOL_MAX/);
+  });
+
+  it("valida a configuração do pool de render", () => {
+    const defaults = parsePostRenderEnv({});
+    expect(defaults.POST_RENDER_WORKERS).toBeGreaterThanOrEqual(1);
+    expect(defaults.POST_RENDER_TIMEOUT_MS).toBe(15_000);
+    expect(defaults.POST_RENDER_WARM).toBe(true);
+
+    expect(
+      parsePostRenderEnv({
+        POST_RENDER_WORKERS: "8",
+        POST_RENDER_TIMEOUT_MS: "30000",
+        POST_RENDER_WARM: "0",
+      }),
+    ).toMatchObject({
+      POST_RENDER_WORKERS: 8,
+      POST_RENDER_TIMEOUT_MS: 30_000,
+      POST_RENDER_WARM: false,
+    });
+    expect(() => parsePostRenderEnv({ POST_RENDER_WORKERS: "0" })).toThrow(
+      /POST_RENDER_WORKERS/,
+    );
+    expect(() => parsePostRenderEnv({ POST_RENDER_TIMEOUT_MS: "999" })).toThrow(
+      /POST_RENDER_TIMEOUT_MS/,
+    );
+    expect(() => parsePostRenderEnv({ POST_RENDER_WARM: "true" })).toThrow(
+      /POST_RENDER_WARM/,
+    );
+  });
+
+  it("trata credenciais de storage ausentes ou vazias como opcionais", () => {
+    const defaults = parseStorageEnv({});
+    expect(defaults.CLOUDINARY_CLOUD_NAME).toBeUndefined();
+    expect(defaults.GCS_BUCKET_NAME).toBeUndefined();
+    expect(
+      parseStorageEnv({
+        CLOUDINARY_CLOUD_NAME: "cloud",
+        GCS_BUCKET_NAME: "bucket",
+        GCS_CREDENTIALS_JSON: "credential-json",
+      }),
+    ).toMatchObject({
+      CLOUDINARY_CLOUD_NAME: "cloud",
+      GCS_BUCKET_NAME: "bucket",
+      GCS_CREDENTIALS_JSON: "credential-json",
+    });
+  });
+
+  it("valida a ordem e o modelo dos providers de IA", () => {
+    const defaults = parsePostAiEnv({});
+    expect(defaults.GEMINI_MODEL).toBe("gemini-2.0-flash");
+    expect(defaults.AI_PROVIDER_ORDER).toBeUndefined();
+    expect(
+      parsePostAiEnv({
+        AI_PROVIDER_ORDER: "gemini,openai",
+        GEMINI_MODEL: "gemini-custom",
+      }),
+    ).toMatchObject({
+      AI_PROVIDER_ORDER: "gemini,openai",
+      GEMINI_MODEL: "gemini-custom",
+    });
   });
 });

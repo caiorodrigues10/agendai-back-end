@@ -2,9 +2,11 @@
 
 > **Fases 0, 1 e 2 concluídas no backend; Fase 3 entregue no frontend e no
 > hardening do backend** (integração do editor, minimização de conteúdo
-> restrito, proteção SSRF/preview e rollout por salão). Este documento descreve
-> o contrato atual, o catálogo aditivo de 322 designs, o gate de publicidade,
-> a persistência, os assets estáticos e o QA automatizado.
+> restrito e proteção SSRF/preview). Em 2026-11-27 o Design v3 foi ativado
+> permanentemente no backend: não há flag global, allowlist de salão nem
+> estado "feature desligada". Este documento descreve o contrato atual, o
+> catálogo aditivo de 322 designs, o gate de publicidade, a persistência, os
+> assets estáticos e o QA automatizado.
 
 ## 1. Objetivo e estado atual
 
@@ -27,7 +29,9 @@ entrega:
   completa continua pendente.
 
 O catálogo atual tem **230 `active` e 92 `draft`**. As 92 entradas novas não
-são públicas até a aprovação humana. O gate comercial é aplicado no servidor:
+são públicas até a aprovação humana. O Design v3 está disponível para todos os
+salões: criação e edição visual usam o motor v3, e a miniatura continua
+protegida pelo status `active`. O gate comercial é aplicado no servidor:
 `LAW_FIRM` é o único segmento com `advertisingRestricted: true` e recebe
 somente as **8 famílias informativas legadas** no catálogo público; suas 2
 famílias comerciais legadas e `ticket-servicos` continuam no arquivo
@@ -397,63 +401,82 @@ negativos e colisão com o nome do negócio.
 
 ## 10. API
 
-A feature continua atrás da flag `POST_DESIGN_V3` (`.env.example` documenta
-`0` como off). Com a global em `1`, `POST_DESIGN_V3_BARBERSHOP_IDS`
-opcional restringe o rollout a uma allowlist de salões (vazia = todos). As
-rotas usam os middlewares existentes de autenticação, permissão, assinatura e
-RLS.
+O Design v3 está **sempre disponível**. Não existe flag global, allowlist de
+salão, estado desligado ou erro específico de rollout. As rotas usam os
+middlewares existentes de autenticação, permissão, assinatura e RLS.
 
 | Rota | Contrato |
 |---|---|
 | `GET /posts/designs?barbershopId=` | Segmento lido no servidor; lista designs `active` permitidos para o segmento; ETag SHA-256, `Cache-Control: private, no-cache` e suporte a `If-None-Match`/304 |
-| `GET /posts/design-thumbnails/:file` | Miniatura estática pública, JPEG, ETag do hash, 304 condicional e `Cache-Control: public, max-age=31536000, immutable` |
+| `GET /posts/design-thumbnails/:file` | Miniatura estática pública, sem `?barbershopId=`, JPEG, ETag do hash, 304 condicional e `Cache-Control: public, max-age=31536000, immutable`; somente designs `active` |
 | `POST /posts/designs/preview` | Body `.strict()` com `barbershopId`, `designKey`, `designVersion?`, `format?`, `overrides?` e `data?`; JPEG de 540 px, warnings e suggestions |
-| `POST /posts` | Aceita `designKey?`, `designVersion?`, `designOverrides?` e `designContent?`; valida segmento, status e gate antes do render |
-| `PATCH /posts/:id` | Atualiza os campos enviados de design; sem campo de design não toca nas colunas |
+| `POST /posts` | Toda arte nova é persistida pelo Design v3; `designKey?` ausente usa a família `active` padrão do segmento; campos legados de compatibilidade ainda podem ser enviados, mas não escolhem o motor |
+| `PATCH /posts/:id` | Alteração visual usa o design salvo ou, em post legado, a família `active` padrão; sem alteração visual não toca nas colunas de design |
 
-As três rotas novas de design estão registradas no OpenAPI e no golden
+As rotas de design estão registradas no OpenAPI e no golden
 `src/tests/contract/openapi.golden.json`. A validação Zod continua sendo a
 fonte de erro 400 da aplicação; o schema Fastify documenta o mesmo contrato.
 
-`POST /posts` e `PATCH /posts/:id` também aceitam `priceSplit.items[].price`
-como número (0–1.000.000), string (≤16 caracteres) ou `null` ("sob consulta").
-No schema JSON o `null` é ramo com `nullable` ao lado de `type` dentro do
-`anyOf`: um `{ type: "null" }` separado nunca era alcançado e o `coerceTypes`
-do AJV convertia `null` em `0`. A cobertura HTTP persiste `price: null` em
-`designOptions.priceSplit` (nunca `0`).
+O contrato especial `priceSplit` não é mais aceito em create, update ou
+prévia. As rotas rejeitam o campo com **400** antes que o AJV possa descartá-lo
+em silêncio, tanto no topo do payload quanto dentro de `designOptions`. Dados
+já gravados em `designOptions.priceSplit` permanecem nas linhas antigas para
+leitura e rollback; a visão Design v3 converte `items[]` em
+`designContent.services[]` e nunca executa um backfill destrutivo.
 
-### Contrato de "feature desligada" (404)
+### Compatibilidade e migração de posts antigos
 
-Fora do rollout — `POST_DESIGN_V3=0`, ou allowlist preenchida com o salão
-fora — **todas** as rotas de design respondem **404** com
-`{ success: false, message: "Rota não encontrada", code: "DESIGN_V3_DISABLED" }`:
+Não existe mais um contrato "feature desligada". O comportamento atual é:
 
-| Rota | Comportamento off |
+| Situação | Comportamento |
 |---|---|
-| `GET /posts/designs` | 404 |
-| `GET /posts/design-thumbnails/:file` | 404 (aceita `?barbershopId=`; a URL emitida no catálogo traz o salão em escopo) |
-| `POST /posts/designs/preview` | 404 |
-| `POST /posts` com campos de design | 404 |
-| `PATCH /posts/:id` com campos de design | 404 |
+| `GET /posts/designs` | 200 para qualquer salão autenticado; 304 quando o ETag não mudou |
+| `GET /posts/design-thumbnails/:file` | 200 somente para arquivo de design `active`; 404 para hash desconhecido ou draft |
+| `POST /posts/designs/preview` | 200 com design `active` permitido para o segmento |
+| `POST /posts` | 201; a arte nova é sempre Design v3 |
+| `PATCH /posts/:id` | 200; edição visual de post legado migra a arte para Design v3 |
 
-Nunca 400/500: o gerador é invisível fora do rollout. O frontend só entra em
-modo "design desligado" com 404 e trata 5xx/rede como transitório (retry
-mantendo o rascunho). O código `DESIGN_V3_DISABLED` distingue "gerador
-desligado" de "recurso inexistente" (ex.: post apagado no update). Com a
-allowlist vazia, `POST_DESIGN_V3=1` libera todos os salões (regra global do
-gate). A matriz é coberta por `postsDesignV3.spec.ts` (controller) e
-`postsDesignV3.routes.spec.ts` (HTTP real com as rotas registradas).
+Ao listar um post sem `designKey`, o backend devolve uma visão sintética com
+uma família `active` válida do segmento do salão e `designContent` normalizado
+a partir de `title`, `ctaText`, foco e `designOptions.priceSplit`. A adaptação
+é somente de leitura. Quando o dono salva pelo editor novo, chave, versão e
+conteúdo são persistidos pelo caminho normal do Design v3.
 
-A logo do salão fora da allowlist ou falha de carga **nunca derruba o post**:
-o render degrada para o monograma e um `logger.warn` estruturado registra
-apenas `barbershopId`, `source`, `host` e `reason` — nunca a URL completa.
+Uma chave legada removida, como `price-split`, pode ser repetida no update
+apenas quando já é a chave persistida daquele post; ela não cria uma nova
+entrada nem pode ser usada em create. Os demais campos legados
+(`templateKey`, `format`, `paletteKey`, `designOptions`) continuam aceitos
+temporariamente porque o frontend real ainda possui ramos de compatibilidade.
+As colunas antigas são preservadas; somente a arte persistida passa a ser
+Design v3.
 
-`designOverrides` e `designContent` exigem uma chave efetiva: create sem
-`designKey` e update de post legado sem design salvo são recusados com 400. No
-update, chave/versão são resolvidas uma única vez e a mesma versão é usada no
-render e na persistência. Editar a mesma chave preserva a versão salva (R2);
-trocar de chave usa a versão mais recente da nova chave. Um update sem
-`designKey` revalida o design já salvo contra segmento, status e gate atuais.
+Durante essa transição, `GET /posts/preview` ainda devolve a prévia SVG
+legada porque é consumido pelo ramo legado do frontend, enquanto create/update
+materializam a arte final pelo Design v3. A leva frontend coordenada deve
+eliminar essa diferença visual temporária.
+
+A logo do salão fora da allowlist de hosts ou falha de carga **nunca derruba
+o post**: o render degrada para o monograma e um `logger.warn` estruturado
+registra apenas `barbershopId`, `source`, `host` e `reason` — nunca a URL
+completa.
+
+No create, `designKey` é opcional: sua ausência seleciona a família `active`
+padrão do segmento. No update, `designContent`/`designOverrides` sem
+`designKey` usam o design já salvo ou, em post legado, a família padrão.
+`designVersion` sem `designKey` é aceito somente quando o post já tem uma
+chave persistida; no create, a combinação é recusada com 400. Chave/versão são
+resolvidas uma única vez e a mesma versão é usada no render e na persistência.
+Editar a mesma chave preserva a versão salva (R2); trocar de chave usa a
+versão mais recente da nova chave. Um update sem `designKey` revalida o design
+já salvo contra segmento, status e gate atuais.
+
+Se a identidade de design **salva** não existir mais no catálogo, a leitura
+oferece uma família `active` válida do segmento e uma alteração visual cai
+para essa família padrão. O fallback é restrito a essa situação: uma
+`designKey` explicitamente solicitada que não existe, uma família `draft` e
+uma família fora do segmento continuam sendo recusados com HTTP 400. O
+conteúdo Design v3 persistido continua sendo a base; os campos legados só
+preenchem lacunas.
 
 A precedência da logo é `designContent.logoUrl` → logo do salão no servidor →
 `designOverrides.logo.src` → monograma. O conteúdo do dono é persistido
@@ -462,8 +485,24 @@ separadamente do estilo.
 No caminho de design, `designContent` é a fonte canônica de headline e CTA.
 Quando o dono envia explicitamente os campos legados `title`/`ctaText`, eles
 são normalizados para `designContent.headline`/`designContent.cta` e persistidos
-com a arte. O título e o CTA default do modelo legado nunca são usados como
-fallback: um update não pode introduzir texto ou CTA sintético na arte.
+com a arte. Textos legados acima do limite do bloco são truncados no limite
+canônico; o título e o CTA default do modelo legado nunca são usados como
+fallback, pois isso renderizaria conteúdo sintético.
+
+### 10.1 Ambiente
+
+A disponibilidade do Design v3 não é controlada por env. As envs relevantes
+são apenas parâmetros operacionais, validados pelos schemas centrais de
+`src/config/env.ts`:
+
+| Grupo | Variáveis | Comportamento |
+|---|---|---|
+| Render | `POST_RENDER_WORKERS`, `POST_RENDER_TIMEOUT_MS`, `POST_RENDER_WARM` | Pool entre 1 e 16 workers, timeout entre 1.000 e 120.000 ms e warm-up `0`/`1` |
+| Storage | `CLOUDINARY_*`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `GCS_KEY_FILE_PATH`, `GCS_CREDENTIALS_JSON`, `GCS_PUBLIC_BASE_URL` | Credenciais opcionais; ADC/Workload Identity, arquivo ou JSON inline são aceitos |
+| IA de posts | `AI_PROVIDER_ORDER`, `GEMINI_API_KEY`, `GEMINI_MODEL` e chaves dos fallbacks | Providers e chaves são opcionais; ausência mantém o fallback local |
+
+Os schemas nunca imprimem nem registram valores. `.env.example` espelha os
+nomes aceitos e não contém credenciais reais.
 
 ## 11. Persistência
 
@@ -483,13 +522,22 @@ ALTER TABLE "feed_posts" ADD COLUMN "designContent" JSONB;
 do catálogo não altera a versão salva. Os prefixos das migrations são únicos e
 estritamente posteriores ao maior prefixo anterior.
 
-As quatro colunas são nullable e aditivas, preservando posts legados. O
-controller usa a mesma seleção de chave/versão para policy, render e persistência.
-`designContent` enviado substitui o objeto inteiro; omitido no update preserva
-o valor anterior. As migrations aditivas foram aplicadas com
+As quatro colunas são nullable e aditivas, preservando posts legados. As
+colunas históricas `templateKey`, `format`, `paletteKey` e `designOptions`
+também permanecem no schema para rollback e para os dados já gravados. O
+controller usa a mesma seleção de chave/versão para policy, render e
+persistência. `designContent` enviado substitui o objeto inteiro; omitido no
+update preserva o valor anterior. As migrations aditivas foram aplicadas com
 `prisma migrate deploy` nos bancos locais de desenvolvimento (`agendai`) e de
 testes (`agendai_db`); o `prisma migrate status` ficou "Database schema is up
 to date!" em ambos. `prisma db push` não foi usado.
+
+A remoção do rollout legacy **não adiciona migration**: nenhuma coluna é
+removida e nenhum dado antigo é apagado. A normalização de posts legados
+ocorre na leitura; a persistência em Design v3 acontece quando o dono salva
+pelo editor novo. O auto-post de abertura também renderiza pelo Design v3 e
+persiste `designKey`, `designVersion` e `designContent` já minimizados pela
+política de publicidade.
 
 ## 12. Catálogo gerado
 
@@ -668,7 +716,7 @@ dado não é renderizado e não reserva espaço.
 
 | Métrica | Resultado |
 |---|---:|
-| Execução | 2026-11-27 02:37:18 UTC (`scope: ALL`, QA v5) |
+| Execução | 2026-11-27 19:55:46 UTC (`scope: ALL`, QA v5) |
 | Renders completos esperados / realizados | 966 / 966 |
 | Renders realistas esperados / realizados | 966 / 966 |
 | Total de renders | **1.932** |
@@ -685,7 +733,7 @@ dado não é renderizado e não reserva espaço.
 | Maior arte completa / realista | 233.920 / 236.183 bytes (≤ 400 KiB) |
 | Volume total completo / realista | 98.567.597 / 90.461.410 bytes |
 | Renders com gate `advertisingRestricted` | 84 (14 designs `LAW_FIRM` × 3 × 2 perfis) |
-| Duração | 681.991 ms |
+| Duração | 674.799 ms |
 
 Esses números são o registro de uma execução automatizada; não constituem
 aprovação visual/editorial. O pacote procedural-v2 foi importado byte a byte,
@@ -750,6 +798,12 @@ dimensões. O serviço aceita somente hashes conhecidos do manifesto, resolve
 entradas por `designKey + version` e as serve com política imutável de cache e
 304 condicional.
 
+A URL emitida pelo catálogo é pública e não contém `?barbershopId=`: a
+miniatura é a mesma para todos os salões. A proteção editorial continua no
+controller, que recusa com 404 qualquer miniatura cujo design não esteja
+`active`. Assim, os 92 drafts permanecem ocultos mesmo que o hash do arquivo
+seja conhecido.
+
 ## 15. Testes e validações
 
 | Arquivo | Cobertura principal |
@@ -761,8 +815,10 @@ entradas por `designKey + version` e as serve com política imutável de cache e
 | `_design/contentPolicy.spec.ts` | Minimização `LAW_FIRM`: promo/validade removidos, serviços só nome/ícone, parse fail-closed |
 | `_design/contrast.spec.ts` | Escala de scrim (teto 0,8), focal vertical/horizontal, mapeamento zona↔recorte e null sem foto |
 | `_design/renderDesign.e2e.spec.ts` | 3 famílias × BARBERSHOP × 3 formatos, dimensões, bytes, MIME, hashes, cache key e preview 540; pipeline oficial de `LAW_FIRM` remove preço/promoção/validade e preserva o nome da área |
-| `controllers/postsDesignV3.spec.ts` | Flag, catálogo/ETag, R1, preview, create/update, `designContent`, minimização em update, chave/versão, gate e thumbnail immutable/304 |
-| `shared/infra/http/routes/postsDesignV3.routes.spec.ts` | Rotas reais (48 testes): catálogo público de `LAW_FIRM` omite `law-firm-poster-promo` e `law-firm-vale-presente`; os 5 kinds de promoção em prévia (200 + campo no renderer), criação (201 + `designContent` persistido) e atualização (200 + persistido); cada kind inválido → 400 sem renderer/persistência; `priceSplit.price: null` persiste `null` (não `0`); `background` por variante válido → 200 e malformado → 400; a prévia entrega o conteúdo comercial original com `advertisingRestricted=true` |
+| `controllers/PostsController.spec.ts` | Compatibilidade de posts antigos: listagem normalizada, criação/prévia do modelo especial recusadas, persistência de campos legados, publicação e agendamento de post antigo `price-split` sem rerenderizar, ações e deleção |
+| `controllers/postsDesignV3.spec.ts` | Disponibilidade permanente, catálogo/ETag, R1, preview, create/update, `designContent`, normalização de post legado, fallback apenas para design salvo ausente, minimização em update, chave/versão, gate e thumbnail público/immutable/304 |
+| `services/legacyPostAdapter.spec.ts` | Mapeamento read-only de campos legados, precedência do conteúdo Design v3, truncamento, publicidade restrita, degradação sem segmento e fallback de leitura para identidade salva ausente |
+| `shared/infra/http/routes/postsDesignV3.routes.spec.ts` | Rotas reais: catálogo público de `LAW_FIRM` omite `law-firm-poster-promo` e `law-firm-vale-presente`; os 5 kinds de promoção em prévia (200 + campo no renderer), criação (201 + `designContent` persistido) e atualização (200 + persistido); cada kind inválido → 400 sem renderer/persistência; entrada `priceSplit` removida → 400 sem persistência; `background` por variante válido → 200 e malformado → 400; a prévia entrega o conteúdo comercial original com `advertisingRestricted=true` |
 | `services/designThumbnails.spec.ts` | 322 entradas, existência, dimensões, bytes e SHA-256 das miniaturas |
 | `_engine/image.spec.ts` | Carga/processamento do fallback local em `stocks/gen`, allowlist/Cloudinary e bloqueio HTTP/loopback/data-URI |
 | `services/postStockImages.spec.ts` | 69 chaves/variantes físicas, manifesto, JPEG 1080 × 1350 e hashes únicos |
@@ -773,23 +829,27 @@ entradas por `designKey + version` e as serve com política imutável de cache e
 | `scripts/posts/qa-law-firm.spec.ts` | Gate geométrico dos 10 designs `LAW_FIRM` × 2 perfis × 3 formatos, sem renderização |
 | `scripts/posts/stock-assets.spec.ts` | Contrato exato dos 69 stock, JPEG/dimensões/bytes/SHA, manifesto `procedural-v2`, mosaico calibrado (novo passa; 69 legados falham) e fail-closed |
 
-Validação automatizada registrada (QA v4 e catálogo: 2026-11-25; contrato de
-promoção/`priceSplit`/`background` nas três rotas: 2026-11-26):
+Validação automatizada registrada em 2026-11-27, sobre o estado final sem
+commit da remoção do rollout legacy:
 
 ```text
-npx tsx scripts/posts/build-stock-fallbacks.ts --check     OK (69/69; mosaico máx 19,21%)
-npx tsx scripts/posts/qa-designs.ts                        OK (QA v4; 690/690 completos + 690/690 realistas; 0 falhas; 0 alertas; Hamming mín 16/16; maior arte 236.183 B)
-npx tsx scripts/posts/build-thumbnails.ts                  OK (230/230)
-npx tsx scripts/posts/build-catalog.ts --qa-report tmp/design-qa/report.json --failed tmp/design-qa/failed-designs.json
-                                                               OK (230 active; 0 draft)
-npx tsx scripts/posts/verify-thumbnails.ts                 OK (230/230; 0 órfãos)
-npm run typecheck                                             OK
-npx vitest run src/shared/infra/http/routes/postsDesignV3.routes.spec.ts
-                                                               OK (48 testes)
-npm run contract:openapi:update                             OK (golden revisado; contrato alterado intencionalmente)
-npm run test:unit                                          OK (388 arquivos / 3.877 testes)
-npm run test:integration                                   OK (33 arquivos / 282 testes; 1 ignorado)
+NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck    OK
+NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck:design
+                                                               OK
+npx vitest run --maxWorkers=1 src/modules/posts/controllers/PostsController.spec.ts src/modules/posts/controllers/postsDesignV3.spec.ts src/modules/posts/services/legacyPostAdapter.spec.ts src/shared/infra/http/routes/postsDesignV3.routes.spec.ts
+                                                               OK (4 arquivos / 119 testes)
+npm run test:unit                                          OK (397 arquivos / 3.938 testes)
+npm run test:integration                                   OK (33 arquivos; 282 testes aprovados / 1 ignorado)
+npm run contract:openapi:update -- --hookTimeout=900000    OK (1 teste; golden revisado)
+npx tsx scripts/posts/build-stock-fallbacks.ts --check      OK (69/69; mosaico máx 19,21%)
+npx tsx scripts/posts/qa-designs.ts                         OK (QA v5; 966/966 completos + 966/966 realistas; 0 falhas; 0 alertas; 710 dHash únicos; Hamming mín 11/11; maior arte 236.183 B)
+npx tsx scripts/posts/verify-thumbnails.ts                  OK (322/322; 0 ausentes; 0 hashes divergentes; 0 órfãos)
+npx vitest run --maxWorkers=1 src/modules/posts/services/designThumbnailIntegrity.spec.ts
+                                                               OK (2 testes)
+npm run build                                              OK
+npm run architecture:check                                 OK (1.646 módulos / 5.274 dependências; 113 avisos / 0 erros)
 npm run docs:check                                         OK
+npm run audit:portuguese -- --md                           OK (13.840 ocorrências; 1.616 arquivos)
 git diff --check                                           OK
 git diff --cached --check                                  OK
 ```
@@ -825,10 +885,10 @@ npx prisma migrate status                 OK (dev e teste atualizados)
    `designThumbnailIntegrity` (+ spec que falha na divergência) e
    `scripts/posts/verify-thumbnails.ts` (322 designs, 0 ausentes, 0 hashes
    divergentes, 0 órfãos; prefixo das 230 miniaturas legadas preservado).
-1d. ~~**Contrato de feature desligada:**~~ entregue: ver
-   [§10 Contrato de "feature desligada" (404)](#contrato-de-feature-desligada-404)
-   — backend 404 + `DESIGN_V3_DISABLED` em todas as rotas e frontend que
-   distingue 404 (modo desligado) de 5xx/rede (retry com rascunho).
+1d. ~~**Contrato de feature desligada:**~~ encerrado no backend em 2026-11-27:
+   o Design v3 ficou sempre disponível e os gates/allowlists foram removidos.
+   O frontend ainda conserva o fallback de rede/404 por compatibilidade, mas
+   não existe mais um estado de rollout no servidor.
 1e. ~~**Log estruturado de logo bloqueada:**~~ entregue: `loadExternalImageUrl`
    e `materializeLogoSource` registram `barbershopId`/`source`/`host`/`reason`
    sem expor a URL; logo fora da allowlist degrada para o monograma sem falhar
@@ -838,15 +898,17 @@ npx prisma migrate status                 OK (dev e teste atualizados)
 3. **Revisão visual humana:** as 8 folhas de contato do lote A foram geradas
    no QA v5 e validadas apenas por dimensões, bytes, SHA-256 e fingerprint do
    renderer, sem abertura visual durante esta execução. É necessária a
-   aprovação visual/editorial humana de todas as folhas antes do rollout e
-   antes de qualquer promoção `draft → active` das 92 famílias novas.
-4. **Rollout operacional:** habilitação controlada de `POST_DESIGN_V3` (flag
-   global + allowlist por salão), execução de `prisma migrate deploy` em cada
-   ambiente e monitoramento de cache/latência.
+   aprovação visual/editorial humana de todas as folhas antes de qualquer
+   promoção `draft → active` das 92 famílias novas.
+4. **Ativação operacional:** o Design v3 já está sempre disponível no backend;
+   resta apenas monitorar catálogo, cache, latência e erros de render nos
+   ambientes existentes. Nenhuma flag deve ser reintroduzida para controlar a
+   disponibilidade.
 5. ~~**Importação do stock curado:**~~ entregue: os 69 arquivos do pacote
    procedural-v2 foram copiados byte a byte, os 69 legados foram preservados
    em `stocks/_legacy/`, o manifesto v2 e o gate antimosaico foram validados.
-   Falta somente a aprovação visual/editorial humana antes do rollout público.
+   Falta somente a aprovação visual/editorial humana antes de promover
+   qualquer família `draft`.
 6. **Telemetria de produto:** medir catálogo → preview → create → publicação e
    rejeições por segmento/formato.
 7. **Versionamento histórico:** o runtime e as miniaturas já endereçam
