@@ -175,7 +175,10 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
       openTime: "09:00",
       closeTime: "19:00",
     });
-    mockServiceFindMany.mockResolvedValue([{ name: "Corte", price: 45 }]);
+    mockServiceFindMany.mockResolvedValue([
+      { name: "Corte", price: 45, icon: "scissors" },
+      { name: "Barba", price: 35, icon: "scissors" },
+    ]);
 
     const fakeNow = new Date("2026-08-28T12:00:00Z"); // 09:00 BRT
     vi.useFakeTimers();
@@ -215,7 +218,6 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     expect(persistedContent).not.toHaveProperty("cta");
     expect(persistedContent).not.toHaveProperty("promo");
     expect(persistedContent).not.toHaveProperty("validUntil");
-    expect(persistedContent).not.toHaveProperty("services");
     expect(mockBarbershopUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { autoPostLastDate: expect.any(Date) },
@@ -225,7 +227,198 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     vi.useRealTimers();
   });
 
-  it("auto-post de segmento restrito não persiste preço, promoção, validade nem CTA", async () => {
+  it("auto-post publica os serviços ativos do cadastro com nome e preço reais", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    // O mock devolve os serviços já na ordem do banco (nome ascendente).
+    mockServiceFindMany.mockResolvedValue([
+      { name: "Barba", price: 35, icon: "scissors" },
+      { name: "Corte", price: 45, icon: "scissors" },
+      { name: "Platinado", price: 120, icon: "sparkles" },
+    ]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    // A consulta usa a ordem do cadastro (nome ascendente) e o teto do
+    // designContent (8 serviços).
+    expect(mockServiceFindMany).toHaveBeenCalledWith({
+      where: { barbershopId: BARBERSHOP_ID, active: true },
+      select: { name: true, price: true, icon: true },
+      orderBy: { name: "asc" },
+      take: 8,
+    });
+
+    const renderInput = mockRenderDesign.mock.calls[0]?.[0] as {
+      data: { services?: Array<{ name: string; price?: number; icon?: string }> };
+    };
+    expect(renderInput.data.services).toEqual([
+      { name: "Barba", price: 35, icon: "scissors" },
+      { name: "Corte", price: 45, icon: "scissors" },
+      { name: "Platinado", price: 120, icon: "sparkles" },
+    ]);
+
+    const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
+    expect(persisted.services).toEqual([
+      { name: "Barba", price: 35, icon: "scissors" },
+      { name: "Corte", price: 45, icon: "scissors" },
+      { name: "Platinado", price: 120, icon: "sparkles" },
+    ]);
+    // Nenhum texto comercial inventado.
+    expect(persisted).not.toHaveProperty("cta");
+    expect(persisted).not.toHaveProperty("promo");
+    expect(persisted).not.toHaveProperty("validUntil");
+    vi.useRealTimers();
+  });
+
+  it("auto-post sem serviços ativos sai só com a headline (sem bloco de serviços)", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    const renderInput = mockRenderDesign.mock.calls[0]?.[0] as {
+      data: Record<string, unknown>;
+    };
+    expect(renderInput.data.services).toBeUndefined();
+    const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
+    expect(persisted.services).toBeUndefined();
+    expect(persisted.headline).toBe("Hoje abrimos às 09:00.");
+    vi.useRealTimers();
+  });
+
+  it("serviço sem preço aparece sem preço (nunca 'R$ 0')", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([
+      { name: "Avaliação", price: null, icon: null },
+      { name: "Consulta", price: 0, icon: null },
+      { name: "Corte", price: 45, icon: null },
+    ]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
+    expect(persisted.services).toEqual([
+      { name: "Avaliação" },
+      { name: "Consulta" },
+      { name: "Corte", price: 45 },
+    ]);
+    // Nenhum "R$ 0" nem "sob consulta" no conteúdo persistido.
+    expect(JSON.stringify(persisted)).not.toContain("R$ 0");
+    expect(JSON.stringify(persisted)).not.toContain("sob consulta");
+    vi.useRealTimers();
+  });
+
+  it("não gera auto-post quando o salão está fechado no dia", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: false,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([{ name: "Corte", price: 45, icon: null }]);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+    expect(mockBarbershopUpdate).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("não gera auto-post quando o salão não tem horário cadastrado no dia", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue(null);
+    mockServiceFindMany.mockResolvedValue([{ name: "Corte", price: 45, icon: null }]);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:00:00Z"));
+    await handler();
+
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+    expect(mockBarbershopUpdate).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("auto-post de segmento restrito mantém só os nomes dos serviços (sem preço, promoção, validade nem CTA)", async () => {
     mockFeedPostFindMany.mockResolvedValue([]);
     mockBarbershopFindMany.mockResolvedValue([
       {
@@ -242,7 +435,10 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
       openTime: "09:00",
       closeTime: "19:00",
     });
-    mockServiceFindMany.mockResolvedValue([{ name: "Consulta", price: 250 }]);
+    mockServiceFindMany.mockResolvedValue([
+      { name: "Cível", price: 180, icon: "scale" },
+      { name: "Consulta", price: 250, icon: "gavel" },
+    ]);
     mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
     mockBarbershopUpdate.mockResolvedValue({});
 
@@ -255,16 +451,24 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
       data: Record<string, unknown>;
     };
     expect(renderInput.advertisingRestricted).toBe(true);
-    expect(renderInput.data.services).toBeUndefined();
+    // Só os nomes (e o ícone real do cadastro) — sem preço.
+    expect(renderInput.data.services).toEqual([
+      { name: "Cível", icon: "scale" },
+      { name: "Consulta", icon: "gavel" },
+    ]);
     expect(renderInput.data.cta).toBeUndefined();
     expect(renderInput.data.promo).toBeUndefined();
     expect(renderInput.data.validUntil).toBeUndefined();
     const persisted = mockFeedPostCreate.mock.calls[0]?.[0].data.designContent;
-    expect(persisted.services).toBeUndefined();
+    expect(persisted.services).toEqual([
+      { name: "Cível", icon: "scale" },
+      { name: "Consulta", icon: "gavel" },
+    ]);
     expect(persisted.cta).toBeUndefined();
     expect(persisted.promo).toBeUndefined();
     expect(persisted.validUntil).toBeUndefined();
     expect(JSON.stringify(persisted)).not.toContain("250");
+    expect(JSON.stringify(persisted)).not.toContain("180");
     vi.useRealTimers();
   });
 

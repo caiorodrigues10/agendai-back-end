@@ -603,11 +603,17 @@ pelo editor novo. O auto-post de abertura também renderiza pelo Design v3 e
 persiste `designKey`, `designVersion` e `designContent` já minimizados pela
 política de publicidade.
 
-O auto-post é **factual**: publica apenas o horário de abertura do dia
-(`Hoje abrimos às HH:MM.`) e o nome do salão. Não há CTA, promoção, validade,
-preço ou serviço no conteúdo — o cron não inventa conteúdo comercial. Em
-`LAW_FIRM` (e em qualquer segmento com `advertisingRestricted`), o conteúdo
-persistido e renderizado também não contém preço, promoção, validade nem CTA.
+O auto-post é **factual**: publica o horário de abertura do dia
+(`Hoje abrimos às HH:MM.`) mais os **serviços ativos cadastrados** — nome e
+preço reais, no máximo 8 (mesmo teto do `designContent`) e na ordem do
+cadastro. Salão fechado ou sem horário no dia **não gera post**; serviço sem
+preço aparece **sem preço** (nunca "R$ 0" nem "sob consulta"); sem serviços, o
+post sai só com a headline, **sem bloco de serviços e sem espaço reservado**.
+Não há CTA ("Vem pra cá!", "Entrar na fila"), promoção, combo, validade nem
+preço padrão — o cron não inventa conteúdo comercial. Em `LAW_FIRM` (e em
+qualquer segmento com `advertisingRestricted`), só os **nomes** dos serviços
+entram: preço, promoção, validade e CTA são removidos antes de persistir e de
+renderizar.
 
 ## 12. Catálogo gerado
 
@@ -774,6 +780,21 @@ e nos três formatos, com o mesmo teto.
 | `realistic/portrait` | 58,2963% | 52,8148% | 60% | 7,1852 p.p. |
 | `realistic/story` | 58,9583% | 58,9583% | 65% | 6,0417 p.p. |
 
+Os dois designs `LAW_FIRM` que historicamente concentravam área vazia foram
+verificados **design a design** na execução de 2026-11-28 05:12:49 UTC — não
+só pelo máximo agregado do segmento:
+
+| Design | Perfil/formato | Área vazia | Teto | Folga | Margem mínima exigida (2 p.p.) |
+|---|---|---:|---:|---:|---|
+| `law-firm-editorial` | `full/story` | 46,6667% | 65% | 18,3333 p.p. | OK |
+| `law-firm-editorial` | `realistic/story` | 49,9479% | 65% | 15,0521 p.p. | OK |
+| `law-firm-vale-presente` | `full/square` | 38,9815% | 55% | 16,0185 p.p. | OK |
+| `law-firm-vale-presente` | `realistic/square` | 50,1852% | 55% | 4,8148 p.p. | OK |
+
+Nenhum texto, preço ou dado foi inventado para achieves esses números: a
+densificação usa somente nomes/áreas reais do serviço e a regra de remoção de
+preço/promoção/validade do segmento restrito permanece intacta.
+
 A regressão histórica de `LAW_FIRM` já havia canonicalizado as 1.380
 combinações perfil/formato/design sem piora; o QA v5 atual volta a comparar
 todas elas byte a byte contra o baseline v4 aceito e confirma **1.380/1.380
@@ -786,7 +807,7 @@ dado não é renderizado e não reserva espaço.
 
 | Métrica | Resultado |
 |---|---:|
-| Execução | 2026-11-27 19:55:46 UTC (`scope: ALL`, QA v5) |
+| Execução | 2026-11-28 05:12:49 UTC (`scope: ALL`, QA v5) |
 | Renders completos esperados / realizados | 966 / 966 |
 | Renders realistas esperados / realizados | 966 / 966 |
 | Total de renders | **1.932** |
@@ -803,7 +824,7 @@ dado não é renderizado e não reserva espaço.
 | Maior arte completa / realista | 233.920 / 236.183 bytes (≤ 400 KiB) |
 | Volume total completo / realista | 98.567.597 / 90.461.410 bytes |
 | Renders com gate `advertisingRestricted` | 84 (14 designs `LAW_FIRM` × 3 × 2 perfis) |
-| Duração | 674.799 ms |
+| Duração | 711.254 ms |
 
 Esses números são o registro de uma execução automatizada; não constituem
 aprovação visual/editorial. O pacote procedural-v2 foi importado byte a byte,

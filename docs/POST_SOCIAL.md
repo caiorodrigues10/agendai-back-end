@@ -23,6 +23,23 @@ ser publicados/agendados sem as fotos exigidas pelo modelo legado
 salão, limite de 25 MB e identificação de tenant no arquivo. Publicação e
 envio por WhatsApp permanecem ações diferentes.
 
+## Auto-post de abertura
+
+O cron publica, no horário de abertura real do salão, um post com:
+
+- **headline**: `Hoje abrimos às HH:MM.` (horário cadastrado no dia);
+- **serviços**: os serviços **ativos** do cadastro, com nome e preço reais,
+  no máximo 8 (mesmo teto do `designContent`) e na ordem do cadastro;
+- **nada mais**: sem CTA, sem promoção, sem combo, sem validade e sem preço
+  padrão.
+
+Salão fechado ou sem horário no dia **não gera post**. Serviço sem preço
+(0/null) aparece **sem preço** — nunca "R$ 0" nem "sob consulta". Sem serviços
+ativos, o post sai só com a headline: **sem bloco de serviços e sem espaço
+reservado** na arte. Em `LAW_FIRM` (e qualquer segmento com
+`advertisingRestricted`), só os **nomes** dos serviços entram — preço, promoção,
+validade e CTA são removidos antes de persistir e de renderizar.
+
 ## Título e CTA públicos
 
 `title` e `ctaText` são as colunas legadas preenchidas pelo dono. Quando estão

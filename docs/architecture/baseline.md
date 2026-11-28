@@ -9,12 +9,18 @@
 
 A remoção física do gerador legado (rotas, renderer SVG v1, catálogo de
 templates/paletas, IA de posts e assets exclusivos) foi remedida com o mesmo
-comando e configuração. Resultado: **1.637 módulos, 5.248 dependências, 113
+comando e configuração. Resultado: **1.637 módulos, 5.249 dependências, 113
 avisos e 0 erros**. O delta em relação à medição anterior (1.646 módulos /
 5.274 dependências) são os 9 módulos removidos (serviços, specs e script
-exclusivos do gerador legado) e as 26 arestas que eles carregavam. **Nenhuma
+exclusivos do gerador legado) e as 25 arestas que eles carregavam. **Nenhuma
 regra nova de arquitetura foi adicionada e nenhum ciclo foi criado** — a
 contagem de avisos permanece idêntica à Fase 0.
+
+> **Remetido em 2026-11-28 (auto-post factual com serviços do cadastro):** o
+> cron passou a ler os serviços ativos do salão e o catálogo de ícones do
+> motor (`_design/primitives/icons.ts`), o que adiciona **1 aresta** — de
+> 5.248 para **5.249 dependências**. Módulos (1.637), avisos (113) e erros (0)
+> permanecem iguais.
 
 Escopo arquitetural da entrega:
 
@@ -48,6 +54,12 @@ O gate continua verde: as violações restantes são warnings preexistentes e as
 regras `clean-architecture-*` permanecem com 0 erros.
 
 ## 0.1 Atualização de 2026-11-27 — ativação permanente do Design v3
+
+> **Registro histórico.** O que esta seção descreve foi **superado em
+> 2026-11-28** (ver §0): o renderer SVG geral, o job v1 do pool,
+> `postImageService.ts`, `postSvgRenderer.ts` e o script de preview legado
+> foram removidos; as rotas legadas de catálogo/paletas/preview responderam
+> 404.
 
 A entrega de remoção do rollout legacy foi remedida com o mesmo comando e
 configuração. Resultado: **1.646 módulos, 5.274 dependências, 113 avisos e

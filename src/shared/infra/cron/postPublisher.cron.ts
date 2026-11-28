@@ -6,8 +6,9 @@ import {
 } from "@/modules/posts/services/postImageStorageService";
 import { defaultDesignForSegment } from "@/modules/posts/templates/_design/catalog";
 import { minimizeDesignData } from "@/modules/posts/templates/_design/contentPolicy";
+import { ICON_PATHS } from "@/modules/posts/templates/_design/primitives/icons";
 import { renderDesign } from "@/modules/posts/templates/_design/renderDesign";
-import type { DesignSegment } from "@/modules/posts/templates/_design/spec";
+import type { DesignData, DesignSegment } from "@/modules/posts/templates/_design/spec";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { withCronLock, spMinuteKey, type CronLockContext } from "@/shared/infra/redis/cronLock";
@@ -67,6 +68,56 @@ function dateKeyInSaoPaulo(date: Date): string {
     if (part.type !== "literal") parts[part.type] = part.value;
   }
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/** Máximo de serviços no `designContent` — mesmo teto do schema do motor. */
+const AUTO_POST_MAX_SERVICES = 8;
+/** Limite de caracteres do nome no `designContent` — mesmo teto do schema. */
+const AUTO_POST_MAX_SERVICE_NAME = 80;
+/** Teto de preço aceito pelo `designDataSchema`. */
+const AUTO_POST_MAX_PRICE = 1_000_000;
+
+type RegisteredService = {
+  name: string;
+  price: number | null;
+  icon?: string | null;
+};
+
+/**
+ * Serviços cadastrados → itens do `designContent`.
+ *
+ * Só entra o que está **cadastrado**: nome e preço reais, na ordem do
+ * cadastro. Um serviço sem preço (0/null) aparece **sem preço** — nunca
+ * "R$ 0" nem "sob consulta" inventado. O ícone só entra quando é um nome
+ * Lucide conhecido pelo motor.
+ *
+ * Sem serviços válidos, devolve `undefined`: o bloco de serviços não
+ * renderiza e não reserva espaço (regra de ouro do motor).
+ */
+function buildAutoPostServices(
+  rows: RegisteredService[]
+): DesignData["services"] {
+  const items: NonNullable<DesignData["services"]> = [];
+  for (const row of rows) {
+    if (items.length >= AUTO_POST_MAX_SERVICES) break;
+    const name = (row.name ?? "").trim();
+    if (!name) continue;
+    const price =
+      typeof row.price === "number" &&
+      Number.isFinite(row.price) &&
+      row.price > 0 &&
+      row.price <= AUTO_POST_MAX_PRICE
+        ? row.price
+        : undefined;
+    const icon =
+      typeof row.icon === "string" && row.icon in ICON_PATHS ? row.icon : undefined;
+    items.push({
+      name: name.slice(0, AUTO_POST_MAX_SERVICE_NAME),
+      ...(price !== undefined ? { price } : {}),
+      ...(icon ? { icon } : {}),
+    });
+  }
+  return items.length ? items : undefined;
 }
 
 /** Publica posts agendados vencidos e gera auto-posts no horário de abertura. */
@@ -148,8 +199,10 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
         continue;
       }
 
-      // Auto-post factual: só o horário de abertura do dia. Nada de CTA,
-      // promoção, validade ou preço — o conteúdo não é inventado pelo cron.
+      // Auto-post factual: o horário real de abertura + os serviços que
+      // estão cadastrados. Nada é inventado — sem CTA ("Vem pra cá!",
+      // "Entrar na fila"), sem promoção, sem combo, sem validade e sem
+      // preço padrão. Salão fechado ou sem horário não gera post.
       const title = `Hoje abrimos às ${schedule.openTime}.`;
       const segment = shop.businessSegment as DesignSegment;
       const advertisingRestricted = isAdvertisingRestricted(shop.businessSegment);
@@ -157,12 +210,25 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
       if (!design) {
         throw new Error(`Nenhum design Design v3 disponível para o segmento ${shop.businessSegment}`);
       }
+      // Serviços ativos do cadastro, na ordem do cadastro (nome ascendente,
+      // a mesma ordem da listagem de serviços do salão).
+      const registeredServices = await prisma.service.findMany({
+        where: { barbershopId: shop.id, active: true },
+        select: { name: true, price: true, icon: true },
+        orderBy: { name: "asc" },
+        take: AUTO_POST_MAX_SERVICES,
+      });
+      const services = buildAutoPostServices(registeredServices);
+      // Em segmento restrito (`advertisingRestricted`), `minimizeDesignData`
+      // remove o preço e mantém só o nome do serviço — antes de persistir
+      // e antes de renderizar.
       const designContent = minimizeDesignData(
         {
           businessName: shop.name,
           headline: title,
           whatsapp: shop.whatsapp || null,
           logoUrl: shop.logoUrl || null,
+          ...(services ? { services } : {}),
         },
         advertisingRestricted,
       );

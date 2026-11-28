@@ -436,10 +436,21 @@ Regras de rollback:
 
 ---
 
-## 10. Remoção do gerador legado de posts (2026-11-28)
+## 10. Design v3 + remoção do gerador legado de posts (2026-11-28)
 
-> Seção nova, independente das seções históricas acima. Não há migration, não
-> há mudança de schema e não há backfill.
+> Seção nova, independente das seções históricas acima.
+>
+> **Escopo:** ativar o Design v3 (catálogo, prévia, arte final) e remover o
+> gerador legado. As **duas migrations** desta entrega são **aditivas**
+> (`ADD COLUMN`, nullable) — **não há `DROP`, não há backfill e não há
+> migration de remoção**. As colunas legadas (`templateKey`, `paletteKey`,
+> `designOptions`) continuam no schema.
+>
+> **Este checklist não executa nada em produção.** Cada item é para o
+> operador rodar no ambiente alvo, com backup e janela aprovados.
+>
+> **Tags de rollback:** `pre-legacy-removal` e `pre-final-cleanup` (backend e
+> frontend).
 
 ### 10.1 Gates antes do deploy
 
@@ -448,18 +459,168 @@ Regras de rollback:
 - [ ] `npm run typecheck`, `npm run typecheck:design`, `npm run test:unit`,
       `npm run test:integration`, `npm run build`, `npm run architecture:check`,
       `npm run docs:check` e `git diff --check` verdes.
-- [ ] Frontend Design v3 **já implantado** antes do backend: a auditoria
-      textual confirmou que o frontend não chama as 5 rotas legadas nem envia
-      `templateKey`, `paletteKey`, `designOptions` ou `priceSplit`.
-- [ ] `npx prisma migrate status` continua "up to date": a entrega **não**
-      adiciona migration e **não** remove coluna.
+- [ ] Frontend Design v3 **já implantado junto** com o backend (ver §10.4):
+      a auditoria textual confirmou que o frontend não chama as 5 rotas
+      legadas nem envia `templateKey`, `paletteKey`, `designOptions` ou
+      `priceSplit`.
+- [ ] Backup do banco alvo feito e **verificado** (restaurável) antes da
+      §10.2.
 - [ ] Sem segredo novo em painel/repo. As envs de IA de posts
       (`AI_PROVIDER_ORDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
       `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`,
       `DEEPSEEK_API_KEY`) podem ser **removidas do painel** depois do deploy —
       a API não as lê mais. `OPENAI_API_KEY` continua válida para o spike de OCR.
 
-### 10.2 Smoke pós-deploy
+### 10.2 Migrations do Design v3 (`prisma migrate deploy`)
+
+As duas migrations são **aditivas** (coluna nullable, `ADD COLUMN`): o código
+anterior ignora `designKey`/`designVersion`/`designOverrides`/`designContent`
+e continua funcionando com elas aplicadas.
+
+| Ordem | Migration | Efeito |
+|---|---|---|
+| 1 | `20261122195537_add_post_design_v3` | `feed_posts.designKey VARCHAR(64)`, `feed_posts.designOverrides JSONB`, `feed_posts.designVersion INTEGER` (todas nullable) |
+| 2 | `20261122220000_add_post_design_content` | `feed_posts.designContent JSONB` (nullable) |
+
+> O prefixo de toda migration nova deve ser **estritamente maior** que
+> `20261122220000` (ver [RUNBOOK_MIGRATIONS.md](RUNBOOK_MIGRATIONS.md) e o
+> `AGENTS.md`).
+
+Procedimento (uma única instância; as demais com `RUN_MIGRATIONS=false`):
+
+```bash
+# 0. conferir o estado ANTES (não altera nada)
+npx prisma migrate status
+
+# 1. aplicar — aplicar em produção/staging é decisão do operador;
+#    esta entrega NÃO executa migrations fora dos bancos locais.
+npx prisma migrate deploy
+
+# 2. conferir o estado DEPOIS
+npx prisma migrate status        # esperado: "Database schema is up to date!"
+
+# 3. drift: histórico × schema (deve sair vazio)
+npx prisma migrate diff \
+  --from-url "$DATABASE_URL" --to-schema-datamodel --exit-code
+```
+
+- [ ] `npx prisma migrate status` antes: as duas migrations aparecem como
+      **pending** (ou já aplicadas, se o ambiente já as recebeu).
+- [ ] `npx prisma migrate deploy` executado **em uma única instância**.
+- [ ] `npx prisma migrate status` depois: "Database schema is up to date!",
+      **0 pending**.
+- [ ] `npx prisma migrate diff --from-url … --to-schema-datamodel` sai
+      **vazio** (sem drift).
+- [ ] **Nunca** `prisma migrate down` nem `prisma db push` — o projeto não usa
+      down migrations e `db push` em produção pode apagar coluna.
+
+Confirmação das colunas (somente leitura):
+
+```sql
+SELECT column_name, data_type, is_nullable
+  FROM information_schema.columns
+ WHERE table_name = 'feed_posts'
+   AND column_name IN ('designKey','designVersion','designOverrides','designContent',
+                       'templateKey','paletteKey','designOptions')
+ ORDER BY column_name;
+-- esperado: as 4 novas nullable + as 3 legadas ainda presentes
+```
+
+### 10.3 Logos: hosts em produção × allowlist (SQL somente leitura)
+
+O motor Design v3 carrega a logo do salão **somente** por HTTPS e por host
+da allowlist (`src/shared/services/secureImageLoader.ts`):
+
+| Host | Regra |
+|---|---|
+| `res.cloudinary.com` | aceito (qualquer cloud name) |
+| `storage.googleapis.com` | aceito **só** para o bucket de `GCS_BUCKET_NAME` |
+| `GCS_PUBLIC_BASE_URL` | aceito **só** o origin/path exato configurado |
+| qualquer outro | **recusado** → a arte degrada para o monograma (o post **não** quebra) e o log registra `host` + `reason`, nunca a URL completa |
+
+SQL somente leitura para levantar o parque real de logos **antes** do deploy
+(substitua `<GCS_BUCKET>` e `<GCS_PUBLIC_BASE_URL>` pelos valores do ambiente):
+
+```sql
+-- 1) hosts e contagem (leitura pura; não altera nada)
+SELECT
+  COALESCE(
+    NULLIF(split_part(split_part(logoUrl, '://', 2), '/', 1), ''),
+    '(vazio/nao-http)'
+  ) AS host,
+  COUNT(*) AS saloes
+FROM barbershops
+WHERE logoUrl IS NOT NULL AND btrim(logoUrl) <> ''
+GROUP BY 1
+ORDER BY 2 DESC;
+
+-- 2) quebra por host: o que está DENTRA e o que está FORA da allowlist
+SELECT
+  CASE
+    WHEN logoUrl LIKE 'https://res.cloudinary.com/%' THEN 'OK  res.cloudinary.com'
+    WHEN logoUrl LIKE 'https://storage.googleapis.com/<GCS_BUCKET>/%' THEN 'OK  storage.googleapis.com (bucket do projeto)'
+    WHEN logoUrl LIKE 'https://<GCS_PUBLIC_BASE_URL>%' THEN 'OK  GCS_PUBLIC_BASE_URL'
+    WHEN logoUrl LIKE 'http://%' THEN 'FORA  http:// (o motor exige https)'
+    ELSE 'FORA  host não permitido'
+  END AS bucket,
+  COUNT(*) AS saloes
+FROM barbershops
+WHERE logoUrl IS NOT NULL AND btrim(logoUrl) <> ''
+GROUP BY 1
+ORDER BY saloes DESC;
+
+-- 3) confirmar qual storage está em uso (contagem por prefixo de pasta)
+SELECT
+  CASE
+    WHEN logoUrl LIKE '%/image/upload/%' OR logoUrl LIKE '%/posts-art/%' THEN 'Cloudinary'
+    WHEN logoUrl LIKE '%/barbershop%' OR logoUrl LIKE '%/barbershops/%' THEN 'GCS (pasta do tenant)'
+    ELSE 'outro/indefinido'
+  END AS storage_em_uso,
+  COUNT(*) AS saloes
+FROM barbershops
+WHERE logoUrl IS NOT NULL AND btrim(logoUrl) <> ''
+GROUP BY 1
+ORDER BY 2 DESC;
+```
+
+> As três queries são **somente contagem**: nenhuma delas devolve a URL
+> completa, só host/classe e contagem — a saída pode ir direto para o
+> relatório de deploy sem vazar dado de tenant.
+
+- [ ] Query 1 executada: inventário de hosts registrado.
+- [ ] Query 2 executada: contagem `FORA` **zero** (ou, se > 0, plano de
+      correção das URLs antes do deploy — a arte degrada para monograma, mas
+      a logo some).
+- [ ] Query 3 executada: storage em uso identificado (Cloudinary × GCS).
+- [ ] Se `GCS_PUBLIC_BASE_URL` estiver configurado no painel, confirmar que
+      o valor bate **exatamente** com o usado nas URLs (origin + path, sem
+      barra final).
+
+### 10.4 Deploy coordenado (backend + frontend juntos)
+
+> O backend novo **rejeita** `templateKey`/`paletteKey`/`designOptions`/
+> `priceSplit` com 400 e remove as 5 rotas legadas. O frontend novo só usa o
+> Design v3. **Front antigo + back novo = editor quebrado**; **front novo +
+> back antigo = campos legados ainda aceitos** (sem erro, mas o preview SVG e
+> o catálogo legado continuam respondendo). Por isso os dois sobem na **mesma
+> janela**.
+
+- [ ] Janela combinada aprovada, com pessoa de plantão e **release anterior
+      localizável** (backend: `69a055a`^ = `cb27a3b`; frontend: `f24c090`^ =
+      `2b9f7b7`).
+- [ ] **Ordem sugerida**:
+  1. aplicar as migrations (§10.2) — **antes** de subir qualquer processo;
+  2. subir o **backend** novo (`69a055a` ou superior);
+  3. validar o smoke da API (§10.5);
+  4. subir o **frontend** novo (`f24c090` ou superior);
+  5. validar o smoke do front (§10.5).
+- [ ] `RUN_MIGRATIONS=true` em **uma** instância; `false` nas demais.
+- [ ] Nenhuma instância nova usa a tag `pre-final-cleanup` (é o estado
+      **antes** da remoção — seria o rollback, não o deploy).
+
+### 10.5 Smoke tests
+
+#### API (§10.5.1)
 
   ```bash
   # 404: rotas legadas removidas
@@ -473,31 +634,62 @@ Regras de rollback:
     -d '{}' "https://<API>/api/posts/generate"
 
   # 400: campo legado recusado (não persistido)
-  curl -s -X POST "https://<API>/api/posts" \
-    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d "{\"barbershopId\":\"$SHOP\",\"type\":\"announcement\",\"templateKey\":\"agenda-aberta\"}" \
-    | head -c 200   # success:false + mensagem citando "templateKey"
+  for f in templateKey paletteKey designOptions priceSplit; do
+    curl -s -X POST "https://<API>/api/posts" \
+      -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d "{\"barbershopId\":\"$SHOP\",\"type\":\"announcement\",\"$f\":\"agenda-aberta\"}" \
+      | head -c 200   # success:false + mensagem citando "$f"
+  done
 
   # 200/201: caminho Design v3 continua funcionando
   curl -s -o /dev/null -w "%{http_code} GET /api/posts/designs\n" \
     -H "Authorization: Bearer $TOKEN" "https://<API>/api/posts/designs?barbershopId=$SHOP"
+  curl -s -o /dev/null -w "%{http_code} POST /api/posts/designs/preview\n" -X POST \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d "{\"barbershopId\":\"$SHOP\",\"designKey\":\"barbershop-ouro-escuro\",\"format\":\"portrait\"}" \
+    "https://<API>/api/posts/designs/preview"
   ```
 
+- [ ] As 5 rotas legadas respondem **404**.
+- [ ] Os 4 campos legados respondem **400** em `POST /api/posts`.
+- [ ] `GET /api/posts/designs` e `POST /api/posts/designs/preview` respondem
+      **200**.
 - [ ] Criar um post pelo editor v3 e confirmar que a arte é persistida com
       `designKey`/`designVersion` e que `title`/`ctaText` ficam vazios quando o
       dono não os preencheu (o feed público deriva de `designContent`).
 - [ ] Agendamento continua disponível: `POST /api/posts/:id/schedule`,
-      `POST /api/posts/:id/cancel-schedule` e `GET /api/posts/scheduled`
+      `POST /api/posts/:id/cancel-schedule` e `GET /posts/scheduled`
       respondem como antes.
 - [ ] Nenhum erro 5xx novo no log de boot; o pool de render sobe só com o job
       v2 (Design v3).
 
-### 10.3 Rollback
+#### Frontend (§10.5.2)
 
-- [ ] **Reverter o deploy do backend** (release anterior) é suficiente: não há
-      migration nem dado gravado por esta entrega que impeça o revert.
-- [ ] Se o frontend precisar do backend antigo, o caminho é reverter o
-      **frontend** para a versão anterior — mas isso reabre o editor legado,
-      que é justamente o que a entrega fecha. Preferir forward-fix.
-- [ ] **Nunca** rodar `prisma migrate down`/`db push` para "voltar" as colunas
-      legadas: elas nunca saíram do schema.
+- [ ] Abrir o editor de posts no navegador: o **catálogo de designs** carrega
+      (`GET /api/posts/designs`); nenhum erro no console; nenhum 404 em
+      `/api/posts/templates`, `/api/posts/palettes`, `/api/posts/preview` ou
+      `/api/posts/generate` na aba Network.
+- [ ] Criar um post de barbearia **sem promoção**: a prévia não mostra bloco
+      de promoção/combo/preço e a arte final também não.
+- [ ] Criar um post de **LAW_FIRM**: a UI **não** mostra campos de preço,
+      promoção nem validade; a arte final sai sem esses dados.
+- [ ] Feed e perfil público: o post aparece com o texto do `designContent`
+      (sem campo vazio e sem texto sintético).
+- [ ] Editor sem serviço de rede: o retry aparece e o **rascunho não é
+      perdido** ao reconectar.
+
+### 10.6 Rollback (via tag)
+
+| # | Camada | Ação | Efeito | Dado afetado? |
+|---|---|---|---|---|
+| 1 | Frontend | Reverter o deploy do front para `2b9f7b7` (ou `f24c090`) | Reabre o editor legado — **não** use se o back novo já estiver no ar (o back novo recusa os campos legados com 400) | Não |
+| 2 | Backend | Reverter o deploy do back para `cb27a3b` (ou `pre-final-cleanup`) | As 5 rotas legadas e a aceitação dos campos legados voltam; o Design v3 continua disponível | Não |
+| 3 | Migrations | **Nada a fazer** | As colunas são aditivas e nullable; o código antigo ignora `designKey`/`designVersion`/`designOverrides`/`designContent` | Não |
+| 4 | Envs | Remover as 7 envs de IA do painel (depois do deploy, não antes) | Nenhum efeito no runtime novo | Não |
+
+- [ ] Ordem padrão: **1 → 2** (front antes do back), porque o front legado
+      precisa do back legado.
+- [ ] **Nunca** `prisma migrate down`/`db push` para "voltar" as colunas: as
+      migrations são aditivas e o código antigo funciona com elas.
+- [ ] Registrar horário, motivo, commit/tag restaurado e evidência do smoke em
+      cada rollback.

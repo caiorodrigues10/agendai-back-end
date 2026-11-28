@@ -1,8 +1,17 @@
 # Evolução arquitetônica, performance e confiabilidade — Agenda Já Backend
 
-> **Data:** 2026-09-29 · **Base:** grafo Graphify (2026-09-28) + 5 inventários de subagente + verificação manual do agente principal.
+> **Data:** 2026-09-29 · **Base:** grafo Graphify (2026-08-28) + 5 inventários de subagente + verificação manual do agente principal.
 > **Escopo:** `agendai-back-end/`. Monólito modular, Supabase (PostgreSQL), Upstash (Redis), Render.
 > **Números de performance são metas de engenharia, não medições.**
+>
+> ⚠️ **Documento histórico — congelado em 2026-09-29.** As referências a
+> `postImageService.ts`, `postSvgRenderer.ts`, `postTemplates.ts` e ao
+> preview/create via `@resvg/resvg-js` descrevem o estado **daquela data** e
+> **não correspondem mais ao runtime**: o gerador legado de posts foi removido
+> em 2026-11-28 (commit `69a055a`, tag `pre-final-cleanup`) e o Design v3 é o
+> único caminho de arte. Para o estado atual, ver
+> [POST_DESIGN_SPEC.md](POST_DESIGN_SPEC.md) §10.0 e
+> [architecture/baseline.md](architecture/baseline.md) §0.
 
 ---
 
