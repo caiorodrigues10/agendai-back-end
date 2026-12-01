@@ -9,16 +9,20 @@ describe("segmentGate — gate genérico por segmento", () => {
     expect(isModuleEnabled(null, "tip")).toBe(true);
   });
 
-  it("LAW_FIRM oculta abas de produtos e equipamento", () => {
+  it("LAW_FIRM oculta abas de produtos, equipamento e ofertas", () => {
     expect(isTabEnabled("LAW_FIRM", "products")).toBe(false);
     expect(isTabEnabled("LAW_FIRM", "equipment")).toBe(false);
+    expect(isTabEnabled("LAW_FIRM", "offers")).toBe(false);
     expect(isTabEnabled("LAW_FIRM", "services")).toBe(true);
   });
 
-  it("LAW_FIRM nega módulos de produtos, equipamento, comissões e gorjeta", () => {
+  it("LAW_FIRM nega módulos de produtos, equipamento, comissões, gorjeta e ofertas", () => {
     expect(isModuleEnabled("LAW_FIRM", "products")).toBe(false);
     expect(isModuleEnabled("LAW_FIRM", "equipment")).toBe(false);
     expect(isModuleEnabled("LAW_FIRM", "commissions")).toBe(false);
     expect(isModuleEnabled("LAW_FIRM", "tip")).toBe(false);
+    // Combos e promoções: o segmento tem publicidade restrita.
+    expect(isModuleEnabled("LAW_FIRM", "offers")).toBe(false);
+    expect(isModuleEnabled("BARBERSHOP", "offers")).toBe(true);
   });
 });

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { AppError } from "@/shared/errors/AppError";
+import { isPostsEnabled } from "@/config/env";
 import type { RenderSpec, RenderResult } from "@/modules/posts/templates/_engine/types";
 import type {
   PostRenderJob,
@@ -291,8 +292,21 @@ export type PostSpecResult = {
  * Envia um `RenderSpec` (pilha de camadas do motor) para o worker — o render
  * completo (fetch da foto, sharp, satori, resvg, composição) roda DENTRO da
  * thread, e o pool devolve buffer + mimeType + timings (mesmos erros AppError).
+ *
+ * Com `POSTS_ENABLED=false` (default) o render é recusado ANTES de enfileirar:
+ * nenhuma thread nasce (o pool é lazy — sem render, zero worker, zero RAM).
  */
 export function renderPostSpec(spec: RenderSpec): Promise<PostSpecResult> {
+  if (!isPostsEnabled()) {
+    return Promise.reject(
+      new AppError(
+        "Módulo de Posts desligado — render indisponível.",
+        404,
+        undefined,
+        "POSTS_DISABLED"
+      )
+    );
+  }
   return enqueue({ id: nextTaskId++, kind: "v2", spec }).then((reply) => {
     const buffer = Buffer.from(reply.png);
     return {

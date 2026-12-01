@@ -6,6 +6,9 @@ vi.mock("@/libs/prismaExtensions", () => ({ rlsTransaction: rlsMock }));
 
 const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn(),
+  appointmentItem: {
+    findMany: vi.fn().mockResolvedValue([]),
+  },
   cashMovement: {
     findFirst: vi.fn(),
     create: vi.fn(),
@@ -67,6 +70,7 @@ function setup(appointment: AppointmentRow) {
   prismaMock.$transaction.mockReset();
   holder.tx = tx;
   rlsMock.mockClear();
+  prismaMock.appointmentItem.findMany.mockReset().mockResolvedValue([]);
   prismaMock.cashMovement.findFirst.mockReset().mockResolvedValue(null);
   prismaMock.cashMovement.create.mockReset().mockResolvedValue({ id: "led-1" });
 

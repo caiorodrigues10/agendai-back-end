@@ -17,6 +17,8 @@ export const updateQueueItemSchema = z.object({
     professionalId: z.string().uuid(),
     percentage: z.number().min(0).max(100),
   })).max(20).optional(),
+  /** Cupom (promoção por código) aplicado na conclusão da fila. */
+  couponCode: z.string().trim().min(1).max(30).optional().nullable(),
   retailSale: retailSalePayloadSchema.optional(),
   /** Procedimento executado (ficha técnica do cliente). Gravado pós-commit em client_procedure_records. */
   procedure: z.object({

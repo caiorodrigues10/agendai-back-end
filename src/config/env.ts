@@ -15,6 +15,17 @@ const DEFAULT_PROCESS_ROLE: ProcessRole = "all";
 
 const NOTIFICATION_V2_MODES = ["disabled", "shadow", "active"] as const;
 
+/**
+ * Valores aceitos pela flag `POSTS_ENABLED` (módulo de Posts / Design v3).
+ *
+ * Semântica IDÊNTICA à flag do front (`VITE_POSTS_ENABLED`): só "true" LIGA
+ * o módulo; "false", "0", "1" e a ausência mantêm DESLIGADO. Valor fora da
+ * lista faz o boot falhar (mensagem clara), como as demais flags do
+ * `envSchema` — typo não vira "módulo silenciosamente desligado".
+ */
+const POSTS_ENABLED_TRUE_VALUE = "true";
+const POSTS_ENABLED_FALSE_VALUES = ["false", "0", "1"] as const;
+
 const MAX_POST_RENDER_WORKERS = 16;
 const MIN_POST_RENDER_TIMEOUT_MS = 1_000;
 const MAX_POST_RENDER_TIMEOUT_MS = 120_000;
@@ -32,6 +43,26 @@ export interface Env {
   redisCommandTimeoutMs: number;
   redisApiMaxRetriesPerRequest: number;
   shutdownDrainTimeoutMs: number;
+  /**
+   * Módulo de Posts (Design v3) ligado? Default `false` — desligado, a API
+   * responde 404 nas rotas de posts, o cron de auto-post não agenda e a
+   * leitura pública de posts/stories volta vazia.
+   */
+  postsEnabled: boolean;
+  /**
+   * Imagens de referência do agendamento (mídia de cliente).
+   *
+   * - `retentionDays`: dias entre a CONCLUSÃO do atendimento e a remoção
+   *   definitiva da imagem (LGPD — padrão 90).
+   * - `orphanTtlHours`: tempo que uma imagem enviada fica "pendente" antes de
+   *   virar órfã e ser limpa (padrão 24 h).
+   * - `signedUrlTtlSeconds`: validade da URL assinada de leitura (padrão 300 s).
+   */
+  referenceImages: {
+    retentionDays: number;
+    orphanTtlHours: number;
+    signedUrlTtlSeconds: number;
+  };
   postRender: {
     workers: number;
     timeoutMs: number;
@@ -92,6 +123,37 @@ export const storageEnvSchema = z.object({
   GCS_PUBLIC_BASE_URL: optionalStringVar,
 });
 
+/**
+ * Flag do módulo de Posts (Design v3). Parse booleano EXPLÍCITO: só
+ * "true" liga; "false"/"0"/"1" e a ausência mantêm o módulo desligado.
+ *
+ * Aceita os valores com espaços em volta e caixa variation
+ * (`" TRUE "` liga) — a env é sempre digitada à mão. Valor fora da lista
+ * faz o boot falhar (mensagem clara), como as demais flags do `envSchema`.
+ */
+export const postsEnabledEnvSchema = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const normalized = value.trim().toLowerCase();
+    return normalized === "" ? undefined : normalized;
+  },
+  z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return false;
+      if (value === POSTS_ENABLED_TRUE_VALUE) return true;
+      if ((POSTS_ENABLED_FALSE_VALUES as readonly string[]).includes(value)) {
+        return false;
+      }
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `POSTS_ENABLED inválido: "${value}" (use "true" para ligar ou "false" para desligar)`,
+      });
+      return z.NEVER;
+    })
+);
+
 const envSchema = z
   .object({
     PORT: intVar(1, 65535, 3333),
@@ -113,6 +175,14 @@ const envSchema = z
     REDIS_COMMAND_TIMEOUT_MS: intVar(100, 120_000, 2_000),
     REDIS_API_MAX_RETRIES_PER_REQUEST: intVar(0, 10, 1),
     SHUTDOWN_DRAIN_TIMEOUT_MS: intVar(1_000, 25_000, 20_000),
+    POSTS_ENABLED: postsEnabledEnvSchema,
+    // ─── Imagens de referência (mídia de cliente) ─────────────────────────
+    /** Dias entre a conclusão do atendimento e a remoção da imagem. */
+    REFERENCE_IMAGES_RETENTION_DAYS: intVar(1, 3650, 90),
+    /** Tempo que uma imagem PENDING (órfã) sobrevive antes da limpeza. */
+    REFERENCE_IMAGES_ORPHAN_TTL_HOURS: intVar(1, 720, 24),
+    /** Validade da URL assinada de leitura. */
+    REFERENCE_IMAGES_SIGNED_URL_TTL_SECONDS: intVar(30, 3600, 300),
   })
   .merge(postRenderEnvSchema)
   .merge(storageEnvSchema);
@@ -141,6 +211,37 @@ export function parsePostRenderEnv(source: NodeJS.ProcessEnv = process.env) {
 /** Leitura dinâmica das credenciais de storage. */
 export function parseStorageEnv(source: NodeJS.ProcessEnv = process.env) {
   return parseSection(storageEnvSchema, source);
+}
+
+/**
+ * Leitura dinâmica da flag `POSTS_ENABLED` (tests e CLIs podem ajustar a env
+ * em runtime). Lê só a própria variável — `parseEnv` valida o resto.
+ */
+export function parsePostsEnabled(source: NodeJS.ProcessEnv = process.env): boolean {
+  const parsed = postsEnabledEnvSchema.safeParse(source.POSTS_ENABLED);
+  if (!parsed.success) {
+    throw new Error(
+      `Configuração inválida de variáveis de ambiente:\n- ${formatIssues(parsed.error).join("\n- ")}`
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * O módulo de Posts está LIGADO agora?
+ *
+ * Lê `process.env` a cada chamada (o `env` do boot é congelado): os guards de
+ * runtime (rotas, cron, pool de render) precisam enxergar o valor atual —
+ * é assim que os testes alternam a flag sem reiniciar o processo.
+ *
+ * Valor inválido = DESLIGADO (fail-safe: o módulo some, não quebra a API).
+ */
+export function isPostsEnabled(): boolean {
+  try {
+    return parsePostsEnabled();
+  } catch {
+    return false;
+  }
 }
 
 function resolveProcessRole(
@@ -199,6 +300,12 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
     redisCommandTimeoutMs: data.REDIS_COMMAND_TIMEOUT_MS,
     redisApiMaxRetriesPerRequest: data.REDIS_API_MAX_RETRIES_PER_REQUEST,
     shutdownDrainTimeoutMs: data.SHUTDOWN_DRAIN_TIMEOUT_MS,
+    postsEnabled: data.POSTS_ENABLED,
+    referenceImages: {
+      retentionDays: data.REFERENCE_IMAGES_RETENTION_DAYS,
+      orphanTtlHours: data.REFERENCE_IMAGES_ORPHAN_TTL_HOURS,
+      signedUrlTtlSeconds: data.REFERENCE_IMAGES_SIGNED_URL_TTL_SECONDS,
+    },
     postRender: {
       workers: data.POST_RENDER_WORKERS,
       timeoutMs: data.POST_RENDER_TIMEOUT_MS,

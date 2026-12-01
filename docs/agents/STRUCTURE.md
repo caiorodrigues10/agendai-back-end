@@ -31,15 +31,60 @@ agendai-back-end/
 
 ## Módulos (`src/modules/`)
 
-Há **63** pastas em disco. `docs:check` falha se alguma não estiver listada aqui.
+Há **66** pastas em disco. `docs:check` falha se alguma não estiver listada aqui.
 
-`addons`, `admin`, `analytics`, `appointments`, `auth`, `barbershops`, `cases`, `cash`, `catalog`, `clientPortal`, `clients`, `commissions`, `contact`, `copilot`, `corporate`, `crm`, `dataImport`, `dataExport`, `deposits`, `email`, `equipment`, `expenses`, `feed`, `fiado`, `financial`, `fiscal`, `forms`, `goals`, `integrations`, `loyalty`, `monitoring`, `notifications`, `nps`, `organizations`, `packages`, `payments`, `plans`, `posts`, `pricing`, `productReservations`, `products`, `profit`, `purchasing`, `quality`, `queue`, `recurringPackages`, `referrals`, `reputation`, `serviceCategories`, `services`, `shared`, `showcase`, `staff`, `subscriptions`, `support`, `traffic`, `users`, `visits`, `vouchers`, `waitlist`, `wallet`, `whatsappAi`, `whatsappOwnerBot`.
+`addons`, `admin`, `analytics`, `appointments`, `auth`, `barbershops`, `cases`, `cash`, `catalog`, `clientPortal`, `clients`, `commissions`, `contact`, `copilot`, `corporate`, `crm`, `dataImport`, `dataExport`, `deposits`, `email`, `equipment`, `expenses`, `feed`, `fiado`, `financial`, `fiscal`, `forms`, `goals`, `integrations`, `loyalty`, `monitoring`, `notifications`, `nps`, `offers`, `organizations`, `packages`, `payments`, `plans`, `posts`, `pricing`, `pricingEngine`, `productReservations`, `products`, `profit`, `promotions`, `purchasing`, `quality`, `queue`, `recurringPackages`, `referrals`, `reputation`, `serviceCategories`, `services`, `shared`, `showcase`, `staff`, `subscriptions`, `support`, `traffic`, `users`, `visits`, `vouchers`, `waitlist`, `wallet`, `whatsappAi`, `whatsappOwnerBot`.
 
 Módulos que escaparam a varredura A1–A11 e agora entram na matriz de STATUS: **pricing**, **catalog** (avançado), **purchasing** (receive → estoque), **corporate** (admin com `setRlsContext`), **dataImport** (assistente de importação de planilhas — dono-only, `setRlsContext`, fila própria `data-import`), **addons** (catálogo de adicionais, Clean Architecture domain/application/infrastructure/presentation — feature `adicionais` FASE 2).
+
+Módulos do **sistema de combos e promoções** (ver `docs/COMBOS_PROMOCOES.md`):
+
+- **`pricingEngine`** — motor de preço em centavos inteiros (cálculo de combos, empilhamento de promoções, rateio de comissão), civil time em `America/Sao_Paulo` e a ponte com o banco (`appointmentPricing.ts`: lock de promoções, snapshot em `appointment_items`, consumo/devolução de uso).
+- **`promotions`** — CRUD de promoções (extensão de `vouchers`/`Voucher`), estados derivados, auditoria e rotas `/barbershops/:barbershopId/promotions*`.
+- **`offers`** — leitura pública de ofertas, cotação e validação de cupom (`/barbershops/:barbershopId/offers*`, `/pricing/preview`).
+
+O cancelamento de agendamento usa a porta `IAppointmentCancellationRepository` (`modules/appointments/repositories/`) com a implementação transacional `AppointmentCancellationRepository` (`modules/appointments/infra/repositories/`): `status=CANCELLED` + devolução do pacote + devolução das promoções numa única transação. Os testes unitários (repositório injetado) usam o caminho sem banco.
+
+### Módulo de imagens de referência (`modules/appointments/referenceImages/`)
+
+Recurso **opcional** de fotos de referência no agendamento (unha, cabelo, tatuagem, pet, veículo, foto do problema). Detalhe em [`docs/REFERENCE_IMAGES.md`](../REFERENCE_IMAGES.md).
+
+| Peça | Caminho | Papel |
+|---|---|---|
+| Política (fonte única dos 23 segmentos) | `src/shared/segments/referenceImagesPolicy.ts` | ON/OFF por segmento, rótulo, limites, chave do dono |
+| Rotas | `modules/appointments/referenceImages/referenceImages.routes.ts` | 7 rotas (upload público/painel, delete pendente, config, settings, list, delete) |
+| Controller | `modules/appointments/referenceImages/ReferenceImageController.ts` | Leitura do multipart + tradução HTTP |
+| Use cases | `modules/appointments/referenceImages/useCases/` | Upload, DeletePending, List, Delete, Cleanup, Config (Get/Update) |
+| Services | `modules/appointments/referenceImages/services/` | Validação (`sharp`), vínculo, tokens, disponibilidade, remoção |
+| Repository | `modules/appointments/referenceImages/repositories/IReferenceImageRepository.ts` + `infra/repositories/PrismaReferenceImageRepository.ts` | Persistência (`appointment_reference_images`) |
+| Storage | `shared/container/providers/StorageProvider/IPrivateImageStorage.ts` | Porta estreita; implementação `CloudinaryStorageProvider` (upload `authenticated` + URL assinada) |
+
+Cron: `src/shared/infra/cron/referenceImagesCleanup.cron.ts` (`17 * * * *`) — órfãs, canceladas e retenção; idempotente, com lock distribuído e registro `CronRun`.
+
+Persistência: `AppointmentReferenceImage` (Prisma) + `Barbershop.referenceImagesEnabled`; migration `20261129140000_appointment_reference_images` (aditiva, RLS `tenant_isolation` com `FORCE`).
+
+**DI — atenção:** o projeto roda com `tsx`/esbuild, que **não emite metadata de decorator**. Toda dependência **de classe** precisa de `@inject(Classe)` explícito no construtor (padrão já usado em `CompleteAppointmentUseCase`, `UpdateQueueItemUseCase` etc.). Sem isso o tsyringe injeta `undefined` e a rota só quebra em runtime. O teste `src/tests/integration/referenceImages.integration.spec.ts` ("DI: o container resolve os use cases…") trava esse comportamento.
+
+Verificação real (gera imagens em memória, agenda com/sem imagens, confere a galeria, cancela e confirma a remoção — sem abrir nada): `npx tsx --env-file=.env scripts/verify-reference-images.ts` (usa o Cloudinary real; `--mock-storage` força o adaptador simulado).
+
+`pricing` (regras de preço) e `pricingEngine` (combos/promoções) são conceitos **distintos** e não se misturam.
 
 ## Rotas HTTP (`shared/infra/http/routes/`)
 
 Registradas via `api.ts` / `index.ts`. Inclui: auth, users, services, barbershops, queue, appointments, admin, adminFinancial, payments, webhooks, plans, fiado, expenses, barbershopFinancial, categories, feed, posts, notifications, contact, referrals, clients, packages, products, commissions, crm, ws, support (módulo próprio, `modules/support/support.routes`), productReservations (módulo próprio, vitrine pública + painel de reservas) e cases (módulo próprio, `modules/cases/routes/cases.routes` — gestão de processos do escritório, feature `caseManagement`) e caseBacklog (`modules/cases/routes/caseBacklog.routes` — contratos/assinaturas, timesheet, êxito, intimações, NFS-e, alertas e transferências).
+
+Rotas do sistema de combos e promoções:
+
+| Rota | Módulo | Acesso |
+|---|---|---|
+| `POST /api/barbershops/:barbershopId/combos/:id/duplicate` | `catalog` | dono/master |
+| `GET/POST /api/barbershops/:barbershopId/promotions*` | `promotions` | dono/master |
+| `POST /api/barbershops/:barbershopId/promotions/:id/{activate,pause,duplicate}` | `promotions` | dono/master |
+| `GET /api/barbershops/:barbershopId/promotions/:id/usages` | `promotions` | dono/master |
+| `GET /api/barbershops/:barbershopId/offers` | `offers` | pública (gate de segmento) |
+| `POST /api/barbershops/:barbershopId/offers/{quote,coupon}` | `offers` | pública (gate de segmento) |
+| `POST /api/barbershops/:barbershopId/pricing/preview` | `offers` | dono/master |
+| `GET /api/posts/design-sources` | `posts` | staff (somente com `POSTS_ENABLED`) |
 
 O módulo `traffic` expõe o beacon anônimo neutro `POST /api/ping` (registrado fora do child scope de CORS para que uma origem não permitida ainda receba 204) e o relatório master `GET /api/admin/traffic` + `GET /api/admin/traffic/export` (`MASTER_ADMIN` + `internal:traffic:read`). Os contadores ficam no Redis e são consolidados no PostgreSQL por um cron horário.
 

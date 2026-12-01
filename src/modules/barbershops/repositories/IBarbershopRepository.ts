@@ -1,3 +1,4 @@
+import type { BusinessSegment } from "@prisma/client";
 import { ICreateBarbershopDTO } from "../dtos/ICreateBarbershopDTO";
 import { IUpdateBarbershopDTO } from "../dtos/IUpdateBarbershopDTO";
 import { IBarbershopResponseDTO } from "../dtos/IBarbershopResponseDTO";
@@ -64,6 +65,18 @@ export interface IBarbershopRepository {
   findById(id: string): Promise<IBarbershopResponseDTO | null>;
   /** Leitura PÚBLICA: nunca expõe `evolutionInstanceName` (ver BarbershopRepository). */
   findByIdPublic(id: string): Promise<IBarbershopResponseDTO | null>;
+  /**
+   * Segmento + chave do dono das imagens de referência.
+   *
+   * `referenceImagesEnabled === null` = herda o padrão do segmento.
+   * Consulta mínima usada pelo módulo de imagens de referência.
+   */
+  findReferenceImagesSettings(
+    barbershopId: string
+  ): Promise<{
+    businessSegment: BusinessSegment | null;
+    referenceImagesEnabled: boolean | null;
+  } | null>;
   list(): Promise<IBarbershopResponseDTO[]>;
   update(id: string, data: IUpdateBarbershopDTO): Promise<IBarbershopResponseDTO>;
   deactivate(id: string): Promise<void>;

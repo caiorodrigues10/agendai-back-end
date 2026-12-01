@@ -61,6 +61,8 @@ import { reputationRoutes } from '@/modules/reputation/reputation.routes'
 import { walletRoutes } from '@/modules/wallet/wallet.routes'
 import { pricingRoutes } from '@/modules/pricing/pricing.routes'
 import { voucherRoutes } from '@/modules/vouchers/voucher.routes'
+import { promotionRoutes } from '@/modules/promotions/promotion.routes'
+import { offerRoutes } from '@/modules/offers/offer.routes'
 import { fiscalRoutes } from '@/modules/fiscal/fiscal.routes'
 import { integrationRoutes } from '@/modules/integrations/integration.routes'
 import { whatsappAiRoutes } from '@/modules/whatsappAi/whatsappAi.routes'
@@ -71,6 +73,7 @@ import { supportRoutes } from '@/modules/support/support.routes'
 import { npsRoutes } from '@/modules/nps/routes/nps.routes'
 import { ownerBotRoutes } from '@/modules/whatsappOwnerBot/ownerBot.routes'
 import { addonCatalogRoutes } from '@/modules/addons/presentation/addonCatalogRoutes'
+import { referenceImagesRoutes } from '@/modules/appointments/referenceImages/referenceImages.routes'
 
 export async function apiRoutes(app: FastifyInstance) {
 	// CORS só neste escopo (/api) — ver corsOptions.ts.
@@ -127,6 +130,8 @@ export async function apiRoutes(app: FastifyInstance) {
 	await profitRoutes(app)
 	await pricingRoutes(app)
 	await voucherRoutes(app)
+	await promotionRoutes(app)
+	await offerRoutes(app)
 	await equipmentRoutes(app)
 	await copilotRoutes(app)
 	await corporateRoutes(app)
@@ -146,4 +151,5 @@ export async function apiRoutes(app: FastifyInstance) {
 	await npsRoutes(app)
 	await ownerBotRoutes(app)
 	await addonCatalogRoutes(app)
+	await referenceImagesRoutes(app)
 }

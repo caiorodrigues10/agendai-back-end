@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import type { AppTx } from "@/libs/prismaClient";
+import { prisma } from "@/libs/prismaClient";
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { AppError } from "@/shared/errors/AppError";
 import { IAppointmentRepository } from "../../repositories/IAppointmentRepository";
@@ -58,15 +59,46 @@ export class CompleteAppointmentUseCase {
     if (appointment.status === "COMPLETED") throw new AppError("Este agendamento já foi finalizado", 409);
     if (appointment.status === "CANCELLED") throw new AppError("Não é possível finalizar um agendamento cancelado", 400);
 
+    // ─── Snapshot de preço (rateio de comissão) ────────────────────────────
+    // O rateio por serviço do combo vive em `appointment_items`; o
+    // `CommissionEntry` guarda o total (único por [appointmentId, professionalId]).
+    const itemRows = await prisma.appointmentItem.findMany({
+      where: { appointmentId: request.appointmentId },
+      select: {
+        kind: true,
+        commissionPercent: true,
+        commissionAmount: true,
+        finalPrice: true,
+      },
+      orderBy: { sortOrder: 'asc' },
+    });
+    const topLevelItems = itemRows.filter(
+      (item) => item.kind === 'SERVICE' || item.kind === 'COMBO'
+    );
+    const rateioPercent = topLevelItems.length
+      ? topLevelItems.reduce((acc, item) => acc + (item.commissionPercent ?? 0), 0)
+      : 0;
+    const rateioAmount = topLevelItems.length
+      ? topLevelItems.reduce((acc, item) => acc + (item.commissionAmount ?? 0), 0)
+      : 0;
+    const hasRateio = topLevelItems.length > 0 && rateioPercent > 0;
+
+    // O preço do agendamento é o do **snapshot do servidor**; o dono só pode
+    // alterá-lo explicitamente (request.finalPrice).
+    const snapshotTotal = appointment.totalPrice ?? null;
+    const defaultFinalPrice =
+      request.finalPrice ?? snapshotTotal ?? appointment.servicePrice ?? undefined;
+
     // Valida preço/divisão de comissão e resolve o cliente ANTES de gravar qualquer coisa.
     const resolved = await this.completeService.execute({
       barbershopId: request.barbershopId,
       serviceName: appointment.serviceName,
       serviceId: appointment.serviceId,
       staffUserId: request.userId,
-      finalPrice: request.finalPrice ?? appointment.servicePrice ?? undefined,
+      finalPrice: defaultFinalPrice,
       paymentMethod: request.paymentMethod,
       commissionSplits: request.commissionSplits,
+      expectedCommissionPercent: hasRateio ? rateioPercent : undefined,
       customerName: appointment.customerName,
       whatsapp: appointment.whatsapp,
       clientId: appointment.clientId,
@@ -101,6 +133,11 @@ export class CompleteAppointmentUseCase {
 
       if (!packageSession) {
         if (splits.length > 0) {
+          // Se o preço não mudou, usa o rateio do snapshot (combo: comissão
+          // proporcional por serviço). Se mudou, recalcula sobre o valor pago.
+          const priceChanged =
+            snapshotTotal !== null &&
+            Math.abs(completionPrice - snapshotTotal) > 0.001;
           await tx.commissionEntry.createMany({
             data: splits.map((split) => ({
               barbershopId: request.barbershopId,
@@ -108,7 +145,10 @@ export class CompleteAppointmentUseCase {
               serviceId: appointment.serviceId,
               professionalId: split.professionalId,
               percentage: split.percentage,
-              amount: commissionAmount(completionPrice, split.percentage),
+              amount:
+                hasRateio && !priceChanged
+                  ? rateioAmount
+                  : commissionAmount(completionPrice, split.percentage),
             })),
             skipDuplicates: true,
           });

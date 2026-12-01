@@ -568,3 +568,55 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     expect(log.warn).toHaveBeenCalled();
   });
 });
+
+describe("schedulePostPublisher — flag POSTS_ENABLED", () => {
+  const log = {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+  };
+
+  const mockCronSchedule = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    process.env.POSTS_ENABLED = "true";
+    vi.doUnmock("node-cron");
+  });
+
+  it("POSTS_ENABLED=false: o cron NÃO é agendado e nada é publicado", async () => {
+    process.env.POSTS_ENABLED = "false";
+    vi.resetModules();
+    vi.doMock("node-cron", () => ({
+      default: { schedule: (...args: unknown[]) => mockCronSchedule(...args) },
+    }));
+
+    const mod = await import("./postPublisher.cron");
+    mod.schedulePostPublisher(log);
+
+    expect(mockCronSchedule).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith(
+      { flag: "POSTS_ENABLED" },
+      "Módulo de Posts desligado — cron de publicação de posts não agendado"
+    );
+    // Um único log — nada de spam por boot/minuto.
+    expect(log.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("POSTS_ENABLED=true: o cron é agendado normalmente", async () => {
+    process.env.POSTS_ENABLED = "true";
+    vi.resetModules();
+    vi.doMock("node-cron", () => ({
+      default: { schedule: (...args: unknown[]) => mockCronSchedule(...args) },
+    }));
+
+    const mod = await import("./postPublisher.cron");
+    mod.schedulePostPublisher(log);
+
+    expect(mockCronSchedule).toHaveBeenCalledTimes(1);
+    expect(mockCronSchedule.mock.calls[0]?.[0]).toBe("*/1 * * * *");
+  });
+});

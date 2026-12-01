@@ -28,7 +28,7 @@ export class MockAppointmentRepository implements IAppointmentRepository {
       id: `appointment-${this.seq++}`,
       barbershopId: data.barbershopId,
       barbershopName: null,
-      serviceId: data.serviceId,
+      serviceId: data.serviceId ?? '',
       serviceName: null,
       servicePrice: null,
       staffId: data.staffId ?? null,

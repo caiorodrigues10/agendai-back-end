@@ -126,6 +126,22 @@ Invariantes confirmadas no código/testes. Divergências com regra de produto ap
 - Modos de operação do salão restringem join/booking (`shopOpenState`, WhatsApp obrigatório em alguns fluxos).
 - Fila pública vs staff mascarada conforme auth.
 
+## Combos e Promoções (ver `docs/COMBOS_PROMOCOES.md`)
+
+- **Preço é sempre do servidor**: o cliente manda **só ids** (`serviceId`, `comboId`, `couponCode`) — nunca preço. Cadastro de combo e de item de combo aceitam apenas ids (`originalPrice`/`discountedPrice` são calculados no servidor e reprecificados quando a lista de serviços muda).
+- **Empilhamento**: por padrão **não empilha** (vale a melhor oferta, maior desconto em R$); `stackable` soma entre si sobre o saldo restante; teto = preço de tabela, piso = R$ 0; `soma(linhas) == total` sempre.
+- **Combo + promoção**: a promoção só alcança o combo com escopo `COMBOS` (alvo = id do combo) ou `ALL`; escopo `SERVICES`/`CATEGORIES` → motivo `NOT_APPLICABLE_TO_COMBO`.
+- **Combo**: 2+ serviços ativos do mesmo salão; preço fixo **ou** desconto % (o % tem precedência); validade e duração opcionais (duração = soma das durações); profissionais elegíveis = **interseção** de quem atende todos os serviços (senão **400 `COMBO_STAFF_NOT_ELIGIBLE`**); rateio do preço final proporcional ao **preço de tabela** (resíduo de centavos no componente de maior preço).
+- **Promoções** moram na tabela `vouchers` (modelo `Voucher` estendido; `code` opcional — sem código é promoção automática). Estados `DRAFT`/`ACTIVE`/`PAUSED`; condições: validade, dia da semana, janela de horário, canal, profissionais, "primeiro agendamento", `maxUses` e `perClientLimit`.
+- **Consumo atômico**: 1ª passagem sem lock → `SELECT … FOR UPDATE` nas linhas `vouchers` → 2ª passagem com os contadores travados → `voucher_usages` + `used_count` com guarda. Promoção que cai na 2ª passagem → **409 `PROMOTION_LIMIT_REACHED`**.
+- **Cupom explícito nunca é descartado em silêncio**: se o cliente informou `couponCode` e a promoção não entrou no cálculo, a reserva é **recusada** (`EXHAUSTED`/`CLIENT_LIMIT` → 409; demais → 400). A cotação (`POST /barbershops/:id/offers/quote`) e a validação de cupom **não** recusam — devolvem o motivo para a UI avisar antes de reservar.
+- **Devolução**: cancelamento e no-show marcam `voucher_usages.cancelled_at` e decrementam `used_count` (o limite volta a valer, o histórico fica). O cancelamento grava `status=CANCELLED`, devolve o pacote e devolve as promoções **numa única transação** (`AppointmentCancellationRepository`).
+- **Snapshot imutável**: `appointments` grava `listPrice`/`discountAmount`/`totalPrice`/`comboId`/`comboName`/`promotionId`/`promotionName`/`promotionCode`/`promotionRule`/`pricingSnapshot` e as linhas em `appointment_items` (`SERVICE` | `COMBO` | `COMPONENT`). Editar/remarcar **não** recalcula o preço. `appointments.serviceId` = primeiro componente do combo (por `sortOrder`).
+- **Fila/walk-in**: `QueueItem` é de serviço único — **combos não são selecionáveis**; promoções por serviço/categoria são aplicadas na conclusão, com preço **recalculado no servidor** (o `finalPrice` do cliente é ignorado quando há promoção). Divergência documentada.
+- **Segmento `advertisingRestricted` (LAW_FIRM)**: combos/promoções **indisponíveis** — API **403 `OFFERS_NOT_AVAILABLE`**, UI oculta a aba (sem chamada de rede).
+- **Permissões**: combos e promoções são do dono (`MASTER_ADMIN`/`OWNER`); não há permissão nova.
+- **Posts**: `GET /api/posts/design-sources` só existe com `POSTS_ENABLED` ligado (desligado → **404 `POSTS_DISABLED`**) e não devolve combos/promoções em segmento restrito.
+
 ## Pacotes
 
 - Receita na venda do pacote (`pricePaid`); consumo/agenda debita sessão; cancelamento `CONFIRMED` restaura crédito (ver `packages.spec.ts`).
@@ -292,6 +308,27 @@ Invariantes confirmadas no código/testes. Divergências com regra de produto ap
 
   Sem `includeCase` (e com ou sem `anonymize`), número, apelido e Observações já saíam vazios. Valores (`percent`, `baseAmount`, `amount`), situação, vencimento, parcelas e data de criação permanecem legíveis.
 - **Campos de valor** (`claimedAmount`, `awardedAmount`, `percent`, `baseAmount`, `amount`) são dados do processo, não do faturamento.
+
+## Imagens de referência do agendamento
+
+Detalhe completo em [`docs/REFERENCE_IMAGES.md`](../REFERENCE_IMAGES.md).
+
+- **Sempre opcional**: agendamento sem imagens é um agendamento normal. Falha no upload **nunca** impede o agendamento — a imagem é descartada e o agendamento segue sem ela.
+- **Política por segmento (fonte única)**: `REFERENCE_IMAGES_SEGMENT_POLICY` (`src/shared/segments/referenceImagesPolicy.ts`) decide para os **23** segmentos do enum `BusinessSegment`. **14 ON** (barbearia, salão de cabelo, nails, cílios/sobrancelhas, beleza, estética, spa, maquiagem, petshop, veterinária, lava jato, fotografia, tatuagem/piercing, assistência técnica) e **9 OFF** (`AUTO_REPAIR`, `COACHING`, `PRIVATE_CLASSES`, `HOME_SERVICES`, `PHYSIOTHERAPY`, `NUTRITION`, `PSYCHOTHERAPY`, `LAW_FIRM`, `OTHER`).
+- **OFF = invisível**: a UI não renderiza o bloco (sem espaço reservado) e a API recusa o upload com **403 `REFERENCE_IMAGES_NOT_AVAILABLE`**.
+- **Chave do dono** (`Barbershop.referenceImagesEnabled`): `null` herda o padrão do segmento; `true`/`false` é decisão explícita. A chave do dono **não** consegue ligar um segmento sensível — a API recusa o `PATCH /settings` com o mesmo 403.
+- **Rótulo por segmento** (nunca genérico): o texto do bloco vem de `policy.label` ("Referências de unha", "Foto do seu pet", "Fotos da tatuagem e do piercing"…). O front **não duplica** a tabela: consome `GET /barbershops/:barbershopId/reference-images/config`.
+- **Limites**: ≤ **5** imagens por agendamento, **5 MB** por imagem, JPEG/PNG/WebP, legenda opcional ≤ **140** caracteres, ≤ **6000 px** por lado. **HEIC é recusado** com mensagem clara (não há conversão no pipeline) e a API expõe `heicSupported: false`.
+- **Validação pelo conteúdo**: magic bytes + tipo real + decode (`sharp`) + dimensões. O `Content-Type` e o nome do arquivo são ignorados; o `public_id` é gerado pelo servidor.
+- **EXIF/GPS removidos no servidor**: re-encode com `sharp(...).rotate().strip()` antes de gravar. O nome do arquivo do cliente é descartado.
+- **Privacidade**: Cloudinary `type: authenticated` (asset **privado**, nunca em perfil público/Posts). O banco guarda **só o `publicId`**; a leitura usa **URL assinada de 300 s** gerada sob demanda.
+- **Retenção (LGPD)**: cancelamento → remoção imediata; órfã (enviada, nunca anexada) → expira em **24 h**; concluída → removida **90 dias** depois (`REFERENCE_IMAGES_RETENTION_DAYS`). O cron `referenceImagesCleanup` (`17 * * * *`) é idempotente, com lock distribuído e auditoria (`CronRun`).
+- **Ordem de remoção**: storage primeiro, banco depois — se o storage falhar, a linha permanece para o cron reprocessar (nada fica órfão invisível).
+- **Sessão de upload**: o backend gera `uploadSessionId` + `uploadToken` (só o `sha256` vai para o banco). A posse é provada por **sessão OU telefone**.
+- **Vínculo**: `referenceImageIds` (≤5) + `referenceImageUploadSessionId` no payload do agendamento; o vínculo acontece **na mesma transação** da criação (`createAppointmentAtomic`). Só `PENDING` do **mesmo salão** com sessão/telefone válido é aceito — o resto é ignorado sem quebrar o agendamento.
+- **Motor de preço intocado**: referências não entram em combo/promoção/snapshot de preço.
+- **IDOR/RLS**: a tabela `appointment_reference_images` usa a política `tenant_isolation` canônica com `FORCE ROW LEVEL SECURITY`; listagem e remoção conferem o tenant do agendamento.
+- **DI com classe exige `@inject(Classe)`**: o runtime é `tsx`/esbuild (sem metadata de decorator). Dependência de classe sem `@inject` explícito entra como `undefined` e a rota só quebra em runtime — o teste de integração "DI: o container resolve os use cases…" trava isso.
 
 ## Notificações
 

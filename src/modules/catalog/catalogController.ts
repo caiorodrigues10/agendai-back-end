@@ -141,7 +141,7 @@ export class CatalogController {
     const resolved = this.resolveBarbershopId(user, barbershopId);
     if (!resolved) throw new AppError("barbershopId is required", 400);
 
-    const data = await this.useCases.createCombo(resolved, body);
+    const data = await this.useCases.createCombo(resolved, body, user.id);
     reply.status(201).send({ success: true, data });
   }
 
@@ -153,8 +153,19 @@ export class CatalogController {
     const resolved = this.resolveBarbershopId(user, barbershopId);
     if (!resolved) throw new AppError("barbershopId is required", 400);
 
-    const data = await this.useCases.updateCombo(id, resolved, body);
+    const data = await this.useCases.updateCombo(id, resolved, body, user.id);
     reply.send({ success: true, data });
+  }
+
+  async duplicateCombo(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const user = request.user!;
+    const { barbershopId, id } = request.params as { barbershopId: string; id: string };
+
+    const resolved = this.resolveBarbershopId(user, barbershopId);
+    if (!resolved) throw new AppError("barbershopId is required", 400);
+
+    const data = await this.useCases.duplicateCombo(id, resolved, user.id);
+    reply.status(201).send({ success: true, data });
   }
 
   async deleteCombo(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -164,7 +175,7 @@ export class CatalogController {
     const resolved = this.resolveBarbershopId(user, barbershopId);
     if (!resolved) throw new AppError("barbershopId is required", 400);
 
-    await this.useCases.deleteCombo(id, resolved);
+    await this.useCases.deleteCombo(id, resolved, user.id);
     reply.send({ success: true, message: "Combo removido" });
   }
 

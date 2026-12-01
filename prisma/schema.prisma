@@ -562,6 +562,11 @@ model Barbershop {
   /// Atendente de IA no WhatsApp ligado para este salão (resposta automática).
   /// Enquanto falso, o webhook da Evolution ignora as mensagens deste salão.
   whatsappAiEnabled     Boolean          @default(false)
+  /// Imagens de referência no agendamento (opcional para o cliente).
+  /// `null` = herda o padrão do segmento (ver `shared/segments/referenceImagesPolicy.ts`);
+  /// `true`/`false` = decisão explícita do dono. Segmentos OFF nem enxergam o
+  /// toggle — a API recusa com REFERENCE_IMAGES_NOT_AVAILABLE.
+  referenceImagesEnabled Boolean?
   queueAlertEnabled     Boolean          @default(false)
   queueAlertThreshold   Int              @default(10)
   queueAlertPhone       String?          @db.VarChar(20)
@@ -641,6 +646,7 @@ model Barbershop {
   calendarBlocks                 CalendarBlock[]
   appointmentPolicies            AppointmentPolicy?
   appointmentSeries              AppointmentSeries[]
+  appointmentReferenceImages     AppointmentReferenceImage[]
   clientReviews                  ClientReview[]
   reviewInvitations              ReviewInvitation[]
   products                       Product[]
@@ -666,6 +672,7 @@ model Barbershop {
   showcaseEntries                ShowcaseEntry[]
   showcaseEvents                 ShowcaseEvent[]
   combos                         ServiceCombo[]
+  appointmentItems               AppointmentItem[]
   visits                         Visit[]
   visitTabs                      VisitTab[]
   clientLinks                    ClientSalonLink[]
@@ -929,6 +936,8 @@ model Service {
   showcaseEntries          ShowcaseEntry[]
   careInstructionTemplates CareInstructionTemplate[]
   comboItems               ComboItem[]
+  /// Linhas de agendamento deste serviço (snapshot de preço).
+  appointmentItems         AppointmentItem[]
   staffServices            StaffService[]
   addonLinks               ServiceAddonLink[]
 
@@ -1076,6 +1085,27 @@ model Appointment {
   meetingLink         String?                        @db.VarChar(500)
   /// Canal de origem do agendamento (app, portal público ou assistente do dono no WhatsApp).
   source              AppointmentSource              @default(APP)
+  /// ─── Snapshot de preço (imutável: promoções/combos mudam depois, o agendamento não) ───
+  /// Soma dos preços de tabela das linhas no momento da reserva.
+  listPrice           Float?                         @db.Real
+  /// Desconto total aplicado no momento da reserva.
+  discountAmount      Float?                         @db.Real
+  /// Total final (preço a pagar) no momento da reserva.
+  totalPrice          Float?                         @db.Real
+  /// Combo reservado (null = agendamento de serviço avulso).
+  comboId             String?                        @db.Uuid
+  /// Nome do combo no momento da reserva (snapshot).
+  comboName           String?                        @db.VarChar(120)
+  /// Promoção/cupom aplicado (null = sem promoção).
+  promotionId         String?                        @db.Uuid
+  /// Nome da promoção no momento da reserva (snapshot).
+  promotionName       String?                        @db.VarChar(120)
+  /// Código do cupom no momento da reserva (snapshot).
+  promotionCode       String?                        @db.VarChar(30)
+  /// Regra da promoção aplicada (JSON) — imutável.
+  promotionRule       Json?
+  /// Cálculo completo do motor de preço (JSON) — imutável.
+  pricingSnapshot     Json?
 
   barbershop             Barbershop                      @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   service                Service                         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
@@ -1099,6 +1129,14 @@ model Appointment {
   visit                  Visit?                          @relation(fields: [visitId], references: [id], onDelete: SetNull)
   careInstructions       ClientCareInstruction[]
   addons                 AppointmentAddon[]
+  /// Linhas do agendamento com o snapshot de preço (combo expandido ou serviço avulso).
+  items                  AppointmentItem[]
+  /// Imagens de referência anexadas (unhas, cabelo, pet, veículo…).
+  referenceImages        AppointmentReferenceImage[]
+  /// Combo reservado (null = serviço avulso).
+  combo                  ServiceCombo?                   @relation("AppointmentCombo", fields: [comboId], references: [id], onDelete: SetNull)
+  /// Promoção/cupom aplicado (null = sem promoção).
+  promotion              Voucher?                        @relation("AppointmentPromotion", fields: [promotionId], references: [id], onDelete: SetNull)
 
   @@index([barbershopId, staffId, date, status])
   @@index([barbershopId, completedAt])
@@ -1108,6 +1146,127 @@ model Appointment {
   @@index([visitId])
   @@index([date])
   @@map("appointments")
+}
+
+/// Linha do agendamento com o SNAPSHOT de preço.
+///
+/// Um serviço avulso vira 1 linha (`kind = SERVICE`). Um combo vira 1 linha
+/// (`kind = COMBO`) que carrega a expansão dos serviços componentes — a
+/// verdade do rateio (duração, comissão, relatório por serviço) está aqui.
+model AppointmentItem {
+  id                String   @id @default(uuid()) @db.Uuid
+  appointmentId     String   @db.Uuid
+  barbershopId      String   @db.Uuid
+  /// SERVICE (serviço avulso) ou COMBO (pacote de serviços).
+  kind              String   @db.VarChar(20)
+  /// Serviço avulso (null quando a linha é um combo).
+  serviceId         String?  @db.Uuid
+  /// Combo reservado (null quando a linha é um serviço avulso).
+  comboId           String?  @db.Uuid
+  /// Nome no momento da reserva (snapshot).
+  name              String   @db.VarChar(120)
+  /// Preço de tabela unitário (serviço) ou do combo (fixo ou com desconto %).
+  unitListPrice     Float    @db.Real
+  quantity          Int      @default(1)
+  /// Preço de tabela total da linha (unitListPrice × quantity).
+  listPrice         Float    @db.Real
+  /// Desconto aplicado na linha.
+  discountAmount    Float    @default(0) @db.Real
+  /// Preço final da linha (listPrice - discountAmount).
+  finalPrice        Float    @db.Real
+  /// Duração em minutos (soma dos componentes quando é combo).
+  durationMinutes   Int      @default(0)
+  /// Promoção/cupom aplicado na linha.
+  promotionId       String?  @db.Uuid
+  promotionName     String?  @db.VarChar(120)
+  promotionCode     String?  @db.VarChar(30)
+  /// Regra da promoção aplicada (JSON) — imutável.
+  promotionRule     Json?
+  /// Rateio de comissão desta linha (combo): percentual e valor.
+  commissionPercent Float?   @db.Real
+  commissionAmount  Float?   @db.Real
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  appointment Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  barbershop  Barbershop    @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  service     Service?      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  combo       ServiceCombo? @relation("AppointmentItemCombo", fields: [comboId], references: [id], onDelete: SetNull)
+  promotion   Voucher?      @relation("AppointmentItemPromotion", fields: [promotionId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId])
+  @@index([barbershopId])
+  @@index([comboId])
+  @@index([promotionId])
+  @@map("appointment_items")
+}
+
+/// Imagem de referência anexada a um agendamento (unha, cabelo, pet, veículo…).
+///
+/// LGPD: o asset fica `type: "authenticated"` (privado) no Cloudinary e o banco
+/// guarda SÓ o `publicId` — nunca uma URL. Quem tem acesso ao agendamento recebe
+/// URL assinada de curta duração a cada leitura.
+///
+/// `status`:
+///  · `PENDING`   → enviada, ainda não vinculada a um agendamento (órfã se expirar);
+///  · `ATTACHED`  → vinculada a um agendamento;
+///  · `DELETED`   → removida do Cloudinary (soft delete — a linha fica como rastro).
+///
+/// `appointmentId` nulo = imagem **órfã**: `expiresAt` = +24h e o cron
+/// `referenceImagesCleanup` apaga. Vinculada: `expiresAt` nulo e a retenção é
+/// contada do `appointments.completedAt` (N dias após conclusão, env
+/// `REFERENCE_IMAGES_RETENTION_DAYS`, padrão 90) ou do cancelamento.
+model AppointmentReferenceImage {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// Nulo enquanto PENDING. CASCADE: apagar o agendamento apaga a linha.
+  appointmentId  String?   @db.Uuid
+  /// Tenant — coluna direta, RLS `tenant_isolation` idempotente.
+  barbershopId   String    @db.Uuid
+  /// `public_id` no Cloudinary (sem extensão, sem URL permanente).
+  publicId       String    @db.VarChar(300)
+  /// Legenda opcional do cliente (máx. 140 chars).
+  caption        String?   @db.VarChar(140)
+  width          Int       @default(0)
+  height         Int       @default(0)
+  bytes          Int       @default(0)
+  /// Formato normalizado no servidor ("jpeg" | "png" | "webp").
+  format         String    @db.VarChar(10)
+  /// Ciclo de vida da linha.
+  status         ReferenceImageStatus @default(PENDING)
+  /// Quem subiu: PUBLIC (cliente) ou STAFF (painel).
+  uploadedBy     String    @db.VarChar(20) @default("PUBLIC")
+  /// Sessão de upload (UUID gerado pelo backend) — vincula as imagens enviadas
+  /// na mesma tentativa de agendamento. Só o backend gera/leit.
+  uploadSessionId String?  @db.Uuid
+  /// Telefone normalizado de quem uploaded (quando informado) — vínculo extra.
+  uploadPhone    String?   @db.VarChar(20)
+  /// Hash (sha256) do token de upload — prova de posse para remover a PENDING.
+  uploadTokenHash String?  @db.VarChar(64)
+  /// Órfãs: expiração (+24h). Vinculadas: nulo.
+  expiresAt      DateTime?
+  /// Soft delete (remoção manual, cancelamento ou retenção concluída).
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  barbershop  Barbershop   @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId])
+  @@index([barbershopId, status])
+  @@index([barbershopId, deletedAt])
+  @@index([expiresAt])
+  @@index([uploadSessionId])
+  @@map("appointment_reference_images")
+}
+
+/// Ciclo de vida de uma imagem de referência.
+enum ReferenceImageStatus {
+  /// Enviada, ainda não vinculada a um agendamento.
+  PENDING
+  /// Vinculada a um agendamento.
+  ATTACHED
+  /// Removida do storage (a linha permanece como rastro/auditoria).
+  DELETED
 }
 
 /// Modalidade do atendimento (presencial, vídeo ou telefone).
@@ -4018,15 +4177,15 @@ model SalonAddon {
 
 /// Vínculo N:N serviço ↔ adicional, com override opcional de preço/tempo.
 model ServiceAddonLink {
-  id            String    @id @default(uuid()) @db.Uuid
-  barbershopId  String    @db.Uuid
-  serviceId     String    @db.Uuid
-  addonId       String    @db.Uuid
-  priceOverride Decimal?  @db.Decimal(12, 2)
+  id            String   @id @default(uuid()) @db.Uuid
+  barbershopId  String   @db.Uuid
+  serviceId     String   @db.Uuid
+  addonId       String   @db.Uuid
+  priceOverride Decimal? @db.Decimal(12, 2)
   timeOverride  Int?
-  sortOrder     Int       @default(0)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   service    Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
@@ -4041,16 +4200,16 @@ model ServiceAddonLink {
 /// da escolha. Relatórios de adicional leem esta tabela (receita fica no
 /// serviço base; comissão segue `commissionable`).
 model AppointmentAddon {
-  id             String   @id @default(uuid()) @db.Uuid
-  barbershopId   String   @db.Uuid
-  appointmentId  String   @db.Uuid
-  addonId        String   @db.Uuid
-  nameSnapshot   String   @db.VarChar(100)
-  unitPrice      Decimal  @db.Decimal(12, 2)
-  quantity       Int      @default(1)
-  durationMinutes Int     @default(0)
-  commissionable Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  id              String   @id @default(uuid()) @db.Uuid
+  barbershopId    String   @db.Uuid
+  appointmentId   String   @db.Uuid
+  addonId         String   @db.Uuid
+  nameSnapshot    String   @db.VarChar(100)
+  unitPrice       Decimal  @db.Decimal(12, 2)
+  quantity        Int      @default(1)
+  durationMinutes Int      @default(0)
+  commissionable  Boolean  @default(true)
+  createdAt       DateTime @default(now())
 
   barbershop  Barbershop  @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
@@ -4062,20 +4221,41 @@ model AppointmentAddon {
 }
 
 model ServiceCombo {
-  id           String   @id @default(uuid()) @db.Uuid
-  barbershopId String   @db.Uuid
-  name         String   @db.VarChar(100)
-  description  String?  @db.Text
-  comboPrice   Float    @db.Real
-  isActive     Boolean  @default(true)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                      String    @id @default(uuid()) @db.Uuid
+  barbershopId            String    @db.Uuid
+  name                    String    @db.VarChar(100)
+  description             String?   @db.Text
+  comboPrice              Float     @db.Real
+  isActive                Boolean   @default(true)
+  sortOrder               Int       @default(0)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  /// Início da validade (opcional). Fora da janela o combo não é oferecido.
+  validFrom               DateTime?
+  /// Fim da validade (opcional). Fora da janela o combo não é oferecido.
+  validUntil              DateTime?
+  /// Duração total do combo em minutos. Null = soma das durações dos serviços.
+  durationMinutes         Int?
+  /// Desconto percentual aplicado sobre a soma dos serviços (100 = sem desconto).
+  /// Quando null, vale o preço fixo de `comboPrice`.
+  discountPercent         Float?    @db.Real
+  /// Profissionais elegíveis (ids de `User`). Vazio = todos que fazem todos os serviços.
+  eligibleProfessionalIds String[]  @default([])
+  /// Soft delete: o combo sai das listagens, mas o histórico de agendamentos permanece.
+  deletedAt               DateTime?
+  /// Quem criou/alterou o combo (auditoria).
+  createdById             String?   @db.Uuid
+  updatedById             String?   @db.Uuid
 
-  barbershop Barbershop  @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
-  items      ComboItem[]
+  barbershop       Barbershop        @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  items            ComboItem[]
+  /// Agendamentos que reservations este combo.
+  appointments     Appointment[]     @relation("AppointmentCombo")
+  /// Itens de agendamento gerados pela expansão do combo.
+  appointmentItems AppointmentItem[] @relation("AppointmentItemCombo")
 
   @@index([barbershopId, isActive])
+  @@index([barbershopId, deletedAt])
   @@map("service_combos")
 }
 
@@ -4742,44 +4922,82 @@ enum PricingRuleType {
 // ============================================================
 
 model Voucher {
-  id                   String      @id @default(uuid()) @db.Uuid
-  barbershopId         String      @db.Uuid
-  code                 String      @db.VarChar(30)
-  description          String?     @db.Text
+  id                   String             @id @default(uuid()) @db.Uuid
+  barbershopId         String             @db.Uuid
+  /// Código do cupom (opcional): promoção automática não tem código.
+  /// NULL != NULL no Postgres → várias promoções sem código por salão.
+  code                 String?            @db.VarChar(30)
+  /// Nome da promoção (legado usava apenas `description`).
+  name                 String?            @db.VarChar(100)
+  description          String?            @db.Text
   type                 VoucherType
-  value                Decimal     @db.Decimal(12, 2)
-  minPurchase          Decimal?    @db.Decimal(12, 2)
+  value                Decimal            @db.Decimal(12, 2)
+  minPurchase          Decimal?           @db.Decimal(12, 2)
   maxUses              Int?
-  usedCount            Int         @default(0)
-  perClientLimit       Int         @default(1)
+  usedCount            Int                @default(0)
+  perClientLimit       Int                @default(1)
   applicableServiceIds Json?
   startAt              DateTime
   endAt                DateTime
-  isActive             Boolean     @default(true)
-  createdAt            DateTime    @default(now())
-  updatedAt            DateTime    @updatedAt
+  isActive             Boolean            @default(true)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  /// O que a promoção alcança. Null = SERVICES (comportamento legado).
+  scope                PromotionScope?
+  /// Ids alvo conforme `scope` (serviços, categorias ou combos).
+  targetIds            String[]           @default([])
+  /// Pode somar com outras promoções `stackable` da mesma linha.
+  stackable            Boolean            @default(false)
+  /// Estado da promoção. Null em linhas legadas = derivado de `isActive`.
+  state                PromotionState?
+  /// Dias da semana (0=domingo … 6=sábado). Vazio = todos os dias.
+  weekdays             Int[]              @default([])
+  /// Janela de horário (minutos desde 00:00, fuso America/Sao_Paulo).
+  startMinutes         Int?
+  endMinutes           Int?
+  /// Vale apenas no primeiro agendamento do cliente.
+  firstAppointmentOnly Boolean            @default(false)
+  /// Profissionais elegíveis (ids de `User`). Vazio = todos.
+  professionalIds      String[]           @default([])
+  /// Canais em que a promoção vale. Vazio = todos os canais.
+  channels             PromotionChannel[] @default([])
+  /// Soft delete: sai das listagens, mas o histórico de uso permanece.
+  deletedAt            DateTime?
+  /// Quem criou/alterou a promoção (auditoria).
+  createdById          String?            @db.Uuid
+  updatedById          String?            @db.Uuid
 
-  barbershop Barbershop     @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
-  usages     VoucherUsage[]
+  barbershop       Barbershop        @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  usages           VoucherUsage[]
+  /// Agendamentos que usaram esta promoção (snapshot).
+  appointments     Appointment[]     @relation("AppointmentPromotion")
+  /// Itens de agendamento que usaram esta promoção (snapshot).
+  appointmentItems AppointmentItem[] @relation("AppointmentItemPromotion")
 
   @@unique([barbershopId, code])
   @@index([barbershopId, isActive])
+  @@index([barbershopId, state])
   @@map("vouchers")
 }
 
 model VoucherUsage {
-  id             String   @id @default(uuid()) @db.Uuid
-  voucherId      String   @db.Uuid
-  clientId       String?  @db.Uuid
-  appointmentId  String?  @db.Uuid
-  discountAmount Decimal  @db.Decimal(12, 2)
-  usedAt         DateTime @default(now())
+  id                String    @id @default(uuid()) @db.Uuid
+  voucherId         String    @db.Uuid
+  clientId          String?   @db.Uuid
+  appointmentId     String?   @db.Uuid
+  discountAmount    Decimal   @db.Decimal(12, 2)
+  usedAt            DateTime  @default(now())
+  /// Uso devolvido (cancelamento/no-show): o limite volta a valer.
+  cancelledAt       DateTime?
+  /// Snapshot da regra aplicada no momento do uso (imutável).
+  promotionSnapshot Json?
 
   voucher Voucher      @relation(fields: [voucherId], references: [id], onDelete: Cascade)
   client  SalonClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([voucherId])
   @@index([clientId])
+  @@index([appointmentId])
   @@map("voucher_usages")
 }
 
@@ -4788,6 +5006,36 @@ enum VoucherType {
   FIXED
   FREE_SERVICE
   BUY_X_GET_Y
+}
+
+/// Estado da promoção/cupom. `null` em linhas legadas = derivado de `isActive`.
+enum PromotionState {
+  /// Cadastrada mas não visível para o cliente nem aplicada.
+  DRAFT
+  /// Visível e aplicada (sujeita às condições e limites).
+  ACTIVE
+  /// Cadastrada e visível na tela do dono, porém não aplicada.
+  PAUSED
+}
+
+/// O que a promoção alcança.
+enum PromotionScope {
+  /// Serviços específicos (`targetIds` = ids de `Service`).
+  SERVICES
+  /// Categorias de serviço (`targetIds` = ids de `ServiceCategory`).
+  CATEGORIES
+  /// Combos específicos (`targetIds` = ids de `ServiceCombo`).
+  COMBOS
+  /// Todo o catálogo do salão (serviços, categorias e combos).
+  ALL
+}
+
+/// Canal de venda em que a promoção vale.
+enum PromotionChannel {
+  /// Agenda pública do salão.
+  PUBLIC
+  /// Agendamento feito no painel (dono/equipe).
+  OWNER
 }
 
 // ============================================================
@@ -5892,36 +6140,36 @@ enum ExportJobFormat {
 /// e é apagado 24h depois de concluído (ou sob demanda). O download é sempre
 /// autenticado — não existe URL pública.
 model ExportJob {
-  id           String          @id @default(uuid()) @db.Uuid
-  barbershopId String          @db.Uuid
+  id            String          @id @default(uuid()) @db.Uuid
+  barbershopId  String          @db.Uuid
   /// Período escolhido pelo dono (TODAY, THIS_WEEK, ... CUSTOM, ALL).
-  periodPreset String          @db.VarChar(32)
+  periodPreset  String          @db.VarChar(32)
   /// Início do período no fuso do salão (null = "Tudo").
-  periodFrom   DateTime?
+  periodFrom    DateTime?
   /// Fim do período no fuso do salão (null = "Tudo").
-  periodTo     DateTime?
+  periodTo      DateTime?
   /// Fuso do salão no momento da emissão (fica no arquivo para auditoria).
-  timezone     String          @db.VarChar(64)
+  timezone      String          @db.VarChar(64)
   /// Módulos incluídos (array de chaves: appointments, clients, ...).
-  modules      Json
+  modules       Json
   /// Opções: anonimizar, incluir dados de casos, etc.
-  options      Json?
-  format       ExportJobFormat @default(XLSX)
-  status       ExportJobStatus @default(PENDING)
+  options       Json?
+  format        ExportJobFormat @default(XLSX)
+  status        ExportJobStatus @default(PENDING)
   /// Progresso por aba ({ currentSheet, sheetsDone, sheetsTotal, rowsWritten }).
-  progress     Json?
+  progress      Json?
   fileSizeBytes Int?
   /// Caminho absoluto do arquivo gerado no servidor.
-  filePath     String?         @db.VarChar(500)
+  filePath      String?         @db.VarChar(500)
   /// Nome do arquivo mostrado ao dono (sempre gerado pelo backend).
-  fileName     String?         @db.VarChar(255)
-  errorMessage String?         @db.Text
-  createdById  String?         @db.Uuid
-  createdAt    DateTime        @default(now())
-  startedAt    DateTime?
-  finishedAt   DateTime?
+  fileName      String?         @db.VarChar(255)
+  errorMessage  String?         @db.Text
+  createdById   String?         @db.Uuid
+  createdAt     DateTime        @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
   /// Fim da janela de download (24h a partir da conclusão).
-  expiresAt    DateTime?
+  expiresAt     DateTime?
 
   barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   createdBy  User?      @relation("ExportJobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)

@@ -36,6 +36,12 @@ export interface IBarbershopResponseDTO {
   operationMode: OperationMode;
   openingMode?: OpeningMode;
   businessSegment?: BusinessSegment;
+  /**
+   * Chave do dono para imagens de referência.
+   * `null`/`undefined` = herda o padrão do segmento; `true`/`false` = decisão
+   * explícita. Não sai nas rotas públicas (lá vão só o estado resolvido).
+   */
+  referenceImagesEnabled?: boolean | null;
   /** Texto livre do dono quando o segmento é OTHER. Só no fluxo autenticado. */
   businessSegmentOther?: string | null;
   targetAudience?: TargetAudience | null;

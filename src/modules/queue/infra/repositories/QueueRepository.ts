@@ -5,6 +5,10 @@ import { IQueueItemResponseDTO, QueueStatus } from "../../dtos/IQueueItemRespons
 import { IQueueRepository } from "../../repositories/IQueueRepository";
 import { isActiveQueueDuplicate } from "../../utils/queueDuplicate";
 import { commissionAmount } from "@/modules/financial/ledger/commissionMath";
+import {
+  consumePromotionUsages,
+  priceAppointment,
+} from "@/modules/pricingEngine/appointmentPricing";
 import { recordLedgerEntry } from "@/modules/financial/ledger/financialLedger";
 
 type PrismaQueueStatus = "WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED";
@@ -134,6 +138,8 @@ export class QueueRepository implements IQueueRepository {
       finalPrice: number;
       paymentMethod?: string;
       splits: Array<{ professionalId: string; percentage: number }>;
+      /** Cupom informado na conclusão (opcional). */
+      couponCode?: string | null;
       fiado?: {
         customerName: string;
         whatsapp: string;
@@ -157,13 +163,46 @@ export class QueueRepository implements IQueueRepository {
       });
       if (!queueItem) throw new Error("QUEUE_ITEM_NOT_FOUND");
       const completedAt = new Date();
+
+      // ─── Preço (servidor) ────────────────────────────────────────────────
+      // Na fila não há combo (QueueItem é de serviço único). As promoções de
+      // serviço/categoria são aplicadas na conclusão, com o preço recalculado
+      // pelo servidor — o `finalPrice` do cliente é ignorado quando há
+      // promoção. O consumo do limite é atômico (lock + updateMany).
+      let finalPrice = details.finalPrice;
+      try {
+        const pricing = await priceAppointment(tx, {
+          barbershopId: queueItem.barbershopId,
+          serviceId: queueItem.serviceId,
+          couponCode: details.couponCode ?? null,
+          date: '',
+          time: '',
+          at: completedAt,
+          staffId: details.splits[0]?.professionalId ?? details.completedBy ?? null,
+          clientId: queueItem.clientId,
+          channel: 'OWNER',
+        });
+        if (pricing.result.appliedPromotions.length > 0) {
+          finalPrice = pricing.result.total;
+          await consumePromotionUsages(tx, {
+            barbershopId: queueItem.barbershopId,
+            appointmentId: null,
+            clientId: queueItem.clientId,
+            pricing,
+          });
+        }
+      } catch {
+        // Falha no cálculo não bloqueia a conclusão — o preço enviado pelo
+        // profissional é mantido (sem promoção).
+      }
+
       const updated = await tx.queueItem.updateMany({
         where: { id, status: "IN_CHAIR" },
         data: {
           status: "COMPLETED",
           completedAt,
           ...(details.completedBy ? { completedBy: details.completedBy } : {}),
-          finalPrice: details.finalPrice,
+          finalPrice,
           ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
         },
       });
@@ -178,7 +217,7 @@ export class QueueRepository implements IQueueRepository {
             serviceId: queueItem.serviceId,
             professionalId: split.professionalId,
             percentage: split.percentage,
-            amount: commissionAmount(details.finalPrice, split.percentage),
+            amount: commissionAmount(finalPrice, split.percentage),
           })),
           skipDuplicates: true,
         });
@@ -186,11 +225,11 @@ export class QueueRepository implements IQueueRepository {
 
       // Sessão paga por pacote não gera receita nova nem fiado (já foi paga na compra).
       const packageSession = Boolean(queueItem.appointment?.clientPackageId);
-      if (!packageSession && details.finalPrice > 0) {
+      if (!packageSession && finalPrice > 0) {
         await recordLedgerEntry(tx, {
           barbershopId: queueItem.barbershopId,
           kind: "SERVICE_SALE",
-          amount: details.finalPrice,
+          amount: finalPrice,
           paymentMethod: details.paymentMethod,
           sourceType: "QUEUE_ITEM",
           sourceId: id,
@@ -206,7 +245,7 @@ export class QueueRepository implements IQueueRepository {
 
       // O fiado NÃO é entrada de caixa — só o pagamento dele entra (FIADO_PAYMENT).
       // Mesmo padrão da agenda: o título nasce dentro da transação da conclusão.
-      if (details.fiado && !packageSession && details.finalPrice > 0) {
+      if (details.fiado && !packageSession && finalPrice > 0) {
         const fiado = await tx.fiado.create({
           data: {
             barbershopId: queueItem.barbershopId,
@@ -214,7 +253,7 @@ export class QueueRepository implements IQueueRepository {
             whatsapp: details.fiado.whatsapp,
             clientId: details.fiado.clientId,
             description: details.fiado.description,
-            originalAmount: details.finalPrice,
+            originalAmount: finalPrice,
             paidAmount: 0,
             status: "PENDING",
             notes: `Gerado automaticamente ao finalizar o atendimento da fila (${id}).`,

@@ -61,6 +61,12 @@ import {
 
 import { IAppointmentRepository } from '@/modules/appointments/repositories/IAppointmentRepository'
 import { AppointmentRepository } from '@/modules/appointments/infra/repositories/AppointmentRepository'
+import { IAppointmentCancellationRepository } from '@/modules/appointments/repositories/IAppointmentCancellationRepository'
+import { AppointmentCancellationRepository } from '@/modules/appointments/infra/repositories/AppointmentCancellationRepository'
+import { IReferenceImageRepository } from '@/modules/appointments/referenceImages/repositories/IReferenceImageRepository'
+import { PrismaReferenceImageRepository } from '@/modules/appointments/referenceImages/infra/repositories/PrismaReferenceImageRepository'
+import { ReferenceImagesAvailabilityService } from '@/modules/appointments/referenceImages/services/ReferenceImagesAvailabilityService'
+import { ReferenceImageDeletionService } from '@/modules/appointments/referenceImages/services/ReferenceImageDeletionService'
 
 import { ISalonClientRepository } from '@/modules/clients/repositories/ISalonClientRepository'
 import { SalonClientRepository } from '@/modules/clients/infra/repositories/SalonClientRepository'
@@ -138,6 +144,17 @@ container.registerSingleton<IAppointmentRepository>(
 	'AppointmentRepository',
 	AppointmentRepository,
 )
+container.registerSingleton<IAppointmentCancellationRepository>(
+	'AppointmentCancellationRepository',
+	AppointmentCancellationRepository,
+)
+// ─── Imagens de referência do agendamento ────────────────────────────────
+container.registerSingleton<IReferenceImageRepository>(
+	'ReferenceImageRepository',
+	PrismaReferenceImageRepository,
+)
+container.registerSingleton(ReferenceImagesAvailabilityService)
+container.registerSingleton(ReferenceImageDeletionService)
 container.registerSingleton<ISalonClientRepository>(
 	'SalonClientRepository',
 	SalonClientRepository,

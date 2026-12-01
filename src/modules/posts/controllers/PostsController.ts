@@ -38,6 +38,7 @@ import {
 import { buildDesignSpec, renderDesign } from "../templates/_design/renderDesign";
 import {
   designDataSchema,
+  designRenderDataSchema,
   publicDesignOverridesSchema,
   type DesignData,
   type DesignSegment,
@@ -452,7 +453,10 @@ async function buildDesignPostImage(
   logoDataUrl: string | null
 ) {
   const content = opts.designContent ?? {};
-  const data = designDataSchema.parse({
+  // `designRenderDataSchema`: `photoUrl`/`logoUrl` abaixo podem ser `data:`
+  // URI baixados pelo servidor (não têm o teto do cliente). A entrada do
+  // dono já foi validada por `designDataSchema` nas rotas de create/update.
+  const data = designRenderDataSchema.parse({
     ...content,
     businessName: content.businessName ?? ctx.barbershop.name,
     // null explícito suprime o fallback; a ausência do campo o mantém.
@@ -605,7 +609,7 @@ export class PostsController {
             source: "barbershop-logo",
           })
         : null;
-    const data = designDataSchema.parse({
+    const data = designRenderDataSchema.parse({
       ...bodyData,
       businessName: bodyData.businessName ?? shop.name,
       whatsapp: hasDesignField(bodyData, "whatsapp")

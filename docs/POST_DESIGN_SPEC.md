@@ -164,6 +164,39 @@ silêncio para 200.
 Anton e Barlow Condensed são TTF estáticos OFL no mesmo diretório das demais
 fontes. O par `anton-barlow` é usado pelas famílias de foco da Fase 2.
 
+### 3.5 Contrato de entrada × contrato de render
+
+O conteúdo do dono (`designDataSchema`) e o objeto que o motor recebe
+(`designRenderDataSchema`) são **dois contratos diferentes**:
+
+| | `designDataSchema` (entrada) | `designRenderDataSchema` (render) |
+|---|---|---|
+| Onde vale | rotas HTTP (`designPreviewBodySchema`, `createPostSchema`, `updatePostSchema`) | `designPreview`, `buildDesignPostImage`, `minimizeDesignData` |
+| `businessName` | ≤ 120 | sem teto (vem de `barbershops.name`, coluna de 200) |
+| `photoUrl` | ≤ 2.048 | sem teto (vira `data:` URI baixada pelo servidor) |
+| `logoUrl` | ≤ 10.000 | sem teto (vira `data:` URI baixada pelo servidor) |
+| Demais campos | idênticos | idênticos |
+| Chave desconhecida | 400 (`.strict()`) | 400 (`.strict()` preservado) |
+
+Motivo: o servidor completa o payload do dono com valores **gerados por ele**
+(o nome do salão, a logo e a foto baixadas e convertidas em `data:` URI, que
+passam de 10.000 caracteres). Revalidar esse objeto com o contrato de ENTRADA
+aplicava ao servidor o teto que existe para proteger a entrada do cliente.
+
+Regressão corrigida em 2026-11-28 (bug do editor "Criar post"): a prévia
+respondia **400 "Dados inválidos"** com
+`errors: [{ "field": "logoUrl", "message": "String must contain at most 10000 character(s)" }]`
+(também `businessName`, para salões com nome > 120) porque o objeto de render
+era revalidado com `designDataSchema`. A camada que rejeitava era o **Zod do
+controller** (`designPreview`), não o hook `rejectLegacyPostFields`, não o
+`assertNoLegacyPostFields` e não o AJV da rota — o corpo enviado pelo frontend
+passava inteiro pelas três camadas anteriores.
+
+Cobertura: `spec.spec.ts` fixa a separação entrada × render e
+`src/tests/integration/designPreview.integration.spec.ts` roda a rota real
+(app Fastify + Postgres) com o payload inicial do frontend → 200 e com campo
+legado → 400.
+
 ## 4. Formatos e geometria
 
 | Formato | Canvas | Proporção |

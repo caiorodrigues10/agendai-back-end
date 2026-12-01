@@ -29,7 +29,11 @@ const reservedProductSchema = z.object({
 
 export const createAppointmentSchema = z.object({
 	barbershopId: z.string().uuid('barbershopId inválido'),
-	serviceId: z.string().uuid('serviceId inválido'),
+	serviceId: z.string().uuid('serviceId inválido').optional(),
+	/** Combo reservado — o servidor resolve serviços, duração e preço. */
+	comboId: z.string().uuid('comboId inválido').optional().nullable(),
+	/** Cupom (promoção por código). O preço é sempre calculado no servidor. */
+	couponCode: z.string().trim().min(1).max(30).optional().nullable(),
 	staffId: z.string().uuid('staffId inválido').optional().nullable(),
 	customerName: z.string().min(2, 'Nome obrigatório').max(200),
 	whatsapp: phoneBR,
@@ -48,6 +52,20 @@ export const createAppointmentSchema = z.object({
 	/** Link da reunião online (opcional). Entra no lembrete enviado ao cliente. */
 	meetingLink: z.string().url('Link da reunião inválido').max(500).optional().nullable(),
 	reservedProducts: z.array(reservedProductSchema).max(10).optional(),
+	/**
+	 * Imagens de referência anexadas (opcional). IDs são os que o upload
+	 * devolveu — o servidor confere salão, status PENDING e posse (mesma
+	 * sessão de upload ou mesmo telefone) antes de vincular.
+	 */
+	referenceImageIds: z
+		.array(z.string().uuid('referenceImageIds inválido'))
+		.max(5, 'No máximo 5 imagens de referência')
+		.optional(),
+	/** Sessão de upload que prova a posse das imagens informadas. */
+	referenceImageUploadSessionId: z.string().uuid().optional(),
+}).refine((data) => Boolean(data.serviceId || data.comboId), {
+	message: 'Escolha um serviço ou um combo',
+	path: ['serviceId'],
 })
 
 export const updateAppointmentSchema = z.object({

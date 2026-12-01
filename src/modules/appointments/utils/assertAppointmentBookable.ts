@@ -37,6 +37,10 @@ export async function countEligibleStaff(
 /**
  * Valida integridade de booking (público ou staff) e retorna duração do serviço.
  * Preferir chamar dentro de `prisma.$transaction`.
+ *
+ * Quando `comboId` vem preenchido, a duração é a do **combo** (soma das
+ * durações dos serviços) e o profissional precisa atender a todos os serviços
+ * dele (interseção).
  */
 export async function assertAppointmentBookable(
   data: ICreateAppointmentDTO,
@@ -58,27 +62,65 @@ export async function assertAppointmentBookable(
     throw new AppError("Estabelecimento fechado neste dia", 400);
   }
 
-  const service = await db.service.findFirst({
-    where: {
-      id: data.serviceId,
-      barbershopId: data.barbershopId,
-      active: true,
-    },
-    select: { id: true, avgTimeMinutes: true, publicBookable: true },
-  });
-  if (!service) {
+  // ─── Combo (opcional) ────────────────────────────────────────────────────
+  let durationMinutes = 0;
+  let comboEligibleStaffIds: string[] | null = null;
+  let comboServiceIds: string[] = [];
+
+  if (data.comboId) {
+    const { resolveComboBooking } = await import("./resolveComboBooking");
+    const at = new Date(`${dateYmd}T${data.time}:00-03:00`);
+    const combo = await resolveComboBooking(db, data.barbershopId, data.comboId, at);
+    durationMinutes = combo.durationMinutes;
+    comboEligibleStaffIds = combo.eligibleStaffIds;
+    comboServiceIds = combo.services.map((service) => service.id);
+
+    // Serviço interno (audiência, diligência, despacho) não é agendável pelo
+    // cliente: o portal público recusa a reserva.
+    if (data.source === "PUBLIC") {
+      const publicServices = await db.service.findMany({
+        where: { id: { in: comboServiceIds }, barbershopId: data.barbershopId },
+        select: { id: true, publicBookable: true },
+      });
+      const blocked = publicServices.find((service) => !service.publicBookable);
+      if (blocked) {
+        throw new AppError(
+          "Este atendimento não é disponível para agendamento público",
+          400,
+          undefined,
+          "SERVICE_NOT_PUBLICLY_BOOKABLE"
+        );
+      }
+    }
+  }
+
+  const service = data.comboId
+    ? null
+    : await db.service.findFirst({
+        where: {
+          id: data.serviceId,
+          barbershopId: data.barbershopId,
+          active: true,
+        },
+        select: { id: true, avgTimeMinutes: true, publicBookable: true },
+      });
+  if (!data.comboId && !service) {
     throw new AppError("Serviço inválido para este estabelecimento", 400);
   }
 
   // Serviço interno (audiência, diligência, despacho) não é agendável pelo
   // cliente: o portal público recusa a reserva.
-  if (data.source === "PUBLIC" && !service.publicBookable) {
+  if (data.source === "PUBLIC" && service && !service.publicBookable) {
     throw new AppError(
       "Este atendimento não é disponível para agendamento público",
       400,
       undefined,
       "SERVICE_NOT_PUBLICLY_BOOKABLE"
     );
+  }
+
+  if (!data.comboId && service) {
+    durationMinutes = service.avgTimeMinutes;
   }
 
   if (data.staffId) {
@@ -97,12 +139,42 @@ export async function assertAppointmentBookable(
         400
       );
     }
+    // No combo, o profissional precisa atender a TODOS os serviços (interseção).
+    if (comboEligibleStaffIds) {
+      const eligible = await db.staffService.findMany({
+        where: {
+          barbershopId: data.barbershopId,
+          staffId: data.staffId,
+          isActive: true,
+          serviceId: { in: comboServiceIds },
+        },
+        select: { serviceId: true },
+      });
+      const covered = new Set(eligible.map((row) => row.serviceId));
+      const missing = comboServiceIds.filter((serviceId) => !covered.has(serviceId));
+      if (missing.length > 0) {
+        throw new AppError(
+          "O profissional escolhido não atende todos os serviços do combo",
+          400,
+          undefined,
+          "COMBO_STAFF_NOT_ELIGIBLE"
+        );
+      }
+    }
   } else {
     const eligible = await countEligibleStaff(data.barbershopId, db);
     if (eligible === 0) {
       throw new AppError(
         "Nenhum profissional disponível neste estabelecimento",
         409
+      );
+    }
+    if (comboEligibleStaffIds && comboEligibleStaffIds.length === 0) {
+      throw new AppError(
+        "Nenhum profissional atende todos os serviços do combo",
+        409,
+        undefined,
+        "COMBO_STAFF_NOT_ELIGIBLE"
       );
     }
   }
@@ -126,7 +198,7 @@ export async function assertAppointmentBookable(
     const slot = timeToMinutes(data.time);
     const open = timeToMinutes(hours.openTime ?? "00:00");
     const close = timeToMinutes(hours.closeTime ?? "23:59");
-    const ends = slot + service.avgTimeMinutes;
+    const ends = slot + durationMinutes;
     if (slot < open || ends > close) {
       throw new AppError("Horário fora da agenda do estabelecimento", 400);
     }
@@ -150,7 +222,7 @@ export async function assertAppointmentBookable(
   });
 
   const requestStart = timeToMinutes(data.time);
-  const requestDuration = service.avgTimeMinutes;
+  const requestDuration = durationMinutes;
 
   const overlapping = existing.filter((a: { time: string; staffId: string | null; service: { avgTimeMinutes: number } | null }) =>
     overlaps(
@@ -205,5 +277,5 @@ export async function assertAppointmentBookable(
     }
   }
 
-  return { durationMinutes: service.avgTimeMinutes };
+  return { durationMinutes };
 }

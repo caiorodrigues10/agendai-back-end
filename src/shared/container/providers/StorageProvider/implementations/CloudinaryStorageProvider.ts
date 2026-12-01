@@ -6,6 +6,11 @@ import {
   IUploadBufferOptions,
   IUploadBufferResult,
 } from '../IStorageProvider'
+import {
+  IPrivateImageStorage,
+  IPrivateImageUploadInput,
+  IPrivateImageUploadResult,
+} from '../IPrivateImageStorage'
 
 type CloudinaryV2 = typeof import('cloudinary').v2
 
@@ -30,7 +35,7 @@ const CLOUDINARY_SETUP_HINT =
  *   - extractObjectName: retorna o public_id do Cloudinary a partir da URL.
  */
 @injectable()
-export class CloudinaryStorageProvider implements IStorageProvider {
+export class CloudinaryStorageProvider implements IStorageProvider, IPrivateImageStorage {
   private _configured = false
   private _cloudinary: CloudinaryV2 | null = null
 
@@ -197,6 +202,129 @@ export class CloudinaryStorageProvider implements IStorageProvider {
       return decoded || null
     } catch {
       return null
+    }
+  }
+
+  // ─── Mídia PRIVADA (imagens de referência do cliente) ────────────────────
+  //
+  // O `uploadBuffer` acima é o caminho PÚBLICO (logo/capa/post): `type: 'upload'`
+  // deixa o asset indexável no CDN. Imagem de referência pode conter rosto/pet
+  // e precisa de entrega autenticada — por isso o `type: 'authenticated'` e a
+  // URL assinada com expiração. É o MESMO client Cloudinary e as MESMAS
+  // credenciais: nenhum sistema de upload paralelo.
+
+  /**
+   * Sobe o buffer como asset PRIVADO (`type: authenticated`).
+   *
+   * O `public_id` vem pronto do backend (pasta do tenant + id único) — o
+   * cliente nunca escolhe o caminho, então um salão não consegue escrever na
+   * pasta de outro.
+   */
+  async uploadPrivateBuffer(
+    input: IPrivateImageUploadInput,
+  ): Promise<IPrivateImageUploadResult> {
+    await this.assertConfigured()
+    const cloudinary = await this.getCloudinary()
+
+    const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: input.publicId,
+          resource_type: 'image',
+          type: 'authenticated',
+          access_mode: 'authenticated',
+          overwrite: false,
+          invalidate: false,
+          // Asset de cliente: nunca cacheado no CDN público.
+          cache_control: 'private, no-store, max-age=0',
+        },
+        (error, res) => {
+          if (error) {
+            const message = (error as { message?: string })?.message ?? 'upload failed'
+            const wrapped = new Error(message) as Error & { http_code?: number }
+            wrapped.http_code = (error as { http_code?: number })?.http_code
+            reject(wrapped)
+          } else {
+            resolve(res as Record<string, unknown>)
+          }
+        },
+      )
+      uploadStream.end(input.buffer)
+    })
+
+    if (!result || result.error) {
+      const err = result?.error as { message?: string } | undefined
+      throw new AppError(
+        `Falha ao enviar a imagem: ${err?.message ?? 'resultado indefinido'}`,
+        502,
+        undefined,
+        'REFERENCE_IMAGE_UPLOAD_FAILED',
+      )
+    }
+
+    return {
+      publicId: (result.public_id as string) ?? input.publicId,
+      bytes: (result.bytes as number) ?? input.buffer.byteLength,
+    }
+  }
+
+  /**
+   * URL assinada de leitura, com expiração.
+   *
+   * Usa `utils.private_download_url` do SDK: a assinatura (`signature`) cobre
+   * `public_id`, `type`, `format`, `timestamp` e `expires_at` — o link deixa
+   * de valer no prazo. Nenhum segredo (api_secret) aparece na URL; só a
+   * `api_key` (identificador público do par) e a assinatura.
+   */
+  async createSignedImageUrl(
+    publicId: string,
+    expiresInSeconds: number,
+    format?: string,
+  ): Promise<string> {
+    await this.assertConfigured()
+    const cloudinary = await this.getCloudinary()
+    const apiKey = process.env.CLOUDINARY_API_KEY
+    const apiSecret = process.env.CLOUDINARY_API_SECRET
+    if (!apiKey || !apiSecret) {
+      throw new AppError(
+        `Credenciais Cloudinary incompletas. ${CLOUDINARY_SETUP_HINT}`,
+        503,
+      )
+    }
+
+    const expiresAt = Math.floor(Date.now() / 1000) + Math.max(1, expiresInSeconds)
+    // Os tipos públicos do SDK não listam `api_key`/`api_secret`/`cloud_name`
+    // nas opções de `private_download_url`, mas o runtime usa
+    // `ensureOption` (que cai no config global). Passamos explicitamente para
+    // não depender do estado global do SDK.
+    const options = {
+      resource_type: 'image',
+      type: 'authenticated',
+      expires_at: expiresAt,
+      api_key: apiKey,
+      api_secret: apiSecret,
+      cloud_name: this.cloudName,
+    } as unknown as Parameters<
+      typeof cloudinary.utils.private_download_url
+    >[2]
+    return cloudinary.utils.private_download_url(publicId, format ?? 'jpg', options)
+  }
+
+  /** Apaga o asset privado. Idempotente (404 = já removido). */
+  async deletePrivateObject(publicId: string): Promise<void> {
+    await this.assertConfigured()
+    const cloudinary = await this.getCloudinary()
+    try {
+      await cloudinary.uploader.destroy(publicId, {
+        type: 'authenticated',
+        invalidate: true,
+      })
+    } catch (err: unknown) {
+      const code =
+        (err as { error?: { http_code?: number } })?.error?.http_code ??
+        (err as { http_code?: number })?.http_code
+      if (code === 404) return
+      throw err
     }
   }
 }

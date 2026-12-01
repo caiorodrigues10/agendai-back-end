@@ -8,6 +8,7 @@ export const SEGMENT_GATED_MODULES: GatedModule[] = [
   "equipment",
   "commissions",
   "tip",
+  "offers",
 ];
 
 export type SegmentSummary = {

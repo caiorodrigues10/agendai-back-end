@@ -7,8 +7,10 @@ import { authenticate } from "../middlewares/authenticate";
 import { authorize } from "../middlewares/authorize";
 import { checkSubscription } from "../middlewares/checkSubscription";
 import { setRlsContext } from "../middlewares/setRlsContext";
+import { postsDisabledGuard } from "../middlewares/postsFeatureFlag";
 import { PostsController } from "@/modules/posts/controllers/PostsController";
 import { PostMediaController } from "@/modules/posts/controllers/PostMediaController";
+import { DesignSourcesController } from "@/modules/posts/controllers/DesignSourcesController";
 import { legacyPostField } from "@/modules/posts/schemas/postsSchemas";
 
 const focalJsonSchema = {
@@ -316,230 +318,280 @@ const updatePostBodyJsonSchema = {
   properties: postBodyProperties,
 } as const;
 
+/**
+ * Rotas do módulo de Posts (Design v3).
+ *
+ * As rotas são registradas dentro de um scope próprio com o hook
+ * `postsDisabledGuard`: com `POSTS_ENABLED=false` (default) TODAS respondem
+ * 404 no `onRequest` — sem tocar banco, renderizador, Cloudinary ou pool de
+ * worker. O registro no OpenAPI é mantido de propósito: o golden do contrato
+ * não muda conforme a flag (ver `docs/POST_SOCIAL.md`).
+ */
 export async function postsRoutes(app: FastifyInstance) {
-  const posts = new PostsController();
-  const media = new PostMediaController();
+  await app.register(async (scope) => {
+    scope.addHook("onRequest", postsDisabledGuard);
 
-  const staffGuard = [
-    authenticate,
-    authorize(["MASTER_ADMIN", "OWNER", "EMPLOYEE"]),
-    checkSubscription,
-    setRlsContext,
-  ];
+    const posts = new PostsController();
+    const media = new PostMediaController();
+    const designSources = new DesignSourcesController();
 
-  // Design v3: catálogo do segmento (ETag) + prévia 540.
-  app.get(
-    "/posts/designs",
-    {
-      preHandler: staffGuard,
-      schema: {
-        tags: ["Posts"],
-        summary: "Catálogo público de designs do segmento do salão",
-        querystring: {
-          type: "object",
-          additionalProperties: false,
-          required: ["barbershopId"],
-          properties: {
-            barbershopId: { type: "string", format: "uuid" },
-          },
-        },
-        response: {
-          200: {
+    const staffGuard = [
+      authenticate,
+      authorize(["MASTER_ADMIN", "OWNER", "EMPLOYEE"]),
+      checkSubscription,
+      setRlsContext,
+    ];
+
+    // Design v3: catálogo do segmento (ETag) + prévia 540.
+    scope.get(
+      "/posts/designs",
+      {
+        preHandler: staffGuard,
+        schema: {
+          tags: ["Posts"],
+          summary: "Catálogo público de designs do segmento do salão",
+          querystring: {
             type: "object",
-            headers: {
-              ETag: { type: "string" },
-              "Cache-Control": { type: "string" },
-            },
+            additionalProperties: false,
+            required: ["barbershopId"],
             properties: {
-              success: { type: "boolean" },
-              data: {
-                type: "object",
-                properties: {
-                  segment: { type: "string" },
-                  advertisingRestricted: { type: "boolean" },
-                  icons: {
-                    type: "array",
-                    minItems: 8,
-                    maxItems: 8,
-                    items: { type: "string" },
-                  },
-                  designs: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        key: { type: "string" },
-                        version: { type: "integer" },
-                        layoutId: { type: "string" },
-                        variant: { type: "object", additionalProperties: true },
-                        slots: { type: "object", additionalProperties: { type: "string" } },
-                        editable: { type: "object", additionalProperties: true },
-                        commercialBlocks: {
-                          type: "array",
-                          items: {
-                            type: "string",
-                            enum: ["promo", "price", "services", "validity", "loyalty", "before-after"],
+              barbershopId: { type: "string", format: "uuid" },
+            },
+          },
+          response: {
+            200: {
+              type: "object",
+              headers: {
+                ETag: { type: "string" },
+                "Cache-Control": { type: "string" },
+              },
+              properties: {
+                success: { type: "boolean" },
+                data: {
+                  type: "object",
+                  properties: {
+                    segment: { type: "string" },
+                    advertisingRestricted: { type: "boolean" },
+                    icons: {
+                      type: "array",
+                      minItems: 8,
+                      maxItems: 8,
+                      items: { type: "string" },
+                    },
+                    designs: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          key: { type: "string" },
+                          version: { type: "integer" },
+                          layoutId: { type: "string" },
+                          variant: { type: "object", additionalProperties: true },
+                          slots: { type: "object", additionalProperties: { type: "string" } },
+                          editable: { type: "object", additionalProperties: true },
+                          commercialBlocks: {
+                            type: "array",
+                            items: {
+                              type: "string",
+                              enum: ["promo", "price", "services", "validity", "loyalty", "before-after"],
+                            },
                           },
+                          vocabulary: { type: "object", additionalProperties: { type: "string" } },
+                          heroIcon: { type: "string" },
+                          thumbnailUrl: { type: "string", nullable: true },
                         },
-                        vocabulary: { type: "object", additionalProperties: { type: "string" } },
-                        heroIcon: { type: "string" },
-                        thumbnailUrl: { type: "string", nullable: true },
                       },
                     },
+                    etag: { type: "string" },
                   },
-                  etag: { type: "string" },
                 },
               },
             },
-          },
-          304: {
-            description: "Catálogo não alterado",
-            headers: {
-              ETag: { type: "string" },
-              "Cache-Control": { type: "string" },
+            304: {
+              description: "Catálogo não alterado",
+              headers: {
+                ETag: { type: "string" },
+                "Cache-Control": { type: "string" },
+              },
             },
           },
         },
       },
-    },
-    posts.designs.bind(posts)
-  );
-  // Miniatura estática por hash: conteúdo de exemplo, público e imutável.
-  app.get(
-    "/posts/design-thumbnails/:file",
-    {
-      schema: {
-        tags: ["Posts"],
-        summary: "Miniatura estática imutável de um design",
-        produces: ["image/jpeg"],
-        params: {
-          type: "object",
-          additionalProperties: false,
-          required: ["file"],
-          properties: {
-            file: { type: "string", pattern: "^[0-9a-f]{64}\\.jpg$" },
-          },
-        },
-        response: {
-          200: {
-            description: "Miniatura JPEG imutável",
-            type: "string",
-            format: "binary",
-            headers: {
-              ETag: { type: "string" },
-              "Cache-Control": { type: "string" },
-            },
-          },
-          304: {
-            description: "Miniatura não alterada",
-            headers: {
-              ETag: { type: "string" },
-              "Cache-Control": { type: "string" },
-            },
-          },
-        },
-      },
-    },
-    posts.designThumbnail.bind(posts)
-  );
-  app.post(
-    "/posts/designs/preview",
-    {
-      preHandler: staffGuard,
-      preValidation: [
-        rejectLegacyPostFields,
-        rejectUnpublishedDesignStyle,
-      ],
-      schema: {
-        tags: ["Posts"],
-        summary: "Prévia renderizada de um design do segmento do salão",
-        body: {
-          type: "object",
-          additionalProperties: false,
-          required: ["barbershopId", "designKey"],
-          properties: {
-            barbershopId: { type: "string", format: "uuid" },
-            designKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
-            designVersion: { type: "integer", minimum: 1, maximum: 9999 },
-            format: { type: "string", enum: ["square", "portrait", "story"] },
-            overrides: designOverridesJsonSchema,
-            data: designDataJsonSchema,
-          },
-        },
-        response: {
-          200: {
+      posts.designs.bind(posts)
+    );
+    // Miniatura estática por hash: conteúdo de exemplo, público e imutável.
+    scope.get(
+      "/posts/design-thumbnails/:file",
+      {
+        schema: {
+          tags: ["Posts"],
+          summary: "Miniatura estática imutável de um design",
+          produces: ["image/jpeg"],
+          params: {
             type: "object",
+            additionalProperties: false,
+            required: ["file"],
             properties: {
-              success: { type: "boolean" },
-              data: {
-                type: "object",
-                properties: {
-                  imageUrl: { type: "string" },
-                  warnings: {
-                    type: "array",
-                    items: { type: "object", additionalProperties: true },
+              file: { type: "string", pattern: "^[0-9a-f]{64}\\.jpg$" },
+            },
+          },
+          response: {
+            200: {
+              description: "Miniatura JPEG imutável",
+              type: "string",
+              format: "binary",
+              headers: {
+                ETag: { type: "string" },
+                "Cache-Control": { type: "string" },
+              },
+            },
+            304: {
+              description: "Miniatura não alterada",
+              headers: {
+                ETag: { type: "string" },
+                "Cache-Control": { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      posts.designThumbnail.bind(posts)
+    );
+    scope.post(
+      "/posts/designs/preview",
+      {
+        preHandler: staffGuard,
+        preValidation: [
+          rejectLegacyPostFields,
+          rejectUnpublishedDesignStyle,
+        ],
+        schema: {
+          tags: ["Posts"],
+          summary: "Prévia renderizada de um design do segmento do salão",
+          body: {
+            type: "object",
+            additionalProperties: false,
+            required: ["barbershopId", "designKey"],
+            properties: {
+              barbershopId: { type: "string", format: "uuid" },
+              designKey: { type: "string", pattern: "^[a-z0-9-]{3,64}$" },
+              designVersion: { type: "integer", minimum: 1, maximum: 9999 },
+              format: { type: "string", enum: ["square", "portrait", "story"] },
+              overrides: designOverridesJsonSchema,
+              data: designDataJsonSchema,
+            },
+          },
+          response: {
+            200: {
+              type: "object",
+              properties: {
+                success: { type: "boolean" },
+                data: {
+                  type: "object",
+                  properties: {
+                    imageUrl: { type: "string" },
+                    warnings: {
+                      type: "array",
+                      items: { type: "object", additionalProperties: true },
+                    },
+                    suggestions: { type: "object", additionalProperties: { type: "string" } },
+                    width: { type: "integer" },
                   },
-                  suggestions: { type: "object", additionalProperties: { type: "string" } },
-                  width: { type: "integer" },
                 },
               },
             },
           },
         },
       },
-    },
-    posts.designPreview.bind(posts)
-  );
-  app.get("/posts/media", { preHandler: staffGuard }, media.list.bind(media));
-  app.post("/posts/media/:barbershopId", { preHandler: staffGuard }, media.upload.bind(media));
-  app.patch("/posts/media/:id", { preHandler: staffGuard }, media.update.bind(media));
-  app.delete("/posts/media/:id", { preHandler: staffGuard }, media.remove.bind(media));
-
-  // CRUD + listagem paginada por status
-  app.get("/posts", { preHandler: staffGuard }, posts.list.bind(posts));
-  app.post(
-    "/posts",
-    {
-      preHandler: staffGuard,
-      preValidation: [
-        rejectLegacyPostFields,
-        rejectUnpublishedDesignStyle,
-      ],
-      schema: {
-        tags: ["Posts"],
-        summary: "Cria um post no Design v3",
-        body: createPostBodyJsonSchema,
+      posts.designPreview.bind(posts)
+    );
+    scope.get("/posts/media", { preHandler: staffGuard }, media.list.bind(media));
+    // Fontes do editor: serviços, combos e promoções do salão (preço do servidor).
+    scope.get(
+      "/posts/design-sources",
+      {
+        preHandler: staffGuard,
+        schema: {
+          tags: ["Posts"],
+          summary: "Serviços, combos e promoções que podem virar conteúdo do post",
+          querystring: {
+            type: "object",
+            additionalProperties: false,
+            required: ["barbershopId"],
+            properties: {
+              barbershopId: { type: "string", format: "uuid" },
+            },
+          },
+          response: {
+            200: {
+              type: "object",
+              properties: {
+                success: { type: "boolean" },
+                data: {
+                  type: "object",
+                  properties: {
+                    advertisingRestricted: { type: "boolean" },
+                    services: { type: "array", items: { type: "object", additionalProperties: true } },
+                    combos: { type: "array", items: { type: "object", additionalProperties: true } },
+                    promotions: { type: "array", items: { type: "object", additionalProperties: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
-    },
-    posts.create.bind(posts)
-  );
-  app.patch(
-    "/posts/:id",
-    {
-      preHandler: staffGuard,
-      preValidation: [
-        rejectLegacyPostFields,
-        rejectUnpublishedDesignStyle,
-      ],
-      schema: {
-        tags: ["Posts"],
-        summary: "Atualiza um post no Design v3",
-        body: updatePostBodyJsonSchema,
+      designSources.list.bind(designSources)
+    );    scope.post("/posts/media/:barbershopId", { preHandler: staffGuard }, media.upload.bind(media));
+    scope.patch("/posts/media/:id", { preHandler: staffGuard }, media.update.bind(media));
+    scope.delete("/posts/media/:id", { preHandler: staffGuard }, media.remove.bind(media));
+
+    // CRUD + listagem paginada por status
+    scope.get("/posts", { preHandler: staffGuard }, posts.list.bind(posts));
+    scope.post(
+      "/posts",
+      {
+        preHandler: staffGuard,
+        preValidation: [
+          rejectLegacyPostFields,
+          rejectUnpublishedDesignStyle,
+        ],
+        schema: {
+          tags: ["Posts"],
+          summary: "Cria um post no Design v3",
+          body: createPostBodyJsonSchema,
+        },
       },
-    },
-    posts.update.bind(posts)
-  );
-  app.delete("/posts/:id", { preHandler: staffGuard }, posts.delete.bind(posts));
+      posts.create.bind(posts)
+    );
+    scope.patch(
+      "/posts/:id",
+      {
+        preHandler: staffGuard,
+        preValidation: [
+          rejectLegacyPostFields,
+          rejectUnpublishedDesignStyle,
+        ],
+        schema: {
+          tags: ["Posts"],
+          summary: "Atualiza um post no Design v3",
+          body: updatePostBodyJsonSchema,
+        },
+      },
+      posts.update.bind(posts)
+    );
+    scope.delete("/posts/:id", { preHandler: staffGuard }, posts.delete.bind(posts));
 
-  // Ações explícitas de transição — publicar ≠ enviar WhatsApp
-  app.post("/posts/:id/publish", { preHandler: staffGuard }, posts.publish.bind(posts));
-  app.post("/posts/:id/schedule", { preHandler: staffGuard }, posts.schedule.bind(posts));
-  app.post("/posts/:id/cancel-schedule", { preHandler: staffGuard }, posts.cancelSchedule.bind(posts));
-  app.post("/posts/:id/whatsapp", { preHandler: staffGuard }, posts.sendWhatsapp.bind(posts));
-  app.get("/posts/:id/whatsapp-audience", { preHandler: staffGuard }, posts.whatsappAudience.bind(posts));
+    // Ações explícitas de transição — publicar ≠ enviar WhatsApp
+    scope.post("/posts/:id/publish", { preHandler: staffGuard }, posts.publish.bind(posts));
+    scope.post("/posts/:id/schedule", { preHandler: staffGuard }, posts.schedule.bind(posts));
+    scope.post("/posts/:id/cancel-schedule", { preHandler: staffGuard }, posts.cancelSchedule.bind(posts));
+    scope.post("/posts/:id/whatsapp", { preHandler: staffGuard }, posts.sendWhatsapp.bind(posts));
+    scope.get("/posts/:id/whatsapp-audience", { preHandler: staffGuard }, posts.whatsappAudience.bind(posts));
 
-  // Compat: lista legada (rascunhos + agendados)
-  app.get("/posts/scheduled", { preHandler: staffGuard }, posts.listScheduled.bind(posts));
-  app.get("/posts/config", { preHandler: staffGuard }, posts.getConfig.bind(posts));
-  app.put("/posts/config", { preHandler: staffGuard }, posts.saveConfig.bind(posts));
+    // Compat: lista legada (rascunhos + agendados)
+    scope.get("/posts/scheduled", { preHandler: staffGuard }, posts.listScheduled.bind(posts));
+    scope.get("/posts/config", { preHandler: staffGuard }, posts.getConfig.bind(posts));
+    scope.put("/posts/config", { preHandler: staffGuard }, posts.saveConfig.bind(posts));
+  });
 }

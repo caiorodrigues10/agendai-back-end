@@ -80,6 +80,7 @@ describe("postRenderPool", () => {
     delete process.env.POST_RENDER_WORKERS;
     delete process.env.POST_RENDER_TIMEOUT_MS;
     delete process.env.POST_RENDER_WARM;
+    process.env.POSTS_ENABLED = "true";
   });
 
   afterAll(async () => {
@@ -182,5 +183,28 @@ describe("postRenderPool", () => {
     expect(stats.ready).toBeGreaterThanOrEqual(1);
     expect(stats.ready).toBeLessThanOrEqual(stats.workers);
     for (const ms of stats.warmMs) expect(ms).toBeGreaterThan(0);
+  });
+
+  it("POSTS_ENABLED=false: o render é recusado e NENHUMA thread nasce", async () => {
+    await closePostRenderPool();
+    const workersBefore = postRenderWarmStats().workers;
+    expect(workersBefore).toBe(0);
+
+    process.env.POSTS_ENABLED = "false";
+    try {
+      const err = await expectAppError(renderPostSpec(tinySpec), "POSTS_DISABLED");
+      expect(err.statusCode).toBe(404);
+
+      // Nenhum worker foi criado: o render foi recusado ANTES de enfileirar.
+      expect(postRenderWarmStats().workers).toBe(0);
+    } finally {
+      process.env.POSTS_ENABLED = "true";
+    }
+  });
+
+  it("POSTS_ENABLED=true: o render volta a funcionar", async () => {
+    process.env.POSTS_ENABLED = "true";
+    const ok = await renderPostSpec(tinySpec);
+    expect(ok.buffer.subarray(0, 8).toString("hex")).toBe(PNG_MAGIC);
   });
 });

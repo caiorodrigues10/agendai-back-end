@@ -30,6 +30,8 @@ type UpdateQueueItemDetails = {
   paymentMethod?: string;
   insertAt?: number;
   commissionSplits?: CommissionSplit[];
+  /** Cupom (promoção por código) aplicado na conclusão. */
+  couponCode?: string | null;
   retailSale?: RetailSalePayload;
   procedure?: ProcedureInput;
 };
@@ -124,6 +126,7 @@ export class UpdateQueueItemUseCase {
           finalPrice: completionPrice,
           paymentMethod: details?.paymentMethod,
           splits: commissionSplits ?? [],
+          couponCode: details?.couponCode ?? null,
           fiado: isFiadoCompletion
             ? {
                 customerName: item.customerName,

@@ -1,11 +1,13 @@
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { assertAppointmentBookable } from "../../utils/assertAppointmentBookable";
+import { refundPromotionUsages } from "@/modules/pricingEngine/appointmentPricing";
 import { createPublicAppointmentToken, readPublicAppointmentToken } from "../../services/publicAppointmentToken";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
 
 const logger = getModuleLogger("appointments:public-management");
 
@@ -85,12 +87,21 @@ export class PublicAppointmentManagementUseCase {
     if (!policy.allowPublicCancellation || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time).getTime() - Date.now() < policy.cancelNoticeMinutes * 60_000) {
       throw new AppError("O prazo para cancelar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
     }
-    const cancelled = await prisma.appointment.update({
-      where: { id: appointment.id },
-      data: { status: "CANCELLED", canceledAt: new Date(), cancellationSource: "CUSTOMER", cancellationReason: reason?.slice(0, 300) },
-      select: publicAppointmentSelect,
+    const cancelled = await prisma.$transaction(async (tx: AppTx) => {
+      const updated = await tx.appointment.update({
+        where: { id: appointment.id },
+        data: { status: "CANCELLED", canceledAt: new Date(), cancellationSource: "CUSTOMER", cancellationReason: reason?.slice(0, 300) },
+        select: publicAppointmentSelect,
+      });
+      // Cancelamento devolve o uso das promoções (o limite volta a valer).
+      await refundPromotionUsages(tx, appointment.id);
+      return updated;
     });
     publishRealtime(appointment.barbershopId, "appointments:changed");
+
+    // LGPD: o cancelamento remove a mídia de cliente na hora (o cron
+    // `referenceImagesCleanup` reprocessa se o storage falhar).
+    await purgeAppointmentReferenceImages(appointment.barbershopId, appointment.id);
 
     // Se o cancelamento é nas próximas 24h, notifica o salão — dono precisa
     // reagendar ou abrir a vaga para outra cliente.

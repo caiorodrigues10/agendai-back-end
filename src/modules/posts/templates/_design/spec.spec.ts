@@ -9,6 +9,7 @@ import {
   designOverridesSchema,
   publicDesignOverridesSchema,
   designDataSchema,
+  designRenderDataSchema,
   designPromoSchema,
   DESIGN_OVERRIDES_MAX_BYTES,
   DESIGN_SEGMENTS,
@@ -138,6 +139,48 @@ describe("designDataSchema", () => {
     expect(designDataSchema.safeParse({ services }).success).toBe(false);
     expect(designDataSchema.safeParse({ services: [{ name: "Corte", price: 2_000_000 }] }).success).toBe(false);
     expect(designDataSchema.safeParse({ services: [{ name: "Corte", price: 45 }] }).success).toBe(true);
+  });
+});
+
+/**
+ * Contrato de ENTRADA × contrato de RENDER.
+ *
+ * Regressão do 400 "Dados inválidos" em `POST /posts/designs/preview`: o
+ * servidor injeta a logo do salão (baixada e convertida em `data:` URI) e o
+ * nome do salão no objeto de render, mas o objeto era revalidado com o
+ * CONTRATO DE ENTRADA (tetos de 10.000 em `logoUrl` e 120 em `businessName`).
+ * Qualquer salão com logo estourava o teto e a prévia respondia 400.
+ */
+describe("designRenderDataSchema", () => {
+  it("o contrato de ENTRADA continua limitando o que o cliente envia", () => {
+    const logoDataUri = `data:image/png;base64,${"A".repeat(12_000)}`;
+    expect(designDataSchema.safeParse({ logoUrl: logoDataUri }).success).toBe(false);
+    expect(designDataSchema.safeParse({ businessName: "N".repeat(121) }).success).toBe(false);
+    expect(designDataSchema.safeParse({ photoUrl: "p".repeat(2_049) }).success).toBe(false);
+  });
+
+  it("aceita os valores gerados pelo servidor (logo/foto em data: URI, nome do salão)", () => {
+    const logoDataUri = `data:image/png;base64,${"A".repeat(12_000)}`;
+    const photoDataUri = `data:image/jpeg;base64,${"B".repeat(90_000)}`;
+    const parsed = designRenderDataSchema.parse({
+      businessName: "N".repeat(200),
+      logoUrl: logoDataUri,
+      photoUrl: photoDataUri,
+      headline: "Hoje abrimos às 09:00.",
+    });
+    expect(parsed.logoUrl).toBe(logoDataUri);
+    expect(parsed.photoUrl).toBe(photoDataUri);
+    expect(parsed.businessName).toHaveLength(200);
+  });
+
+  it("mantém o contrato estrito: chave desconhecida continua erro", () => {
+    expect(designRenderDataSchema.safeParse({ priceSplit: {} }).success).toBe(false);
+  });
+
+  it("mantém os limites do dono que não são gerados pelo servidor", () => {
+    expect(designRenderDataSchema.safeParse({ headline: "H".repeat(201) }).success).toBe(false);
+    expect(designRenderDataSchema.safeParse({ cta: "C".repeat(61) }).success).toBe(false);
+    expect(designRenderDataSchema.safeParse({ validUntil: "V".repeat(41) }).success).toBe(false);
   });
 });
 

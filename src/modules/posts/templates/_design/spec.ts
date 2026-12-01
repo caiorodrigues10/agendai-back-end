@@ -361,6 +361,34 @@ export const designDataSchema = z
 /** Só o que o dono preencheu (regra de ouro §1.3). */
 export type DesignData = z.infer<typeof designDataSchema>;
 
+/**
+ * Forma de RENDER: o que o motor recebe DEPOIS do servidor preencher os
+ * defaults do salão e injetar as imagens baixadas como `data:` URI.
+ *
+ * O contrato de ENTRADA continua a ser `designDataSchema` (teto de 10.000 em
+ * `logoUrl`, 2.048 em `photoUrl`, 120 em `businessName`): todo payload do
+ * cliente passa por ele nas rotas — `designPreviewBodySchema`,
+ * `createPostSchema`, `updatePostSchema` — ANTES de virar dados de render.
+ * Revalidar o objeto montado com os limites do cliente aplicaria o teto ao
+ * valor gerado pelo SERVIDOR:
+ *
+ * - `logoUrl`/`photoUrl` viram `data:image/png;base64,…` após o download
+ *   (uma logo de 67 KB viram ~90 mil caracteres) → 400 em
+ *   `POST /posts/designs/preview` para qualquer salão com logo;
+ * - `businessName` recebe `barbershops.name`, coluna de até 200.
+ *
+ * Nada aqui afrouxa a validação de entrada: só os campos injetados pelo
+ * servidor perdem o teto, e as chaves desconhecidas continuam erro (`.strict()`
+ * é preservado pelo `extend`).
+ */
+export const designRenderDataSchema = designDataSchema.extend({
+  businessName: z.string().optional(),
+  photoUrl: z.string().nullable().optional(),
+  logoUrl: z.string().nullable().optional(),
+});
+/** Objeto de renderização (aceita `data:` URI do servidor). */
+export type DesignRenderData = z.infer<typeof designRenderDataSchema>;
+
 /** Formatos → chaves do Prisma PostFormat. */
 export const DESIGN_FORMAT_TO_PRISMA = {
   square: "SQUARE",

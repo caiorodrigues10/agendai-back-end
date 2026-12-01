@@ -88,6 +88,12 @@ export async function catalogRoutes(app: FastifyInstance) {
   );
 
   app.post(
+    "/barbershops/:barbershopId/combos/:id/duplicate",
+    { preHandler: ownerGuard },
+    controller.duplicateCombo.bind(controller)
+  );
+
+  app.post(
     "/barbershops/:barbershopId/combos/:comboId/items",
     { preHandler: ownerGuard },
     controller.addComboItem.bind(controller)

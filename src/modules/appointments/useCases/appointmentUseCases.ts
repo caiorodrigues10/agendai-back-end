@@ -6,9 +6,10 @@ import { getNotificationV2Mode } from "@/modules/notifications/services/notifica
 import { prisma } from "@/libs/prismaClient";
 import { AdvisoryLock } from "@/shared/infra/redis/advisoryLock";
 import { IAppointmentRepository } from "../repositories/IAppointmentRepository";
+import { IAppointmentCancellationRepository } from "../repositories/IAppointmentCancellationRepository";
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { IClientPackageRepository } from "@/modules/packages/repositories/IClientPackageRepository";
-import { debitClientPackageInTx, restoreClientPackageInTx } from "@/modules/packages/utils/clientPackageCredits";
+import { debitClientPackageInTx } from "@/modules/packages/utils/clientPackageCredits";
 import { upsertSalonClientRecord } from "@/modules/clients/utils/ensureSalonClient";
 import { resolvePetSnapshot } from "@/modules/clients/utils/resolvePetSnapshot";
 import { resolveCaseSnapshot } from "@/modules/clients/utils/resolveCaseSnapshot";
@@ -20,12 +21,29 @@ import {
   IAvailabilitySlotDTO,
 } from "../dtos/IAppointmentDTO";
 import { assertAppointmentBookable } from "../utils/assertAppointmentBookable";
+import {
+  buildAppointmentItems,
+  buildPricingSnapshot,
+  consumePromotionUsages,
+  priceAppointment,
+  refundPromotionUsages,
+} from "@/modules/pricingEngine/appointmentPricing";
+import type { PricingChannel } from "@/modules/pricingEngine/types";
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import {
   GetQueueWaitEstimateUseCase,
   QueueWaitEstimate,
 } from "@/modules/queue/useCases/getQueueWaitEstimate/GetQueueWaitEstimateUseCase";
+import {
+  assertReferenceImagesAttachable,
+  attachReferenceImagesInTx,
+} from "@/modules/appointments/referenceImages/services/attachReferenceImages";
+import { assertReferenceImagesAvailable } from "@/shared/segments/referenceImagesPolicy";
+import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
+import { getModuleLogger } from "@/shared/utils/logger";
+
+const referenceImagesLogger = getModuleLogger("appointments:reference-images");
 
 const FORBIDDEN_TRANSITIONS = new Set(["COMPLETED", "CHECKED_IN", "CANCELLED"]);
 
@@ -88,6 +106,33 @@ function mapCreatedAppointment(record: {
   reminderSentAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  // ─── Snapshot de preço (gravado no create) ───────────────────────────────
+  listPrice?: number | null;
+  discountAmount?: number | null;
+  totalPrice?: number | null;
+  comboId?: string | null;
+  comboName?: string | null;
+  promotionId?: string | null;
+  promotionName?: string | null;
+  promotionCode?: string | null;
+  items?: Array<{
+    id: string;
+    kind: string;
+    serviceId: string | null;
+    comboId: string | null;
+    name: string;
+    unitListPrice: number;
+    quantity: number;
+    listPrice: number;
+    discountAmount: number;
+    finalPrice: number;
+    durationMinutes: number;
+    promotionId: string | null;
+    promotionName: string | null;
+    promotionCode: string | null;
+    commissionPercent: number | null;
+    commissionAmount: number | null;
+  }>;
   service?: { name: string; price: number } | null;
   staff?: { name: string } | null;
   barbershop?: { name: string } | null;
@@ -127,6 +172,33 @@ function mapCreatedAppointment(record: {
     modality: (record.modality ?? 'IN_PERSON') as IAppointmentResponseDTO['modality'],
     meetingLink: record.meetingLink ?? null,
     reminderSentAt: record.reminderSentAt ?? null,
+    // ─── Snapshot de preço (o servidor calculou; o cliente só lê) ──────────
+    listPrice: record.listPrice ?? null,
+    discountAmount: record.discountAmount ?? null,
+    totalPrice: record.totalPrice ?? null,
+    comboId: record.comboId ?? null,
+    comboName: record.comboName ?? null,
+    promotionId: record.promotionId ?? null,
+    promotionName: record.promotionName ?? null,
+    promotionCode: record.promotionCode ?? null,
+    items: (record.items ?? []).map((item) => ({
+      id: item.id,
+      kind: item.kind as "SERVICE" | "COMBO" | "COMPONENT",
+      serviceId: item.serviceId,
+      comboId: item.comboId,
+      name: item.name,
+      unitListPrice: item.unitListPrice,
+      quantity: item.quantity,
+      listPrice: item.listPrice,
+      discountAmount: item.discountAmount,
+      finalPrice: item.finalPrice,
+      durationMinutes: item.durationMinutes,
+      promotionId: item.promotionId,
+      promotionName: item.promotionName,
+      promotionCode: item.promotionCode,
+      commissionPercent: item.commissionPercent,
+      commissionAmount: item.commissionAmount,
+    })),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     reservedProducts: record.productReservations?.map((item) => ({
@@ -235,6 +307,43 @@ async function createAppointmentAtomic(
     const runTx =
       deps?.tx ?? ((fn: (tx: any) => Promise<any>) => prisma.$transaction(fn));
     const created = await runTx(async (tx: any) => {
+      // ─── Imagens de referência (opcional) ───────────────────────────────
+      // Validado DENTRO da transação: só as imagens PENDING do MESMO salão,
+      // não expiradas e com posse provada (mesma sessão de upload ou mesmo
+      // telefone) são vinculadas. Sem imagens, o agendamento segue normal.
+      //
+      // A referência é um recurso **opcional**: qualquer problema com ela
+      // (sessão expirada, imagem já usada, salão que desligou o recurso
+      // entre a tela e o envio) NÃO impede o agendamento — o cliente agenda
+      // sem imagem e a imagem órfã expira pelo cron. O que é recusado com
+      // 403/400 é o **upload** (aí a recusa é explícita).
+      let referenceImageIds = data.referenceImageIds ?? [];
+      if (referenceImageIds.length > 0) {
+        try {
+          const shop = await tx.barbershop.findUnique({
+            where: { id: data.barbershopId },
+            select: { businessSegment: true, referenceImagesEnabled: true },
+          });
+          assertReferenceImagesAvailable(
+            shop?.businessSegment ?? null,
+            shop?.referenceImagesEnabled ?? null
+          );
+          await assertReferenceImagesAttachable({
+            barbershopId: data.barbershopId,
+            imageIds: referenceImageIds,
+            uploadSessionId: data.referenceImageUploadSessionId ?? null,
+            phone: data.whatsapp,
+            tx,
+          });
+        } catch (err) {
+          referenceImagesLogger.warn(
+            { err, barbershopId: data.barbershopId, referenceImageIds },
+            "Imagens de referência não puderam ser anexadas — agendamento criado sem elas"
+          );
+          referenceImageIds = [];
+        }
+      }
+
       const { durationMinutes } = await bookable(data, tx);
       let resolvedStaffId = data.staffId ?? null;
 
@@ -275,6 +384,9 @@ async function createAppointmentAtomic(
 
       let clientId = data.clientId ?? null;
       if (data.clientPackageId) {
+        if (!data.serviceId) {
+          throw new AppError('Pacote de cliente exige um serviço avulso', 400);
+        }
         const credited = await debitClientPackageInTx(tx, {
           clientPackageId: data.clientPackageId,
           barbershopId: data.barbershopId,
@@ -294,10 +406,29 @@ async function createAppointmentAtomic(
         clientId = salon?.id ?? null;
       }
 
+      // ─── Preço (sempre no servidor) ─────────────────────────────────────
+      // O motor roda dentro da transação: promoções são travadas (`FOR UPDATE`)
+      // e o consumo do limite é gravado na mesma transação do agendamento.
+      const channel: PricingChannel = data.source === "PUBLIC" ? "PUBLIC" : "OWNER";
+      const pricing = await priceAppointment(tx, {
+        barbershopId: data.barbershopId,
+        serviceId: data.serviceId ?? null,
+        comboId: data.comboId ?? null,
+        couponCode: data.couponCode ?? null,
+        date: String(data.date).slice(0, 10),
+        time: data.time,
+        staffId: resolvedStaffId,
+        clientId,
+        channel,
+      });
+
+      const pricingSnapshot = buildPricingSnapshot(pricing);
+      const primaryOffer = pricing.result.lines.flatMap((line) => line.appliedOffers)[0] ?? null;
+
       const record = await tx.appointment.create({
         data: {
           barbershopId: data.barbershopId,
-          serviceId: data.serviceId,
+          serviceId: pricing.primaryServiceId,
           staffId: resolvedStaffId,
           customerName: data.customerName,
           whatsapp: data.whatsapp,
@@ -314,6 +445,17 @@ async function createAppointmentAtomic(
           modality: data.modality ?? "IN_PERSON",
           meetingLink: data.meetingLink ?? null,
           source: data.source ?? "APP",
+          // ─── Snapshot de preço (imutável) ───────────────────────────────
+          listPrice: pricing.result.listTotal,
+          discountAmount: pricing.result.discountTotal,
+          totalPrice: pricing.result.total,
+          comboId: pricing.combo?.id ?? null,
+          comboName: pricing.combo?.name ?? null,
+          promotionId: pricing.result.appliedPromotions[0]?.promotionId ?? null,
+          promotionName: pricing.result.appliedPromotions[0]?.promotionName ?? null,
+          promotionCode: pricing.result.appliedPromotions[0]?.promotionCode ?? null,
+          promotionRule: primaryOffer?.rule ?? null,
+          pricingSnapshot: pricingSnapshot as any,
         },
         include: {
           service: { select: { name: true, price: true } },
@@ -322,11 +464,58 @@ async function createAppointmentAtomic(
           productReservations: true,
         },
       });
+
+      // Linhas com o snapshot de preço (combo expandido ou serviço avulso).
+      const itemRows = buildAppointmentItems(pricing, record.id, data.barbershopId);
+      if (itemRows.length > 0) {
+        await tx.appointmentItem.createMany({
+          data: itemRows.map((row) => ({
+            appointmentId: record.id,
+            barbershopId: data.barbershopId,
+            kind: row.kind,
+            serviceId: row.serviceId,
+            comboId: row.comboId,
+            name: row.name,
+            unitListPrice: row.unitListPrice,
+            quantity: row.quantity,
+            listPrice: row.listPrice,
+            discountAmount: row.discountAmount,
+            finalPrice: row.finalPrice,
+            durationMinutes: row.durationMinutes,
+            promotionId: row.promotionId,
+            promotionName: row.promotionName,
+            promotionCode: row.promotionCode,
+            promotionRule: row.promotionRule as any,
+            commissionPercent: row.commissionPercent,
+            commissionAmount: row.commissionAmount,
+            sortOrder: row.sortOrder,
+          })),
+        });
+      }
+
+      // Consumo atômico do limite de usos das promoções aplicadas.
+      await consumePromotionUsages(tx, {
+        barbershopId: data.barbershopId,
+        appointmentId: record.id,
+        clientId,
+        pricing,
+      });
+
       await createProductReservationsInTx(tx, {
         barbershopId: data.barbershopId,
         appointmentId: record.id,
         items: data.reservedProducts,
       });
+
+      // Vínculo das imagens de referência — na MESMA transação do create.
+      if (referenceImageIds.length > 0) {
+        await attachReferenceImagesInTx(tx, {
+          barbershopId: data.barbershopId,
+          appointmentId: record.id,
+          imageIds: referenceImageIds,
+        });
+      }
+
       const withReservations = await tx.appointment.findUniqueOrThrow({
         where: { id: record.id },
         include: {
@@ -334,6 +523,7 @@ async function createAppointmentAtomic(
           staff: { select: { name: true } },
           barbershop: { select: { name: true } },
           productReservations: true,
+          items: { orderBy: { sortOrder: "asc" } },
         },
       });
       return mapCreatedAppointment(withReservations);
@@ -566,10 +756,22 @@ export class UpdateAppointmentUseCase {
       }
     }
 
-    return this.repo.update(id, updateData).then((updated) => {
-      publishRealtime(appointment.barbershopId, "appointments:changed");
-      return updated;
-    });
+    const updated = await this.repo.update(id, updateData);
+
+    // No-show devolve o uso das promoções (o limite volta a valer) — o
+    // snapshot de preço do agendamento permanece intacto.
+    if (data.status === "NO_SHOW" && appointment.status !== "NO_SHOW") {
+      try {
+        await prisma.$transaction(async (tx: any) => {
+          await refundPromotionUsages(tx, id);
+        });
+      } catch {
+        // Falha na devolução não desfaz a marcação de no-show.
+      }
+    }
+
+    publishRealtime(appointment.barbershopId, "appointments:changed");
+    return updated;
   }
 }
 
@@ -692,7 +894,9 @@ export class CancelAppointmentUseCase {
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository,
     @inject("ClientPackageRepository")
-    private packages?: IClientPackageRepository
+    private packages?: IClientPackageRepository,
+    @inject("AppointmentCancellationRepository")
+    private cancellation?: IAppointmentCancellationRepository
   ) {}
 
   async execute(
@@ -717,29 +921,27 @@ export class CancelAppointmentUseCase {
       Boolean(appointment.clientPackageId) &&
       appointment.status === "CONFIRMED";
 
-    // DÍVIDA (fora do escopo de fix/appointments-test-bookable): sob VITEST
-    // o cancelamento APAGA a linha (repo.delete) em vez de gravar
-    // status=CANCELLED — os unitários com MockAppointmentRepository dependem
-    // desse comportamento. Não remover sem antes cobrir.
-    if (process.env.VITEST) {
+    if (this.cancellation) {
+      // Caminho real (aplicação e testes de integração): status=CANCELLED,
+      // devolução do pacote e devolução do uso das promoções numa única
+      // transação.
+      await this.cancellation.cancel(id, {
+        restoreClientPackageId: shouldRestore
+          ? appointment.clientPackageId
+          : null,
+      });
+    } else {
+      // Caminho unitário (repositório injetado / mock): sem Postgres.
       await this.repo.delete(id);
       if (shouldRestore && appointment.clientPackageId && this.packages) {
         await this.packages.restoreSessions(appointment.clientPackageId, 1);
       }
-      publishRealtime(appointment.barbershopId, "appointments:changed");
-      return;
     }
-
-    await prisma.$transaction(async (tx: any) => {
-      await tx.appointment.update({
-        where: { id },
-        data: { status: "CANCELLED" },
-      });
-      if (shouldRestore && appointment.clientPackageId) {
-        await restoreClientPackageInTx(tx, appointment.clientPackageId, 1);
-      }
-    });
     publishRealtime(appointment.barbershopId, "appointments:changed");
+
+    // LGPD: o cancelamento remove a mídia de cliente na hora (o cron
+    // reprocessa se o storage falhar).
+    await purgeAppointmentReferenceImages(appointment.barbershopId, id);
   }
 }
 

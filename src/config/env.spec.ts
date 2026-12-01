@@ -3,6 +3,7 @@
 import {
   parseEnv,
   parsePostRenderEnv,
+  parsePostsEnabled,
   parseStorageEnv,
 } from "./env";
 
@@ -21,6 +22,8 @@ describe("parseEnv", () => {
     expect(env.redisCommandTimeoutMs).toBe(2_000);
     expect(env.redisApiMaxRetriesPerRequest).toBe(1);
     expect(env.shutdownDrainTimeoutMs).toBe(20_000);
+    // Módulo de Posts: default DESLIGADO.
+    expect(env.postsEnabled).toBe(false);
   });
 
   it("coage PORT para inteiro dentro da faixa", () => {
@@ -170,6 +173,39 @@ describe("parseEnv", () => {
       CLOUDINARY_CLOUD_NAME: "cloud",
       GCS_BUCKET_NAME: "bucket",
       GCS_CREDENTIALS_JSON: "credential-json",
+    });
+  });
+
+  describe("POSTS_ENABLED (módulo de Posts)", () => {
+    it("default é DESLIGADO (flag ausente ou vazia)", () => {
+      expect(parsePostsEnabled({})).toBe(false);
+      expect(parsePostsEnabled({ POSTS_ENABLED: "" })).toBe(false);
+      expect(parseEnv({}).postsEnabled).toBe(false);
+    });
+
+    it.each(["true", "TRUE", "  true  "])(
+      "POSTS_ENABLED=%s LIGA o módulo",
+      (value) => {
+        expect(parsePostsEnabled({ POSTS_ENABLED: value })).toBe(true);
+        expect(parseEnv({ POSTS_ENABLED: value }).postsEnabled).toBe(true);
+      }
+    );
+
+    it.each(["false", "FALSE", "false ", "0", "1"])(
+      "POSTS_ENABLED=%s mantém o módulo desligado",
+      (value) => {
+        expect(parsePostsEnabled({ POSTS_ENABLED: value })).toBe(false);
+        expect(parseEnv({ POSTS_ENABLED: value }).postsEnabled).toBe(false);
+      }
+    );
+
+    it("valor inválido falha o boot com mensagem clara", () => {
+      expect(() => parsePostsEnabled({ POSTS_ENABLED: "sim" })).toThrow(
+        /POSTS_ENABLED/,
+      );
+      expect(() => parseEnv({ POSTS_ENABLED: "ligado" })).toThrow(
+        /Configuração inválida/,
+      );
     });
   });
 });

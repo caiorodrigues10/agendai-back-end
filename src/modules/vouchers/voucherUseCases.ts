@@ -79,37 +79,44 @@ export class VoucherUseCases {
     // e mantém um único ponto de escape.
     const valor = voucher.value as unknown as number;
 
+    // `code` ficou nullable (promoções automáticas não têm cupom). No módulo
+    // legado de cupons, uma promoção sem código não é aplicável por cupom.
+    const voucherCode = voucher.code ?? "";
+    if (!voucherCode) {
+      return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Promoção sem cupom" };
+    }
+
     if (!voucher.isActive) {
-      return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom está inativo" };
+      return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom está inativo" };
     }
 
     const now = new Date();
     if (now < voucher.startAt) {
-      return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom ainda não está válido" };
+      return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom ainda não está válido" };
     }
     if (now > voucher.endAt) {
-      return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom expirado" };
+      return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom expirado" };
     }
 
     if (voucher.maxUses !== null && voucher.usedCount >= voucher.maxUses) {
-      return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom atingiu o limite de uso" };
+      return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom atingiu o limite de uso" };
     }
 
     if (input.clientId && input.serviceId) {
       const serviceIds = voucher.applicableServiceIds as string[] | null;
       if (serviceIds && serviceIds.length > 0 && !serviceIds.includes(input.serviceId)) {
-        return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom não aplicável a este serviço" };
+        return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom não aplicável a este serviço" };
       }
     }
 
     if (input.clientId) {
       const clientUsages = await this.repo.countClientUsages(voucher.id, input.clientId);
       if (clientUsages >= voucher.perClientLimit) {
-        return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: false, reason: "Cupom já atingiu o limite por cliente" };
+        return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: false, reason: "Cupom já atingiu o limite por cliente" };
       }
     }
 
-    return { voucherId: voucher.id, code: voucher.code, type: voucher.type, value: valor, applicable: true };
+    return { voucherId: voucher.id, code: voucherCode, type: voucher.type, value: valor, applicable: true };
   }
 
   async applyVoucher(barbershopId: string, input: ApplyInput): Promise<ApplyResult> {
@@ -188,7 +195,7 @@ export class VoucherUseCases {
 
       return {
         voucherId: voucher.id,
-        code: voucher.code,
+        code: voucher.code ?? "",
         discountAmount,
         finalAmount,
       };

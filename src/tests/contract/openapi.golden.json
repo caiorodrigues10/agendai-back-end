@@ -1580,6 +1580,15 @@
         }
       }
     },
+    "/api/appointments/reference-images/upload": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/appointments/slots": {
       "get": {
         "responses": {
@@ -1798,6 +1807,52 @@
           {
             "in": "path",
             "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/appointments/{id}/reference-images": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/appointments/{id}/reference-images/{imageId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "imageId",
             "required": true,
             "schema": {
               "type": "string"
@@ -3430,6 +3485,33 @@
         }
       },
       "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/combos/{id}/duplicate": {
+      "post": {
         "parameters": [
           {
             "in": "path",
@@ -5387,6 +5469,63 @@
         }
       }
     },
+    "/api/barbershops/{barbershopId}/offers": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/offers/coupon": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/offers/quote": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/barbershops/{barbershopId}/owner-bot/action-logs": {
       "get": {
         "parameters": [
@@ -5633,6 +5772,25 @@
         }
       }
     },
+    "/api/barbershops/{barbershopId}/pricing/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/barbershops/{barbershopId}/profit/by-service": {
       "get": {
         "parameters": [
@@ -5759,6 +5917,227 @@
           {
             "in": "path",
             "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions/{id}/activate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions/{id}/duplicate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions/{id}/pause": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/promotions/{id}/usages": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "string"
@@ -6148,6 +6527,115 @@
           {
             "in": "path",
             "name": "planId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/reference-images/config": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/reference-images/settings": {
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/reference-images/upload": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/barbershops/{barbershopId}/reference-images/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "string"
@@ -11894,6 +12382,71 @@
             "description": "Default Response"
           }
         }
+      }
+    },
+    "/api/posts/design-sources": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "barbershopId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "advertisingRestricted": {
+                          "type": "boolean"
+                        },
+                        "combos": {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "promotions": {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "services": {
+                          "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Serviços, combos e promoções que podem virar conteúdo do post",
+        "tags": [
+          "Posts"
+        ]
       }
     },
     "/api/posts/design-thumbnails/{file}": {

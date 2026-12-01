@@ -16,6 +16,12 @@ export interface IUpdateBarbershopDTO {
   openingMode?: OpeningMode;
   businessSegment?: BusinessSegment;
   businessSegmentOther?: string | null;
+  /**
+   * Chave do dono das imagens de referência.
+   * `undefined` não altera; `null` volta a herdar o padrão do segmento;
+   * `true`/`false` é a decisão explícita do dono.
+   */
+  referenceImagesEnabled?: boolean | null;
   targetAudience?: TargetAudience | null;
   /** Redes sociais do dono: mapa rede → URL canônica. undefined não altera; null limpa. */
   socialLinks?: Record<string, string> | null;

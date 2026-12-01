@@ -5,6 +5,14 @@
 > allowlist do Design v3 foram encerrados no backend. O modelo especial não
 > faz mais parte do catálogo e o Design v3 está sempre disponível; as linhas
 > históricas de PR abaixo não descrevem o contrato vigente.
+> **Nota de estado (2026-11-29):** a leva atual traz o sistema de **Combos e
+> Promoções** (motor de preço no servidor, painel do dono, cupom/combo na
+> agenda) e a **RLS das tabelas de ofertas**, com **4 migrations pendentes**
+> (`20261122195537_add_post_design_v3`, `20261122220000_add_post_design_content`,
+> `20261129120000_add_combos_promotions_pricing`, `20261129130000_offers_rls`).
+> Ordem, SQL de conferência antes/depois, smoke tests, flags e rollback por tag:
+> **§12**. O módulo de Posts continua **desligado** (`POSTS_ENABLED` /
+> `VITE_POSTS_ENABLED`), ver §11.
 > **Nota de estado (2026-11-28):** o gerador legado de posts foi removido do
 > backend. As 5 rotas legadas (`GET /posts/templates`,
 > `GET /posts/templates/:key/preview`, `GET /posts/palettes`,
@@ -693,3 +701,535 @@ ORDER BY 2 DESC;
       migrations são aditivas e o código antigo funciona com elas.
 - [ ] Registrar horário, motivo, commit/tag restaurado e evidência do smoke em
       cada rollback.
+
+## 11. Módulo de Posts atrás de feature flag (2026-11-28)
+
+> Seção nova, independente das seções históricas acima.
+>
+> **Escopo:** o módulo de Posts (Design v3) passa a ser **feature flag**,
+> **desligado por padrão** em backend e frontend. **Nada é removido** (rotas,
+> tabelas, contratos, arte e testes continuam no repositório) e **nenhuma
+> migration** é necessária.
+>
+> Flags: `POSTS_ENABLED` (backend) e `VITE_POSTS_ENABLED` (build do front).
+> Semântica **idêntica**: só o valor `"true"` liga; ausente/`"false"`/`"0"`/
+> `"1"` mantêm **desligado**. No backend, valor inválido faz o boot falhar
+> com mensagem explícita (a env aceita apenas `true`/`false`/`0`/`1`).
+>
+> Detalhes do comportamento por camada: [POST_SOCIAL.md](POST_SOCIAL.md)
+> (backend) e `frontend/docs/POSTS-PERFIL-SOCIAL.md` (frontend).
+
+### 11.1 Estado padrão (deploy sem ativar o módulo)
+
+- [ ] Backend **sem** `POSTS_ENABLED` no painel (ou com `POSTS_ENABLED=false`):
+      `/api/posts*` responde **404** (`code: "POSTS_DISABLED"`), o feed e as
+      leituras públicas respondem **200 com lista vazia** e o cron de auto-post
+      **não é agendado** (uma única linha de log info).
+- [ ] Front **sem** `VITE_POSTS_ENABLED` no build (ou com `false`): o menu do
+      painel **não** mostra "Posts", `/app/posts` redireciona, a rota pública
+      `/saloes/:id/posts/:id` dá 404, o perfil público **não** tem a aba
+      "Publicações" e a aba Network **não** mostra nenhuma requisição
+      `/api/posts*` nem `/api/feed`.
+- [ ] Nenhum post publicado deixa de existir: os posts antigos continuam no
+      banco e no Cloudinary — apenas **não são expostos**.
+- [ ] **Ordem sugerida no estado padrão:** subir o **frontend** (build com a
+      flag desligada) **antes ou junto com** o backend. Um frontend **antigo**
+      (que não conhece a flag) pediria `/api/posts*` e receberia 404 — o painel
+      de posts dele ficaria com erro. Front novo + back antigo (ou as duas
+      flags desligadas) não quebram nada.
+
+### 11.2 Ativação do módulo (janela única, backend + front juntos)
+
+> ⚠️ **Ligue as duas flags na MESMA janela de deploy.** Ligar só uma não
+> quebra o produto (front ligado + back desligado = tela com 404 do servidor;
+> front desligado + back ligado = zero requisição), mas deixa o módulo
+> inutilizável até a segunda ponta subir.
+
+- [ ] Janela combinada aprovada, com backup do banco e **release anterior
+      localizável** (backend e frontend).
+- [ ] **Backend**: `POSTS_ENABLED=true` no painel de variáveis do ambiente
+      alvo; reiniciar as instâncias.
+- [ ] **Frontend**: rebuild com `VITE_POSTS_ENABLED=true`
+      (`VITE_POSTS_ENABLED=true npm run build`) e publicar o artefato.
+- [ ] Ordem sugerida: subir o **backend** com a flag ligada → validar o smoke
+      da API → subir o **frontend** com a flag ligada → validar o smoke do front.
+- [ ] Smoke da API (flag **ligada**):
+  - `GET /api/posts/designs?barbershopId=$SHOP` → **200**;
+  - `POST /api/posts/designs/preview` → **200** (uma prévia real);
+  - `POST /api/posts` → **201** e arte persistida;
+  - `GET /api/feed` → **200** com os posts publicados.
+- [ ] Smoke do front (flag **ligada**): o menu mostra "Posts"; `/app/posts`
+      abre o editor; a prévia aparece; o perfil público mostra a aba
+      "Publicações" e a grade com posts.
+- [ ] Registrar horário, flags alteradas e evidências do smoke.
+
+### 11.3 Rollback
+
+| # | Camada | Ação | Efeito | Dado afetado? |
+|---|---|---|---|---|
+| 1 | Frontend | Rebuild com `VITE_POSTS_ENABLED=false` (ou remover a env) e republicar | O módulo some do front; o back ligado continua serving | Não |
+| 2 | Backend | `POSTS_ENABLED=false` no painel + restart | `/api/posts*` volta a 404, feed público vazio, cron não agendado | Não |
+| 3 | Migrations | **Nada a fazer** | A feature flag **não** usa migration | Não |
+
+- [ ] Ordem padrão: **1 → 2** (front antes do back).
+- [ ] **Nunca** `prisma migrate down`/`db push` para desligar o módulo: a
+      flag é só configuração de runtime.
+- [ ] Post já publicado continua no banco e no Cloudinary; religar a flag
+      devolve tudo como estava.
+
+---
+
+## 12. Combos & Promoções + RLS das ofertas (2026-11-29)
+
+> Seção nova, independente das seções históricas acima.
+>
+> **Escopo:** o sistema de **Combos e Promoções** (motor de preço no
+> servidor, painel do dono, cupom/combo na agenda pública) e a camada de
+> **RLS** das 5 tabelas de ofertas.
+>
+> **Este checklist não executa nada em produção.** Cada item é para o
+> operador rodar no ambiente alvo, com backup e janela aprovados.
+>
+> **Referência de contrato:** [COMBOS_PROMOCOES.md](COMBOS_PROMOCOES.md)
+> (backend) e `frontend/docs/agents/BUSINESS_RULES.md` (frontend).
+>
+> **Rollback por tag (§12.6.3):** tags existentes — backend
+> `pre-final-cleanup` (`cb27a3b`) e `pre-legacy-removal` (`f5bf55b`);
+> frontend `pre-final-cleanup` (`f24c090`) e `pre-legacy-removal` (`16d700e`).
+> O trabalho desta leva **ainda não tem commit** (backend `a08963a`,
+> frontend `83ab876` são o HEAD atual): **criar a tag de âncora antes do
+> deploy**, sem `--force`.
+
+### 12.1 As 4 migrations pendentes, na ordem
+
+A leva atual traz **4 migrations pendentes**. A ordem é obrigatória (o
+Prisma aplica pelo prefixo da pasta; a #4 depende da #3):
+
+| Ordem | Migration | O que faz | Aditiva? |
+|---|---|---|---|
+| 1 | `20261122195537_add_post_design_v3` | `feed_posts.designKey VARCHAR(64)`, `feed_posts.designOverrides JSONB`, `feed_posts.designVersion INTEGER` — todas nullable | ✅ Sim — só `ADD COLUMN` nullable, sem `DROP` nem backfill (detalhe em §10.2) |
+| 2 | `20261122220000_add_post_design_content` | `feed_posts.designContent JSONB` (nullable) | ✅ Sim — só `ADD COLUMN` nullable (detalhe em §10.2) |
+| 3 | `20261129120000_add_combos_promotions_pricing` | Enums `PromotionState`/`PromotionScope`/`PromotionChannel`; **nova** tabela `appointment_items`; colunas novas em `vouchers` (nome, escopo, alvos, empilhamento, estado, dias, janela, 1º agendamento, profissionais, canais, soft delete, auditoria), `voucher_usages` (`cancelledAt`, `promotionSnapshot`) e `service_combos` (validade, duração, desconto %, profissionais, soft delete, auditoria); colunas de snapshot em `appointments` (`listPrice`, `discountAmount`, `totalPrice`, `comboId`, `promotionId`, `pricingSnapshot`…) + FKs | ⚠️ **Aditiva, com 1 relaxação**: `ALTER TABLE "vouchers" ALTER COLUMN "code" DROP NOT NULL` (ver o risco em §12.2.4) |
+| 4 | `20261129130000_offers_rls` | `ENABLE` + `FORCE ROW LEVEL SECURITY` e a policy `tenant_isolation` em `service_combos`, `appointment_items`, `vouchers` (tenant direto) e `combo_items`/`voucher_usages` (tenant via `EXISTS` sobre `service_combos`/`vouchers`); `REVOKE` de `PUBLIC`/`anon`/`authenticated` | ✅ Sim — só DDL de policy/grants, sem `DROP`, sem backfill |
+
+> A #3 é **100% aditiva** no sentido de não apagar nem reescrever dados:
+> nenhuma coluna/tabela é removida, nenhum tipo de coluna existente muda e
+> nenhuma linha é apagada. A **única** não-"add-only" é a relaxação de
+> `vouchers.code` (NOT NULL → NULL), que é permissiva (aceita mais, não
+> menos) e está detalhada em §12.2.4.
+
+**Risco da #3 — reverter `vouchers.code` para `NOT NULL`:**
+
+- O unique `(barbershopId, code)` (`vouchers_barbershopId_code_key`) **continua
+  valendo**: no Postgres `NULL != NULL`, então várias **promoções automáticas
+  (sem código)** por salão convivem sem colidir, e cupons **com** código seguem
+  únicos por salão.
+- **Reverter** (voltar a exigir `NOT NULL`) **só é seguro se não existir
+  nenhuma promoção sem código**. Se existir, o
+  `ALTER TABLE "vouchers" ALTER COLUMN "code" SET NOT NULL` **falha**; se for
+  contornado com backfill, os códigos inventados podem **colidir** no unique
+  por salão (e cupom duplicado quebra a aplicação da promoção).
+- Como o projeto **não usa down migrations**, o revertimento é **manual** e
+  **não faz parte do rollback por tag** (§12.6.3): o código antigo ignora as
+  colunas novas e o RLS é permissivo para o papel com `BYPASSRLS`.
+- **Antes do deploy**, rode a contagem de §12.2.4. Se der `> 0`, **não**
+  prometa reversão do `code` no plano de rollback.
+
+### 12.2 SQL somente leitura **ANTES** do deploy
+
+Todas as queries abaixo são **somente leitura** (nenhuma altera dado). Rode
+no banco alvo **antes** de aplicar qualquer migration e **anexe a saída** ao
+relatório de deploy. Substitua `<API_ROLE>` pelo usuário do `DATABASE_URL` da
+API se não for o papel da sessão corrente.
+
+#### 12.2.1 Papel usado pela API (`rolsuper` / `rolbypassrls`)
+
+```sql
+-- Papel efetivo da API (usuário do DATABASE_URL)
+SELECT current_user AS api_role,
+       r.rolsuper,          -- superuser: ignora RLS
+       r.rolbypassrls,      -- BYPASSRLS: ignora RLS
+       r.rolcanlogin
+  FROM pg_roles r
+ WHERE r.rolname = current_user;
+
+-- (opcional) todos os papéis com poder de ignorar a RLS
+SELECT rolname, rolsuper, rolbypassrls
+  FROM pg_roles
+ WHERE rolsuper OR rolbypassrls
+ ORDER BY rolname;
+```
+
+> ⚠️ **Leitura obrigatória do resultado:** com `rolsuper = true` **ou**
+> `rolbypassrls = true`, a RLS **não é efetiva** para a API — o Postgres
+> ignora a policy. Nesse caso o isolamento dos dados de ofertas é o da
+> **camada de aplicação** (`assertTenantParam` → 403) e a RLS é só a segunda
+> camada, que só passa a valer quando o papel da API deixar de ser
+> superuser/BYPASSRLS.
+>
+> - [ ] Resultado anotado no relatório (`rolsuper`, `rolbypassrls`).
+> - [ ] Se a API roda como superuser/BYPASSRLS: decidir **antes** do deploy
+>      entre (a) criar um papel sem `BYPASSRLS` e apontar o `DATABASE_URL`
+>      para ele, ou (b) registrar explicitamente que a RLS é inativa nesse
+>      ambiente e que o isolamento depende dos guards da aplicação.
+>      **Trocar o papel da API é mudança de infraestrutura** — não acontece
+>      por causa deste checklist.
+
+#### 12.2.2 `relrowsecurity` / `relforcerowsecurity` das tabelas de ofertas
+
+```sql
+SELECT c.relname,
+       c.relrowsecurity,        -- RLS habilitado na tabela
+       c.relforcerowsecurity,   -- RLS aplicado também ao dono da tabela
+       pg_get_userbyid(c.relowner) AS owner
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public'
+   AND c.relname IN ('service_combos','combo_items','vouchers',
+                     'voucher_usages','appointment_items')
+ ORDER BY c.relname;
+```
+
+- [ ] **Antes** da leva: `appointment_items` **ainda não existe** (é criada pela
+      #3) e as outras 4 tabelas aparecem com `relrowsecurity = false` e
+      `relforcerowsecurity = false` (as tabelas ainda não têm RLS).
+- [ ] **Depois** da #4: as 5 linhas com `relrowsecurity = true` **e**
+      `relforcerowsecurity = true` (ver §12.4).
+- [ ] Se alguma linha vier `false` **depois** da #4: a migration não rodou
+      nesse banco — **não** aplicar `prisma db push` para corrigir;
+      investigar o histórico (`npx prisma migrate status`).
+
+#### 12.2.3 Policies existentes (antes da #4)
+
+```sql
+SELECT tablename, policyname, permissive, roles, cmd
+  FROM pg_policies
+ WHERE schemaname = 'public'
+   AND tablename IN ('service_combos','combo_items','vouchers',
+                     'voucher_usages','appointment_items')
+ ORDER BY tablename, policyname;
+```
+
+- [ ] Antes da #4: **0 linhas** (ou apenas policies de outra origem — nesse
+      caso, registrar quais são, porque a #4 usa
+      `IF NOT EXISTS` e **não** sobrescreve policy existente com o mesmo nome).
+
+#### 12.2.4 Risco de `vouchers.code` (promoções sem código)
+
+```sql
+-- 1) a coluna está NOT NULL (antes da #3) ou nullable (depois)?
+SELECT column_name, is_nullable, data_type
+  FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'vouchers'
+   AND column_name = 'code';
+
+-- 2) promoções/cupons SEM código (promoções automáticas) — o que impede o revert
+SELECT count(*)::int AS promocoes_sem_codigo
+  FROM vouchers
+ WHERE code IS NULL;
+
+-- 3) por salão (para o plano de rollback, se houver)
+SELECT "barbershopId", count(*)::int AS sem_codigo
+  FROM vouchers
+ WHERE code IS NULL
+ GROUP BY 1
+ ORDER BY 2 DESC;
+
+-- 4) o unique (barbershopId, code) continua de pé?
+SELECT indexname, indexdef
+  FROM pg_indexes
+ WHERE schemaname = 'public' AND tablename = 'vouchers'
+   AND indexname = 'vouchers_barbershopId_code_key';
+```
+
+- [ ] `promocoes_sem_codigo` anotado. **`0` = revert do `code` é seguro**
+      (ainda assim manual); **`> 0` = o revert do `code` está bloqueado**
+      enquanto essas promoções existirem — registrar isso no plano de
+      rollback (§12.6.3) e **não** prometer reversão automática.
+- [ ] `vouchers_barbershopId_code_key` presente (unique por salão+código).
+
+### 12.3 Aplicação das migrations (`prisma migrate deploy`)
+
+Procedimento **igual** ao de §10.2 (uma única instância; as demais com
+`RUN_MIGRATIONS=false`), com as 4 migrations desta leva:
+
+```bash
+# 0. estado ANTES (não altera nada)
+npx prisma migrate status
+
+# 1. aplicar — aplicar em produção/staging é decisão do OPERADOR;
+#    esta entrega NÃO executa migrations fora dos bancos locais.
+npx prisma migrate deploy
+
+# 2. estado DEPOIS
+npx prisma migrate status        # esperado: "Database schema is up to date!"
+
+# 3. drift: histórico × schema (deve sair vazio)
+npx prisma migrate diff \
+  --from-url "$DATABASE_URL" --to-schema-datamodel --exit-code
+```
+
+- [ ] `npx prisma migrate status` antes: as **4** migrations da §12.1
+      aparecem como **pending** (ou já aplicadas, se o ambiente já as recebeu).
+- [ ] `npx prisma migrate deploy` executado em **uma única instância**
+      (`RUN_MIGRATIONS=true` só nela).
+- [ ] `npx prisma migrate status` depois: "Database schema is up to date!",
+      **0 pending**.
+- [ ] `npx prisma migrate diff --from-url … --to-schema-datamodel` sai
+      **vazio** (sem drift).
+- [ ] **Nunca** `prisma migrate down` nem `prisma db push` — o projeto não
+      usa down migrations e `db push` em produção pode apagar coluna.
+
+### 12.4 SQL somente leitura **DEPOIS** do deploy (`pg_policies`)
+
+```sql
+-- 1) policies das 5 tabelas de ofertas
+SELECT tablename,
+       policyname,
+       permissive,
+       roles,
+       cmd,
+       qual,
+       with_check
+  FROM pg_policies
+ WHERE schemaname = 'public'
+   AND tablename IN ('service_combos','combo_items','vouchers',
+                     'voucher_usages','appointment_items')
+ ORDER BY tablename, policyname;
+
+-- 2) flags de RLS (todas devem estar true/true)
+SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public'
+   AND c.relname IN ('service_combos','combo_items','vouchers',
+                     'voucher_usages','appointment_items')
+ ORDER BY c.relname;
+```
+
+Leitura esperada do resultado:
+
+| Tabela | `policyname` | `cmd` | `qual` (resumo) | `with_check` |
+|---|---|---|---|---|
+| `service_combos` | `tenant_isolation` | `ALL` | `barbershopId = NULLIF(current_setting('app.current_barbershop_id', true), '')::uuid` (com a cláusula de GUC vazio liberando) | `null` (o Postgres reusa o `USING`) |
+| `appointment_items` | `tenant_isolation` | `ALL` | idem, `barbershopId` direto | `null` |
+| `vouchers` | `tenant_isolation` | `ALL` | idem, `barbershopId` direto | `null` |
+| `combo_items` | `tenant_isolation` | `ALL` | `EXISTS (SELECT 1 FROM service_combos sc WHERE sc.id = combo_items."comboId" AND sc."barbershopId" = …)` | `null` |
+| `voucher_usages` | `tenant_isolation` | `ALL` | `EXISTS (SELECT 1 FROM vouchers v WHERE v.id = voucher_usages."voucherId" AND v."barbershopId" = …)` | `null` |
+
+- [ ] **5 linhas** em `pg_policies` (1 por tabela), todas com
+      `policyname = 'tenant_isolation'` e `cmd = 'ALL'`.
+- [ ] As 3 tabelas com `barbershopId` direto citam a coluna; `combo_items` e
+      `voucher_usages` usam `EXISTS` sobre `service_combos`/`vouchers`.
+- [ ] `relrowsecurity = true` e `relforcerowsecurity = true` nas 5 tabelas.
+- [ ] `with_check = null` é o esperado (sem `WITH CHECK` explícito, o
+      Postgres reusa o `USING` para escrita — é isso que barra o insert
+      cruzado de tenant).
+- [ ] Reforçado no relatório: se o papel da API for superuser/BYPASSRLS
+      (§12.2.1), **esta RLS não filtra nada** até o papel mudar — o
+      isolamento efetivo continua nos guards da aplicação.
+
+### 12.5 Smoke tests
+
+Pré-requisitos: `$API` (base da API), `$TOKEN` (owner do salão `$SHOP`),
+`$TOKEN_OUTRO` (owner de **outro** salão, `$SHOP_OUTRO`), `$SERVICE_1` e
+`$SERVICE_2` (serviços do `$SHOP`), `$DATE` (data futura, formato
+`YYYY-MM-DD`, dentro de 60 dias) e `$TIME` (hora de negócio, `HH:MM`, **com
+horário livre na agenda** — a API valida disponibilidade e horário comercial).
+Resposta de erro da API: `{ success:false, code, message, errors, correlationId }`.
+
+#### 12.5.1 Criar combo e promoção
+
+```bash
+# Combo (≥2 serviços; preço calculado no servidor)
+curl -s -X POST "https://$API/api/barbershops/$SHOP/combos" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"barbershopId":"'$SHOP'","name":"Smoke Combo","comboPrice":79.9,
+       "items":[{"serviceId":"'$SERVICE_1'"},{"serviceId":"'$SERVICE_2'"}]}'
+
+# Promoção/cupom de 10% (máximo 1 uso, para o teste de esgotamento)
+curl -s -X POST "https://$API/api/barbershops/$SHOP/promotions" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"Smoke Cupom","code":"SMOKE10","type":"PERCENT","value":10,
+       "scope":"ALL","state":"ACTIVE","stackable":false,
+       "startAt":"2026-11-29T00:00:00.000Z","endAt":"2026-12-31T23:59:59.000Z",
+       "maxUses":1,"channels":["PUBLIC","OWNER"]}'
+```
+
+- [ ] `POST /combos` → **201** com `success:true` e `data.id` (uuid).
+- [ ] `POST /promotions` → **201** com `success:true` e `data.id`.
+- [ ] `GET /api/barbershops/$SHOP/combos` e `GET /api/barbershops/$SHOP/promotions`
+      listam os dois registros criados.
+
+#### 12.5.2 Agendar com cupom (preço no servidor)
+
+```bash
+curl -s -X POST "https://$API/api/appointments" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"barbershopId":"'$SHOP'","serviceId":"'$SERVICE_1'","couponCode":"SMOKE10",
+       "customerName":"Smoke Cliente","whatsapp":"11988887777",
+       "date":"'$DATE'","time":"'$TIME'"}'
+```
+
+- [ ] Resposta **201** com `discountAmount > 0`, `promotionCode: "SMOKE10"`
+      e `totalPrice = listPrice - discountAmount`.
+- [ ] `GET /api/appointments/<id>` devolve os mesmos valores (snapshot
+      imutável) e `items` com as linhas do agendamento.
+
+#### 12.5.3 Cupom esgotado → **409**
+
+Repete o agendamento de §12.5.2 (o cupom tem `maxUses: 1` e já foi usado):
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API/api/appointments" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"barbershopId":"'$SHOP'","serviceId":"'$SERVICE_1'","couponCode":"SMOKE10",
+       "customerName":"Smoke Cliente 2","whatsapp":"11999998888",
+       "date":"'$DATE'","time":"'$TIME'"}'
+```
+
+- [ ] HTTP **409** com `code: "PROMOTION_LIMIT_REACHED"` (esgotado) — **não**
+      500 e **não** 400.
+- [ ] Nenhum agendamento criado nessa tentativa e `usedCount` da promoção
+      continua **1** (confirmar em `GET /api/barbershops/$SHOP/promotions`).
+- [ ] **Atenção ao contrato:** a recusa com **409** acontece no
+      **agendamento**. A *validação* do cupom
+      (`POST /api/barbershops/$SHOP/offers/coupon`) responde **200** com
+      `data.valid = false` e `data.reason = "Promoção esgotada"`; a *cotação*
+      (`POST /api/barbershops/$SHOP/offers/quote`) responde **200** com o
+      motivo em `rejectedPromotions[0].reason`. Nenhuma das duas devolve 409
+      nem 500.
+
+#### 12.5.4 Dono de outro salão → **403/404**
+
+```bash
+# Dono de OUTRO salão tentando escrever no $SHOP
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API/api/barbershops/$SHOP/combos" \
+  -H "Authorization: Bearer $TOKEN_OUTRO" -H "Content-Type: application/json" \
+  -d '{"barbershopId":"'$SHOP'","name":"IDOR","comboPrice":10,
+       "items":[{"serviceId":"'$SERVICE_1'"},{"serviceId":"'$SERVICE_2'"}]}'
+
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API/api/barbershops/$SHOP/promotions" \
+  -H "Authorization: Bearer $TOKEN_OUTRO" -H "Content-Type: application/json" \
+  -d '{"name":"IDOR","code":"IDOR10","type":"PERCENT","value":10,"scope":"ALL",
+       "state":"ACTIVE","startAt":"2026-11-29T00:00:00.000Z","endAt":"2026-12-31T23:59:59.000Z"}'
+
+# Leitura de promoção de OUTRO salão (id salvo da criação em §12.5.1)
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "Authorization: Bearer $TOKEN_OUTRO" \
+  "https://$API/api/barbershops/$SHOP/promotions/$PROMO_ID"
+```
+
+- [ ] As três chamadas respondem **403** ou **404** — **nunca 200** e
+      **nunca 500**.
+- [ ] Nenhum dado do `$SHOP` (nome, código, preço) aparece na resposta.
+- [ ] O mesmo vale para as demais rotas de ofertas (PATCH/DELETE/duplicate,
+      `/offers/quote`, `/pricing/preview`, agendamento, fila e cancelamento).
+
+#### 12.5.5 `LAW_FIRM` → **403 `OFFERS_NOT_AVAILABLE`**
+
+```bash
+# $TOKEN_LAW = owner de um salão com businessSegment = LAW_FIRM
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "https://$API/api/barbershops/$SHOP_LAW/combos" \
+  -H "Authorization: Bearer $TOKEN_LAW" -H "Content-Type: application/json" \
+  -d '{"barbershopId":"'$SHOP_LAW'","name":"LAW","comboPrice":10,
+       "items":[{"serviceId":"'$SERVICE_1'"},{"serviceId":"'$SERVICE_2'"}]}'
+
+curl -s -X POST "https://$API/api/barbershops/$SHOP_LAW/promotions" \
+  -H "Authorization: Bearer $TOKEN_LAW" -H "Content-Type: application/json" \
+  -d '{"name":"LAW","code":"LAW10","type":"PERCENT","value":10,"scope":"ALL",
+       "state":"ACTIVE","startAt":"2026-11-29T00:00:00.000Z","endAt":"2026-12-31T23:59:59.000Z"}'
+```
+
+- [ ] HTTP **403** com `code: "OFFERS_NOT_AVAILABLE"` e
+      `message: "Combos e promoções não estão disponíveis para este segmento"`.
+- [ ] Front: a aba "Combos e Promoções" **não aparece** para `LAW_FIRM` e
+      **nenhuma** requisição a `/combos`, `/promotions` ou `/offers*` sai do
+      navegador (ver §12.6).
+
+#### 12.5.6 `/api/posts*` → **404** com `POSTS_ENABLED` desligado
+
+```bash
+for r in "/api/posts/designs?barbershopId=$SHOP" "/api/posts" "/api/posts/design-sources"; do
+  curl -s -o /dev/null -w "%{http_code} $r\n" -H "Authorization: Bearer $TOKEN" "https://$API$r"
+done
+```
+
+- [ ] Todas respondem **404** com `code: "POSTS_DISABLED"` (flag **desligada**,
+      §12.6).
+- [ ] `GET /api/feed` responde **200** com lista vazia (posts antigos
+      continuam no banco, só não são expostos).
+
+### 12.6 Flags, ordem de deploy e rollback
+
+#### 12.6.1 Flags — **desligadas por padrão**
+
+| Flag | Onde | Valor padrão desta leva | Efeito com desligada |
+|---|---|---|---|
+| `POSTS_ENABLED` | Backend (painel de variáveis do ambiente alvo) | **ausente ou `false`** | `/api/posts*` → **404** `POSTS_DISABLED`; feed público vazio; cron de auto-post não agendado |
+| `VITE_POSTS_ENABLED` | Frontend (build) | **ausente ou `false`** | Menu "Posts" não aparece; `/app/posts` redireciona; rota pública `/saloes/:id/posts/:id` → 404; nenhuma requisição `/api/posts*` sai do navegador |
+
+> Semântica **idêntica** nas duas pontas: só o valor `"true"` liga;
+> ausente/`"false"`/`"0"`/`"1"` mantêm **desligado**. Valor inválido no
+> backend faz o **boot falhar** com mensagem explícita. Detalhes:
+> §11 e [POST_SOCIAL.md](POST_SOCIAL.md).
+>
+> ⚠️ Esta leva **não liga** o módulo de Posts: as duas flags ficam
+> **desligadas** e o deploy é o "estado padrão" (§11.1). Ligar as duas é uma
+> janela separada (§11.2).
+
+- [ ] `POSTS_ENABLED` **ausente ou `false`** no painel do ambiente alvo.
+- [ ] Build do frontend feito **sem** `VITE_POSTS_ENABLED=true`.
+- [ ] Nenhum `.env`/painel com a flag ligada "por accidento".
+
+#### 12.6.2 Ordem de deploy (backend + frontend **na mesma janela**)
+
+> Front novo + back antigo = o painel de ofertas chama rotas que não
+> existem (404/erro na tela). Back novo + front antigo = o back serve as
+> rotas novas, mas ninguém as usa (sem quebra, porém a functionality não
+> aparece). Por isso os dois sobem **juntos**.
+
+- [ ] Janela combinada aprovada, com backup **verificado** (restaurável) e
+      pessoa de plantão para rollback.
+- [ ] **Ordem sugerida**:
+  1. aplicar as 4 migrations (§12.3) — **antes** de subir qualquer processo;
+  2. conferir o SQL pós-deploy (§12.4);
+  3. subir o **backend** novo;
+  4. validar o smoke da API (§12.5);
+  5. subir o **frontend** novo;
+  6. validar o smoke do front (§12.5.5 e §12.6.1).
+- [ ] `RUN_MIGRATIONS=true` em **uma** instância; `false` nas demais.
+- [ ] `POSTS_ENABLED`/`VITE_POSTS_ENABLED` **permanecem desligadas** durante
+      e depois desta janela.
+
+#### 12.6.3 Rollback por tag
+
+| # | Camada | Ação | Efeito | Dado afetado? |
+|---|---|---|---|---|
+| 1 | Frontend | Reverter o deploy do front para a tag de âncora (padrão: `pre-final-cleanup` = `f24c090`) | A UI de Combos/Promoções e o cupom/combo na agenda desaparecem | Não |
+| 2 | Backend | Reverter o deploy do back para a tag de âncora (padrão: `pre-final-cleanup` = `cb27a3b`) | As rotas de ofertas param de existir; o Design v3 e o feed continuam como na tag | Não |
+| 3 | Migrations | **Nada a fazer** | A #1/#2/#3/#4 são aditivas: o código antigo ignora `designKey`/`designContent`/`designOverrides`/`designVersion`, as colunas de snapshot e `appointment_items`; a RLS só **restringe** e o papel com `BYPASSRLS` não é afetado | Não |
+| 4 | `vouchers.code` | **Nada a fazer** (reverter só é manual) | A coluna fica nullable; nada quebra. Reverter para `NOT NULL` é seguro **apenas** se `promocoes_sem_codigo = 0` (§12.2.4) | Não |
+
+- [ ] Ordem padrão: **1 → 2** (front antes do back).
+- [ ] **Nunca** `prisma migrate down`/`db push` para "voltar": as migrations
+      são aditivas e o código antigo funciona com elas.
+- [ ] Se a reversão manual do `vouchers.code` for exigida, ela é **fora** do
+      rollback por tag: seguir o §12.2.4 e tratar a colisão de
+      `(barbershopId, code)` antes de qualquer `SET NOT NULL`.
+- [ ] Registrar horário, motivo, commit/tag restaurado e evidência do smoke em
+      cada rollback.
+
+### 12.7 Gates desta leva
+
+- [ ] Backend: `npm run typecheck`, `npm run test:unit`,
+      `npm run test:integration`, `npm run architecture:check`,
+      `npm run docs:check` e `git diff --check` verdes.
+- [ ] Frontend: `npm run typecheck`, `npm test`, `npm run lint:baseline`,
+      `npm run build`, `npm run docs:check`, `npm run contract:check` e
+      `git diff --check` verdes.
+- [ ] E2E: `offers-owner.spec.ts` e `offers-public-coupon.spec.ts` (mockados,
+      desktop+mobile) e `offers-real-backend.spec.ts` (opt-in
+      `OFFERS_REAL_BACKEND=1`) verdes.
+- [ ] Evidências anexadas: saída das queries de §12.2, §12.4, o smoke de
+      §12.5 e o `git status` dos dois repositórios (sem commit).

@@ -1,5 +1,5 @@
 import { prisma } from "@/libs/prismaClient";
-import { Prisma, type BarbershopPageTheme } from "@prisma/client";
+import { Prisma, type BarbershopPageTheme, type BusinessSegment } from "@prisma/client";
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { ICreateBarbershopDTO } from "../../dtos/ICreateBarbershopDTO";
 import { IUpdateBarbershopDTO } from "../../dtos/IUpdateBarbershopDTO";
@@ -28,6 +28,10 @@ const shopSelect = {
   operationMode: true,
   openingMode: true,
   businessSegment: true,
+  // Chave do dono das imagens de referência (null = herda o padrão do
+  // segmento). Fica FORA do select público: o público recebe só o estado
+  // já resolvido (`referenceImages` na resposta do salão).
+  referenceImagesEnabled: true,
   // Texto livre "Qual é o seu tipo de negócio?" (OTHER) — informação de
   // configuração interna do dono, não da vitrine: fica fora do select público.
   businessSegmentOther: true,
@@ -55,7 +59,7 @@ const shopSelect = {
 // visitante listasse a instância de todos os salões. O frontend não consome o
 // campo; os fluxos autenticados continuam em `shopSelect` via findById.
 // `businessSegmentOther` também fica de fora: texto livre interno do dono.
-const { evolutionInstanceName: _evolutionInstanceName, businessSegmentOther: _businessSegmentOther, logoPublicId: _logoPublicId, ...publicShopSelect } = shopSelect;
+const { evolutionInstanceName: _evolutionInstanceName, businessSegmentOther: _businessSegmentOther, logoPublicId: _logoPublicId, referenceImagesEnabled: _referenceImagesEnabled, ...publicShopSelect } = shopSelect;
 
 const VARIANT_COLOR_FIELDS = [
   "accentColor",
@@ -160,6 +164,24 @@ export class BarbershopRepository implements IBarbershopRepository {
       select: publicShopSelect
     });
     return row ? withSocialLinks(row) : null;
+  }
+  /**
+   * Segmento + chave do dono das imagens de referência.
+   *
+   * Consulta mínima (sem o resto do salão) usada pelo módulo de imagens de
+   * referência para decidir se o recurso está disponível.
+   */
+  async findReferenceImagesSettings(
+    barbershopId: string
+  ): Promise<{
+    businessSegment: BusinessSegment | null;
+    referenceImagesEnabled: boolean | null;
+  } | null> {
+    const row = await prisma.barbershop.findUnique({
+      where: { id: barbershopId },
+      select: { businessSegment: true, referenceImagesEnabled: true },
+    });
+    return row ?? null;
   }
   async update(id: string, data: IUpdateBarbershopDTO): Promise<IBarbershopResponseDTO> {
     const { socialLinks, ...rest } = data;

@@ -1,3 +1,4 @@
+import type { BusinessSegment } from "@prisma/client";
 import { IBarbershopRepository, IPageThemeDTO, IUpdatePageThemeDTO } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { ICreateBarbershopDTO } from "@/modules/barbershops/dtos/ICreateBarbershopDTO";
 import { IUpdateBarbershopDTO } from "@/modules/barbershops/dtos/IUpdateBarbershopDTO";
@@ -39,6 +40,19 @@ export class MockBarbershopRepository implements IBarbershopRepository {
   }
   async list(): Promise<IBarbershopResponseDTO[]> {
     return this.data.map((shop) => this.toPublic(shop));
+  }
+  async findReferenceImagesSettings(
+    barbershopId: string
+  ): Promise<{
+    businessSegment: BusinessSegment | null;
+    referenceImagesEnabled: boolean | null;
+  } | null> {
+    const shop = this.data.find((b) => b.id === barbershopId);
+    if (!shop) return null;
+    return {
+      businessSegment: shop.businessSegment ?? null,
+      referenceImagesEnabled: shop.referenceImagesEnabled ?? null,
+    };
   }
   /** Réplica do `publicShopSelect` do repositório real: sem `evolutionInstanceName`. */
   private toPublic(shop: IBarbershopResponseDTO): IBarbershopResponseDTO {

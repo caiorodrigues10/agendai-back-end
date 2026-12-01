@@ -89,6 +89,7 @@ describe("AdminSegmentsController", () => {
         "equipment",
         "commissions",
         "tip",
+        "offers",
       ]);
     });
   });

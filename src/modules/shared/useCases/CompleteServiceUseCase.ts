@@ -31,6 +31,14 @@ export interface CompleteServiceInput {
   /** Valida e resolve preço/comissões sem efeitos colaterais (fiado, CRM).
    *  Usado pela conclusão de agenda, que grava tudo na própria transação. */
   skipSideEffects?: boolean;
+  /**
+   * Percentual de comissão esperado quando ele NÃO vem do serviço.
+   *
+   * No caso de **combo**, a comissão é rateada por serviço (o total vem do
+   * snapshot em `appointment_items`) — o percentual do serviço principal não
+   * representa o rateio. Quem chama passa o percentual efetivo aqui.
+   */
+  expectedCommissionPercent?: number;
 }
 
 @injectable()
@@ -54,6 +62,8 @@ export class CompleteServiceUseCase {
       : null;
 
     const completionPrice = input.finalPrice ?? service?.price ?? 0;
+    const expectedCommissionPercent =
+      input.expectedCommissionPercent ?? service?.commissionPercent ?? 0;
 
     const isFiado = input.paymentMethod === "fiado";
     if (isFiado && completionPrice <= 0) {
@@ -62,14 +72,14 @@ export class CompleteServiceUseCase {
 
     let resolvedSplits = input.commissionSplits;
     if (resolvedSplits === undefined) {
-      const expected = service?.commissionPercent ?? 0;
+      const expected = expectedCommissionPercent;
       if (expected > 0) resolvedSplits = [{ professionalId: input.staffUserId, percentage: expected }];
     }
 
     if (completionPrice < 0) throw new AppError("Informe o valor final recebido para calcular a comissao", 400);
 
     if (resolvedSplits) {
-      const expected = service?.commissionPercent ?? 0;
+      const expected = expectedCommissionPercent;
       const total = resolvedSplits.reduce((sum, split) => sum + split.percentage, 0);
       if (Math.abs(total - expected) > 0.01) throw new AppError(`A divisao deve totalizar ${expected}% de comissao`, 400);
       const ids = resolvedSplits.map((split) => split.professionalId);

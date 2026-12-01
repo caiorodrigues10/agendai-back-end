@@ -4,6 +4,7 @@ import { BcryptHashProvider } from "./HashProvider/implementations/BcryptHashPro
 import { IDateProvider }    from "./DateProvider/IDateProvider";
 import { DayjsDateProvider } from "./DateProvider/implementations/DayjsDateProvider";
 import { IStorageProvider } from "./StorageProvider/IStorageProvider";
+import { IPrivateImageStorage } from "./StorageProvider/IPrivateImageStorage";
 import { GcsStorageProvider } from "./StorageProvider/implementations/GcsStorageProvider";
 import { CloudinaryStorageProvider } from "./StorageProvider/implementations/CloudinaryStorageProvider";
 import { FallbackStorageProvider } from "./StorageProvider/implementations/FallbackStorageProvider";
@@ -19,5 +20,9 @@ container.registerSingleton("CloudinaryStorageProvider", CloudinaryStorageProvid
 container.registerSingleton<IStorageProvider>("StorageProvider", FallbackStorageProvider);
 // Imagens (logo, capa, avatar, produtos, posts) usam Cloudinary explícito (sem fallback GCS).
 container.registerSingleton<IStorageProvider>("ImageStorageProvider", CloudinaryStorageProvider);
+// Mídia de cliente (imagens de referência): o MESMO provider Cloudinary, exposto
+// pelo port estreito `IPrivateImageStorage` (upload `authenticated` + URL
+// assinada com expiração). Os testes trocam só a implementação do port.
+container.registerSingleton<IPrivateImageStorage>("ReferenceImageStorage", CloudinaryStorageProvider);
 container.registerSingleton<IEmailProvider>  ("EmailProvider",   ResendEmailProvider);
 container.registerSingleton<IWeatherProvider>("WeatherProvider",  CachedWeatherProvider);

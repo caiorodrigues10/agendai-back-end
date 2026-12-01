@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { prisma } from "@/libs/prismaClient";
+import { isPostsEnabled } from "@/config/env";
 import {
   persistPostImage,
   deletePostImage,
@@ -303,8 +304,19 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
  * - Gera auto-post no horário de abertura do salão (1x por dia);
  * - Lock Redis evita auto-post duplicado entre réplicas;
  * - Erros só são logados; nunca derrubam o processo.
+ *
+ * Com `POSTS_ENABLED=false` (default) o cron **não é agendado**: nenhum post
+ * pode ser gerado sozinho. Loga UMA vez, avisando que o módulo está
+ * desligado — sem tocar banco, renderizador ou storage.
  */
 export function schedulePostPublisher(log: CronLogger): void {
+  if (!isPostsEnabled()) {
+    log.info(
+      { flag: "POSTS_ENABLED" },
+      "Módulo de Posts desligado — cron de publicação de posts não agendado"
+    );
+    return;
+  }
   try {
     cron.schedule(
       "*/1 * * * *",

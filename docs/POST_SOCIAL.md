@@ -1,5 +1,55 @@
 # Posts e perfil social do salão
 
+## Feature flag do módulo de Posts (`POSTS_ENABLED`)
+
+O módulo de Posts (Design v3) é **feature flag**, **desligado por padrão**.
+
+| Item | Valor |
+|---|---|
+| Variável | `POSTS_ENABLED` |
+| Default | **desligado** (variável ausente = desligado) |
+| Semântica | **só** o valor `"true"` liga (ignora espaços e caixa). `"false"`, `"0"`, `"1"` e a ausência mantêm **desligado**; **valor inválido faz o boot falhar** com mensagem explícita (`POSTS_ENABLED` aceita apenas `true`/`false`/`0`/`1`) |
+| Fonte da verdade | `src/config/env.ts` → `isPostsEnabled()` (lê `process.env` a cada chamada) e `parsePostsEnabled()` |
+
+**Nada é removido**: rotas, tabelas, contratos OpenAPI, arte do Design v3 e
+testes continuam no repositório. A flag só decide o que responde e o que roda.
+
+### Efeito com `POSTS_ENABLED=false`
+
+| Camada | Comportamento |
+|---|---|
+| Cron de auto-post (`postPublisher.cron.ts`) | **não é agendado**; uma única linha de log info: `Módulo de Posts desligado — cron de publicação de posts não agendado`. Nenhum post é gerado automaticamente |
+| `/api/posts*` (criar, editar, publicar, prévia, catálogo, mídia, WhatsApp, listagem) | **404** com o formato padrão `{ success: false, message, code: "POSTS_DISABLED", correlationId }`. O guard roda no `onRequest`: **não toca** banco, renderizador, Cloudinary nem pool de worker |
+| Pool de render (`postRenderPool.ts`) | `renderPostSpec()` recusa com `AppError` 404/`POSTS_DISABLED` **antes** de criar qualquer thread — com a flag off nenhum worker nasce |
+| Leitura pública (`GET /api/feed`, `/api/salons/:id/stories`, `/gallery`, `/tagged`) | **200 com lista vazia** (`{ success: true, data: [] }`) — não expõe post antigo e não quebra cliente antigo que espera 200 |
+| Leitura pública por id (`GET /api/salons/:id/posts/:postId`) e comentários | **404** (`POSTS_DISABLED`) |
+| Escritas sociais (comentários, marcações, moderação) | **404** (`POSTS_DISABLED`) |
+| Contrato OpenAPI | **inalterado** — as rotas continuam registradas e o guard é um hook de runtime; o golden não oscila com a flag |
+
+### Como reativar
+
+```bash
+# backend (.env / variável de ambiente do deploy)
+POSTS_ENABLED=true
+```
+
+O frontend tem a flag equivalente `VITE_POSTS_ENABLED` (ver
+`frontend/docs/POSTS-PERFIL-SOCIAL.md`). **Ligue as duas na mesma janela de
+deploy**: front ligado + back desligado mostra a tela e recebe 404 do servidor;
+front desligado + back ligado não faz nenhuma requisição. Nenhuma das duas
+combinações quebra a API.
+
+### Testes
+
+- A suíte existente roda com `POSTS_ENABLED=true` (harness em
+  `src/tests/setup.ts`) para preservar o comportamento atual.
+- `src/shared/infra/http/routes/postsFeatureFlag.routes.spec.ts` cobre a flag
+  desligada (404 em `/api/posts*`, listas públicas vazias, nenhuma chamada de
+  render) e ligada (comportamento atual).
+- `src/shared/infra/cron/postPublisher.cron.spec.ts` e
+  `src/shared/infra/worker/postRenderPool.spec.ts` cobrem o cron não
+  agendado e o render recusado sem worker.
+
 ## Conteúdo e mídia
 
 O motor vigente é o **Design v3**: o catálogo por segmento vem de

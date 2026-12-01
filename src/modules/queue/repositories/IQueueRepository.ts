@@ -33,6 +33,8 @@ export interface IQueueRepository {
       finalPrice: number;
       paymentMethod?: string;
       splits: Array<{ professionalId: string; percentage: number }>;
+      /** Cupom (promoção por código) aplicado na conclusão. */
+      couponCode?: string | null;
       /** Presente só quando o pagamento é fiado: o título nasce na MESMA transação. */
       fiado?: {
         customerName: string;

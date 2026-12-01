@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/libs/prismaClient'
+import { AppError } from '@/shared/errors/AppError'
 import { utcDayBounds } from '@/shared/utils/dateUtils'
 import {
 	buildAppointmentListWhere,
@@ -22,6 +23,12 @@ type AppointmentWithRelations = Prisma.AppointmentGetPayload<{
 		staff: { select: { name: true } }
 		barbershop: { select: { name: true } }
 		productReservations: true
+		items: true
+		_count: {
+			select: {
+				referenceImages: { where: { status: 'ATTACHED' } }
+			}
+		}
 	}
 }>
 
@@ -51,6 +58,32 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
 		modality: record.modality as AppointmentModality,
 		meetingLink: record.meetingLink ?? null,
 		reminderSentAt: record.reminderSentAt ?? null,
+		listPrice: record.listPrice ?? null,
+		discountAmount: record.discountAmount ?? null,
+		totalPrice: record.totalPrice ?? null,
+		comboId: record.comboId ?? null,
+		comboName: record.comboName ?? null,
+		promotionId: record.promotionId ?? null,
+		promotionName: record.promotionName ?? null,
+		promotionCode: record.promotionCode ?? null,
+		items: record.items?.map((item) => ({
+			id: item.id,
+			kind: item.kind,
+			serviceId: item.serviceId ?? null,
+			comboId: item.comboId ?? null,
+			name: item.name,
+			unitListPrice: item.unitListPrice,
+			quantity: item.quantity,
+			listPrice: item.listPrice,
+			discountAmount: item.discountAmount,
+			finalPrice: item.finalPrice,
+			durationMinutes: item.durationMinutes,
+			promotionId: item.promotionId ?? null,
+			promotionName: item.promotionName ?? null,
+			promotionCode: item.promotionCode ?? null,
+			commissionPercent: item.commissionPercent ?? null,
+			commissionAmount: item.commissionAmount ?? null,
+		})) ?? [],
 		createdAt: record.createdAt,
 		updatedAt: record.updatedAt,
 		reservedProducts: record.productReservations?.map((item) => ({
@@ -61,6 +94,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
 			unitPrice: item.unitPrice,
 			imageUrl: item.imageUrl,
 		})) ?? [],
+		referenceImagesCount: record._count?.referenceImages ?? 0,
 	}
 }
 
@@ -69,6 +103,14 @@ const include = {
 	staff: { select: { name: true } },
 	barbershop: { select: { name: true } },
 	productReservations: true,
+	items: { orderBy: { sortOrder: 'asc' } },
+	// Só a CONTAGEM das imagens anexadas (para o indicador do card). As URLs
+	// assinadas continuam sendo geradas sob demanda, na rota da galeria.
+	_count: {
+		select: {
+			referenceImages: { where: { status: 'ATTACHED' } },
+		},
+	},
 } as const
 
 /** YYYY-MM-DD no fuso America/Sao_Paulo (mesmo padrão de comparação de date do módulo). */
@@ -83,6 +125,9 @@ function todayInSaoPaulo(): string {
 
 export class AppointmentRepository implements IAppointmentRepository {
 	async create(data: ICreateAppointmentDTO): Promise<IAppointmentResponseDTO> {
+		if (!data.serviceId) {
+			throw new AppError('Serviço é obrigatório', 400);
+		}
 		const record = await prisma.appointment.create({
 			data: {
 				barbershopId: data.barbershopId,

@@ -47,6 +47,12 @@ const comboSelect = {
   name: true,
   description: true,
   comboPrice: true,
+  discountPercent: true,
+  validFrom: true,
+  validUntil: true,
+  durationMinutes: true,
+  eligibleProfessionalIds: true,
+  deletedAt: true,
   isActive: true,
   sortOrder: true,
   createdAt: true,
@@ -85,9 +91,25 @@ export class CatalogRepository {
     return prisma.serviceVariation.findUnique({ where: { id }, select: variationSelect });
   }
 
-  async createVariation(data: CreateVariation) {
-    const service = await prisma.service.findUnique({ where: { id: data.serviceId } });
+  /**
+   * Dono (tenant) de uma variação — a variação não tem `barbershopId`; ele
+   * vem do serviço ao qual ela pertence.
+   */
+  async findVariationTenant(id: string) {
+    const row = await prisma.serviceVariation.findUnique({
+      where: { id },
+      select: { service: { select: { barbershopId: true } } },
+    });
+    return row?.service.barbershopId ?? null;
+  }
+
+  async createVariation(barbershopId: string, data: CreateVariation) {
+    const service = await prisma.service.findUnique({
+      where: { id: data.serviceId },
+      select: { id: true, barbershopId: true },
+    });
     if (!service) throw new AppError("Serviço não encontrado", 404);
+    if (service.barbershopId !== barbershopId) throw new AppError("Acesso negado", 403);
 
     return prisma.serviceVariation.create({
       data: {
@@ -143,9 +165,24 @@ export class CatalogRepository {
     return prisma.serviceAddon.findUnique({ where: { id }, select: addonSelect });
   }
 
-  async createAddon(data: CreateAddon) {
-    const service = await prisma.service.findUnique({ where: { id: data.serviceId } });
+  /**
+   * Dono (tenant) de um adicional — vem do serviço ao qual ele pertence.
+   */
+  async findAddonTenant(id: string) {
+    const row = await prisma.serviceAddon.findUnique({
+      where: { id },
+      select: { service: { select: { barbershopId: true } } },
+    });
+    return row?.service.barbershopId ?? null;
+  }
+
+  async createAddon(barbershopId: string, data: CreateAddon) {
+    const service = await prisma.service.findUnique({
+      where: { id: data.serviceId },
+      select: { id: true, barbershopId: true },
+    });
     if (!service) throw new AppError("Serviço não encontrado", 404);
+    if (service.barbershopId !== barbershopId) throw new AppError("Acesso negado", 403);
 
     return prisma.serviceAddon.create({
       data: {
@@ -189,6 +226,7 @@ export class CatalogRepository {
     return prisma.serviceCombo.findMany({
       where: {
         barbershopId,
+        deletedAt: null,
         ...(isActive !== undefined ? { isActive } : {}),
       },
       select: comboSelect,
@@ -200,24 +238,130 @@ export class CatalogRepository {
     return prisma.serviceCombo.findUnique({ where: { id }, select: comboSelect });
   }
 
+  /**
+   * Preço efetivo do combo, em centavos — **mesma regra do motor de preço**
+   * (`pricingEngine.ts`): desconto percentual tem precedência sobre o preço
+   * fixo; nunca abaixo de zero.
+   */
+  private effectiveComboCents(
+    combo: { comboPrice: number; discountPercent: number | null },
+    totalListCents: number
+  ): number {
+    if (combo.discountPercent !== null && combo.discountPercent !== undefined) {
+      const discountCents = Math.round((totalListCents * combo.discountPercent) / 100);
+      return Math.max(totalListCents - discountCents, 0);
+    }
+    return Math.max(Math.round(combo.comboPrice * 100), 0);
+  }
+
+  /**
+   * Preços dos itens do combo — calculados no servidor.
+   *
+   * `originalPrice` é o preço de tabela do serviço; `discountedPrice` é a
+   * parcela do preço do combo, rateada proporcionalmente ao preço de tabela.
+   */
+  private async computeComboItems(
+    barbershopId: string,
+    items: Array<{ serviceId: string; variationId?: string | null; sortOrder?: number }>,
+    combo: { comboPrice: number; discountPercent: number | null },
+    db: Pick<typeof prisma, "service"> = prisma
+  ) {
+    const serviceIds = items.map((item) => item.serviceId);
+    const services = await db.service.findMany({
+      where: { id: { in: serviceIds }, barbershopId },
+      select: { id: true, price: true },
+    });
+    const priceById = new Map(services.map((service) => [service.id, service.price]));
+    const missing = serviceIds.filter((id) => !priceById.has(id));
+    if (missing.length > 0) {
+      throw new AppError("Um ou mais serviços do combo não pertencem a este salão", 400);
+    }
+
+    const totalList = items.reduce((acc, item) => acc + (priceById.get(item.serviceId) ?? 0), 0);
+    const totalCents = Math.round(totalList * 100);
+    const comboCents = this.effectiveComboCents(combo, totalCents);
+
+    let distributed = 0;
+    return items.map((item, index) => {
+      const original = priceById.get(item.serviceId) ?? 0;
+      const originalCents = Math.round(original * 100);
+      const share =
+        totalCents > 0
+          ? Math.round((comboCents * originalCents) / totalCents)
+          : 0;
+      distributed += share;
+      // O resíduo de centavos vai para o último item (a soma tem de fechar).
+      const isLast = index === items.length - 1;
+      const finalShare = isLast ? share + (comboCents - distributed) : share;
+      if (isLast) distributed = comboCents;
+      return {
+        serviceId: item.serviceId,
+        variationId: item.variationId ?? null,
+        sortOrder: item.sortOrder ?? 0,
+        originalPrice: original,
+        discountedPrice: finalShare / 100,
+      };
+    });
+  }
+
+  /**
+   * Recalcula e grava os preços dos itens do combo — sempre no servidor.
+   *
+   * Roda dentro da transação do chamador: o rateio muda quando entra/sai um
+   * serviço (a parcela de cada item é proporcional ao preço de tabela).
+   */
+  private async repriceComboItems(
+    tx: any,
+    combo: { id: string; barbershopId: string; comboPrice: number; discountPercent: number | null }
+  ): Promise<void> {
+    const items = await tx.comboItem.findMany({
+      where: { comboId: combo.id },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, serviceId: true, variationId: true, sortOrder: true },
+    });
+    if (items.length === 0) return;
+
+    const computed = await this.computeComboItems(
+      combo.barbershopId,
+      items.map((item: any) => ({
+        serviceId: item.serviceId,
+        variationId: item.variationId,
+        sortOrder: item.sortOrder,
+      })),
+      { comboPrice: combo.comboPrice, discountPercent: combo.discountPercent },
+      tx
+    );
+
+    for (const [index, item] of items.entries()) {
+      const price = computed[index];
+      if (!price) continue;
+      await tx.comboItem.update({
+        where: { id: item.id },
+        data: { originalPrice: price.originalPrice, discountedPrice: price.discountedPrice },
+      });
+    }
+  }
+
   async createCombo(data: CreateCombo) {
+    const items = await this.computeComboItems(
+      data.barbershopId,
+      data.items,
+      { comboPrice: data.comboPrice, discountPercent: data.discountPercent ?? null }
+    );
     return prisma.serviceCombo.create({
       data: {
         barbershopId: data.barbershopId,
         name: data.name,
         description: data.description ?? null,
         comboPrice: data.comboPrice,
+        discountPercent: data.discountPercent ?? null,
+        validFrom: data.validFrom ? new Date(data.validFrom) : null,
+        validUntil: data.validUntil ? new Date(data.validUntil) : null,
+        durationMinutes: data.durationMinutes ?? null,
+        eligibleProfessionalIds: data.eligibleProfessionalIds ?? [],
         isActive: data.isActive,
         sortOrder: data.sortOrder,
-        items: {
-          create: data.items.map((item) => ({
-            serviceId: item.serviceId,
-            variationId: item.variationId ?? null,
-            sortOrder: item.sortOrder,
-            originalPrice: item.originalPrice,
-            discountedPrice: item.discountedPrice,
-          })),
-        },
+        items: { create: items },
       },
       select: comboSelect,
     });
@@ -233,6 +377,17 @@ export class CatalogRepository {
         ...(data.name !== undefined && { name: data.name }),
         ...(data.description !== undefined && { description: data.description }),
         ...(data.comboPrice !== undefined && { comboPrice: data.comboPrice }),
+        ...(data.discountPercent !== undefined && { discountPercent: data.discountPercent }),
+        ...(data.validFrom !== undefined && {
+          validFrom: data.validFrom ? new Date(data.validFrom) : null,
+        }),
+        ...(data.validUntil !== undefined && {
+          validUntil: data.validUntil ? new Date(data.validUntil) : null,
+        }),
+        ...(data.durationMinutes !== undefined && { durationMinutes: data.durationMinutes }),
+        ...(data.eligibleProfessionalIds !== undefined && {
+          eligibleProfessionalIds: data.eligibleProfessionalIds,
+        }),
         ...(data.isActive !== undefined && { isActive: data.isActive }),
         ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
       },
@@ -240,40 +395,117 @@ export class CatalogRepository {
     });
   }
 
+  /** Soft delete: o combo sai das listagens, mas os agendamentos antigos ficam. */
   async deleteCombo(id: string) {
     const existing = await prisma.serviceCombo.findUnique({ where: { id } });
     if (!existing) throw new AppError("Combo não encontrado", 404);
-    await prisma.serviceCombo.delete({ where: { id } });
-  }
-
-  async addComboItem(comboId: string, item: { serviceId: string; variationId?: string | null; sortOrder?: number; originalPrice: number; discountedPrice: number }) {
-    const combo = await prisma.serviceCombo.findUnique({ where: { id: comboId } });
-    if (!combo) throw new AppError("Combo não encontrado", 404);
-
-    return prisma.comboItem.create({
-      data: {
-        comboId,
-        serviceId: item.serviceId,
-        variationId: item.variationId ?? null,
-        sortOrder: item.sortOrder ?? 0,
-        originalPrice: item.originalPrice,
-        discountedPrice: item.discountedPrice,
-      },
-      select: {
-        id: true,
-        comboId: true,
-        serviceId: true,
-        variationId: true,
-        sortOrder: true,
-        originalPrice: true,
-        discountedPrice: true,
-      },
+    return prisma.serviceCombo.update({
+      where: { id },
+      data: { deletedAt: new Date(), isActive: false },
+      select: comboSelect,
     });
   }
 
-  async removeComboItem(id: string) {
-    const existing = await prisma.comboItem.findUnique({ where: { id } });
+  /** Duplica a configuração do combo (inativo, para o dono revisar). */
+  async duplicateCombo(id: string) {
+    const existing = await prisma.serviceCombo.findUnique({ where: { id }, select: comboSelect });
+    if (!existing) throw new AppError("Combo não encontrado", 404);
+    return prisma.serviceCombo.create({
+      data: {
+        barbershopId: existing.barbershopId,
+        name: `${existing.name} (cópia)`.slice(0, 100),
+        description: existing.description,
+        comboPrice: existing.comboPrice,
+        discountPercent: existing.discountPercent,
+        validFrom: existing.validFrom,
+        validUntil: existing.validUntil,
+        durationMinutes: existing.durationMinutes,
+        eligibleProfessionalIds: existing.eligibleProfessionalIds,
+        isActive: false,
+        sortOrder: existing.sortOrder,
+        items: {
+          create: existing.items.map((item) => ({
+            serviceId: item.serviceId,
+            variationId: item.variationId,
+            sortOrder: item.sortOrder,
+            originalPrice: item.originalPrice,
+            discountedPrice: item.discountedPrice,
+          })),
+        },
+      },
+      select: comboSelect,
+    });
+  }
+
+  /**
+   * Adiciona um serviço ao combo — o cliente envia **apenas ids**.
+   *
+   * Os preços (`originalPrice`/`discountedPrice`) são calculados no servidor:
+   * o item novo entra com preço 0 e todos os itens são reprecificados na
+   * mesma transação (o rateio é proporcional ao preço de tabela).
+   */
+  async addComboItem(
+    comboId: string,
+    item: { serviceId: string; variationId?: string | null; sortOrder?: number }
+  ) {
+    const combo = await prisma.serviceCombo.findUnique({
+      where: { id: comboId },
+      select: { id: true, barbershopId: true, comboPrice: true, discountPercent: true },
+    });
+    if (!combo) throw new AppError("Combo não encontrado", 404);
+
+    return prisma.$transaction(async (tx: any) => {
+      const created = await tx.comboItem.create({
+        data: {
+          comboId,
+          serviceId: item.serviceId,
+          variationId: item.variationId ?? null,
+          sortOrder: item.sortOrder ?? 0,
+          originalPrice: 0,
+          discountedPrice: 0,
+        },
+        select: {
+          id: true,
+          comboId: true,
+          serviceId: true,
+          variationId: true,
+          sortOrder: true,
+          originalPrice: true,
+          discountedPrice: true,
+        },
+      });
+
+      await this.repriceComboItems(tx, combo);
+      return created;
+    });
+  }
+
+  /**
+   * Remove um serviço do combo.
+   *
+   * `barbershopId` é o tenant do dono da rota: o item só sai do combo do
+   * **mesmo** salão (o `comboId` do item é conferido antes do delete).
+   */
+  async removeComboItem(id: string, barbershopId: string) {
+    const existing = await prisma.comboItem.findUnique({
+      where: { id },
+      select: { id: true, comboId: true },
+    });
     if (!existing) throw new AppError("Item do combo não encontrado", 404);
-    await prisma.comboItem.delete({ where: { id } });
+
+    const combo = await prisma.serviceCombo.findUnique({
+      where: { id: existing.comboId },
+      select: { id: true, barbershopId: true, comboPrice: true, discountPercent: true },
+    });
+    if (!combo) throw new AppError("Combo não encontrado", 404);
+    if (combo.barbershopId !== barbershopId) {
+      throw new AppError("Acesso negado", 403);
+    }
+
+    await prisma.$transaction(async (tx: any) => {
+      await tx.comboItem.delete({ where: { id } });
+      // O rateio dos itens restantes muda (o total de tabela muda).
+      await this.repriceComboItems(tx, combo);
+    });
   }
 }
