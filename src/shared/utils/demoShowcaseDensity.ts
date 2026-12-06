@@ -75,6 +75,10 @@ export const DEMO_FIXTURE_UUID_PREFIXES = [
   "d1a0b013-", "d1a0b014-", "d1a0b015-", "d1a0b016-", "d1a0b017-", "d1a0b018-",
   "d1a0b019-", "d1a0b020-", "d1a0b021-", "d1a0b022-", "d1a0b023-", "d1a0b024-",
   "d1a0b025-",
+  // Combos/promoções (demoShowcaseOffers)
+  "d1a0b026-", "d1a0b027-", "d1a0b028-", "d1a0b029-",
+  // Imagens de referência (demoShowcaseReferenceImages)
+  "d1a0b030-",
 ] as const;
 
 // ─── Pools de dados fictícios ────────────────────────────────────────────────

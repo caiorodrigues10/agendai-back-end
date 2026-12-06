@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { BusinessSegment, Prisma, PrismaClient } from "@prisma/client";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import type { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
+import type { IPrivateImageStorage } from "@/shared/container/providers/StorageProvider/IPrivateImageStorage";
 import { PAGE_THEME_DEFAULTS } from "@/modules/barbershops/utils/pageThemeDefaults";
 import {
   COVER_IMAGE_SPEC,
@@ -24,6 +25,16 @@ import {
   demoAgendaPresentation,
   seedDemoShowcaseDensity,
 } from "@/shared/utils/demoShowcaseDensity";
+import { seedDemoShowcaseOffers } from "@/shared/utils/demoShowcaseOffers";
+import {
+  cleanupDemoReferenceImageLegacyAssets,
+  compareDemoFixtureAssets,
+  demoReferenceImageFixturePrefix,
+  referenceImagePlansFor,
+  seedDemoReferenceImages,
+  type DemoReferenceImagesLegacyCandidate,
+  type DemoReferenceImagesStorage,
+} from "@/shared/utils/demoShowcaseReferenceImages";
 // Reexporta os helpers de data para manter a API pública deste módulo (spec).
 export { addDaysToCivilDate, civilDateToUtcDate, saoPauloCivilDate } from "@/shared/utils/demoShowcaseHelpers";
 import {
@@ -250,6 +261,17 @@ export interface DemoShowcaseSeedOptions {
    * reenvia imagens; preserva clientes, serviços e histórico já gravados.
    */
   refresh?: boolean;
+  /**
+   * Diretório com as imagens de referência (`exemplos/`). `null`/ausente
+   * desliga a fase (nada é lido nem enviado).
+   *
+   * A fase roda **também no `--refresh`**: o refresh apaga os agendamentos
+   * futuros (CASCADE apaga as linhas) e a passada recria as linhas no banco.
+   * Quando o id da linha se repete, o asset existente é REUTILIZADO
+   * (`public_id` determinístico + "already exists" tratado como sucesso) —
+   * nenhum reenvio. Slots futuros com ids novos recebem assets próprios.
+   */
+  examplesDir?: string | null;
 }
 
 export interface DemoShowcaseBusinessCounts {
@@ -283,6 +305,13 @@ export interface DemoShowcaseBusinessCounts {
   revenuePreviousMonth: number;
   overlapCount: number;
   showcaseCount: number;
+  comboCount: number;
+  promotionCount: number;
+  referenceImageCount: number;
+  /** Referências em atendimento CONCLUÍDO (âncora). */
+  referenceImageCompletedCount: number;
+  /** Referências em atendimento FUTURO (CONFIRMED/CHECKED_IN). */
+  referenceImageFutureCount: number;
 }
 
 export interface DemoShowcaseSeedBusinessReport extends DemoShowcaseBusinessCounts {
@@ -485,7 +514,8 @@ export function demoShowcaseBusinessEmails(business: DemoShowcaseManifestBusines
   return [shopOwnerEmail(business), ...[0, 1].map(index => shopStaffEmail(business, index))];
 }
 
-function buildServices(business: DemoShowcaseManifestBusiness) {
+/** Catálogo final do negócio (6–8 serviços): exportado p/ specs do fixture. */
+export function buildServices(business: DemoShowcaseManifestBusiness) {
   const config = getSegmentConfig(business.segmento);
   const fallbackPrice = ZERO_PRICE_FALLBACK[business.segmento] ?? 80;
   const base = config.catalog.services.map(service => ({
@@ -1396,6 +1426,31 @@ async function countBusinessData(client: AnyClient, business: DemoShowcaseManife
     showcaseCount: await client.showcaseEntry.count({
       where: { barbershopId: shopId, status: "PUBLISHED" },
     }),
+    comboCount: await client.serviceCombo.count({
+      where: { barbershopId: shopId, deletedAt: null },
+    }),
+    promotionCount: await client.voucher.count({
+      where: { barbershopId: shopId, deletedAt: null },
+    }),
+    referenceImageCount: await client.appointmentReferenceImage.count({
+      where: { barbershopId: shopId, status: "ATTACHED", deletedAt: null },
+    }),
+    referenceImageCompletedCount: await client.appointmentReferenceImage.count({
+      where: {
+        barbershopId: shopId,
+        status: "ATTACHED",
+        deletedAt: null,
+        appointment: { is: { status: { notIn: ["CONFIRMED", "CHECKED_IN"] } } },
+      },
+    }),
+    referenceImageFutureCount: await client.appointmentReferenceImage.count({
+      where: {
+        barbershopId: shopId,
+        status: "ATTACHED",
+        deletedAt: null,
+        appointment: { is: { status: { in: ["CONFIRMED", "CHECKED_IN"] } } },
+      },
+    }),
   };
 }
 
@@ -1459,6 +1514,14 @@ export async function seedDemoShowcase(
           services: refs.services,
           refresh,
         });
+        // Combos + promoções (ofertas): depois da densidade (precisa dos
+        // clientes para os usos do voucher) e na MESMA transação por negócio.
+        await seedDemoShowcaseOffers(tx, {
+          business,
+          shopId: shopIdFor(business),
+          ownerId: ownerIdFor(business),
+          services: refs.services,
+        });
       },
       { timeout: 120_000, maxWait: 10_000 },
     );
@@ -1486,6 +1549,85 @@ export async function seedDemoShowcase(
         );
       }
     });
+  }
+
+  // Imagens de REFERÊNCIA (fase opcional): bytes opacos de `exemplos/` →
+  // upload privado → linha ATTACHED.
+  //
+  // A passada roda **também no `--refresh`**: o refresh apaga os agendamentos
+  // futuros (CASCADE apaga as linhas) e a passada recria as linhas no banco.
+  // No storage nada é sobrescrito (`overwrite: false`) e, quando o asset já
+  // existe (public_id determinístico), o erro "already exists" é tratado como
+  // sucesso — reuso sem reenvio. Ids de linha novos recebem assets próprios.
+  const referenceImageCandidates: DemoReferenceImagesLegacyCandidate[] = [];
+  for (const business of businesses) {
+    const shopId = shopIdFor(business);
+    const summary = await seedDemoReferenceImages({
+      client,
+      storage,
+      business,
+      shopId,
+      examplesDir: options.examplesDir ?? null,
+      // A limpeza é global: espera TODOS os negócios selecionados criarem
+      // e confirmarem as linhas novas antes de remover qualquer legado.
+      cleanupLegacyAssets: false,
+    });
+    referenceImageCandidates.push({ shopId, summary });
+  }
+
+  const legacyCleanup = await cleanupDemoReferenceImageLegacyAssets(
+    client,
+    storage,
+    referenceImageCandidates,
+  );
+  if (
+    legacyCleanup.removed > 0 ||
+    legacyCleanup.retained > 0 ||
+    legacyCleanup.blockedBy.length > 0 ||
+    legacyCleanup.notes.length > 0
+  ) {
+    console.log(
+      `[demo-showcase] referências: confirmação global — ` +
+        `${legacyCleanup.legacyRemoved} asset(s) legado(s) removido(s), ` +
+        `${legacyCleanup.obsoleteRemoved} asset(s) obsoleto(s) removido(s), ` +
+        `${legacyCleanup.retained} legado(s) mantido(s) por linha viva` +
+        (legacyCleanup.blockedBy.length > 0
+          ? `; bloqueado por: ${legacyCleanup.blockedBy.join(", ")}`
+          : "") +
+        (legacyCleanup.notes.length > 0 ? ` (${legacyCleanup.notes.join(" | ")})` : ""),
+    );
+  }
+
+  for (const candidate of referenceImageCandidates) {
+    const { summary } = candidate;
+    if (
+      summary.planned > 0 ||
+      summary.created > 0 ||
+      summary.migrated > 0 ||
+      summary.failed > 0 ||
+      summary.notes.length > 0
+    ) {
+      const assetsInfo =
+        summary.planned > 0
+          ? ` — assets referenciados: ${summary.assetsBefore} → ${summary.assetsAfter} ` +
+            `(linhas ATTACHED: ${summary.attachedAfter}; legados: ` +
+            `${summary.legacyCandidates} detectado(s), ${summary.legacyRemoved} apagado(s); ` +
+            `obsoletos: ${summary.obsoleteCandidates} detectado(s), ` +
+            `${summary.obsoleteRemoved} apagado(s))`
+          : "";
+      console.log(
+        `[demo-showcase] ${summary.businessId}: imagens de referência — ` +
+          `${summary.created} linha(s) criada(s) (${summary.createdCompleted} concluídas + ` +
+          `${summary.createdFuture} futuras), ${summary.existing} já existente(s), ` +
+          `${summary.uploads} upload(s) novo(s) em ${summary.uploadAttempts} chamada(s), ` +
+          `${summary.reused} reuso(s) de asset já no storage, ` +
+          `${summary.migrated} migrada(s) para asset próprio, ` +
+          `${summary.deletedSkipped} apagada(s) não ressuscitada(s), ` +
+          `${summary.skipped} pulada(s), ${summary.failed} falha(s)` +
+          assetsInfo +
+          (summary.notes.length > 0 ? ` (${summary.notes.join(" | ")})` : ""),
+      );
+    }
   }
 
   const report: DemoShowcaseSeedReport = {
@@ -1572,12 +1714,111 @@ async function deleteDemoShowcaseTenantRows(tx: Tx, shopId: string): Promise<voi
   }
 }
 
+/** Plano do que um `--purge --confirm` removeria — devolvido pelo DRY-RUN. */
+export interface DemoShowcasePurgePlan {
+  /** Combos (`service_combos`) dos tenants-alvo (inclusive soft-deleted). */
+  combos: number;
+  /** Promoções/cupons (`vouchers`) dos tenants-alvo. */
+  promotions: number;
+  /** Linhas de imagem de referência (`appointment_reference_images`). */
+  referenceLines: number;
+  /** Assets privados distintos (`public_id`) dessas linhas, no storage. */
+  privateAssets: number;
+  /** `combo_items` removidos em cascata pelos combos/serviços do tenant. */
+  comboItems: number;
+  /**
+   * `combo_items` ÓRFÃOS (combo ou serviço inexistente) alcançáveis pelo
+   * tenant — removidos junto, porque ainda há um FK vivo apontando para ele.
+   */
+  orphanComboItems: number;
+  /** Uma linha por tenant fixture selecionado (nenhum fora do showcase). */
+  tenants: Array<{
+    id: string;
+    name: string;
+    combos: number;
+    promotions: number;
+    referenceLines: number;
+    privateAssets: number;
+    comboItems: number;
+  }>;
+}
+
+export interface DemoShowcasePurgeResult {
+  purged: number;
+  skipped: number;
+  leftovers: Record<string, number>;
+  /** Presente apenas no DRY-RUN (`--purge` sem `--confirm`). */
+  plan?: DemoShowcasePurgePlan;
+}
+
+/**
+ * Contagens REAIS do que o purge removeria, sempre restritas aos UUIDs
+ * fixture: nenhum tenant fora do showcase entra no plano. Cada DELETE é
+ * replicado aqui como contagem, para o dry-run mostrar o mesmo recorte do
+ * que o `--confirm` executaria.
+ */
+async function buildDemoShowcasePurgePlan(
+  client: AnyClient,
+  shops: Array<{ id: string; name: string }>,
+): Promise<DemoShowcasePurgePlan> {
+  const tenants: DemoShowcasePurgePlan["tenants"] = [];
+  let privateAssets = 0;
+  let orphanComboItems = 0;
+
+  for (const shop of shops) {
+    const referenceRows = await client.appointmentReferenceImage.findMany({
+      where: { barbershopId: shop.id },
+      select: { publicId: true },
+    });
+    // `combo_items` não tem barbershopId: escopo via combo OU serviço do
+    // tenant (as duas cascatas que o purge dispara).
+    const comboItemRows = await client.$queryRaw<Array<{ count: number }>>`
+      SELECT count(*)::int AS count
+      FROM combo_items ci
+      LEFT JOIN service_combos sc ON sc.id = ci."comboId"
+      LEFT JOIN services s ON s.id = ci."serviceId"
+      WHERE sc."barbershopId" = ${shop.id} OR s."barbershopId" = ${shop.id}`;
+    const orphanRows = await client.$queryRaw<Array<{ count: number }>>`
+      SELECT count(*)::int AS count
+      FROM combo_items ci
+      LEFT JOIN service_combos sc ON sc.id = ci."comboId"
+      LEFT JOIN services s ON s.id = ci."serviceId"
+      WHERE (sc.id IS NULL OR s.id IS NULL)
+        AND (sc."barbershopId" = ${shop.id} OR s."barbershopId" = ${shop.id})`;
+
+    const assetCount = new Set(
+      referenceRows.map(row => row.publicId).filter(Boolean),
+    ).size;
+    privateAssets += assetCount;
+    orphanComboItems += orphanRows[0]?.count ?? 0;
+    tenants.push({
+      id: shop.id,
+      name: shop.name,
+      combos: await client.serviceCombo.count({ where: { barbershopId: shop.id } }),
+      promotions: await client.voucher.count({ where: { barbershopId: shop.id } }),
+      referenceLines: referenceRows.length,
+      privateAssets: assetCount,
+      comboItems: comboItemRows[0]?.count ?? 0,
+    });
+  }
+
+  return {
+    combos: tenants.reduce((sum, row) => sum + row.combos, 0),
+    promotions: tenants.reduce((sum, row) => sum + row.promotions, 0),
+    referenceLines: tenants.reduce((sum, row) => sum + row.referenceLines, 0),
+    privateAssets,
+    comboItems: tenants.reduce((sum, row) => sum + row.comboItems, 0),
+    orphanComboItems,
+    tenants,
+  };
+}
+
 export async function purgeDemoShowcase(
   client: AnyClient,
   storage: IStorageProvider,
   businesses: DemoShowcaseManifestBusiness[],
   confirm: boolean,
-): Promise<{ purged: number; skipped: number; leftovers: Record<string, number> }> {
+): Promise<DemoShowcasePurgeResult> {
   assertDemoShowcaseSeedAllowed();
 
   const targetIds = businesses.map(shopIdFor);
@@ -1601,8 +1842,20 @@ export async function purgeDemoShowcase(
   }
 
   if (!confirm) {
-    return { purged: 0, skipped: existingShops.length, leftovers: {} };
+    return {
+      purged: 0,
+      skipped: existingShops.length,
+      leftovers: {},
+      plan: await buildDemoShowcasePurgePlan(client, existingShops),
+    };
   }
+
+  // Assets PRIVADOS das imagens de referência: coletados ANTES do cascade
+  // (apagar o tenant apaga a linha e deixaria o asset órfão no Cloudinary).
+  const referenceImagePublicIds = await client.appointmentReferenceImage.findMany({
+    where: { barbershopId: { in: targetIds } },
+    select: { publicId: true },
+  });
 
   for (const shop of existingShops) {
     const business = businesses.find(item => shopIdFor(item) === shop.id)!;
@@ -1634,6 +1887,15 @@ export async function purgeDemoShowcase(
   for (const shop of existingShops) {
     await storage.deleteObject(imageSpecPublicId(shop.id, LOGO_IMAGE_SPEC)).catch(() => undefined);
     await storage.deleteObject(imageSpecPublicId(shop.id, COVER_IMAGE_SPEC)).catch(() => undefined);
+  }
+
+  // Mesma lógica para os assets privados (o port `IPrivateImageStorage` é a
+  // mesma implementação; só usa o método quando ele existe — 404 = OK).
+  const privateStorage = storage as Partial<IPrivateImageStorage>;
+  if (typeof privateStorage.deletePrivateObject === "function") {
+    for (const row of referenceImagePublicIds) {
+      await privateStorage.deletePrivateObject(row.publicId).catch(() => undefined);
+    }
   }
 
   // Auditoria: denuncia qualquer linha órfã por tenant (nada deve sobrar).
@@ -1807,12 +2069,27 @@ async function requestDemoPrivateScreen(
   };
 }
 
+/**
+ * Erro de verificação que carrega os relatórios PARCIAIS: todas as checagens
+ * rodaram para todos os negócios antes de falhar (as falhas pré-existentes —
+ * sobreposições e receita mês a mês — não abortam mais no primeiro tenant).
+ */
+export class DemoShowcaseVerificationError extends Error {
+  readonly reports: DemoShowcaseVerificationReport[];
+  constructor(message: string, reports: DemoShowcaseVerificationReport[]) {
+    super(message);
+    this.name = "DemoShowcaseVerificationError";
+    this.reports = reports;
+  }
+}
+
 export async function verifyDemoShowcase(
   client: AnyClient,
   manifest: DemoShowcaseManifest,
   apiBaseUrl: string,
   only: string[] = [],
   password?: string,
+  storage?: unknown,
 ): Promise<DemoShowcaseVerificationReport[]> {
   const baseUrl = apiBaseUrl.replace(/\/+$/u, "");
   const reports: DemoShowcaseVerificationReport[] = [];
@@ -1828,8 +2105,15 @@ export async function verifyDemoShowcase(
 
   const now = new Date();
   const today = saoPauloCivilDate(now);
+  const overlapFailures: string[] = [];
   const momFailures: string[] = [];
   const privateFailures: string[] = [];
+
+  // GET /offers tem rate limit próprio da rota (10/min por IP, fixo em todos
+  // os ambientes). O verify varre os 16 negócios em sequência: sem espaçar,
+  // o 11º chamaria 429. 7s entre chamadas ⇒ no máximo 9 por janela de 1 min.
+  const OFFERS_MIN_INTERVAL_MS = 7_000;
+  let lastOffersAt = 0;
 
   for (const business of businesses) {
     const shopId = shopIdFor(business);
@@ -1880,6 +2164,99 @@ export async function verifyDemoShowcase(
     }
     if (counts.showcaseCount <= 0) throw new Error(`Sem showcase publicado para ${business.id}`);
 
+    // ── Ofertas: combos, promoções e uso real (Fase 3, passo 2) ─────────────
+    // Segmentos com publicidade restrita (ex.: advocacia) não têm ofertas.
+    const offersExpected = !getSegmentConfig(business.segmento).advertisingRestricted;
+    if (offersExpected) {
+      if (counts.comboCount <= 0) throw new Error(`Sem combo para ${business.id}`);
+      if (counts.promotionCount <= 0) throw new Error(`Sem promoção para ${business.id}`);
+      const usedVoucherCount = await client.voucher.count({
+        where: { barbershopId: shopId, deletedAt: null, usedCount: { gt: 0 } },
+      });
+      if (usedVoucherCount <= 0) {
+        throw new Error(`Nenhuma promoção com usedCount > 0 para ${business.id}`);
+      }
+    } else if (counts.comboCount > 0 || counts.promotionCount > 0) {
+      throw new Error(`Segmento sem ofertas tem combo/promoção para ${business.id}`);
+    }
+
+    // ── Imagens de referência: quantidade e 1 asset POR LINHA (Opção B) ─────
+    const referencePlans = referenceImagePlansFor(business);
+    let referenceRows: Array<{ id: string; publicId: string; format: string }> = [];
+    /** `public_id`s vivos da fixture deste negócio (comparados com o storage). */
+    const liveFixturePublicIds = new Set<string>();
+    if (referencePlans.length > 0) {
+      if (counts.referenceImageCount <= 0) {
+        throw new Error(`Sem imagem de referência para ${business.id}`);
+      }
+      if (
+        counts.referenceImageCount !==
+        counts.referenceImageCompletedCount + counts.referenceImageFutureCount
+      ) {
+        throw new Error(
+          `Referências fora de conta para ${business.id}: ` +
+            `${counts.referenceImageCount} ≠ ${counts.referenceImageCompletedCount} + ` +
+            `${counts.referenceImageFutureCount}`,
+        );
+      }
+      referenceRows = await client.appointmentReferenceImage.findMany({
+        where: { barbershopId: shopId, status: "ATTACHED", deletedAt: null },
+        select: { id: true, publicId: true, format: true },
+      });
+      if (referenceRows.length !== counts.referenceImageCount) {
+        throw new Error(
+          `Contagem de referências divergente para ${business.id}: ` +
+            `${referenceRows.length} ≠ ${counts.referenceImageCount}`,
+        );
+      }
+      const distinctAssets = new Set(referenceRows.map(row => row.publicId));
+      if (distinctAssets.size !== referenceRows.length) {
+        throw new Error(
+          `Asset compartilhado entre linhas para ${business.id}: ` +
+            `${referenceRows.length} linhas → ${distinctAssets.size} assets (esperado 1:1)`,
+        );
+      }
+      for (const publicId of distinctAssets) liveFixturePublicIds.add(publicId);
+    } else if (counts.referenceImageCount > 0) {
+      throw new Error(`Sem catálogo de referência mas há linhas para ${business.id}`);
+    }
+
+    // Reconciliação real com o Cloudinary: no namespace exclusivo da fixture,
+    // deve existir EXATAMENTE um asset por linha viva — para QUALQUER negócio
+    // selecionado (os 16), inclusive os sem catálogo, onde o esperado é zero.
+    // Assim o verify falha tanto para asset ausente no storage quanto para
+    // asset obsoleto deixado por um refresh cujo id de linha mudou.
+    const privateFixtureStorage = storage as
+      | Partial<DemoReferenceImagesStorage>
+      | null
+      | undefined;
+    const canListFixtureAssets =
+      typeof privateFixtureStorage?.listPrivateObjectIds === "function";
+    if (canListFixtureAssets) {
+      const fixtureAssetsInCloudinary = await privateFixtureStorage.listPrivateObjectIds!(
+        demoReferenceImageFixturePrefix(shopId),
+      );
+      const assetComparison = compareDemoFixtureAssets(
+        liveFixturePublicIds,
+        fixtureAssetsInCloudinary,
+      );
+      if (!assetComparison.ok) {
+        throw new Error(
+          `Cloudinary e banco divergem para ${business.id}: ` +
+            `${referenceRows.length} linha(s)/${liveFixturePublicIds.size} asset(s) no banco, ` +
+            `${new Set(fixtureAssetsInCloudinary).size} asset(s) no Cloudinary ` +
+            `(ausentes: ${assetComparison.missingInStorage.length}; ` +
+            `obsoletos: ${assetComparison.obsoleteInStorage.length})`,
+        );
+      }
+    } else if (referencePlans.length > 0) {
+      // Com referências no banco o compare exige o storage real: sem listagem
+      // privada (storage local de dev) a checagem não poderia ser feita.
+      throw new Error(
+        `storage sem listagem privada (verificação de referências exige Cloudinary) para ${business.id}`,
+      );
+    }
+
     // Distribuição de status da agenda (histórico realista).
     const completed = counts.appointmentsByStatus.COMPLETED ?? 0;
     const cancelled = counts.appointmentsByStatus.CANCELLED ?? 0;
@@ -1914,8 +2291,10 @@ export async function verifyDemoShowcase(
     }
 
     // Invariante: zero sobreposições de agenda por profissional.
+    // Falha PRÉ-EXISTENTE (registrada em frontend/BACKLOG-TECNICO.md): coleta
+    // em vez de abortar no primeiro tenant, para as demais checagens rodarem.
     if (counts.overlapCount > 0) {
-      throw new Error(`${counts.overlapCount} sobreposição(s) de agenda em ${business.id}`);
+      overlapFailures.push(`${counts.overlapCount} sobreposição(s) de agenda em ${business.id}`);
     }
 
     // Agenda viva: manhã concluída, um checked-in, uma confirmação em ~4h;
@@ -2044,6 +2423,31 @@ export async function verifyDemoShowcase(
       throw new Error(`Capa indisponível para ${business.id}: ${coverHead.status} ${coverHead.contentType}`);
     }
 
+    // HEAD (sem corpo) das URLs ASSINADAS das imagens de referência: o seed
+    // nunca baixa bytes — só confirma que o asset privado responde 200.
+    if (referenceRows.length > 0) {
+      const privateStorage = storage as Partial<IPrivateImageStorage> | null | undefined;
+      if (typeof privateStorage?.createSignedImageUrl !== "function") {
+        throw new Error(
+          `storage sem createSignedImageUrl (verificação de referências exige Cloudinary) para ${business.id}`,
+        );
+      }
+      for (const row of referenceRows) {
+        const signedUrl = await privateStorage.createSignedImageUrl(
+          row.publicId,
+          120,
+          row.format === "jpeg" ? "jpg" : row.format,
+        );
+        const referenceHead = await headImage(signedUrl);
+        if (referenceHead.status !== 200 || !referenceHead.contentType.startsWith("image/")) {
+          throw new Error(
+            `Referência indisponível para ${business.id} (${row.id}): ` +
+              `HTTP ${referenceHead.status} ${referenceHead.contentType}`,
+          );
+        }
+      }
+    }
+
     const publicShop = await getJson(`${baseUrl}/barbershops/${shopId}`);
     if (publicShop.logoUrl !== shop.logoUrl) {
       throw new Error(`Rota pública sem logoUrl para ${business.id}`);
@@ -2064,6 +2468,63 @@ export async function verifyDemoShowcase(
       throw new Error(`Rota pública sem showcase para ${business.id}`);
     }
 
+    // Ofertas públicas (GET /offers) + preview autenticado do combo: o motor
+    // de preço calcula no servidor e devolve as linhas do carrinho. A chamada
+    // é feita para TODOS os negócios (a política de segmento também vale ser
+    // verificada), mas o espaçamento é comum porque o403 também conta no balde.
+    const offersWait = lastOffersAt + OFFERS_MIN_INTERVAL_MS - Date.now();
+    if (offersWait > 0) {
+      await new Promise(resolve => setTimeout(resolve, offersWait));
+    }
+    lastOffersAt = Date.now();
+    if (!offersExpected) {
+      // Segmento `advertisingRestricted` (ex.: LAW_FIRM): a política de ofertas
+      // recusa a rota — o verify confirma a recusa (403) em vez de esperar 200.
+      const restrictedOffers = await requestDemoJson(
+        `${baseUrl}/barbershops/${shopId}/offers`,
+      );
+      if (restrictedOffers.status !== 403) {
+        throw new Error(
+          `GET /offers de segmento restrito deveria responder 403 para ${business.id} ` +
+            `(recebeu ${restrictedOffers.status})`,
+        );
+      }
+    } else {
+      const publicOffers = await getJson(`${baseUrl}/barbershops/${shopId}/offers`);
+      const publicCombos = Array.isArray(publicOffers?.combos) ? publicOffers.combos : [];
+      const publicPromotions = Array.isArray(publicOffers?.promotions)
+        ? publicOffers.promotions
+        : [];
+      if (publicCombos.length <= 0) {
+        throw new Error(`GET /offers sem combos para ${business.id}`);
+      }
+      if (publicPromotions.length <= 0) {
+        throw new Error(`GET /offers sem promoções para ${business.id}`);
+      }
+      const preview = await requestDemoJson(
+        `${baseUrl}/barbershops/${shopId}/pricing/preview`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ kind: "COMBO", refId: publicCombos[0].id }],
+            date: addDaysToCivilDate(today, 2),
+            time: "10:00",
+          }),
+        },
+      );
+      if (preview.status !== 200) {
+        throw new Error(`pricing/preview falhou para ${business.id}: HTTP ${preview.status}`);
+      }
+      const previewLines = preview.body?.data?.lines;
+      if (!Array.isArray(previewLines) || previewLines.length <= 0) {
+        throw new Error(`pricing/preview sem linhas para ${business.id}`);
+      }
+    }
+
     reports.push({
       id: business.id,
       name: shop.name,
@@ -2081,15 +2542,26 @@ export async function verifyDemoShowcase(
     });
   }
 
+  // Falhas agregadas no FINAL: as pré-existentes (sobreposições e receita
+  // mês a mês) continuam falhando — não foram corrigidas — mas todas as
+  // demais checagens já rodaram e os relatórios vão junto no erro.
+  const failures: string[] = [];
+  if (overlapFailures.length > 0) {
+    failures.push(
+      `Sobreposição de agenda em ${overlapFailures.length}/${businesses.length} negócios: ` +
+        overlapFailures.join(", "),
+    );
+  }
   if (momFailures.length > 0) {
-    throw new Error(
+    failures.push(
       `Receita do mês corrente não superou a anterior em ${momFailures.length}/${businesses.length} negócios: ${momFailures.join(", ")}`,
     );
   }
   if (privateFailures.length > 0) {
-    throw new Error(
-      `Telas privadas sem HTTP 200: ${privateFailures.join(", ")}`,
-    );
+    failures.push(`Telas privadas sem HTTP 200: ${privateFailures.join(", ")}`);
+  }
+  if (failures.length > 0) {
+    throw new DemoShowcaseVerificationError(failures.join(" || "), reports);
   }
 
   return reports;

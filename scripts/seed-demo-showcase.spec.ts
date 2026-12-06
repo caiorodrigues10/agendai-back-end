@@ -36,6 +36,10 @@ describe("seed-demo-showcase — parser do CLI", () => {
     expect(parseDemoShowcaseArgs(["--api=http://127.0.0.1:3333/api"]).api).toBe(
       "http://127.0.0.1:3333/api",
     );
+    expect(parseDemoShowcaseArgs(["--examples=/tmp/exemplos"])).toMatchObject({
+      mode: "seed",
+      examples: "/tmp/exemplos",
+    });
   });
 
   it("interpreta a troca isolada de imagens", () => {
@@ -85,6 +89,13 @@ describe("seed-demo-showcase — parser do CLI", () => {
     expect(() => parseDemoShowcaseArgs(["--only="])).toThrow(/--only/u);
     expect(() => parseDemoShowcaseArgs(["--swap-images="])).toThrow(/--swap-images/u);
     expect(() => parseDemoShowcaseArgs(["--images="])).toThrow(/--images/u);
+    expect(() => parseDemoShowcaseArgs(["--examples="])).toThrow(/--examples/u);
+    expect(() => parseDemoShowcaseArgs(["--examples=/tmp/exemplos", "--verify"])).toThrow(
+      /--examples/u,
+    );
+    expect(() => parseDemoShowcaseArgs(["--examples=/tmp/exemplos", "--purge"])).toThrow(
+      /--examples/u,
+    );
     expect(() => parseDemoShowcaseArgs(["--desconhecido"])).toThrow(
       /Argumento desconhecido/u,
     );

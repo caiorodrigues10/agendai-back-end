@@ -287,7 +287,45 @@ no stdout que **o Cloudinary real NÃO foi exercitado**.
 
 ---
 
-## 9. Arquivos
+## 9. Fixture de demonstração (showcase)
+
+O seed de demonstração (`npm run prisma:seed:demo-showcase`) pode anexar
+**imagens de referência** aos agendamentos dos 7 negócios com pasta em
+`exemplos/` (8 imagens): uma âncora em atendimento **concluído** e ~30–40% dos
+agendamentos **futuros** (`CONFIRMED`/`CHECKED_IN`) da janela hoje+3 dias, com
+1..3 referências cada. Detalhes em
+[`DEMO_SHOWCASE.md`](./DEMO_SHOWCASE.md#imagens-de-referência-fase-opcional).
+
+Diferenças em relação ao **caminho do produto** (que valida/re-encoda com
+`sharp`):
+
+| | Produto (upload do cliente) | Fixture do showcase |
+|---|---|---|
+| Leitura do arquivo | multipart + validação (`magic bytes`, `sharp`, re-encode sem EXIF/GPS) | **bytes opacos** (`fs.readFile`) — **nenhum decode/medição local** |
+| Dimensões | medidas no servidor | **opcionais**, da **resposta do provedor** (0 quando o Cloudinary não devolve) |
+| Linha | nasce `PENDING` e vira `ATTACHED` no agendamento | nasce **`ATTACHED`** (agendamento concluído **ou futuro** do próprio tenant) |
+| Asset | um asset por upload | **um asset por linha**: o `public_id` deriva do **id da linha** (`referenceImageFixturePublicId(shopId, rowId)`) — linhas antigas de plano compartilhado são **migradas** para o asset da própria linha; legados órfãos **e assets da fixture sem linha viva** (listados no namespace `…/d1a0b030-` via `listPrivateObjectIds`) só são apagados depois da confirmação global e da checagem global de linha viva |
+| Idempotência | — | **pelo banco**: id de linha determinístico e checagem antes de ler/enviar (linhas com `deletedAt` **não** são ressuscitadas) |
+| `--refresh` | — | fase **roda** (a linha é recriada no banco); **quando os ids se repetem**, o storage **não recebe bytes novos**: pré-checagem `getPrivateObjectInfo` reutiliza o asset existente (contador `reused`) — "already exists" do provedor também = sucesso |
+
+O storage é o mesmo: asset **privado** (`type: authenticated`), banco guarda só
+o `publicId` e a leitura usa **URL assinada** de curta duração. As extensões
+usadas pela fixture — `getPrivateObjectInfo` (pré-checagem de reuso) e
+`listPrivateObjectIds` (reconciliação de assets órfãos, com paginação da Admin
+API) — ficam em um **adaptador exclusivo do showcase**
+(`scripts/demoShowcaseCloudinaryStorage.ts`): o contrato de produção
+`IPrivateImageStorage` e o `ReferenceImageDeletionService` não são alterados.
+
+No cancelamento real, o produto marca a linha `DELETED`, preenche `deletedAt` e
+remove o asset da própria linha. A fixture **não desfaz** esse estado: o
+agendamento `CANCELLED` e a linha apagada permanecem terminais em seed/refresh.
+A cobertura futura pode ser completada por outro agendamento/linha; restaurar
+o mesmo atendimento exige purge explícito e novo seed, nunca limpar
+`deletedAt` manualmente.
+
+---
+
+## 10. Arquivos
 
 | Camada | Caminho |
 |---|---|
@@ -301,4 +339,5 @@ no stdout que **o Cloudinary real NÃO foi exercitado**.
 | Migration | `prisma/migrations/20261129140000_appointment_reference_images/migration.sql` |
 | Integração (Cloudinary mockado) | `src/tests/integration/referenceImages.integration.spec.ts` |
 | Verificação real | `scripts/verify-reference-images.ts` |
+| Fixture do showcase | `src/shared/utils/demoShowcaseReferenceImages.ts` (+ spec) |
 | Contrato OpenAPI | `src/tests/contract/openapi.golden.json` |

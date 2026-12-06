@@ -23,6 +23,12 @@
  *   npm run prisma:seed:demo-showcase -- --list           # mapeamento estático
  *
  * Opcionais: `--materials=<dir>` `--output=<dir>` `--api=<baseUrl>` (com `/api`).
+ * `--examples=<dir>` aponta as pastas de imagens de REFERÊNCIA (padrão:
+ * `<monorepo>/exemplos`) — fase opcional: bytes OPACOS enviados ao storage
+ * privado, linha `ATTACHED` (âncora concluída + cobertura dos agendamentos
+ * futuros), sem nenhum decode/medição local; idempotente pelo banco e
+ * **roda também no `--refresh`** (reancora a linha no banco; quando o id da
+ * linha se repete, o asset existente é reusado, sem reenvio).
  * `--only=<id|SEGMENTO>` filtra seed/verify/purge (id do manifest ou segmento,
  * sem diferenciar maiúsculas). `--list` imprime a tabela id → nome → e-mail do
  * dono sem tocar em banco/env (apenas manifest).
@@ -36,7 +42,6 @@ import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { BcryptHashProvider } from "../src/shared/container/providers/HashProvider/implementations/BcryptHashProvider";
-import { CloudinaryStorageProvider } from "../src/shared/container/providers/StorageProvider/implementations/CloudinaryStorageProvider";
 import type { IStorageProvider } from "../src/shared/container/providers/StorageProvider/IStorageProvider";
 import {
   COVER_IMAGE_SPEC,
@@ -49,10 +54,12 @@ import {
   serveDemoShowcaseLocalDevStorage,
   type DemoShowcaseLocalDevServer,
 } from "../src/shared/utils/demoShowcaseLocalStorage";
+import { DemoShowcaseCloudinaryStorage } from "./demoShowcaseCloudinaryStorage";
 import {
   assertDemoShowcaseOutputIsOutsideGit,
   assertSafeDemoShowcaseFileName,
   copyDemoShowcaseAssetFile,
+  locateDemoShowcaseExamplesDirectory,
   locateDemoShowcaseMaterialsDirectory,
   processDemoShowcaseAssets,
   readDemoShowcaseManifest,
@@ -69,6 +76,7 @@ import {
   demoShowcaseBusinessEmails,
   demoShowcaseDisplayName,
   demoShowcaseUuid,
+  DemoShowcaseVerificationError,
   filterDemoShowcaseBusinesses,
   purgeDemoShowcase,
   seedDemoShowcase,
@@ -94,6 +102,8 @@ export interface DemoShowcaseArgs {
   refresh: boolean;
   only?: string;
   materials?: string;
+  /** Diretório das imagens de referência (padrão: `<monorepo>/exemplos`). */
+  examples?: string;
   output?: string;
   api?: string;
   imageMode?: "swap" | "replace";
@@ -130,6 +140,8 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
       args.only = requiredOptionValue(arg, "--only=");
     } else if (arg.startsWith("--materials=")) {
       args.materials = requiredOptionValue(arg, "--materials=");
+    } else if (arg.startsWith("--examples=")) {
+      args.examples = requiredOptionValue(arg, "--examples=");
     } else if (arg.startsWith("--output=")) {
       args.output = requiredOptionValue(arg, "--output=");
     } else if (arg.startsWith("--api=")) {
@@ -179,6 +191,9 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
   }
   if (args.refresh && args.mode !== "seed") {
     throw new Error("--refresh só pode ser usado com o seed");
+  }
+  if (args.examples && args.mode !== "seed") {
+    throw new Error("--examples só pode ser usado com o seed");
   }
   if (args.confirm && args.mode !== "purge") {
     throw new Error("--confirm só faz sentido com --purge");
@@ -230,7 +245,7 @@ async function prepareStorage(serveLocal = true): Promise<{
   server: DemoShowcaseLocalDevServer | null;
 }> {
   if (isCloudinaryConfigured()) {
-    return { storage: new CloudinaryStorageProvider(), server: null };
+    return { storage: new DemoShowcaseCloudinaryStorage(), server: null };
   }
   console.warn(
     "[demo-showcase] Credenciais Cloudinary ausentes — usando storage LOCAL de dev " +
@@ -310,6 +325,38 @@ function printFinancialCountsTable(rows: DemoShowcaseCountRow[]): void {
   for (const row of rows) {
     console.log(
       `| ${row.id} | ${row.ledgerCount} | ${row.commissionCount} | ${row.expenseCount} | ${row.productCount} | ${row.retailSaleCount} | ${row.retailSaleLineCount} | ${row.stockMovementCount} | ${row.fiadoCount} | ${row.fiadoPaymentCount} | ${row.crmFinancialEventCount} | ${row.paymentCount} | ${row.dailyCloseoutCount} | ${row.revenueCurrentMonth.toFixed(2)} | ${row.revenuePreviousMonth.toFixed(2)} |`,
+    );
+  }
+  console.log("");
+}
+
+/** Ofertas do showcase: combos e promoções por tenant (0 = segmento restrito). */
+function printOffersTable(rows: DemoShowcaseCountRow[]): void {
+  console.log("");
+  console.log("### Ofertas (combos e promoções)");
+  console.log("");
+  console.log("| id | segmento | combos | promoções |");
+  console.log("|---|---|---:|---:|");
+  for (const row of rows) {
+    console.log(`| ${row.id} | ${row.segment} | ${row.comboCount} | ${row.promotionCount} |`);
+  }
+  console.log("");
+}
+
+/**
+ * Imagens de referência anexadas (`ATTACHED`) por tenant. 0 é esperado em
+ * segmentos sem imagem no catálogo ou com a política desligada.
+ */
+function printReferenceImagesTable(rows: DemoShowcaseCountRow[]): void {
+  console.log("");
+  console.log("### Imagens de referência");
+  console.log("");
+  console.log("| id | segmento | imagens | concluídas | futuras |");
+  console.log("|---|---|---:|---:|---:|");
+  for (const row of rows) {
+    console.log(
+      `| ${row.id} | ${row.segment} | ${row.referenceImageCount} | ` +
+        `${row.referenceImageCompletedCount} | ${row.referenceImageFutureCount} |`,
     );
   }
   console.log("");
@@ -635,6 +682,26 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
             "Sem resíduos: clientes, agenda, financeiro, reviews e tráfego removidos junto com o tenant.",
           );
         }
+      } else if (result.plan) {
+        const plan = result.plan;
+        console.log(
+          `DRY-RUN: ${result.skipped} tenant(s) fixture seriam removidos. Adicione --confirm para apagar (somente local/teste).`,
+        );
+        console.log(
+          `Plano (só fixtures d1a0b0): ${plan.combos} combo(s), ${plan.promotions} promoção(ões), ` +
+            `${plan.referenceLines} linha(s) de referência → ${plan.privateAssets} asset(s) privado(s), ` +
+            `${plan.comboItems} combo_item(s) em cascata (${plan.orphanComboItems} órfão(s)) seriam removidos.`,
+        );
+        console.log(
+          "| id | nome | combos | promoções | linhas ref. | assets privados | combo_items |",
+        );
+        console.log("|---|---|---:|---:|---:|---:|---:|");
+        for (const tenant of plan.tenants) {
+          console.log(
+            `| ${tenant.id} | ${tenant.name} | ${tenant.combos} | ${tenant.promotions} | ` +
+              `${tenant.referenceLines} | ${tenant.privateAssets} | ${tenant.comboItems} |`,
+          );
+        }
       } else {
         console.log(
           `DRY-RUN: ${result.skipped} tenant(s) seriam removidos. Adicione --confirm para apagar (somente local/teste).`,
@@ -646,22 +713,42 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     if (args.mode === "verify") {
       // O servidor local só é necessário no fallback para o HEAD das URLs
       // persistidas. A API itself deve estar no ar em `args.api`.
-      const { server: localServer } = await prepareStorage(true);
+      const { storage, server: localServer } = await prepareStorage(true);
       server = localServer;
-      const reports = await verifyDemoShowcase(
-        client,
-        manifest,
-        args.api ?? defaultApiBaseUrl(),
-        onlyTerms(args),
-        requiredPassword(),
-      );
+      let reports: DemoShowcaseVerificationReport[] = [];
+      let verifyError: unknown = null;
+      try {
+        reports = await verifyDemoShowcase(
+          client,
+          manifest,
+          args.api ?? defaultApiBaseUrl(),
+          onlyTerms(args),
+          requiredPassword(),
+          storage,
+        );
+      } catch (error) {
+        // Falha de verificação: as tabelas ainda são impressas com os
+        // relatórios parciais (todas as checagens rodaram) e o erro é
+        // relançado ao final para o exit code continuar ≠ 0.
+        if (!(error instanceof DemoShowcaseVerificationError) || error.reports.length === 0) {
+          throw error;
+        }
+        reports = error.reports;
+        verifyError = error;
+      }
       printBusinessTable(reports);
       printAssetUrlsTable(reports);
       printOperationalCountsTable(reports);
       printFinancialCountsTable(reports);
+      printOffersTable(reports);
+      printReferenceImagesTable(reports);
       printPrivateScreensTable(reports);
       printRecommendationsTable(selected);
       printLoginTable(selected);
+      if (verifyError) {
+        console.error(`\n❌ Verificação com falhas: ${(verifyError as Error).message}\n`);
+        throw verifyError;
+      }
       console.log(
         `✅ Verificação OK: ${reports.length} negócios (DB + agenda + API autenticada + HTTP HEAD).`,
       );
@@ -705,6 +792,22 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     }
 
     const { storage } = await prepareStorage(false);
+    // Imagens de REFERÊNCIA (fase opcional): pasta de exemplos por padrão
+    // (`<monorepo>/exemplos`, aceita `--examples=<dir>`). Nada é lido quando o
+    // diretório não existe — o seed segue sem a fase.
+    const examplesDirectory =
+      args.examples ?? (await locateDemoShowcaseExamplesDirectory(demoShowcaseWorkspaceRoot()));
+    if (args.refresh) {
+      console.log(
+        "[demo-showcase] refresh: imagens de referência reancoradas no banco " +
+          "(assets existentes são reutilizados quando os ids se repetem, sem reenvio).",
+      );
+    } else if (!examplesDirectory) {
+      console.log(
+        "[demo-showcase] pasta de exemplos não encontrada — imagens de referência ficam de fora " +
+          "(use --examples=<dir> para apontar outra).",
+      );
+    }
     const report = await seedDemoShowcase({
       client,
       hashProvider: new BcryptHashProvider(),
@@ -714,12 +817,18 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       assets,
       only: onlyTerms(args),
       refresh: args.refresh,
+      // Fase opcional: imagens de referência (bytes opacos → storage privado).
+      // Roda também no refresh (a linha é recriada no banco; o asset existente
+      // é reutilizado sem reenvio).
+      examplesDir: examplesDirectory,
     });
 
     printBusinessTable(report.businesses);
     printAssetUrlsTable(report.businesses);
     printOperationalCountsTable(report.businesses);
     printFinancialCountsTable(report.businesses);
+    printOffersTable(report.businesses);
+    printReferenceImagesTable(report.businesses);
     console.log(`Storage: ${report.storageProvider}`);
     console.log(`Mapeamentos confirmados no manifest (confirmar: true): ${report.guessedAssets.length}`);
     for (const guessed of report.guessedAssets) {

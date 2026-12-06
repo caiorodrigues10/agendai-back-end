@@ -188,6 +188,40 @@ export async function locateDemoShowcaseMaterialsDirectory(projectRoot: string):
   return uniqueCandidates[0];
 }
 
+/**
+ * Localiza a pasta de EXEMPLOS (imagens de REFERÊNCIA do showcase) pelo nome,
+ * sem abrir nenhum arquivo. Devolve `null` quando não existe — a fase é
+ * opcional e o seed segue sem ela.
+ */
+export async function locateDemoShowcaseExamplesDirectory(
+  projectRoot: string,
+): Promise<string | null> {
+  const candidates: string[] = [];
+
+  const visit = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 2) return;
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "__MACOSX") {
+        continue;
+      }
+
+      const fullPath = path.join(directory, entry.name);
+      const normalizedName = nfc(entry.name).toLocaleLowerCase("pt-BR");
+      if (normalizedName === "exemplos") {
+        candidates.push(fullPath);
+        continue;
+      }
+      await visit(fullPath, depth + 1);
+    }
+  };
+
+  await visit(projectRoot, 0);
+  const uniqueCandidates = [...new Set(candidates.map(candidate => path.resolve(candidate)))].sort();
+  return uniqueCandidates[0] ?? null;
+}
+
 interface DemoShowcaseManifestSource {
   manifestPath: string;
   parsed: unknown;

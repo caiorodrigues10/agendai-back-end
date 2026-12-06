@@ -9,6 +9,7 @@ import {
   assertDemoShowcaseOutputIsOutsideGit,
   copyDemoShowcaseAssetFile,
   demoShowcaseFingerprint,
+  locateDemoShowcaseExamplesDirectory,
   locateDemoShowcaseMaterialsDirectory,
   processDemoShowcaseAssets,
   readDemoShowcaseManifest,
@@ -379,6 +380,21 @@ describe("demoShowcaseAssets", () => {
       await expect(locateDemoShowcaseMaterialsDirectory(project)).rejects.toThrow(
         /Pasta de materiais não encontrada/u,
       );
+    });
+  });
+
+  describe("locateDemoShowcaseExamplesDirectory", () => {
+    it("localiza a pasta exemplos (fase opcional) sob a raiz do projeto", async () => {
+      const project = path.join(root, "projeto-exemplos");
+      await mkdir(path.join(project, "exemplos", "exemplo barba"), { recursive: true });
+      const found = await locateDemoShowcaseExamplesDirectory(project);
+      expect(found).toBe(path.join(project, "exemplos"));
+    });
+
+    it("devolve null quando não há pasta de exemplos (a fase é opcional)", async () => {
+      const project = path.join(root, "projeto-sem-exemplos");
+      await mkdir(project, { recursive: true });
+      await expect(locateDemoShowcaseExamplesDirectory(project)).resolves.toBeNull();
     });
   });
 });

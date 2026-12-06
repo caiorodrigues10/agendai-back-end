@@ -59,8 +59,11 @@ SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
   npm run prisma:seed:demo-showcase -- --only=LAW_FIRM
 ```
 
-Opcionais: `--materials=<dir>`, `--output=<dir>` e
+Opcionais: `--materials=<dir>`, `--examples=<dir>`, `--output=<dir>` e
 `--api=<baseUrl incluindo /api>`.
+
+`--examples=<dir>` aponta as pastas das **imagens de referência** (padrão:
+`<monorepo>/exemplos`); `--materials` aponta os materiais de logo/capa.
 
 ### Login da API durante a verificação
 
@@ -69,6 +72,11 @@ O `--verify` autentica cada owner por `POST /api/auth/login`, usa o token
 o limite padrão de login é 10/min por IP; para verificar 16 tenants em uma
 execução, inicie a API com `LOGIN_RATE_LIMIT_MAX=100` ou maior. Essa variável é
 ignorada em produção.
+
+A rota pública `GET /barbershops/:id/offers` tem rate limit próprio fixo em
+10/min por IP (não configurável por env): o `--verify` espaça automaticamente
+as chamadas de ofertas em 7s (no máximo 9 por janela) para varrer os 16
+negócios sem receber 429.
 
 ## Roteiro de apresentação em 5 minutos
 
@@ -132,6 +140,12 @@ Por negócio:
   concluídos; fila nos segmentos compatíveis;
 - avaliações e 12 convites de reputação nos segmentos sem publicidade
   restrita; `LAW_FIRM` fica com zero avaliações e zero convites;
+- **imagens de referência** (fase opcional) anexadas (`ATTACHED`) nos 7
+  negócios com pasta em `exemplos/`: uma âncora em atendimento concluído
+  recente **+** ~30–40% dos agendamentos futuros (`CONFIRMED`/`CHECKED_IN`) da
+  janela hoje+3 dias, com 1..3 referências cada — **1 asset por linha**
+  (`public_id` derivado do id da linha); no refresh as linhas são reancoradas
+  no banco e os assets privados são reutilizados (sem reenvio);
 - um atendimento histórico concluído marcado como **fiado** em cada negócio,
   sem converter pagamentos em dinheiro;
 - catálogo, estoque, RetailSale e RetailSaleLine nos segmentos em que produto
@@ -163,10 +177,25 @@ O refresh:
 
 - reancora somente a agenda corrente/futura;
 - não faz purge e não reenvia logo/capa;
+- **reancora as imagens de referência no banco** (as linhas dos agendamentos
+  futuros são recriadas pelo CASCADE + fase de referências) — quando os ids das
+  linhas se repetem, o storage **não recebe bytes novos**: o asset **da própria
+  linha** é reutilizado pela pré-checagem `getPrivateObjectInfo` do adaptador
+  do showcase (contador `reused`), sem reenvio. Se a janela futura mudar e
+  produzir ids de linha novos, esses ids recebem seus próprios assets (um
+  upload por linha nova). Depois que **todas** as linhas novas de **todos** os
+  negócios selecionados estão `ATTACHED`, a **confirmação global** lista no
+  Cloudinary o namespace exclusivo da fixture (`…/d1a0b030-`) e apaga os
+  assets que ficaram **sem nenhuma linha viva** (contador `obsoleteRemoved`) —
+  é o que reconcilia os `public_id`s que um refresh deixou para trás quando a
+  janela mudou de id;
 - preserva clientes, serviços, agendamentos históricos, ledger, eventos CRM,
   pagamentos, reviews, comissões, fidelidade, uso de vouchers, Fiado e estoque
   terminal;
-- não converte pagamentos nem reescreve estados terminais;
+- não converte pagamentos nem reescreve estados terminais: um agendamento
+  `CANCELLED` (e a imagem de referência removida dele na hora do cancelamento)
+  **permanece assim** em qualquer reexecução. A linha apagada não é
+  ressuscitada e o seed não “desfaz” o cancelamento;
 - aceita `--only=<id>` para reancorar um recorte.
 
 A validação local compara as linhas SQL antes/depois, inclusive `updatedAt`.
@@ -206,6 +235,96 @@ SEED_DEMO=true npm run prisma:seed:demo-showcase -- \
 - A troca não pode ser combinada com `--only`, `--verify`, `--purge` ou
   `--refresh`.
 
+## Imagens de referência (fase opcional)
+
+Além da logo/capa, o showcase pode anexar **imagens de referência** (as fotos
+de `exemplos/`) aos agendamentos dos negócios que têm pasta de exemplo — é o
+mesmo recurso que o cliente usa no agendamento
+(`appointment_reference_images`).
+
+```bash
+# Pastas de exemplo por padrão: <monorepo>/exemplos (ou --examples=<dir>)
+SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
+  npm run prisma:seed:demo-showcase
+
+# Aponta outra pasta de exemplos
+SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
+  npm run prisma:seed:demo-showcase -- --examples=/caminho/para/exemplos
+
+# O refresh também reanora as referências (só no banco — o asset é reusado)
+SEED_DEMO=true npm run prisma:seed:demo-showcase -- --refresh
+```
+
+Regras (as mesmas do produto, com o pipeline de demonstração simplificado):
+
+| Regra | Como é cumprida |
+|---|---|
+| **Nenhuma imagem é lida/decodificada** | o arquivo é lido como **bytes opacos** (`fs.readFile`) e enviado cru — nada de `sharp`, OCR ou medição local |
+| **Upload opaco direto** | mesmo port privado do produto (`IPrivateImageStorage.uploadPrivateBuffer`, `type: authenticated`); o asset nasce privado no Cloudinary |
+| **Linha `ATTACHED`** | a linha nasce ligada a um atendimento do próprio tenant — **concluído** (âncora) ou **futuro** (`CONFIRMED`/`CHECKED_IN`) — já que o produto só exibe referência por agendamento |
+| **`width`/`height` opcionais** | saem do **Cloudinary** (resposta do upload ou metadado do asset já existente, via adaptador exclusivo do showcase); quando não há metadado, a linha fica `0` (o backend nunca mede a imagem) |
+| **Idempotência pelo banco** | id de linha determinístico (prefixo `d1a0b030-`) e checagem da linha **antes** de ler ou enviar qualquer arquivo — numa reexecução nada é lido nem reenviado |
+| **1 asset por linha** | o `public_id` deriva do **id da linha** (`referenceImageFixturePublicId(shopId, rowId)`): cada linha tem seu próprio asset privado — cancelar um agendamento apaga **só** o asset dele (caminho real do produto), nunca o de outras linhas |
+| **Linha viva não é ressuscitada** | a checagem ignora `deletedAt`: linha apagada não é recriada nem reativada (contada como `deletedSkipped`); linha legada viva é **migrada** para o asset da própria linha (`update` do `publicId`) |
+| **`--refresh` reanora no banco** | o refresh apaga os agendamentos futuros (CASCADE apaga as linhas) e a fase recria as linhas; **quando os ids se repetem**, a pré-checagem `getPrivateObjectInfo` reutiliza o asset já existente (contador `reused`) e o `overwrite: false` do provedor nunca substitui conteúdo (um "already exists" também é tratado como sucesso) |
+
+Detalhes:
+
+- **8 imagens em 7 negócios** — barbearia, cílios, manicure, maquiagem,
+  petshop, tatuagem (2: tatuagem e piercing) e fotografia. A lista vem do
+  catálogo `DEMO_REFERENCE_IMAGE_CATALOG` (uma entrada por **arquivo real** de
+  `exemplos/`); a elegibilidade vem da **política de segmento**
+  (`REFERENCE_IMAGES_SEGMENT_POLICY`) — nada de `if (segmento …)`.
+  Cada **linha** recebe o asset do **arquivo do plano**, mas com `public_id`
+  próprio derivado do id da linha: mesmo visual, storage sem compartilhamento
+  de asset entre linhas;
+- **migração de linhas legadas**: linhas `ATTACHED` vivas que ainda apontam
+  para um `public_id` de plano antigo são migradas para o asset da própria
+  linha (upload + `update` do `publicId`). A remoção dos legados é uma **segunda
+  fase global**: ela só começa depois que todas as linhas previstas de todos os
+  negócios selecionados na execução foram confirmadas vivas, `ATTACHED` e com
+  o `public_id` correto (havendo falha, a limpeza é adiada com nota no log).
+  Antes de apagar, a fixture consulta **globalmente por `public_id`** se ainda
+  existe alguma linha viva; a âncora mantém o legado dela (é o asset 1:1 dela)
+  e só **órfãos** são apagados;
+- **reconciliação com o storage**: nessa mesma segunda fase o adaptador do
+  showcase **lista** (`listPrivateObjectIds`) os assets do namespace exclusivo
+  da fixture em cada tenant demo e apaga os que não têm nenhuma linha viva —
+  cobre o caso de um refresh que trocou o id de uma linha futura e deixou o
+  asset do id anterior no Cloudinary. O filtro é o prefixo
+  `agendaja/{shopId}/reference-images/d1a0b030-`, portanto referências criadas
+  pelo produto no mesmo tenant ficam **fora** do alcance da limpeza;
+- **âncora**: as imagens do negócio ficam no atendimento **concluído mais
+  recente** dentro da folga de retenção (60 dias): `CONFIRMED`/`CHECKED_IN` são
+  recriados pelo seed e `CANCELLED` tem a imagem removida na hora pelo cron de
+  retenção;
+- **cancelamento real não é desfeito pelo seed**: o cancelamento público marca
+  o atendimento `CANCELLED`, a linha fica `DELETED` com `deletedAt` e o asset
+  privado da linha é removido. Uma reexecução preserva esse estado e pode
+  completar a cobertura futura com **outro** agendamento/linha; ela não
+  ressuscita a linha apagada nem limpa `deletedAt`. Para recriar o mesmo
+  atendimento, use a restauração explícita do fixture (`--purge --confirm` e
+  novo seed), nunca uma alteração manual de `deletedAt`;
+- **cobertura futura**: ~**30–40%** dos agendamentos `CONFIRMED`/`CHECKED_IN`
+  da janela **hoje + 3 dias** recebem referência (meta 35%, contagem dentro da
+  faixa sempre que existe inteiro que caiba nela). Cada agendamento coberto
+  recebe **1..3** referências (teto do produto: 5), no máximo **uma por
+  arquivo** — a mesma foto não se repete dentro do mesmo agendamento. Hoje
+  `exemplos/` tem 1 imagem por pasta (tatuagem tem 2), então sai 1 referência
+  por agendamento (2 na tatuagem);
+- a escolha é **determinística** (hash do par negócio+agendamento): o mesmo
+  banco gera sempre o mesmo subconjunto, e a ordem de leitura do banco não
+  muda o resultado;
+- falhas de upload/gravação **não derrubam** o seed (entram na contagem
+  `failed` do relatório);
+- a saída do seed/verify traz a tabela **Imagens de referência** (por negócio,
+  com o total, as **concluídas** e as **futuras**) e o log do seed mostra
+  **assets antes → depois**, linhas `ATTACHED`, migradas, legados
+  detectados/removidos, obsoletos detectados/removidos, não ressuscitadas e
+  reusos;
+- o `--purge` apaga também os assets privados (`deletePrivateObject`) antes do
+  cascade das linhas — nada fica órfão no Cloudinary.
+
 ## Verificação automatizada
 
 ```bash
@@ -225,7 +344,23 @@ A verificação falha se qualquer item não for verdadeiro:
 - `LAW_FIRM` é N/A em estoque/vendas por `segmentModuleGuard`;
 - HEAD 200 e `Content-Type: image/*` para logo e capa;
 - zero chave de ledger duplicada, zero `Payment.providerPaymentId` e zero
-  review/convite em `LAW_FIRM`.
+  review/convite em `LAW_FIRM`;
+- **ofertas** (segmento sem publicidade restrita): combo e promoção no DB,
+  promoção com `usedCount > 0`, `GET /offers` público com combos e promoções
+  e `POST /pricing/preview` autenticado devolvendo linhas do combo (segmento
+  sem ofertas não pode ter combo/promoção); em segmento `advertisingRestricted`
+  (`LAW_FIRM`) o `GET /offers` precisa responder **403** por política;
+- **imagens de referência**: contagem coerente (total = concluídas + futuras),
+  **1 asset por linha** (nenhum `public_id` compartilhado), **Cloudinary ==
+  banco** (os assets do namespace `d1a0b030-` listados no storage são
+  exatamente os `public_id`s das linhas vivas — nenhum ausente e nenhum
+  obsoleto) e **HEAD 200** (sem corpo) em cada URL **assinada** via
+  `createSignedImageUrl`.
+
+As duas falhas **pré-existentes** (sobreposição de agenda e receita mês a
+mês — ver `frontend/BACKLOG-TECNICO.md`) são coletadas por negócio em vez de
+abortar no primeiro: todas as demais checagens rodam e os relatórios parciais
+são impressos antes do exit ≠ 0 (`DemoShowcaseVerificationError`).
 
 A saída inclui tabela dos 16 negócios, URLs, contagens operacionais,
 contagens financeiras/CRM, matriz 16×6, logins e roteiro recomendado.
@@ -241,7 +376,11 @@ SEED_DEMO=true npm run prisma:seed:demo-showcase -- --purge --confirm
 ```
 
 O purge remove os tenants selecionados, dados derivados, referências de
-tráfego e imagens no storage. Dependentes com FK `RESTRICT` são removidos
+tráfego e imagens no storage. O DRY-RUN imprime o plano real, restrito aos
+UUIDs fixture: combos, promoções, linhas e assets privados de referência e
+`combo_items` removidos em cascata (com a contagem de órfãos), além de uma
+linha por tenant; o `--confirm` executa o mesmo recorte e relata os resíduos.
+Dependentes com FK `RESTRICT` são removidos
 primeiro; a auditoria final consulta dinamicamente todas as tabelas com
 `barbershopId`. `--only` limita a limpeza a um id ou segmento. Dados de
 negócios não-demo não são tocados.
@@ -255,7 +394,11 @@ negócios não-demo não são tocados.
 - Não são inventados campos que não existem no schema, como aniversário, VIP,
   cargo/especialidade ou descrição própria do negócio.
 - Eventos CRM, ledger, pagamentos e estados terminais são imutáveis; replay
-  reutiliza o registro existente.
+  reutiliza o registro existente. Isso inclui as **datas especiais**: um
+  agendamento terminal planejado num dia que depois vira "dia vivo/cheio"
+  sobrevive ao refresh (que só apaga `CONFIRMED`/`CHECKED_IN`) e faz o
+  `--verify` falhar em "agenda viva/cheio" — remova a linha residual e rode
+  `--refresh` para o plano especial recriá-la com o status correto.
 - O `--verify` exige acesso Pro estável e uma API local real; ele não simula
   uma resposta de tela.
 - URLs de Cloudinary mantêm o `publicId` fixo e adicionam cache-bust por
@@ -267,10 +410,13 @@ negócios não-demo não são tocados.
 NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck
 NODE_OPTIONS=--max-old-space-size=4096 npx vitest run \
   scripts/seed-demo-showcase.spec.ts \
+  scripts/demoShowcaseCloudinaryStorage.spec.ts \
   src/shared/utils/demoShowcaseSeed.spec.ts \
   src/shared/utils/demoShowcaseDensity.spec.ts \
   src/shared/utils/demoShowcaseFinancial.spec.ts \
   src/shared/utils/demoShowcaseAssets.spec.ts \
+  src/shared/utils/demoShowcaseOffers.spec.ts \
+  src/shared/utils/demoShowcaseReferenceImages.spec.ts \
   src/shared/utils/demoShowcaseLocalStorage.spec.ts
 npm run docs:check
 ```
