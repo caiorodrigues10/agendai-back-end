@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES = [
   "APPOINTMENT_REMINDER",
   "APPOINTMENT_QUEUE_UPDATE",
   "APPOINTMENT_CANCELED",
+  "APPOINTMENT_CANCELED_OWNER",
   "APPOINTMENT_COMPLETED",
   "APPOINTMENT_URGENT_CANCELLED",
   "APPOINTMENT_URGENT_RESCHEDULED",
@@ -63,7 +64,8 @@ const LABELS: Record<NotificationType, string> = {
   APPOINTMENT_CONFIRMATION: "Confirmação de agendamento",
   APPOINTMENT_REMINDER: "Lembrete de agendamento",
   APPOINTMENT_QUEUE_UPDATE: "Fila do agendamento",
-  APPOINTMENT_CANCELED: "Cancelamento de agendamento",
+  APPOINTMENT_CANCELED: "Cancelamento de agendamento (aviso ao cliente)",
+  APPOINTMENT_CANCELED_OWNER: "Cancelamento de agendamento (aviso ao dono)",
   APPOINTMENT_COMPLETED: "Atendimento concluído",
   APPOINTMENT_URGENT_CANCELLED: "Cancelamento urgente (24h)",
   APPOINTMENT_URGENT_RESCHEDULED: "Reagendamento urgente (24h)",
@@ -89,7 +91,19 @@ const LABELS: Record<NotificationType, string> = {
   CASE_CONTRACT_SIGNATURE: "Contrato para assinar (processo)",
 };
 
-const OWNER_CONFIGURABLE = new Set<NotificationType>([
+/**
+ * Audiência das preferências configuráveis pelo dono.
+ *
+ * - `CLIENT`: a mensagem vai para o **cliente** (a agenda dele).
+ * - `SHOP`: a mensagem vai para o **dono/salão** (a operação dele).
+ *
+ * Manter as audiências separadas é o que permite desligar "aviso ao cliente"
+ * sem desligar "aviso ao dono" (e vice-versa). Sem essa separação, o cancelamento
+ * do painel (aviso ao cliente) e o cancelamento público do cliente (aviso ao
+ * dono) disputavam a MESMA chave `APPOINTMENT_CANCELED` — desligar um desligava
+ * o outro.
+ */
+const OWNER_CONFIGURABLE_CLIENT = new Set<NotificationType>([
   "QUEUE_JOINED_CLIENT",
   "QUEUE_POSITION",
   "QUEUE_CALLED",
@@ -100,6 +114,27 @@ const OWNER_CONFIGURABLE = new Set<NotificationType>([
   "APPOINTMENT_CANCELED",
   "NPS_SURVEY",
 ]);
+
+const OWNER_CONFIGURABLE_SHOP = new Set<NotificationType>([
+  "APPOINTMENT_CANCELED_OWNER",
+]);
+
+const OWNER_CONFIGURABLE = new Set<NotificationType>([
+  ...OWNER_CONFIGURABLE_CLIENT,
+  ...OWNER_CONFIGURABLE_SHOP,
+]);
+
+export type NotificationAudience = "CLIENT" | "SHOP";
+
+/**
+ * Audiência de um tipo de notificação configurável pelo dono.
+ * `null` para tipos que não viram preferência (operacionais/internos).
+ */
+export function notificationAudience(type: string): NotificationAudience | null {
+  if (OWNER_CONFIGURABLE_CLIENT.has(type as NotificationType)) return "CLIENT";
+  if (OWNER_CONFIGURABLE_SHOP.has(type as NotificationType)) return "SHOP";
+  return null;
+}
 
 export function isNotificationType(value: string): value is NotificationType {
   return (NOTIFICATION_TYPES as readonly string[]).includes(value);

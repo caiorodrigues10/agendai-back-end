@@ -76,8 +76,9 @@ describe("seedBarbershopDefaults", () => {
       cashbackPercent: 0,
     });
 
-    // Preferências de notificação WHATSAPP (9 tipos configuráveis pelo dono)
-    expect(db.notificationPreference.rows).toHaveLength(9);
+    // Preferências de notificação WHATSAPP (10 tipos configuráveis pelo dono:
+    // 9 de audiência cliente + o aviso ao dono `APPOINTMENT_CANCELED_OWNER`)
+    expect(db.notificationPreference.rows).toHaveLength(10);
     expect(
       db.notificationPreference.rows.every(
         (r: any) => r.channel === "WHATSAPP" && r.enabled === true,
@@ -246,7 +247,7 @@ describe("seedBarbershopDefaults", () => {
     expect(db.loyaltyProgram.rows[0].config.visitsRequired).toBe(5);
     expect(db.appointmentPolicy.rows).toHaveLength(1);
     expect(db.appointmentPolicy.rows[0].bookingNoticeMinutes).toBe(30);
-    expect(db.notificationPreference.rows).toHaveLength(9);
+    expect(db.notificationPreference.rows).toHaveLength(10);
     const pref = db.notificationPreference.rows.find(
       (r: any) => r.type === "QUEUE_JOINED_CLIENT",
     );

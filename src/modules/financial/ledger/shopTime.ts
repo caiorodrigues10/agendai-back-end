@@ -61,3 +61,33 @@ export function shopMonthKey(instant: Date, timezone: string): string {
 export function shopToday(timezone: string): string {
   return dayjs().tz(timezone).format("YYYY-MM-DD");
 }
+
+/**
+ * Instante absoluto de um horário do salão (dia civil `YYYY-MM-DD` + `HH:mm`)
+ * interpretado no fuso informado. Devolve `null` quando os dados não formam
+ * uma data/hora válida — o chamador decide o que fazer nesse caso.
+ */
+export function shopDateTimeInstant(
+  calendarDate: string,
+  time: string,
+  timezone: string,
+): Date | null {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(calendarDate.trim());
+  const clock = /^(\d{1,2}):(\d{2})/.exec(time.trim());
+  if (!date || !clock) return null;
+
+  const hour = Number(clock[1]);
+  const minute = Number(clock[2]);
+  if (hour > 23 || minute > 59) return null;
+
+  const zone = timezone?.trim() || DEFAULT_SHOP_TIMEZONE;
+  const local = `${date[1]}-${date[2]}-${date[3]} ${String(hour).padStart(2, "0")}:${minute}`;
+  try {
+    const parsed = dayjs.tz(local, zone);
+    return parsed.isValid() ? parsed.toDate() : null;
+  } catch {
+    // Fuso inválido no banco: cai no default do produto.
+    const fallback = dayjs.tz(local, DEFAULT_SHOP_TIMEZONE);
+    return fallback.isValid() ? fallback.toDate() : null;
+  }
+}

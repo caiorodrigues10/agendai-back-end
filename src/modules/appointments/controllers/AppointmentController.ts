@@ -10,6 +10,7 @@ import {
   updateAppointmentSchema,
   listAppointmentsQuerySchema,
   availabilityQuerySchema,
+  cancelAppointmentSchema,
 } from "../schemas/appointmentSchemas";
 import {
   CreateAppointmentUseCase,
@@ -120,7 +121,20 @@ export class AppointmentController {
   async cancel(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as { id: string };
     const useCase = container.resolve(CancelAppointmentUseCase);
-    await useCase.execute(id, request.user!);
+    // Cancelamento feito pelo painel: o cliente é avisado por WhatsApp.
+    await useCase.execute(id, request.user!, undefined, { notifyClient: true });
+    reply.status(204).send();
+  }
+
+  /** Novo cancelamento com motivo opcional (POST /api/appointments/:id/cancel). */
+  async cancelWithReason(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as { id: string };
+    const body = cancelAppointmentSchema.parse(request.body);
+    const useCase = container.resolve(CancelAppointmentUseCase);
+    // Cancelamento feito pelo painel: o cliente é avisado por WhatsApp.
+    await useCase.execute(id, request.user!, body.reason ?? undefined, {
+      notifyClient: true,
+    });
     reply.status(204).send();
   }
 

@@ -163,5 +163,17 @@ export const listAppointmentsQuerySchema = basePaginationQuerySchema({
   path: ['from'],
 });
 
+/** Schema para cancelamento com motivo opcional (painel do dono/equipe). */
+export const cancelAppointmentSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(300, "Motivo deve ter no máximo 300 caracteres")
+    .optional()
+    .nullable(),
+});
+
+export type CancelAppointmentInput = z.infer<typeof cancelAppointmentSchema>;
+
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>
 export type UpdateAppointmentInput = z.infer<typeof updateAppointmentSchema>

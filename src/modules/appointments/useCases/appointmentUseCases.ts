@@ -41,9 +41,14 @@ import {
 } from "@/modules/appointments/referenceImages/services/attachReferenceImages";
 import { assertReferenceImagesAvailable } from "@/shared/segments/referenceImagesPolicy";
 import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
+import {
+  buildPublicBookingUrl,
+  notifyClientCancellation,
+} from "@/modules/appointments/services/notifyClientCancellation";
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const referenceImagesLogger = getModuleLogger("appointments:reference-images");
+const cancellationLogger = getModuleLogger("appointments:cancel");
 
 const FORBIDDEN_TRANSITIONS = new Set(["COMPLETED", "CHECKED_IN", "CANCELLED"]);
 
@@ -901,7 +906,9 @@ export class CancelAppointmentUseCase {
 
   async execute(
     id: string,
-    requestingUser: { role: string; barbershopId?: string }
+    requestingUser: { role: string; barbershopId?: string },
+    reason?: string,
+    options?: { notifyClient?: boolean }
   ): Promise<void> {
     const appointment = await this.repo.findById(id);
     if (!appointment) throw new AppError("Agendamento não encontrado", 404);
@@ -921,6 +928,9 @@ export class CancelAppointmentUseCase {
       Boolean(appointment.clientPackageId) &&
       appointment.status === "CONFIRMED";
 
+    // Sanitiza motivo: trim, max 300, vazio vira undefined
+    const sanitizedReason = reason?.trim() ? reason.trim().slice(0, 300) : undefined;
+
     if (this.cancellation) {
       // Caminho real (aplicação e testes de integração): status=CANCELLED,
       // devolução do pacote e devolução do uso das promoções numa única
@@ -929,14 +939,51 @@ export class CancelAppointmentUseCase {
         restoreClientPackageId: shouldRestore
           ? appointment.clientPackageId
           : null,
+        cancellationSource: "STAFF",
+        cancellationReason: sanitizedReason ?? null,
       });
     } else {
       // Caminho unitário (repositório injetado / mock): sem Postgres.
+      // Nota: no caminho unitário (VITEST) o repo faz delete, não update.
+      // Mantemos compatibilidade - o motivo não é persistido em testes unitários.
       await this.repo.delete(id);
       if (shouldRestore && appointment.clientPackageId && this.packages) {
         await this.packages.restoreSessions(appointment.clientPackageId, 1);
       }
     }
+
+    // O cancelamento já foi gravado. O aviso ao cliente é fire-and-forget:
+    // uma falha de WhatsApp não desfaz nem atrasa a resposta do cancelamento.
+    // Os dados do cliente vêm do agendamento lido antes da gravação. A
+    // validação de telefone e as demais políticas ficam no serviço central.
+    //
+    // `notifyClient` é true por padrão (painel e robô do dono avisam).
+    // Cancelamentos de sistema/massa — limpeza, remoção de profissional,
+    // rotinas automáticas — devem passar `notifyClient: false` para não
+    // generar spam ao cliente.
+    const notifyClient = options?.notifyClient ?? true;
+    if (notifyClient) {
+      void notifyClientCancellation({
+        appointmentId: id,
+        barbershopId: appointment.barbershopId,
+        clientId: appointment.clientId ?? null,
+        clientName: appointment.customerName,
+        clientPhone: appointment.whatsapp,
+        shopName: appointment.barbershopName ?? null,
+        serviceName: appointment.serviceName ?? "atendimento",
+        appointmentDate: appointment.date,
+        appointmentTime: appointment.time,
+        appointmentStatus: appointment.status,
+        reason: sanitizedReason ?? null,
+        publicBookingUrl: buildPublicBookingUrl(appointment.barbershopId),
+      }).catch((error) => {
+        cancellationLogger.error(
+          { err: error, appointmentId: id },
+          "Falha ao disparar aviso de cancelamento para o cliente",
+        );
+      });
+    }
+
     publishRealtime(appointment.barbershopId, "appointments:changed");
 
     // LGPD: o cancelamento remove a mídia de cliente na hora (o cron

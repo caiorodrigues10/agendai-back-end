@@ -98,4 +98,10 @@ export async function appointmentsRoutes(app: FastifyInstance) {
 		{ preHandler: ownerGuard },
 		appointments.cancel.bind(appointments),
 	)
+	// Cancelamento com motivo opcional — apenas owner ou admin
+	app.post(
+		'/appointments/:id/cancel',
+		{ preHandler: ownerGuard },
+		appointments.cancelWithReason.bind(appointments),
+	)
 }

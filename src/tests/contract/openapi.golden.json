@@ -1782,6 +1782,25 @@
         }
       }
     },
+    "/api/appointments/{id}/cancel": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/appointments/{id}/check-in": {
       "post": {
         "parameters": [

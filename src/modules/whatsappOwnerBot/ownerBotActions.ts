@@ -152,7 +152,7 @@ export interface OwnerBotActions {
     },
     actor: OwnerBotActor
   ): Promise<IAppointmentResponseDTO>;
-  cancelAppointment(appointmentId: string, actor: OwnerBotActor): Promise<void>;
+  cancelAppointment(appointmentId: string, actor: OwnerBotActor, reason?: string): Promise<void>;
   rescheduleAppointment(
     appointmentId: string,
     input: { date: string; time: string },
@@ -807,11 +807,19 @@ export function createOwnerBotActions(): OwnerBotActions {
       );
     },
 
-    async cancelAppointment(appointmentId, actor) {
-      await container.resolve(CancelAppointmentUseCase).execute(appointmentId, {
-        role: actor.role,
-        barbershopId: actor.barbershopId,
-      });
+    async cancelAppointment(appointmentId, actor, reason?: string) {
+      // O mesmo use case atende painel (DELETE/POST) e robô. Ele grava o
+      // cancelamento e dispara o aviso fire-and-forget ao cliente uma única vez.
+      // Cancelamento pedido pelo dono no WhatsApp também avisa o cliente.
+      await container.resolve(CancelAppointmentUseCase).execute(
+        appointmentId,
+        {
+          role: actor.role,
+          barbershopId: actor.barbershopId,
+        },
+        reason,
+        { notifyClient: true },
+      );
     },
 
     async rescheduleAppointment(appointmentId, input, actor) {

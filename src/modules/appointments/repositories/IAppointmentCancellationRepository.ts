@@ -16,9 +16,15 @@ export interface IAppointmentCancellationRepository {
   /**
    * @param appointmentId Agendamento a cancelar.
    * @param options.restoreClientPackageId Pacote a devolver (null = não devolver).
+   * @param options.cancellationSource Origem do cancelamento (STAFF | CUSTOMER | SYSTEM).
+   * @param options.cancellationReason Motivo do cancelamento (máx. 300 chars, opcional).
    */
   cancel(
     appointmentId: string,
-    options?: { restoreClientPackageId?: string | null }
+    options?: {
+      restoreClientPackageId?: string | null;
+      cancellationSource?: "STAFF" | "CUSTOMER" | "SYSTEM";
+      cancellationReason?: string | null;
+    }
   ): Promise<void>;
 }

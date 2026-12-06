@@ -299,7 +299,8 @@ describe("prisma/seed", () => {
       expect(db.schedule.rows).toHaveLength(7);
       expect(db.service.rows).toHaveLength(5);
       expect(db.loyaltyProgram.rows).toHaveLength(1);
-      expect(db.notificationPreference.rows).toHaveLength(9);
+      // 9 preferências configuráveis + o aviso ao dono (APPOINTMENT_CANCELED_OWNER).
+      expect(db.notificationPreference.rows).toHaveLength(10);
       expect(db.appointmentPolicy.rows).toHaveLength(1);
       expect(db.barbershopEmailSettings.rows).toHaveLength(1);
       expect(db.profitSettings.rows).toHaveLength(1);
@@ -338,7 +339,7 @@ describe("prisma/seed", () => {
 
       expect(db.schedule.rows).toHaveLength(7);
       expect(db.service.rows).toHaveLength(5);
-      expect(db.notificationPreference.rows).toHaveLength(9);
+      expect(db.notificationPreference.rows).toHaveLength(10);
       expect(rawValues[0][0]).toBe(VALID_UUID);
     });
   });

@@ -15,12 +15,21 @@ export class AppointmentCancellationRepository
 {
   async cancel(
     appointmentId: string,
-    options: { restoreClientPackageId?: string | null } = {}
+    options: {
+      restoreClientPackageId?: string | null;
+      cancellationSource?: "STAFF" | "CUSTOMER" | "SYSTEM";
+      cancellationReason?: string | null;
+    } = {}
   ): Promise<void> {
     await prisma.$transaction(async (tx: AppTx) => {
       await tx.appointment.update({
         where: { id: appointmentId },
-        data: { status: "CANCELLED" },
+        data: {
+          status: "CANCELLED",
+          canceledAt: new Date(),
+          cancellationSource: options.cancellationSource ?? "STAFF",
+          cancellationReason: options.cancellationReason?.slice(0, 300) ?? null,
+        },
       });
 
       if (options.restoreClientPackageId) {

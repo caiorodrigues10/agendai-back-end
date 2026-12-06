@@ -8,6 +8,7 @@ import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
+import { notifyOwnerCancellation } from "@/modules/appointments/services/notifyOwnerCancellation";
 
 const logger = getModuleLogger("appointments:public-management");
 
@@ -98,6 +99,27 @@ export class PublicAppointmentManagementUseCase {
       return updated;
     });
     publishRealtime(appointment.barbershopId, "appointments:changed");
+
+    // Avisa o DONO por WhatsApp (TODOS os cancelamentos do cliente, não só
+    // os urgentes). Fire-and-forget: a resposta ao cliente não espera o
+    // envio e nenhuma falha de WhatsApp derruba o cancelamento.
+    void notifyOwnerCancellation({
+      appointmentId: cancelled.id,
+      barbershopId: cancelled.barbershopId,
+      clientName: cancelled.customerName ?? cancelled.client?.name ?? "",
+      serviceName: cancelled.service?.name ?? "",
+      shopName: cancelled.barbershop?.name ?? "",
+      appointmentDate: cancelled.date,
+      appointmentTime: cancelled.time,
+      // Status ANTES do cancelamento (o snapshot do cliente).
+      appointmentStatus: appointment.status,
+      reason: reason ?? null,
+    }).catch((err) =>
+      logger.error(
+        { err, appointmentId: cancelled.id },
+        "Failed to notify owner about client cancellation",
+      ),
+    );
 
     // LGPD: o cancelamento remove a mídia de cliente na hora (o cron
     // `referenceImagesCleanup` reprocessa se o storage falhar).
