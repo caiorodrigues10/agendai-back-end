@@ -43,9 +43,21 @@ export class SetupTrialCardUseCase {
 		const barbershopId = requestingUser.barbershopId!
 		const barbershop = await prisma.barbershop.findUnique({
 			where: { id: barbershopId },
-			select: { id: true, name: true, createdAt: true, whatsapp: true },
+			select: {
+				id: true,
+				name: true,
+				createdAt: true,
+				whatsapp: true,
+				adminPlanGrant: { select: { revokedAt: true } },
+			},
 		})
 		if (!barbershop) throw new AppError('Salão não encontrado', 404)
+		if (barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt) {
+			throw new AppError(
+				'A conta possui um plano de cortesia ativo. Remova a cortesia antes de cadastrar um cartão.',
+				409,
+			)
+		}
 
 		const plan = await prisma.plan.findFirst({
 			where: { id: data.planId, active: true },
@@ -104,6 +116,8 @@ export class SetupTrialCardUseCase {
 					include: { plan: true, invoices: { orderBy: { createdAt: 'desc' }, take: 1 } },
 				})
 
+		await invalidateSubscriptionCache(barbershopId)
+
 		const card = data.asaasCreditCard
 		const holderName =
 			card.holderName ||
@@ -146,8 +160,6 @@ export class SetupTrialCardUseCase {
 			},
 			include: { plan: true, invoices: { orderBy: { createdAt: 'desc' }, take: 1 } },
 		})
-
-		await invalidateSubscriptionCache(barbershopId)
 
 		return buildSubscriptionResponse(saved, barbershop.createdAt, TRIAL_DAYS)
 	}

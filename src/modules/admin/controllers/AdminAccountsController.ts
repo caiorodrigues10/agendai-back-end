@@ -195,6 +195,7 @@ export class AdminAccountsController {
       invoicesPending,
       lastAppointment,
       ownerInvite,
+      adminPlanGrant,
     ] = await Promise.all([
       prisma.user.groupBy({
         by: ["role"],
@@ -247,6 +248,16 @@ export class AdminAccountsController {
           expiresAt: true,
           acceptedAt: true,
           createdAt: true,
+        },
+      }),
+      prisma.adminPlanGrant.findUnique({
+        where: { barbershopId: id },
+        select: {
+          planId: true,
+          reason: true,
+          grantedAt: true,
+          revokedAt: true,
+          plan: { select: { name: true, price: true, billingCycle: true, hasDashboard: true } },
         },
       }),
     ]);
@@ -328,6 +339,19 @@ export class AdminAccountsController {
       });
     }
 
+    const activePlanGrant =
+      adminPlanGrant && !adminPlanGrant.revokedAt
+        ? {
+            planId: adminPlanGrant.planId,
+            planName: adminPlanGrant.plan.name,
+            planPrice: adminPlanGrant.plan.price,
+            planBillingCycle: adminPlanGrant.plan.billingCycle,
+            planHasDashboard: adminPlanGrant.plan.hasDashboard,
+            reason: adminPlanGrant.reason,
+            grantedAt: adminPlanGrant.grantedAt,
+          }
+        : null;
+
     return reply.status(200).send({
       success: true,
       data: {
@@ -338,7 +362,8 @@ export class AdminAccountsController {
           byRole: membersByRole,
         },
         subscription,
-        access: accountAccessSummary(shop, subscription),
+        adminPlanGrant: activePlanGrant,
+        access: accountAccessSummary(shop, subscription, new Date(), adminPlanGrant),
         invite: ownerInvite ?? null,
         billing: {
           invoicesTotal,

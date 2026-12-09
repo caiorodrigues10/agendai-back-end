@@ -8,6 +8,7 @@ import { invalidateSubscriptionCache } from '@/shared/infra/http/middlewares/sub
 const prismaMock = vi.hoisted(() => ({
   barbershop: { findUnique: vi.fn(), update: vi.fn() },
   subscription: { findUnique: vi.fn(), update: vi.fn() },
+  adminPlanGrant: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
   plan: { findUnique: vi.fn() },
   user: { findFirst: vi.fn() },
   auditLog: { create: vi.fn() },
@@ -62,6 +63,8 @@ describe("AdminAccountActionsController", () => {
     prismaMock.adminNotification.create.mockResolvedValue({});
     prismaMock.barbershop.update.mockResolvedValue({});
     prismaMock.subscription.update.mockResolvedValue({});
+    prismaMock.adminPlanGrant.upsert.mockResolvedValue({});
+    prismaMock.adminPlanGrant.update.mockResolvedValue({});
     prismaMock.blockedEntity.create.mockResolvedValue({});
     prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) =>
       fn(prismaMock),
@@ -77,6 +80,7 @@ describe("AdminAccountActionsController", () => {
       where: { id: SHOP_ID },
       data: { active: false },
     });
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
     expect(prismaMock.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -91,6 +95,18 @@ describe("AdminAccountActionsController", () => {
         data: expect.objectContaining({ type: "ACCOUNT_ACTION" }),
       }),
     );
+  });
+
+  it("reactivate: limpa cache para reavaliar o acesso da conta", async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop({ active: false }));
+
+    await controller.reactivate(makeRequest() as never, makeReply());
+
+    expect(prismaMock.barbershop.update).toHaveBeenCalledWith({
+      where: { id: SHOP_ID },
+      data: { active: true },
+    });
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
   });
 
   it("suspend: 409 quando a conta já está suspensa", async () => {
@@ -117,6 +133,7 @@ describe("AdminAccountActionsController", () => {
     await controller.block(makeRequest() as never, makeReply());
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
     expect(prismaMock.blockedEntity.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ type: "CNPJ", value: "12345678000199", barbershopId: SHOP_ID }),
@@ -224,6 +241,103 @@ describe("AdminAccountActionsController", () => {
       ),
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it("grantPlan: concede plano sem alterar assinatura ou criar cobrança", async () => {
+    const planId = "33333333-3333-4333-8333-333333333333";
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.plan.findUnique.mockResolvedValue({ id: planId, name: "Pro", active: true });
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue(null);
+
+    await controller.grantPlan(
+      { ...makeRequest(), body: { reason: REASON, planId } } as never,
+      makeReply(),
+    );
+
+    expect(prismaMock.adminPlanGrant.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { barbershopId: SHOP_ID },
+        create: expect.objectContaining({
+          barbershopId: SHOP_ID,
+          planId,
+          reason: REASON,
+          grantedBy: "master-1",
+        }),
+      }),
+    );
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+    expect(prismaMock.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "ACCOUNT_GRANT_PLAN" }),
+      }),
+    );
+    expect(prismaMock.adminNotification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ title: expect.stringContaining("Plano concedido") }),
+      }),
+    );
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
+  });
+
+  it("grantPlan: 409 quando já existe cortesia ativa", async () => {
+    const planId = "33333333-3333-4333-8333-333333333333";
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.plan.findUnique.mockResolvedValue({ id: planId, name: "Pro", active: true });
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue({
+      planId,
+      revokedAt: null,
+    });
+
+    await expect(
+      controller.grantPlan(
+        { ...makeRequest(), body: { reason: REASON, planId } } as never,
+        makeReply(),
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prismaMock.adminPlanGrant.upsert).not.toHaveBeenCalled();
+    expect(invalidateSubscriptionCache).not.toHaveBeenCalled();
+  });
+
+  it("revokePlan: remove cortesia, audita e invalida o cache de acesso", async () => {
+    const planId = "33333333-3333-4333-8333-333333333333";
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue({
+      id: "grant-1",
+      planId,
+      revokedAt: null,
+      plan: { name: "Pro" },
+    });
+
+    await controller.revokePlan(makeRequest() as never, makeReply());
+
+    expect(prismaMock.adminPlanGrant.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "grant-1" },
+        data: expect.objectContaining({
+          revokedBy: "master-1",
+          revokedAt: expect.any(Date),
+          revokeReason: REASON,
+        }),
+      }),
+    );
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+    expect(prismaMock.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "ACCOUNT_REVOKE_PLAN" }),
+      }),
+    );
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
+  });
+
+  it("revokePlan: 409 quando não existe cortesia ativa", async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue(null);
+
+    await expect(controller.revokePlan(makeRequest() as never, makeReply())).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(prismaMock.adminPlanGrant.update).not.toHaveBeenCalled();
+    expect(invalidateSubscriptionCache).not.toHaveBeenCalled();
   });
 
   it("impersonate: emite JWT de 30min com imp=true para o dono ativo", async () => {

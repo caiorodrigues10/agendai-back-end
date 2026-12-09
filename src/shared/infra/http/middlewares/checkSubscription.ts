@@ -66,6 +66,9 @@ export async function checkSubscription(
       id: true,
       createdAt: true,
       active: true,
+      adminPlanGrant: {
+        select: { revokedAt: true },
+      },
       subscriptions: {
         select: {
           status: true,
@@ -83,6 +86,11 @@ export async function checkSubscription(
   if (!barbershop || !barbershop.active) {
     await setCachedAccess(user.barbershopId, false);
     throw new AppError("Salão inativo ou não encontrado", 403);
+  }
+
+  if (barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt) {
+    await setCachedAccess(user.barbershopId, true);
+    return;
   }
 
   const now = new Date();

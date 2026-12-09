@@ -1,9 +1,11 @@
 /// <reference types="vitest/globals" />
 import { SubscribeUseCase } from "./SubscribeUseCase";
 import { MockPaymentRepository } from "@/modules/payments/infra/repositories/mocks/MockPaymentRepository";
+import { invalidateSubscriptionCache } from "@/shared/infra/http/middlewares/subscriptionAccessCache";
 
 const prismaMock = vi.hoisted(() => ({
   barbershop: { findUnique: vi.fn() },
+  adminPlanGrant: { findUnique: vi.fn() },
   plan: { findUnique: vi.fn() },
   subscription: {
     findUnique: vi.fn(),
@@ -29,6 +31,10 @@ vi.mock("@/libs/prismaExtensions", () => ({ rlsTransaction: rlsMock }));
 
 vi.mock("@/libs/prismaClient", () => ({
   prisma: prismaMock,
+}));
+
+vi.mock("@/shared/infra/http/middlewares/subscriptionAccessCache", () => ({
+  invalidateSubscriptionCache: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/modules/referrals/services/referralService", () => ({
@@ -114,6 +120,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       createdAt: NOW,
     });
     prismaMock.plan.findUnique.mockResolvedValue(makeYearlyPlan());
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue(null);
     prismaMock.subscription.findUnique.mockResolvedValue(null);
     prismaMock.subscription.upsert.mockResolvedValue(makeSubscription());
     prismaMock.invoice.create.mockResolvedValue({
@@ -179,6 +186,8 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     );
 
     expect(result.payment?.status).toBe("approved");
+    expect(invalidateSubscriptionCache).toHaveBeenNthCalledWith(1, "shop-1");
+    expect(invalidateSubscriptionCache).toHaveBeenNthCalledWith(2, "shop-1");
 
     const subUpdateCall = prismaMock.subscription.update.mock.calls.find(
       (c) => c[0].where?.id === "sub-1"
@@ -190,6 +199,35 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     expect(subUpdateCall![0].data.endDate.getTime() - NOW.getTime()).toBe(
       365 * 86400000
     );
+  });
+
+  it("não inicia cobrança enquanto a conta possui cortesia ativa", async () => {
+    prismaMock.adminPlanGrant.findUnique.mockResolvedValue({ revokedAt: null });
+    const useCase = new SubscribeUseCase(
+      mpService as any,
+      {} as any,
+      {} as any,
+      repo as any
+    );
+
+    await expect(
+      useCase.execute(
+        {
+          barbershopId: "shop-1",
+          planId: "plan-yearly",
+          paymentMethod: "credit_card",
+          cardToken: "card-token",
+          cardPaymentMethodId: "visa",
+          payerEmail: "owner@example.com",
+          payerIdentification: { type: "CPF", number: "12345678901" },
+        },
+        { role: "OWNER", barbershopId: "shop-1" }
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(prismaMock.subscription.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.invoice.create).not.toHaveBeenCalled();
+    expect(mpService.createCardPayment).not.toHaveBeenCalled();
   });
 
   it("pagamento aprovado grava invoice + subscription na MESMA transação (rlsTransaction)", async () => {
@@ -222,6 +260,47 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     expect(prismaMock.subscription.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "sub-1" } })
     );
+  });
+
+  it("invalida o bloqueio quando um pagamento recusado torna a assinatura inadimplente", async () => {
+    mpService.createCardPayment.mockResolvedValueOnce({
+      id: 987654321,
+      status: "rejected",
+      status_detail: "cc_rejected",
+      payment_type_id: "credit_card",
+      payment_method_id: "visa",
+      transaction_amount: 1199,
+      currency_id: "BRL",
+      description: "Assinatura Agenda Já — Pro Anual",
+      external_reference: "ag-sub-sub-1-inv-inv-1",
+    });
+
+    const useCase = new SubscribeUseCase(
+      mpService as any,
+      {} as any,
+      {} as any,
+      repo as any
+    );
+
+    await useCase.execute(
+      {
+        barbershopId: "shop-1",
+        planId: "plan-yearly",
+        paymentMethod: "credit_card",
+        cardToken: "card-token",
+        cardPaymentMethodId: "visa",
+        payerEmail: "owner@example.com",
+        payerIdentification: { type: "CPF", number: "12345678901" },
+      },
+      { role: "OWNER", barbershopId: "shop-1" }
+    );
+
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({
+      where: { id: "sub-1" },
+      data: { status: "PAST_DUE" },
+    });
+    expect(invalidateSubscriptionCache).toHaveBeenCalledTimes(2);
+    expect(invalidateSubscriptionCache).toHaveBeenLastCalledWith("shop-1");
   });
 
   it("[FIX] plano MONTHLY aprovado via cartão mantém endDate ≈ now + 30 dias", async () => {
@@ -458,6 +537,55 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     const upsertCall = prismaMock.subscription.upsert.mock.calls[0][0];
     expect(upsertCall.update.status).toBe("TRIALING");
     expect(upsertCall.update.planId).toBe("plan-yearly");
+  });
+
+  it("remove o cache bloqueado ao reabrir o trial durante a tentativa de assinatura", async () => {
+    prismaMock.subscription.findUnique.mockResolvedValue({
+      ...makeSubscription(),
+      status: "PAST_DUE",
+      endDate: null,
+    });
+    prismaMock.subscription.upsert.mockResolvedValue({
+      ...makeSubscription(),
+      status: "TRIALING",
+    });
+
+    const asaasService = {
+      ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
+      createPayment: vi.fn().mockResolvedValue({
+        id: "pay_asaas_trial",
+        status: "PENDING",
+        value: 1199,
+        billingType: "PIX",
+        externalReference: "ag-sub-sub-1-inv-inv-1",
+        pixQrCode: {
+          encodedImage: "base64qr",
+          payload: "00020126",
+          expirationDate: "2026-01-16T12:00:00.000Z",
+        },
+      }),
+      getPixQrCode: vi.fn(),
+    };
+    const useCase = new SubscribeUseCase(
+      mpService as any,
+      {} as any,
+      asaasService as any,
+      repo as any
+    );
+
+    await useCase.execute(
+      {
+        barbershopId: "shop-1",
+        planId: "plan-yearly",
+        paymentMethod: "asaas",
+        asaasBillingType: "PIX",
+        payerEmail: "owner@example.com",
+      },
+      { role: "OWNER", barbershopId: "shop-1" }
+    );
+
+    expect(prismaMock.subscription.upsert.mock.calls[0][0].update.status).toBe("TRIALING");
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith("shop-1");
   });
 
   it("[FIX] PIX pendente não troca o plano de uma assinatura já ativa", async () => {

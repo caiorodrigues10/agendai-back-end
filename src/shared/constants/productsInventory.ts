@@ -8,6 +8,12 @@ export async function assertProductsInventoryCapability(barbershopId: string, ro
     where: { id: barbershopId },
     select: {
       createdAt: true,
+      adminPlanGrant: {
+        select: {
+          revokedAt: true,
+          plan: { select: { hasDashboard: true } },
+        },
+      },
       subscriptions: {
         select: { status: true, plan: { select: { hasDashboard: true } } },
         orderBy: { createdAt: "desc" },
@@ -16,6 +22,20 @@ export async function assertProductsInventoryCapability(barbershopId: string, ro
     },
   });
   if (!barbershop) throw new AppError("Salão não encontrado", 404);
+  const grant = barbershop.adminPlanGrant;
+  if (grant && !grant.revokedAt) {
+    if (grant.plan.hasDashboard === false) {
+      throw new AppError(
+        JSON.stringify({
+          code: "PRODUCTS_INVENTORY_REQUIRED",
+          message: "Catálogo, estoque e vendas de produtos estão disponíveis no plano Pro.",
+          upgradeHint: "pro",
+        }),
+        403
+      );
+    }
+    return;
+  }
   const trialEnd = new Date(barbershop.createdAt);
   trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
   if (new Date() <= trialEnd) return;

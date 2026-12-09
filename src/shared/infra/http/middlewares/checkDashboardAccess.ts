@@ -26,6 +26,12 @@ export async function checkDashboardAccess(
     where: { id: user.barbershopId },
     select: {
       createdAt: true,
+      adminPlanGrant: {
+        select: {
+          revokedAt: true,
+          plan: { select: { hasDashboard: true, name: true } },
+        },
+      },
       subscriptions: {
         select: {
           status: true,
@@ -41,14 +47,18 @@ export async function checkDashboardAccess(
 
   const trialEnd = new Date(barbershop.createdAt);
   trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
-  if (new Date() <= trialEnd) return;
-
+  const grant = barbershop.adminPlanGrant;
   const sub = barbershop.subscriptions[0];
-  if (!sub) return; // checkSubscription já bloqueia sem assinatura
+  const activeGrant = grant && !grant.revokedAt ? grant : null;
+  if (!activeGrant && new Date() <= trialEnd) return;
 
-  if (!["ACTIVE", "TRIALING"].includes(sub.status)) return;
+  const effectivePlan = activeGrant?.plan ?? sub?.plan;
+  const effectiveStatus = activeGrant ? "ACTIVE" : sub?.status;
+  if (!effectivePlan || !effectiveStatus || !["ACTIVE", "TRIALING"].includes(effectiveStatus)) {
+    return;
+  }
 
-  if (sub.plan.hasDashboard === false) {
+  if (effectivePlan.hasDashboard === false) {
     throw new AppError(
       JSON.stringify({
         code: "DASHBOARD_REQUIRED",

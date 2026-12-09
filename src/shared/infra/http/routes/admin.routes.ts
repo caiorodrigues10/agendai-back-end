@@ -152,6 +152,14 @@ export async function adminRoutes(app: FastifyInstance) {
     preHandler: [...accountsManage, validateSchema(adminAccountChangePlanSchema, "body")],
     ...accountActionRate,
   }, accountActionsController.changePlan.bind(accountActionsController));
+  app.post("/admin/accounts/:id/grant-plan", {
+    preHandler: [...accountsManage, validateSchema(adminAccountChangePlanSchema, "body")],
+    ...accountActionRate,
+  }, accountActionsController.grantPlan.bind(accountActionsController));
+  app.post("/admin/accounts/:id/revoke-plan", {
+    preHandler: reasonAction,
+    ...accountActionRate,
+  }, accountActionsController.revokePlan.bind(accountActionsController));
   app.post("/admin/accounts/:id/impersonate", {
     preHandler: [...accountsImpersonate, validateSchema(adminAccountReasonSchema, "body")],
     config: { rateLimit: { max: 5, timeWindow: "5 minutes" } },

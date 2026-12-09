@@ -53,7 +53,14 @@ export class ChargeTrialEndedSubscriptionsUseCase {
       },
       include: {
         plan: true,
-        barbershop: { select: { id: true, name: true, createdAt: true } },
+        barbershop: {
+          select: {
+            id: true,
+            name: true,
+            createdAt: true,
+            adminPlanGrant: { select: { revokedAt: true } },
+          },
+        },
       },
       take: 50,
     });
@@ -62,6 +69,11 @@ export class ChargeTrialEndedSubscriptionsUseCase {
 
     for (const sub of due) {
       try {
+        if (sub.barbershop.adminPlanGrant && !sub.barbershop.adminPlanGrant.revokedAt) {
+          result.skipped += 1;
+          continue;
+        }
+
         if (!sub.asaasCustomerId || !sub.asaasCreditCardToken) {
           result.skipped += 1;
           continue;

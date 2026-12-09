@@ -15,6 +15,7 @@ import { applyTransition } from "@/shared/services/paymentStateMachine";
 import { Prisma } from "@prisma/client";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { assertPaymentProviderEnabled } from "@/config/paymentProviders";
+import { invalidateSubscriptionCache } from "@/shared/infra/http/middlewares/subscriptionAccessCache";
 
 const logger = getModuleLogger("subscriptions:subscribe");
 
@@ -102,6 +103,17 @@ export class SubscribeUseCase {
 
         if (!lockedBarbershop || !lockedBarbershop.active) {
           throw new AppError("Salão não encontrado ou inativo", 404);
+        }
+
+        const adminPlanGrant = await tx.adminPlanGrant.findUnique({
+          where: { barbershopId: data.barbershopId },
+          select: { revokedAt: true },
+        });
+        if (adminPlanGrant && !adminPlanGrant.revokedAt) {
+          throw new AppError(
+            "A conta possui um plano de cortesia ativo. Remova a cortesia antes de iniciar uma cobrança.",
+            409,
+          );
         }
 
         const existing = await tx.subscription.findUnique({
@@ -204,6 +216,7 @@ export class SubscribeUseCase {
     );
 
     const { subscription, invoice } = result;
+    await invalidateSubscriptionCache(data.barbershopId);
     const externalReference = `ag-sub-${subscription.id}-inv-${invoice.id}`;
     const description = `Assinatura ${BRAND_NAME} — ${plan.name}`;
 
@@ -254,6 +267,7 @@ export class SubscribeUseCase {
               },
             });
           });
+          await invalidateSubscriptionCache(data.barbershopId);
           const { qualifyReferralOnPayment } = await import(
             "@/modules/referrals/services/referralService"
           );
@@ -365,6 +379,7 @@ export class SubscribeUseCase {
               },
             });
           });
+          await invalidateSubscriptionCache(data.barbershopId);
           const { qualifyReferralOnPayment } = await import(
             "@/modules/referrals/services/referralService"
           );
@@ -376,6 +391,7 @@ export class SubscribeUseCase {
             where: { id: subscription.id },
             data: { status: "PAST_DUE" },
           });
+          await invalidateSubscriptionCache(data.barbershopId);
         }
       }
     } catch (error: unknown) {
@@ -389,6 +405,7 @@ export class SubscribeUseCase {
         .catch((err: unknown) => {
           logger.error({ err, subscriptionId: subscription.id }, "Falha ao marcar subscription como PAST_DUE na recuperação de erro");
         });
+      await invalidateSubscriptionCache(data.barbershopId);
 
       throw new AppError(
         `Erro ao processar pagamento: ${error instanceof Error ? error.message : "Erro desconhecido"}`,

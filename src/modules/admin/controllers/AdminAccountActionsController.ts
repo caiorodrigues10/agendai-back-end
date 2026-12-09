@@ -16,7 +16,13 @@ import {
 const IMPERSONATION_TTL_SECONDS = 30 * 60;
 const DAY_MS = 86_400_000;
 
-type ImpressionSnap = { active?: boolean; approvalStatus?: string; endDate?: string | null; planId?: string };
+type ImpressionSnap = {
+  active?: boolean;
+  approvalStatus?: string;
+  endDate?: string | null;
+  planId?: string;
+  planGrant?: { planId: string; active: boolean } | null;
+};
 
 /**
  * Ações de controle do master sobre uma conta (salão).
@@ -76,6 +82,7 @@ export class AdminAccountActionsController {
     if (!shop.active) throw new AppError("Conta já está suspensa", 409);
 
     await prisma.barbershop.update({ where: { id }, data: { active: false } });
+    await invalidateSubscriptionCache(id);
     await this.audit(request, "ACCOUNT_SUSPEND", id, reason, { active: true }, { active: false });
     await this.notify(`Conta suspensa — ${shop.name}`, reason, id, "suspend");
     return reply.status(200).send({ success: true, data: { id, active: false } });
@@ -87,6 +94,7 @@ export class AdminAccountActionsController {
     if (shop.active) throw new AppError("Conta já está ativa", 409);
 
     await prisma.barbershop.update({ where: { id }, data: { active: true } });
+    await invalidateSubscriptionCache(id);
     await this.audit(request, "ACCOUNT_REACTIVATE", id, reason, { active: false }, { active: true });
     return reply.status(200).send({ success: true, data: { id, active: true } });
   }
@@ -191,6 +199,105 @@ export class AdminAccountActionsController {
     return reply.status(200).send({ success: true, data: { id, planId, planName: plan.name } });
   }
 
+  async grantPlan(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = adminAccountIdParamsSchema.parse(request.params);
+    const { reason, planId } = adminAccountChangePlanSchema.parse(request.body);
+    const shop = await this.loadShop(id);
+    const grantedBy = request.user?.id;
+    if (!grantedBy) throw new AppError("Usuário não autenticado", 401);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const plan = await tx.plan.findUnique({ where: { id: planId } });
+      if (!plan || !plan.active) throw new AppError("Plano indisponível", 400);
+
+      const previous = await tx.adminPlanGrant.findUnique({ where: { barbershopId: id } });
+      if (previous && !previous.revokedAt) {
+        throw new AppError("A conta já possui uma cortesia ativa", 409);
+      }
+
+      const grantedAt = new Date();
+      const grant = await tx.adminPlanGrant.upsert({
+        where: { barbershopId: id },
+        create: { barbershopId: id, planId, reason, grantedBy },
+        update: {
+          planId,
+          reason,
+          grantedBy,
+          grantedAt,
+          revokedBy: null,
+          revokedAt: null,
+          revokeReason: null,
+        },
+      });
+
+      await this.audit(
+        request,
+        "ACCOUNT_GRANT_PLAN",
+        id,
+        reason,
+        { planGrant: previous ? { planId: previous.planId, active: false } : null },
+        { planGrant: { planId, active: true } },
+        tx,
+      );
+      await this.notify(
+        `Plano concedido — ${shop.name}`,
+        `${reason} (plano: ${plan.name}; cortesia sem cobrança)`,
+        id,
+        "grant-plan",
+        tx,
+      );
+
+      return { planId, planName: plan.name, grantedAt };
+    }, { isolationLevel: "Serializable" });
+
+    await invalidateSubscriptionCache(id);
+    return reply.status(200).send({ success: true, data: { id, ...result } });
+  }
+
+  async revokePlan(request: FastifyRequest, reply: FastifyReply) {
+    const { id, reason } = this.idAndReason(request);
+    const shop = await this.loadShop(id);
+    const revokedBy = request.user?.id;
+    if (!revokedBy) throw new AppError("Usuário não autenticado", 401);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const grant = await tx.adminPlanGrant.findUnique({
+        where: { barbershopId: id },
+        include: { plan: { select: { name: true } } },
+      });
+      if (!grant || grant.revokedAt) {
+        throw new AppError("A conta não possui cortesia ativa", 409);
+      }
+
+      const revokedAt = new Date();
+      await tx.adminPlanGrant.update({
+        where: { id: grant.id },
+        data: { revokedBy, revokedAt, revokeReason: reason },
+      });
+      await this.audit(
+        request,
+        "ACCOUNT_REVOKE_PLAN",
+        id,
+        reason,
+        { planGrant: { planId: grant.planId, active: true } },
+        { planGrant: { planId: grant.planId, active: false } },
+        tx,
+      );
+      await this.notify(
+        `Cortesia removida — ${shop.name}`,
+        `${reason} (plano: ${grant.plan.name})`,
+        id,
+        "revoke-plan",
+        tx,
+      );
+
+      return { planId: grant.planId, planName: grant.plan.name, revokedAt };
+    }, { isolationLevel: "Serializable" });
+
+    await invalidateSubscriptionCache(id);
+    return reply.status(200).send({ success: true, data: { id, ...result } });
+  }
+
   async block(request: FastifyRequest, reply: FastifyReply) {
     const { id, reason } = this.idAndReason(request);
     const shop = await this.loadShop(id);
@@ -221,6 +328,7 @@ export class AdminAccountActionsController {
       }
     });
 
+    await invalidateSubscriptionCache(id);
     await this.audit(
       request,
       "ACCOUNT_BLOCK",

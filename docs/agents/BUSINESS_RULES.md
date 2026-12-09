@@ -17,6 +17,7 @@ Invariantes confirmadas no código/testes. Divergências com regra de produto ap
 - Pagamento aprovado (webhook) → desbloqueio + assinatura `ACTIVE`.
 - `MASTER_ADMIN` isento de `checkSubscription`.
 - Dashboard/insights: `checkDashboardAccess` / **403** `DASHBOARD_REQUIRED` no plano sem dashboard (exceto trial Pro).
+- Cortesia administrativa: concessão separada da `Subscription`, sem fatura ou cobrança; libera as capacidades do plano escolhido até revogação. A revogação restaura o acesso determinado pela assinatura/trial preexistente, ou bloqueia se não havia acesso. Checkout e cobrança de trial não podem iniciar enquanto a concessão estiver ativa; concessão/revogação são auditadas e invalidam o cache.
 
 ## Tenant, permissões, RLS
 

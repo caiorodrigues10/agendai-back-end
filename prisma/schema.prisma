@@ -620,6 +620,7 @@ model Barbershop {
   taggedPosts                    PostTag[]
   postMedia                      PostMedia[]
   subscriptions                  Subscription[]
+  adminPlanGrant                 AdminPlanGrant?
   ownerInvites                   OwnerInvite[]
   payments                       Payment[]
   serviceCategories              ServiceCategory[]
@@ -2110,8 +2111,9 @@ model Plan {
   updatedAt        DateTime         @updatedAt
   active           Boolean          @default(true)
 
-  subscriptions Subscription[]
-  invoices      Invoice[]
+  subscriptions   Subscription[]
+  invoices        Invoice[]
+  adminPlanGrants AdminPlanGrant[]
 
   @@index([billingCycle])
   @@index([tierKey])
@@ -2148,6 +2150,23 @@ model Subscription {
   @@index([status])
   @@index([barbershopId, status])
   @@map("subscriptions")
+}
+
+model AdminPlanGrant {
+  id           String    @id @default(uuid()) @db.Uuid
+  barbershopId String    @unique @db.Uuid
+  planId       String    @db.Uuid
+  reason       String    @db.VarChar(500)
+  grantedBy    String    @db.Uuid
+  grantedAt    DateTime  @default(now())
+  revokedBy    String?   @db.Uuid
+  revokedAt    DateTime?
+  revokeReason String?   @db.VarChar(500)
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  plan       Plan       @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@map("admin_plan_grants")
 }
 
 enum SubscriptionStatus {

@@ -41,7 +41,27 @@ export class GetSubscriptionController {
 
     const barbershop = await prisma.barbershop.findUnique({
       where: { id: barbershopId },
-      select: { id: true, createdAt: true, active: true }
+      select: {
+        id: true,
+        createdAt: true,
+        active: true,
+        adminPlanGrant: {
+          select: {
+            planId: true,
+            grantedAt: true,
+            revokedAt: true,
+            plan: {
+              select: {
+                name: true,
+                price: true,
+                billingCycle: true,
+                hasDashboard: true,
+                tierKey: true,
+              },
+            },
+          },
+        },
+      }
     });
 
     if (!barbershop) throw new AppError("Salão não encontrado", 404);
@@ -55,6 +75,17 @@ export class GetSubscriptionController {
     });
 
     const plans = await loadActivePlans();
+    const adminPlanGrant = barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt
+      ? {
+          planId: barbershop.adminPlanGrant.planId,
+          planName: barbershop.adminPlanGrant.plan.name,
+          planPrice: barbershop.adminPlanGrant.plan.price,
+          planBillingCycle: barbershop.adminPlanGrant.plan.billingCycle,
+          planHasDashboard: barbershop.adminPlanGrant.plan.hasDashboard,
+          planTierKey: barbershop.adminPlanGrant.plan.tierKey,
+          grantedAt: barbershop.adminPlanGrant.grantedAt,
+        }
+      : null;
 
     // Trial: quando existe assinatura TRIALING, o fim real é o endDate
     // (trialDays customizado no assistente / extend-trial). Sem assinatura,
@@ -86,6 +117,7 @@ export class GetSubscriptionController {
         success: true,
         data: {
           subscription: null,
+          adminPlanGrant,
           trial,
           economics,
           plans,
@@ -104,6 +136,7 @@ export class GetSubscriptionController {
       success: true,
       data: {
         subscription: dto,
+        adminPlanGrant,
         trial,
         invoices: subscription.invoices,
         economics,
