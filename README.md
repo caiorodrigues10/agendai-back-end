@@ -71,9 +71,9 @@ A Agenda Já é uma plataforma SaaS para salões, barbearias e studios que ofere
 
 | Camada | Tecnologia |
 |---|---|
-| Runtime | Node.js 22 |
-| Framework HTTP | Fastify 4 |
-| ORM | Prisma 7 (driver pg) |
+| Runtime | Node.js 24 |
+| Framework HTTP | Fastify 5 |
+| ORM | Prisma 6.4 (driver pg) |
 | Banco de dados | PostgreSQL 16 |
 | Autenticação | JWT (access 15min + refresh 7d) |
 | Pagamentos | Mercado Pago SDK v3 |
@@ -88,7 +88,7 @@ A Agenda Já é uma plataforma SaaS para salões, barbearias e studios que ofere
 
 ## Pré-requisitos
 
-- **Node.js** >= 22
+- **Node.js** >= 24
 - **Docker** e **Docker Compose** (para rodar com containers)
 - **Git**
 

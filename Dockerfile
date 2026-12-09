@@ -1,5 +1,5 @@
 # Build stage
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 
 RUN apk add --no-cache openssl
 
@@ -19,7 +19,7 @@ RUN npm run build
 RUN npm run ocr:tessdata
 
 # Production stage
-FROM node:22-alpine AS runner
+FROM node:24-alpine AS runner
 
 # font-noto: pacote de fontes Noto disponível no Alpine; sharp usa a fonte
 # para renderizar o texto dos cartões OG.

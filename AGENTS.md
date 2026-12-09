@@ -4,7 +4,7 @@
 > Autossuficiente sem a pasta externa do monorepo.
 > Codex e OpenCode usam este arquivo como entrada.
 
-**Última revisão documental:** 2026-09-08 (baseada no código atual).
+**Última revisão documental:** 2026-12-09 (baseada no código atual).
 **Prisma:** 6.4.0 — não tratar como 7.x.
 
 ---
@@ -26,7 +26,7 @@
 
 ## 1. O que é esta API
 
-API REST SaaS multi-tenant (Fastify 4 + TypeScript + Prisma 6 + PostgreSQL) para salões/barbearias: fila, agenda, CRM, pacotes, produtos/estoque, financeiro, comissões, assinaturas (Asaas / AbacatePay / Mercado Pago), WhatsApp (Evolution), e-mail (Resend), GCS, admin.
+API REST SaaS multi-tenant (Fastify 5 + TypeScript + Prisma 6.4 + PostgreSQL) para salões, barbearias e escritórios de advocacia: fila, agenda, CRM, gestão de casos e contratos, pacotes, produtos/estoque, financeiro, comissões, assinaturas (Asaas / AbacatePay / Mercado Pago), WhatsApp (Evolution), e-mail (Resend), GCS, admin.
 
 Prefixo: `/api` (exceto health conforme `app.ts`).
 
@@ -93,7 +93,7 @@ O banco de dev era criado via `db push` (sem `_prisma_migrations`), deixando o h
 
 **Drift corrigido em 2026-10-03 via `db push --accept-data-loss`:** O banco de dev acumulou atraso em relação ao `schema.prisma` (colunas/tabelas novas ausentes), causando 500 (P2022) em `/barbershop/insights`, `/commissions/summary`, `/barbershops/:id`, `/:id/profit/period/:p` e `/organizations` — e tela branca de Clientes no front. **Causa raiz:** o `db push` do startup falhava por aviso de perda de dados (tabelas legadas `client_memberships`, `membership_*`, `salon_membership_plans` com 0 linhas, fora do schema) e o `docker-compose.dev.yml` silencia a falha com `|| echo '[warn] ...'`. Correção aplicada: `DROP POLICY IF EXISTS tenant_isolation` nas 5 tabelas legadas, depois `db push --accept-data-loss` (tabelas legadas removidas, colunas/índices/tabelas novas criados) + `prisma generate` + restart do container. Backups SQL do pré-sincronismo foram gerados fora do repositório. A partir de agora, **alguém precisa olhar o stdout do startup do container** — um `db push` falho ainda é silenciado.
 
-## ⚠️ Risco conhecido: migrations com timestamp futuro (ordem de aplicação)
+## ⚠️ Risco conhecido: migrations com timestamp inconsistente (ordem de aplicação)
 
 **Números reais (verificados em 2026-11-01):**
 
@@ -105,20 +105,22 @@ O banco de dev era criado via `db push` (sem `_prisma_migrations`), deixando o h
 | linhas em `_prisma_migrations` do banco `agendai` (dev) | **126** | `select count(*) from _prisma_migrations` |
 | linhas em `_prisma_migrations` do banco `agendai_db` (testes) | **125** | idem |
 
-As **11 migrations da série 2026-11-05…2026-11-10** — de `20261105120000_data_import_phase2_targets` até `20261110130000_import_file_formats` — têm prefixo de data **posterior ao dia em que foram criadas** (2026-11-01) e **já estão aplicadas** em `agendai` e `agendai_db`. São as 11 que importam para a regra abaixo: enquanto existirem, nenhuma migration nova pode usar a data real de hoje.
+> Os números e estados do banco acima são um retrato histórico de 2026-11-01. Este checkout contém **128** pastas de migration, com maior prefixo **`20261112120000`**. O estado atual dos bancos não foi consultado nesta integração; não use os totais históricos como confirmação de que as migrations deste checkout estão aplicadas.
+
+No retrato de **2026-11-01**, as 11 migrations da série `2026-11-05`…`2026-11-10` — de `20261105120000_data_import_phase2_targets` até `20261110130000_import_file_formats` — tinham prefixos posteriores ao dia em que as pastas foram criadas e constavam como aplicadas em `agendai` e `agendai_db`. Esse status é histórico e não foi revalidado para este checkout.
 
 O escopo de renomeação, porém, é maior: **37 migrations** (as 11 da série + 26 mais antigas com o mesmo defeito) têm prefixo posterior ao dia em que foram criadas. Ver item de dívida técnica abaixo.
 
-O banco `agendai` (dev) tem **1 linha a mais** que a pasta (126 vs 125): `20261027000000_post_media_gallery_default`, aplicada sem pasta correspondente. É a linha excedente conhecida e **não** afeta o `migrate status` ("up to date") nem o `migrate diff` (vazio).
+No retrato de **2026-11-01**, o banco `agendai` (dev) tinha **1 linha a mais** que a pasta (126 vs 125): `20261027000000_post_media_gallery_default`, aplicada sem pasta correspondente naquele checkout. O registro e o status atual do banco não foram revalidados para este checkout.
 
 O Prisma ordena migrations pelo **nome da pasta** (timestamp). Uma migration nova com prefixo **≤ o maior prefixo já aplicado** seria aplicada **fora de ordem** em relação às que já estão no banco: o `migrate deploy` aplica a pendente antes das anteriores e sinaliza "migration applied out of order"; no `migrate dev` isso é erro P3009.
 
-**Regra (revista em 2026-11-01, sem contradição):**
+**Regra atual (revista em 2026-12-09):**
 
-1. **O prefixo de toda migration nova é estritamente maior que o maior prefixo que já existe na pasta `prisma/migrations/`.** Hoje esse teto é **`20261110130000`** — é ele que garante a ordem de aplicação. Este é o único critério mandatório.
-2. O prefixo **não pode ser uma data real** enquanto a série datada em `2026-11-05`…`2026-11-10` não for renomeada: a data real de hoje (2026-11-01) é **menor** que os prefixos já aplicados, e uma migration com essa data entraria fora de ordem. Portanto, enquanto a série existir, o prefixo novo continua na série (2026-11-10+). A regra "prefixo ≤ data real do dia" **vale de novo** quando a série for renomeada.
-3. O prefixo precisa ser **único** e a ordenação precisa ser estável: use `AAAAMMDDHHMMSS` com a hora em UTC, sempre acima do teto do passo 1 (ex.: `20261110130000`).
-4. Renomear as migrations inconsistentes (escopo real: **37**, ver dívida técnica abaixo) ou resolvê-las no banco é **tarefa separada, ainda não autorizada** — até lá, vale o passo 1.
+1. **O prefixo de toda migration nova é estritamente maior que o maior prefixo já existente em `prisma/migrations/`.** Neste checkout, o teto é **`20261112120000`**. Verifique novamente o diretório antes de criar outra migration.
+2. O prefixo precisa ser **único**, no formato `AAAAMMDDHHMMSS`, usando UTC e mantendo a ordenação.
+3. A aplicação/ordem no banco deste checkout não foi verificada. Antes de qualquer deploy, comparar o histórico com o banco-alvo; não inferir que migrations novas já foram aplicadas.
+4. Renomear as migrations inconsistentes (escopo real: **37**, ver dívida técnica abaixo) ou resolvê-las no banco é **tarefa separada, ainda não autorizada**.
 
 Estado verificado em 2026-11-01 (após `20261110130000_import_file_formats`): `prisma migrate status` → "Database schema is up to date!" nos dois bancos; `prisma migrate diff --from-url … --to-schema-datamodel` → **vazio** em `agendai` e `agendai_db`. Detalhes: `docs/agents/SCRIPTS.md` §Observações críticas.
 

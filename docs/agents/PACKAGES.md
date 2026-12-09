@@ -10,14 +10,14 @@
 | Pacote | Versão | Categoria | Finalidade | Evidência de uso |
 |---|---|---|---|---|
 | `@e965/xlsx` | `^0.20.3` | Planilhas | Leitura de `.xls` (BIFF8) — mirror do SheetJS CE 0.20.3 (o `xlsx` do registry está parado em 0.18.5, com CVE) | modules/dataImport/utils/xlsParser.ts |
-| `@fastify/cookie` | `^9.4.0` | HTTP | Cookies | app Fastify |
-| `@fastify/cors` | `^9.0.1` | HTTP | CORS | app.ts |
-| `@fastify/helmet` | `^11.1.1` | HTTP | Headers de segurança | app.ts |
-| `@fastify/multipart` | `^8.3.1` | HTTP | Upload multipart | logo/avatar |
-| `@fastify/rate-limit` | `^9.1.0` | HTTP | Rate limit | app.ts |
-| `@fastify/swagger` | `^8.15.0` | HTTP | OpenAPI | app |
-| `@fastify/swagger-ui` | `^4.1.0` | HTTP | UI Swagger | app |
-| `@fastify/websocket` | `^10.0.1` | Realtime | WebSocket | ws.routes.ts |
+| `@fastify/cookie` | `^11.1.2` | HTTP | Cookies | app Fastify |
+| `@fastify/cors` | `^11.3.0` | HTTP | CORS | app.ts |
+| `@fastify/helmet` | `^13.1.1` | HTTP | Headers de segurança | app.ts |
+| `@fastify/multipart` | `^10.1.2` | HTTP | Upload multipart | logo/avatar |
+| `@fastify/rate-limit` | `^11.2.0` | HTTP | Rate limit | app.ts |
+| `@fastify/swagger` | `^9.9.1` | HTTP | OpenAPI | app |
+| `@fastify/swagger-ui` | `^6.1.1` | HTTP | UI Swagger | app |
+| `@fastify/websocket` | `^11.3.3` | Realtime | WebSocket | ws.routes.ts |
 | `@google-cloud/storage` | `^7.21.0` | Storage | GCS | GcsStorageProvider |
 | `@opentelemetry/api` | `^1.9.0` | Observabilidade | API OTEL | instrumentação |
 | `@opentelemetry/exporter-prometheus` | `^0.56.0` | Observabilidade | Métricas Prometheus | OTEL_ENABLED |
@@ -45,7 +45,7 @@
 | `exceljs` | `^4.4.0` | Planilhas | Leitura/escrita de `.xlsx` | modules/dataImport (parser e modelo em branco), modules/dataExport (geração de planilhas) |
 | `pdfkit` | `^0.20.2` | PDF | Geração de relatório em PDF | modules/dataExport |
 | `archiver` | `^7.0.1` | Zip | Geração de .zip (exportação CSV) | modules/dataExport |
-| `fastify` | `^4.26.2` | HTTP | Framework HTTP | server/app |
+| `fastify` | `^5.12.5` | HTTP | Framework HTTP | server/app |
 | `fast-xml-parser` | `^5.11.2` | XML | Leitura do `content.xml` do OpenDocument (`.ods`) | modules/dataImport/utils/odsParser.ts |
 | `google-auth-library` | `^11.0.2` | Auth | OAuth Google | Google login |
 | `ioredis` | `^6.0.0` | Cache | Cliente Redis | REDIS_URL / BullMQ |
@@ -97,5 +97,4 @@
 > O `exceljs` só é usado pelo assistente de importação de planilhas
 > (`src/modules/dataImport/`): leitura do `.xlsx` enviado pelo dono e geração do
 > modelo em branco. O `.csv` é lido pelo parser próprio do módulo.
-
 

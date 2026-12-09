@@ -1,6 +1,9 @@
 {
   "name": "agendai-backend",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "dist/shared/infra/http/server.js",
   "scripts": {
     "dev": "tsx watch --env-file=.env src/shared/infra/http/server.ts",

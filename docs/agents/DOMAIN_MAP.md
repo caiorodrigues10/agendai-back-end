@@ -15,6 +15,7 @@ Persistência: Prisma 6.4 + PostgreSQL (`@prisma/adapter-pg`). RLS via `setRlsCo
 | Serviços / categorias | `/services`, `/service-categories` | `Service`, `ServiceCategory` |
 | Fila | `/queue` | `QueueItem` |
 | Agenda | `/appointments` | `Appointment` (campo `source`: `APP`, `PUBLIC` ou `WHATSAPP_OWNER_BOT`) |
+| Relatório de agenda e clima | `GET /barbershop/appointment-report` (`days`: 7, 30 ou 90; OWNER/MASTER_ADMIN) | `Appointment` + `DailyWeatherLog`; agrupado por dia no fuso do salão |
 | Clientes / CRM | `/clients`, `/crm` | `SalonClient` + agregações CRM |
 | Casos do cliente (advocacia) | `/clients/:id/cases` | `ClientCase` (apelido, área de atuação, nº do processo, situação, prioridade, tribunal, valores, responsável) — restrito à equipe |
 | Gestão de processos (escritório) | `/cases` (pipeline, relatórios por área), `/cases/deadlines`, `/cases/holidays`, `/cases/:caseId/{overview,tasks,deadlines,events,documents}` | `ClientCase` + `CaseTask`, `CaseDeadline`, `CaseEvent`, `CaseDocument`, `OfficeHoliday` — interno do escritório, exige feature `caseManagement` do segmento |

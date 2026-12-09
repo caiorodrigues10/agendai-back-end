@@ -1,5 +1,12 @@
 # Runbook de migrations — staging e produção
 
+> **Aviso de escopo (2026-12-09):** os estados de bancos e contagens abaixo foram
+> verificados em 2026-11-01 e são históricos. Este checkout tem 128 pastas de
+> migration (maior prefixo `20261112120000`), incluindo 26 arquivos SQL adicionados
+> em relação à base canônica `e6c03f1`. Nenhum banco foi consultado ou alterado
+> durante esta integração; não use este runbook como confirmação do estado atual
+> de staging/produção.
+
 ## Estado conhecido
 
 O banco de produção já está baselined: as migrations versionadas atuais possuem

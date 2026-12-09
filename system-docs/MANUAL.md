@@ -7,8 +7,8 @@ Este manual documenta a arquitetura, a estrutura de pastas, os padrões e o flux
 
 ## Visão Geral
 
-- Plataforma: Node.js 22, TypeScript, Fastify 4.
-- Persistência: PostgreSQL via Prisma (driver adapter `@prisma/adapter-pg`).
+- Plataforma: Node.js 24, TypeScript, Fastify 5.
+- Persistência: PostgreSQL via Prisma 6.4 (driver adapter `@prisma/adapter-pg`).
 - Execução: Docker Compose (PostgreSQL + API) com hot‑reload via `tsx watch`.
 - Padrões: Arquitetura por módulos de domínio, com camadas claras:
   - Rotas (Fastify) → Controllers → UseCases → Repositórios → Prisma → Banco.

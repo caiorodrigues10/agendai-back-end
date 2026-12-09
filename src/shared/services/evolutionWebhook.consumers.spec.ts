@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 /**
  * Item 8 da rodada de correções: `parseEvolutionWebhook` tem mais de um
@@ -95,10 +95,11 @@ function listaConsumidores(): string[] {
       if (!caminho.endsWith(".ts") || caminho.endsWith(".spec.ts")) continue;
       const conteudo = readFileSync(caminho, "utf8");
       if (!/parseEvolutionWebhook/.test(conteudo)) continue;
+      const caminhoRelativo = relative(raiz, caminho).split(sep).join("/");
       // o serviço que define a função e a fachada que só reexporta não contam
-      if (caminho.endsWith("shared/services/evolutionWebhook.ts")) continue;
-      if (caminho.endsWith("whatsappOwnerBot/ownerBotWebhook.ts")) continue;
-      encontrados.push(caminho.replace(`${raiz}/`, ""));
+      if (caminhoRelativo === "shared/services/evolutionWebhook.ts") continue;
+      if (caminhoRelativo === "modules/whatsappOwnerBot/ownerBotWebhook.ts") continue;
+      encontrados.push(caminhoRelativo);
     }
   };
   andar(raiz);

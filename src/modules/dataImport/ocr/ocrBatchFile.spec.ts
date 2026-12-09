@@ -49,7 +49,7 @@ describe("arquivos do lote de OCR", () => {
     await apagarArquivosLote(filePath);
   });
 
-  it("grava o CSV e o .ocr.json só para o dono do processo (0600)", async () => {
+  it.skipIf(process.platform === "win32")("grava o CSV e o .ocr.json só para o dono do processo (0600)", async () => {
     const statCsv = await stat(filePath);
     const statSidecar = await stat(caminhoSidecarOcr(filePath));
     // 0o600 = leitura/escrita só do dono.
