@@ -14,7 +14,8 @@
  *   npm run prisma:seed:qa-fixture -- --purge            # DRY-RUN do que seria apagado
  *   npm run prisma:seed:qa-fixture -- --purge --confirm  # apaga o fixture [QA]
  *
- * Senhas: variáveis de ambiente do processo (SEED_QA_*), com default só local.
+ * Senhas: SEED_QA_OWNER_PASSWORD e SEED_QA_EMPLOYEE_PASSWORD são obrigatórias
+ * para o seed, sem valor padrão. --list e --purge não precisam de senha.
  */
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -51,7 +52,7 @@ export function parseQaFixtureArgs(argv: string[]): QaFixtureArgs {
 
 function password(envName: string): string {
 	const value = process.env[envName];
-	if (!value) {
+	if (!value?.trim()) {
 		throw new Error(
 			`${envName} não definida. A senha do fixture [QA] vem só de variável de ambiente — não há valor fixo no código`,
 		);

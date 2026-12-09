@@ -8,3 +8,4 @@ Siga **AGENTS.md** na raiz de `agendai-back-end/`.
 - Não sugerir `npm run lint` (script inexistente).
 - Inventários: `docs/agents/PACKAGES.md`, `SCRIPTS.md`, `BUSINESS_RULES.md`.
 - Transações para estoque/fiado/comissões/pagamentos.
+- Para revisões de schema, migrations e consultas Postgres, use `.github/skills/postgresql-code-review/`; respeite os cuidados de banco em `AGENTS.md`.

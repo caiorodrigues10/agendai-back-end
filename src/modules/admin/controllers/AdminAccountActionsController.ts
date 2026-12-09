@@ -3,6 +3,9 @@ import { sign, Secret } from "jsonwebtoken";
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import auth from "@/config/auth";
 import { AppError } from "@/shared/errors/AppError";
+import { TRIAL_DAYS } from '@/shared/constants/subscription';
+import { effectiveTrialEnd } from '@/shared/utils/subscriptionAccess';
+import { invalidateSubscriptionCache } from '@/shared/infra/http/middlewares/subscriptionAccessCache';
 import {
   adminAccountIdParamsSchema,
   adminAccountReasonSchema,
@@ -34,9 +37,10 @@ export class AdminAccountActionsController {
     reason: string,
     before: ImpressionSnap | null,
     after: ImpressionSnap | null,
+    client: Pick<AppTx, 'auditLog'> = prisma,
   ) {
     if (!request.user) return;
-    await prisma.auditLog.create({
+    await client.auditLog.create({
       data: {
         userId: request.user.id,
         action,
@@ -49,8 +53,8 @@ export class AdminAccountActionsController {
     });
   }
 
-  private async notify(title: string, message: string, shopId: string, action: string) {
-    await prisma.adminNotification.create({
+  private async notify(title: string, message: string, shopId: string, action: string, client: Pick<AppTx, 'adminNotification'> = prisma) {
+    await client.adminNotification.create({
       data: {
         type: "ACCOUNT_ACTION",
         title: title.slice(0, 200),
@@ -133,24 +137,32 @@ export class AdminAccountActionsController {
     const { reason, days } = adminAccountExtendTrialSchema.parse(request.body);
     const shop = await this.loadShop(id);
 
-    const subscription = await prisma.subscription.findUnique({ where: { barbershopId: id } });
-    if (!subscription) throw new AppError("Salão sem assinatura registrada", 409);
-    if (subscription.status !== "TRIALING") {
-      throw new AppError("Só é possível estender assinaturas em trial", 409);
-    }
-
-    const base = subscription.endDate && subscription.endDate > new Date() ? subscription.endDate : new Date();
-    const newEnd = new Date(base.getTime() + days * DAY_MS);
-    await prisma.subscription.update({ where: { id: subscription.id }, data: { endDate: newEnd } });
-    await this.audit(
-      request,
-      "ACCOUNT_EXTEND_TRIAL",
-      id,
-      reason,
-      { endDate: subscription.endDate?.toISOString() ?? null },
-      { endDate: newEnd.toISOString() },
-    );
-    await this.notify(`Trial estendido — ${shop.name}`, `${reason} (+${days} dias)`, id, "extend-trial");
+    const newEnd = await prisma.$transaction(async (tx) => {
+      const subscription = await tx.subscription.findUnique({ where: { barbershopId: id } });
+      if (!subscription) throw new AppError("Salão sem assinatura registrada", 409);
+      if (subscription.status !== "TRIALING") {
+        throw new AppError("Só é possível estender assinaturas em trial", 409);
+      }
+      const now = new Date();
+      const calendarEnd = new Date(shop.createdAt);
+      calendarEnd.setDate(calendarEnd.getDate() + TRIAL_DAYS);
+      const trialEnd = effectiveTrialEnd(subscription, calendarEnd);
+      const base = trialEnd > now ? trialEnd : now;
+      const endDate = new Date(base.getTime() + days * DAY_MS);
+      await tx.subscription.update({ where: { id: subscription.id }, data: { endDate } });
+      await this.audit(
+        request,
+        "ACCOUNT_EXTEND_TRIAL",
+        id,
+        reason,
+        { endDate: subscription.endDate?.toISOString() ?? null },
+        { endDate: endDate.toISOString() },
+        tx,
+      );
+      await this.notify(`Trial estendido — ${shop.name}`, `${reason} (+${days} dias)`, id, "extend-trial", tx);
+      return endDate;
+    }, { isolationLevel: 'Serializable' });
+    await invalidateSubscriptionCache(id);
     return reply.status(200).send({ success: true, data: { id, endDate: newEnd.toISOString() } });
   }
 

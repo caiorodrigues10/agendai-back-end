@@ -8,12 +8,14 @@ import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
 import { AdminFinancialController } from "@/modules/admin/controllers/AdminFinancialController";
 import { AdminBillingController } from "@/modules/admin/controllers/AdminBillingController";
 import { AdminBillingInsightsController } from "@/modules/admin/controllers/AdminBillingInsightsController";
+import { AdminEngagementBillingController, engagementBillingQuerySchema } from "@/modules/admin/controllers/AdminEngagementBillingController";
 import { billingStatementQuerySchema } from "@/modules/admin/schemas/adminBillingSchemas";
 import { validateSchema } from "../middlewares/validateSchema";
 
 const financial = new AdminFinancialController();
 const billing = new AdminBillingController();
 const billingInsights = new AdminBillingInsightsController();
+const engagementBilling = new AdminEngagementBillingController();
 
 export async function adminFinancialRoutes(app: FastifyInstance) {
   const preHandler = [authenticate, authorize(["MASTER_ADMIN"]), verifyInternalAdmin, setRlsContext];
@@ -47,6 +49,12 @@ export async function adminFinancialRoutes(app: FastifyInstance) {
     "/admin/billing/summary",
     { preHandler: financeRead },
     billing.summary.bind(billing)
+  );
+
+  app.get(
+    "/admin/engagement/billing",
+    { preHandler: [...financeRead, validateSchema(engagementBillingQuerySchema, "query")] },
+    engagementBilling.summary.bind(engagementBilling)
   );
 
   app.get(

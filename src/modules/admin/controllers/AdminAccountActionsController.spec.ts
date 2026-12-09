@@ -3,6 +3,7 @@ import { verify } from "jsonwebtoken";
 import auth from "@/config/auth";
 import { AppError } from "@/shared/errors/AppError";
 import { AdminAccountActionsController } from "./AdminAccountActionsController";
+import { invalidateSubscriptionCache } from '@/shared/infra/http/middlewares/subscriptionAccessCache';
 
 const prismaMock = vi.hoisted(() => ({
   barbershop: { findUnique: vi.fn(), update: vi.fn() },
@@ -19,6 +20,7 @@ vi.mock("@/libs/prismaClient", () => ({
   prisma: prismaMock,
   Prisma: { TransactionClient: class {} },
 }));
+vi.mock('@/shared/infra/http/middlewares/subscriptionAccessCache', () => ({ invalidateSubscriptionCache: vi.fn().mockResolvedValue(undefined) }));
 
 const SHOP_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -32,6 +34,7 @@ function makeShop(overrides: Record<string, unknown> = {}) {
     active: true,
     approvalStatus: "PENDING",
     rejectionReason: null,
+    createdAt: new Date('2026-01-01T12:00:00Z'),
     ...overrides,
   };
 }
@@ -169,6 +172,44 @@ describe("AdminAccountActionsController", () => {
       ),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it('extendTrial: adds to the existing future expiry, audits and invalidates access cache', async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.subscription.findUnique.mockResolvedValue({ id: 'trial-1', status: 'TRIALING', endDate: new Date('2099-01-01T12:00:00Z') });
+    await controller.extendTrial(makeRequest({ days: 90 }) as never, makeReply());
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({ where: { id: 'trial-1' }, data: { endDate: new Date('2099-04-01T12:00:00Z') } });
+    expect(prismaMock.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: 'ACCOUNT_EXTEND_TRIAL' }) }));
+    expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
+    expect(invalidateSubscriptionCache).toHaveBeenCalledWith(SHOP_ID);
+  });
+
+  it('extendTrial: preserves the calendar days when no explicit trial expiry exists', async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop({ createdAt: new Date('2099-01-01T12:00:00Z') }));
+    prismaMock.subscription.findUnique.mockResolvedValue({ id: 'trial-1', status: 'TRIALING', endDate: null });
+    await controller.extendTrial(makeRequest({ days: 7 }) as never, makeReply());
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({ where: { id: 'trial-1' }, data: { endDate: new Date('2099-02-07T12:00:00Z') } });
+  });
+
+  it('extendTrial: does not report success or invalidate cache when the transaction audit fails', async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.subscription.findUnique.mockResolvedValue({ id: 'trial-1', status: 'TRIALING', endDate: new Date('2099-01-01T12:00:00Z') });
+    prismaMock.auditLog.create.mockRejectedValueOnce(new Error('Audit unavailable'));
+    const send = vi.fn();
+    const reply = { status: vi.fn().mockReturnThis(), send };
+    await expect(controller.extendTrial(makeRequest({ days: 7 }) as never, reply as never)).rejects.toThrow('Audit unavailable');
+    expect(invalidateSubscriptionCache).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('extendTrial: an expired trial receives the full requested days starting now', async () => {
+    prismaMock.barbershop.findUnique.mockResolvedValue(makeShop());
+    prismaMock.subscription.findUnique.mockResolvedValue({ id: 'trial-1', status: 'TRIALING', endDate: new Date('2000-01-01T12:00:00Z') });
+    const before = Date.now();
+    await controller.extendTrial(makeRequest({ days: 7 }) as never, makeReply());
+    const endDate = prismaMock.subscription.update.mock.calls[0][0].data.endDate as Date;
+    expect(endDate.getTime()).toBeGreaterThanOrEqual(before + 7 * 86400000);
+    expect(endDate.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
   });
 
   it("changePlan: 400 para plano inativo ou inexistente", async () => {

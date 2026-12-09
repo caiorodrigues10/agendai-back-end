@@ -1,7 +1,18 @@
 node_modules
 dist
 .git
+# Segredos locais e cópias de produção não entram nem no estágio de build.
 .env
-.env.local
+.env.*
+!.env.example
+!.env.test
+!.env.pentest.example
+gcs-key.json
+*.pem
+*.key
+*.dump
+agendai-render-*
+graphify-out
+**/graphify-out
 *.log
 src/**/graphify-out

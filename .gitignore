@@ -5,9 +5,10 @@ dist
 !.env.example
 !.env.test
 !.env.pentest.example
-# Credenciais GCS reais nunca devem entrar no Git. O arquivo atualmente
-# rastreado precisa ser removido do índice em uma frente coordenada.
+# Credenciais GCS e chaves privadas locais nunca devem entrar no Git.
 gcs-key.json
+*.pem
+*.key
 evolution-qrcode.png
 docker-compose.evolution.yml
 graphify-out/

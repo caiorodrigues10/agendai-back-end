@@ -207,7 +207,8 @@ export async function sendWhatsAppMedia(
   phone: string,
   imageBase64: string,
   caption: string,
-  options: string | SendWhatsAppOptions | undefined = undefined
+  options: string | SendWhatsAppOptions | undefined = undefined,
+  mimeType = "image/png",
 ): Promise<boolean> {
   const opts: SendWhatsAppOptions =
     typeof options === "string" || options === null || options === undefined
@@ -254,7 +255,7 @@ export async function sendWhatsAppMedia(
       body: JSON.stringify({
         number: finalPhone,
         mediatype: "image",
-        mimetype: "image/png",
+        mimetype: mimeType,
         media: imageBase64,
         caption,
       }),

@@ -75,7 +75,7 @@ paralelismo de arquivos — Testcontainers só sob `USE_TESTCONTAINERS=1` explí
 `reporters: ['dot']`, `clearMocks`/`restoreMocks`, coverage desligado por padrão;
 scripts de teste usam `NODE_OPTIONS=--max-old-space-size=2048`.
 
-Scripts que **alteram banco:** `prisma:migrate*`, `db:push`, `prisma:seed`, `prisma:seed:demo`, `prisma:seed:tenant`, `start:prod`, `security:audit-logs`. Ver [SCRIPTS.md](docs/agents/SCRIPTS.md).
+Scripts que **alteram banco:** `prisma:migrate*`, `db:push`, `prisma:seed`, `prisma:seed:demo`, `prisma:seed:tenant`, `start:prod`, `security:audit-logs` e `admin:bootstrap` (somente com `--apply`; sem flag é dry-run). Ver [SCRIPTS.md](docs/agents/SCRIPTS.md).
 
 `test:coverage` **não** configura provider de coverage no `vitest.config.mts` — não afirmar geração de relatório de cobertura.
 

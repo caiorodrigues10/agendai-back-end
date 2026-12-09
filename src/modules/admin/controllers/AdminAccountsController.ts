@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
+import { accountAccessSummary } from '../utils/accountAccessSummary';
 import {
   adminAccountsQuerySchema,
   adminAccountIdParamsSchema,
@@ -337,6 +338,7 @@ export class AdminAccountsController {
           byRole: membersByRole,
         },
         subscription,
+        access: accountAccessSummary(shop, subscription),
         invite: ownerInvite ?? null,
         billing: {
           invoicesTotal,

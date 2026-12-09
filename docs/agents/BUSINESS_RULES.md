@@ -4,6 +4,12 @@ Invariantes confirmadas no código/testes. Divergências com regra de produto ap
 
 ## Trial e assinatura
 
+- Extensão administrativa: `POST /admin/accounts/:id/extend-trial` aceita 1–90 dias
+  e motivo obrigatório para assinaturas `TRIALING`. Soma ao maior prazo entre o
+  calendário gratuito, o `endDate` vigente e o momento atual. Atualização, auditoria
+  e notificação são transacionais; o cache de acesso é invalidado após o commit.
+  O acesso e o resumo do admin respeitam o prazo estendido, sem converter em plano pago.
+
 - `TRIAL_DAYS = 30` em `shared/constants/subscription.ts`.
 - Trial calendário **≠** inadimplência: não bloquear CPF só porque o trial acabou.
 - Status bloqueados nas APIs operacionais: trial expirado sem assinatura válida, ou `PAST_DUE` / `CANCELED` / `UNPAID` → tipicamente **402** `SUBSCRIPTION_REQUIRED`.

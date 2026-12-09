@@ -2,11 +2,13 @@ import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import { sign } from "jsonwebtoken";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import auth from "@/config/auth";
+const gallery = vi.hoisted(() => vi.fn());
 
 const mock = vi.hoisted(() => ({ getPost: vi.fn(), comments: vi.fn(), stories: vi.fn(), tagged: vi.fn(), actor: vi.fn(), createComment: vi.fn(), moderate: vi.fn() }));
 vi.mock("@/libs/prismaClient", () => ({ prisma: {} }));
 vi.mock("./socialRepository", () => ({
   SocialRepository: class {
+    gallery = gallery;
     getPost = mock.getPost; comments = mock.comments; stories = mock.stories; tagged = mock.tagged;
     validateActor = mock.actor; createComment = mock.createComment; moderateTag = mock.moderate;
   },
@@ -42,6 +44,14 @@ beforeAll(async () => {
 afterAll(async () => { await app.close(); });
 
 describe("public salon social HTTP contracts", () => {
+  it("serves gallery photos without login and validates the salon identifier", async () => {
+    gallery.mockResolvedValue([{ id: postId, url: "/foto.jpg", mimeType: "image/jpeg", createdAt: "2026-01-01" }]);
+    const response = await app.inject({ method: "GET", url: `/api/salons/${salonId}/gallery` });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data[0].url).toBe("/foto.jpg");
+    expect(gallery).toHaveBeenCalledWith(salonId);
+    expect((await app.inject({ method: "GET", url: "/api/salons/invalid/gallery" })).statusCode).toBe(400);
+  });
   it("serves a public permalink without authentication", async () => {
     const response = await app.inject({ method: "GET", url: `/api/salons/${salonId}/posts/${postId}` });
     expect(response.statusCode).toBe(200);
