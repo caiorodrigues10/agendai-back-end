@@ -14,6 +14,12 @@
  *     COMPONENT) com `soma(linhas) == total`.
  *  4. **Promoção no combo** — escopo `SERVICES` **não** alcança o combo;
  *     escopo `COMBOS` (com o id do combo como alvo) **aplica**.
+ *  5. **Edição sincroniza os itens** — o PATCH aceita `items` (troca os
+ *     serviços e reprecifica no servidor, com a soma fechando no `comboPrice`);
+ *     PATCH **sem** `items` não toca nos itens.
+ *  6. **Percentual → preço do servidor** — com `discountPercent` preenchido,
+ *     o `comboPrice` gravado é Σ tabela − % (o valor do corpo é ignorado);
+ *     no modo fixo continua vindo do corpo.
  *
  * Requer Postgres local (docker-compose, porta 5442) — ver `npm run test:integration`.
  */
@@ -445,5 +451,167 @@ describe("combos — preço do servidor, snapshot e promoções (Postgres real)"
     expect(combo.savings).toBe(60);
     expect(combo.durationMinutes).toBe(65);
     expect(combo.services).toHaveLength(3);
+  }, 60_000);
+
+  it("PATCH sem `items` atualiza campos e mantém os itens intactos", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/barbershops/${shopId}/combos/${comboId}`,
+      headers: authHeader(),
+      // Só campos escalares: nenhum item pode ser tocado.
+      payload: { name: "Combo QA renomeado", durationMinutes: 65 },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+
+    const body = JSON.parse(res.body) as {
+      data: {
+        name: string;
+        durationMinutes: number | null;
+        items: Array<{ serviceId: string; discountedPrice: number }>;
+      };
+    };
+    expect(body.data.name).toBe("Combo QA renomeado");
+    expect(body.data.durationMinutes).toBe(65);
+    expect(body.data.items).toHaveLength(3);
+    expect(body.data.items.map((item) => item.serviceId).sort()).toEqual(
+      [serviceA, serviceB, serviceC].sort()
+    );
+  }, 60_000);
+
+  it("edita trocando serviços e o modo de preço: itens, rateio e soma fecham", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/barbershops/${shopId}/combos/${comboId}`,
+      headers: authHeader(),
+      // Modo "Desconto %": 25% sobre 100 + 60 = 160 → R$ 120 (o front envia
+      // `comboPrice` já calculado; o servidor é quem decide o rateio).
+      payload: {
+        name: "Combo QA editado",
+        comboPrice: 120,
+        discountPercent: 25,
+        items: [
+          { serviceId: serviceA, sortOrder: 0 },
+          { serviceId: serviceB, sortOrder: 1 },
+        ],
+      },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+
+    const body = JSON.parse(res.body) as {
+      data: {
+        name: string;
+        comboPrice: number;
+        discountPercent: number | null;
+        durationMinutes: number | null;
+        items: Array<{
+          serviceId: string;
+          originalPrice: number;
+          discountedPrice: number;
+        }>;
+      };
+    };
+    expect(body.data.name).toBe("Combo QA editado");
+    expect(body.data.comboPrice).toBe(120);
+    expect(body.data.discountPercent).toBe(25);
+    // Itens novos sem `durationMinutes` → volta a ser derivada dos serviços.
+    expect(body.data.durationMinutes).toBeNull();
+
+    // Itens = serviços marcados (o serviço C saiu; nenhum preço vem do cliente).
+    expect(body.data.items).toHaveLength(2);
+    const byService = new Map(body.data.items.map((item) => [item.serviceId, item]));
+    expect(byService.has(serviceC)).toBe(false);
+    expect(byService.get(serviceA)?.originalPrice).toBe(100);
+    expect(byService.get(serviceB)?.originalPrice).toBe(60);
+    // Rateio novo sobre 120: 120 * 100/160 = 75 | 120 * 60/160 = 45.
+    expect(byService.get(serviceA)?.discountedPrice).toBe(75);
+    expect(byService.get(serviceB)?.discountedPrice).toBe(45);
+    expect(body.data.items.reduce((acc, item) => acc + item.discountedPrice, 0)).toBe(120);
+
+    // O banco bate com a resposta (Σ parcelas == comboPrice).
+    const rows = await prisma.comboItem.findMany({
+      where: { comboId },
+      select: { serviceId: true, discountedPrice: true },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows.reduce((acc, row) => acc + row.discountedPrice, 0)).toBe(120);
+  }, 60_000);
+
+  it("rejeita itens repetidos no PATCH sem gravar nada", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/barbershops/${shopId}/combos/${comboId}`,
+      headers: authHeader(),
+      payload: {
+        items: [
+          { serviceId: serviceA, sortOrder: 0 },
+          { serviceId: serviceA, sortOrder: 1 },
+        ],
+      },
+    });
+    expect(res.statusCode, res.body).toBe(400);
+
+    // A transação não gravou: os itens continuam os da edição anterior.
+    const rows = await prisma.comboItem.findMany({
+      where: { comboId },
+      select: { serviceId: true },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.serviceId).sort()).toEqual([serviceA, serviceB].sort());
+  }, 60_000);
+
+  it("modo percentual no CREATE: o comboPrice gravado é o do servidor, não o do corpo", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/barbershops/${shopId}/combos`,
+      headers: authHeader(),
+      // O corpo manda 999: o servidor grava 160 − 10% = 144 e rateia 144.
+      payload: {
+        barbershopId: shopId,
+        name: "Combo QA percent",
+        comboPrice: 999,
+        discountPercent: 10,
+        items: [
+          { serviceId: serviceA, sortOrder: 0 },
+          { serviceId: serviceB, sortOrder: 1 },
+        ],
+      },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+
+    const body = JSON.parse(res.body) as {
+      data: { comboPrice: number; items: Array<{ discountedPrice: number }> };
+    };
+    expect(body.data.comboPrice).toBe(144);
+    expect(body.data.items.reduce((acc, item) => acc + item.discountedPrice, 0)).toBe(144);
+  }, 60_000);
+
+  it("modo percentual no PATCH: ignora o comboPrice do corpo e recalcula do servidor", async () => {
+    // Estado anterior: itens A+B (tabela 100 + 60 = 160) e percentual 25.
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/barbershops/${shopId}/combos/${comboId}`,
+      headers: authHeader(),
+      payload: { comboPrice: 999, discountPercent: 20 },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+
+    const body = JSON.parse(res.body) as {
+      data: {
+        comboPrice: number;
+        discountPercent: number | null;
+        items: Array<{ discountedPrice: number }>;
+      };
+    };
+    // 160 − 20% = 128 (o 999 do corpo é ignorado) e o rateio fecha nele.
+    expect(body.data.comboPrice).toBe(128);
+    expect(body.data.discountPercent).toBe(20);
+    expect(body.data.items.reduce((acc, item) => acc + item.discountedPrice, 0)).toBe(128);
+
+    // O banco bate com a resposta (coluna e parcelas no preço do servidor).
+    const row = await prisma.serviceCombo.findUnique({
+      where: { id: comboId },
+      select: { comboPrice: true },
+    });
+    expect(row?.comboPrice).toBe(128);
   }, 60_000);
 });

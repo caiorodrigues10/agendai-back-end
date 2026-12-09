@@ -118,7 +118,7 @@ export class CatalogUseCases {
     const existing = await this.repo.findComboById(id);
     if (!existing) throw new AppError("Combo não encontrado", 404);
     if (existing.barbershopId !== barbershopId) throw new AppError("Acesso negado", 403);
-    const combo = await this.repo.updateCombo(id, data);
+    const combo = await this.repo.updateCombo(id, data, barbershopId);
     await createAuditLog({
       userId: userId ?? "system",
       action: "combo.updated",

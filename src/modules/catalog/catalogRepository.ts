@@ -259,6 +259,10 @@ export class CatalogRepository {
    *
    * `originalPrice` é o preço de tabela do serviço; `discountedPrice` é a
    * parcela do preço do combo, rateada proporcionalmente ao preço de tabela.
+   *
+   * Devolve também `comboCents` — o **preço efetivo** do combo: no modo
+   * percentual é Σ tabela − % (`effectiveComboCents`), que é o valor a gravar
+   * em `comboPrice`; no modo fixo é o `comboPrice` recebido.
    */
   private async computeComboItems(
     barbershopId: string,
@@ -282,7 +286,7 @@ export class CatalogRepository {
     const comboCents = this.effectiveComboCents(combo, totalCents);
 
     let distributed = 0;
-    return items.map((item, index) => {
+    const computedItems = items.map((item, index) => {
       const original = priceById.get(item.serviceId) ?? 0;
       const originalCents = Math.round(original * 100);
       const share =
@@ -302,6 +306,7 @@ export class CatalogRepository {
         discountedPrice: finalShare / 100,
       };
     });
+    return { items: computedItems, comboCents };
   }
 
   /**
@@ -309,17 +314,19 @@ export class CatalogRepository {
    *
    * Roda dentro da transação do chamador: o rateio muda quando entra/sai um
    * serviço (a parcela de cada item é proporcional ao preço de tabela).
+   * Devolve o preço efetivo em centavos (`null` quando não há itens) — no
+   * modo percentual é ele que deve ser gravado em `comboPrice`.
    */
   private async repriceComboItems(
     tx: any,
     combo: { id: string; barbershopId: string; comboPrice: number; discountPercent: number | null }
-  ): Promise<void> {
+  ): Promise<number | null> {
     const items = await tx.comboItem.findMany({
       where: { comboId: combo.id },
       orderBy: { sortOrder: "asc" },
       select: { id: true, serviceId: true, variationId: true, sortOrder: true },
     });
-    if (items.length === 0) return;
+    if (items.length === 0) return null;
 
     const computed = await this.computeComboItems(
       combo.barbershopId,
@@ -333,27 +340,34 @@ export class CatalogRepository {
     );
 
     for (const [index, item] of items.entries()) {
-      const price = computed[index];
+      const price = computed.items[index];
       if (!price) continue;
       await tx.comboItem.update({
         where: { id: item.id },
         data: { originalPrice: price.originalPrice, discountedPrice: price.discountedPrice },
       });
     }
+    return computed.comboCents;
   }
 
   async createCombo(data: CreateCombo) {
-    const items = await this.computeComboItems(
+    const computed = await this.computeComboItems(
       data.barbershopId,
       data.items,
       { comboPrice: data.comboPrice, discountPercent: data.discountPercent ?? null }
     );
+    // Modo percentual: `comboPrice` é do SERVIDOR (Σ tabela − %) — o valor do
+    // corpo do navegador é ignorado. No modo fixo, vale o preço enviado.
+    const comboPrice =
+      data.discountPercent !== null && data.discountPercent !== undefined
+        ? computed.comboCents / 100
+        : data.comboPrice;
     return prisma.serviceCombo.create({
       data: {
         barbershopId: data.barbershopId,
         name: data.name,
         description: data.description ?? null,
-        comboPrice: data.comboPrice,
+        comboPrice,
         discountPercent: data.discountPercent ?? null,
         validFrom: data.validFrom ? new Date(data.validFrom) : null,
         validUntil: data.validUntil ? new Date(data.validUntil) : null,
@@ -361,37 +375,134 @@ export class CatalogRepository {
         eligibleProfessionalIds: data.eligibleProfessionalIds ?? [],
         isActive: data.isActive,
         sortOrder: data.sortOrder,
-        items: { create: items },
+        items: { create: computed.items },
       },
       select: comboSelect,
     });
   }
 
-  async updateCombo(id: string, data: UpdateCombo) {
+  /**
+   * Atualiza o combo — campos escalares **e** (opcionalmente) os itens.
+   *
+   * - Com `data.items`: os itens atuais são **substituídos** e precificados
+   *   no servidor (`computeComboItems` — preço de tabela + rateio do preço
+   *   efetivo). Serviço de outro salão ou repetido → 400, sem gravar nada.
+   * - Sem `items`, mas com preço/percentual alterado: o rateio dos itens
+   *   existentes é recalculado (`repriceComboItems`) — a soma das parcelas
+   *   fecha com o preço do combo.
+   * - **Modo percentual (`discountPercent` preenchido): `comboPrice` é do
+   *   SERVIDOR** — Σ dos preços de tabela atuais − % (`effectiveComboCents`);
+   *   o valor enviado no corpo do navegador é ignorado. No modo fixo (percent
+   *   nulo), vale o `comboPrice` enviado.
+   * - Itens novos sem `durationMinutes` no payload voltam a ser **derivados**
+   *   dos serviços (a duração antiga seria a do combo anterior).
+   *
+   * Tudo numa transação: itens, preço e duração andam juntos.
+   * `barbershopId` é o tenant da rota (quando informado) — os serviços
+   * enviados precisam pertencer a ele.
+   */
+  async updateCombo(id: string, data: UpdateCombo, barbershopId?: string) {
     const existing = await prisma.serviceCombo.findUnique({ where: { id } });
     if (!existing) throw new AppError("Combo não encontrado", 404);
 
-    return prisma.serviceCombo.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined && { name: data.name }),
-        ...(data.description !== undefined && { description: data.description }),
-        ...(data.comboPrice !== undefined && { comboPrice: data.comboPrice }),
-        ...(data.discountPercent !== undefined && { discountPercent: data.discountPercent }),
-        ...(data.validFrom !== undefined && {
-          validFrom: data.validFrom ? new Date(data.validFrom) : null,
-        }),
-        ...(data.validUntil !== undefined && {
-          validUntil: data.validUntil ? new Date(data.validUntil) : null,
-        }),
-        ...(data.durationMinutes !== undefined && { durationMinutes: data.durationMinutes }),
-        ...(data.eligibleProfessionalIds !== undefined && {
-          eligibleProfessionalIds: data.eligibleProfessionalIds,
-        }),
-        ...(data.isActive !== undefined && { isActive: data.isActive }),
-        ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
-      },
-      select: comboSelect,
+    const items = data.items;
+    const tenantId = barbershopId ?? existing.barbershopId;
+    const discountPercent =
+      data.discountPercent !== undefined ? data.discountPercent : existing.discountPercent;
+    /** Percentual ativo → o preço do combo é calculado pelo servidor. */
+    const serverPriced = discountPercent !== null && discountPercent !== undefined;
+    const priceChanged =
+      (data.comboPrice !== undefined && data.comboPrice !== existing.comboPrice) ||
+      (data.discountPercent !== undefined &&
+        (data.discountPercent ?? null) !== existing.discountPercent);
+    const dropDuration = items !== undefined && data.durationMinutes === undefined;
+    /** Preço considerado no rateio: o do corpo (modo fixo), senão o atual. */
+    const nextComboPrice = data.comboPrice ?? existing.comboPrice;
+
+    return prisma.$transaction(async (tx: any) => {
+      /** Preço do servidor em reais (só no modo percentual). */
+      let serverComboPrice: number | undefined;
+      let computedItems:
+        | Array<{
+            serviceId: string;
+            variationId: string | null;
+            sortOrder: number;
+            originalPrice: number;
+            discountedPrice: number;
+          }>
+        | undefined;
+
+      if (items !== undefined) {
+        const serviceIds = items.map((item) => item.serviceId);
+        if (new Set(serviceIds).size !== serviceIds.length) {
+          throw new AppError("Não repita o mesmo serviço no combo", 400);
+        }
+        // Calcula ANTES de apagar: se um serviço não pertencer ao salão,
+        // a transação nem chega a mexer nos itens.
+        const computed = await this.computeComboItems(
+          tenantId,
+          items,
+          { comboPrice: nextComboPrice, discountPercent },
+          tx
+        );
+        computedItems = computed.items;
+        if (serverPriced) serverComboPrice = computed.comboCents / 100;
+      } else if (priceChanged) {
+        // Reprica os itens existentes; no modo percentual o retorno é o preço
+        // efetivo (Σ tabela − %) — é ele que vai para `comboPrice`.
+        const repriced = await this.repriceComboItems(tx, {
+          id,
+          barbershopId: existing.barbershopId,
+          comboPrice: nextComboPrice,
+          discountPercent,
+        });
+        if (serverPriced && repriced !== null) serverComboPrice = repriced / 100;
+      }
+
+      // Escalares primeiro; os itens são trocados em seguida e o retorno
+      // relê o combo completo (com os itens novos) no fim da transação.
+      await tx.serviceCombo.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined && { name: data.name }),
+          ...(data.description !== undefined && { description: data.description }),
+          ...(data.comboPrice !== undefined && { comboPrice: data.comboPrice }),
+          ...(data.discountPercent !== undefined && { discountPercent: data.discountPercent }),
+          ...(data.validFrom !== undefined && {
+            validFrom: data.validFrom ? new Date(data.validFrom) : null,
+          }),
+          ...(data.validUntil !== undefined && {
+            validUntil: data.validUntil ? new Date(data.validUntil) : null,
+          }),
+          ...(dropDuration && { durationMinutes: null }),
+          ...(data.durationMinutes !== undefined && {
+            durationMinutes: data.durationMinutes,
+          }),
+          ...(data.eligibleProfessionalIds !== undefined && {
+            eligibleProfessionalIds: data.eligibleProfessionalIds,
+          }),
+          ...(data.isActive !== undefined && { isActive: data.isActive }),
+          ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),
+          // Por último: no modo percentual o preço do servidor prevalece
+          // sobre o valor do corpo (spread posterior sobrescreve).
+          ...(serverComboPrice !== undefined && { comboPrice: serverComboPrice }),
+        },
+        select: {
+          id: true,
+          barbershopId: true,
+          comboPrice: true,
+          discountPercent: true,
+        },
+      });
+
+      if (computedItems !== undefined) {
+        await tx.comboItem.deleteMany({ where: { comboId: id } });
+        await tx.comboItem.createMany({
+          data: computedItems.map((item) => ({ ...item, comboId: id })),
+        });
+      }
+
+      return tx.serviceCombo.findUnique({ where: { id }, select: comboSelect });
     });
   }
 
