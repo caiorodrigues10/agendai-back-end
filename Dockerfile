@@ -29,16 +29,15 @@ RUN apk add --no-cache openssl ca-certificates wget font-noto && \
 
 WORKDIR /app
 
-COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/.tesseract-cache ./.tesseract-cache
-COPY --from=builder /app/tsconfig.json ./tsconfig.json
-COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
+COPY --from=builder --chown=nodejs:nodejs /app/package*.json ./
+COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /app/prisma ./prisma
+COPY --from=builder --chown=nodejs:nodejs /app/.tesseract-cache ./.tesseract-cache
+COPY --from=builder --chown=nodejs:nodejs /app/tsconfig.json ./tsconfig.json
+COPY --from=builder --chown=nodejs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN chmod +x docker-entrypoint.sh
-RUN chown -R nodejs:nodejs /app
 USER nodejs
 
 EXPOSE 3333
