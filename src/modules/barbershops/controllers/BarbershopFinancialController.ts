@@ -11,6 +11,13 @@ import { resolveOrgAccessToBarbershop } from "@/shared/utils/organizationAccess"
 import { withShopContext } from "@/shared/utils/withShopContext";
 import { calendarDateKey, getShopTimezone, shopDayRange } from "@/modules/financial/ledger/shopTime";
 import { container } from "tsyringe";
+import { z } from "zod";
+import { GetAppointmentReportUseCase } from "../useCases/getAppointmentReport/GetAppointmentReportUseCase";
+
+const appointmentReportQuery = z.object({
+  barbershopId: z.string().uuid().optional(),
+  days: z.enum(["7", "30", "90"]).default("30"),
+});
 
 type ExpenseAmountAggregate = { _sum: { amount: number | null } };
 type ExpenseCountAggregate = { _sum: { amount: number | null }; _count: { _all: number } };
@@ -53,6 +60,16 @@ function shopDateBounds(
 }
 
 export class BarbershopFinancialController {
+  async appointmentReport(request: FastifyRequest, reply: FastifyReply) {
+    const query = appointmentReportQuery.safeParse(request.query);
+    if (!query.success) throw new AppError("Filtros do relatório inválidos", 400);
+    const barbershopId = await this.resolveBarbershopId(request);
+    const data = await withShopContext(request.user?.barbershopId, barbershopId, () =>
+      new GetAppointmentReportUseCase().execute(barbershopId, Number(query.data.days))
+    );
+    return reply.send({ success: true, data });
+  }
+
   /**
    * Resolve qual salão a request vai ler.
    * `?barbershopId=` de outro salão só é aceito com acesso FULL àquele salão

@@ -84,6 +84,16 @@ describe('subscriptionGrantsAccess', () => {
 		expect(r.cardRequired).toBe(false)
 	})
 
+	it('honra uma extensão administrativa além dos 30 dias e bloqueia quando ela termina', () => {
+		const extended = { status: 'TRIALING', endDate: new Date('2026-12-20T12:00:00Z') }
+		expect(subscriptionGrantsAccess(extended, new Date('2026-10-01T12:00:00Z'), trialEnd).allowed).toBe(true)
+		expect(subscriptionGrantsAccess(extended, new Date('2026-12-21T12:00:00Z'), trialEnd).allowed).toBe(false)
+	})
+
+	it.each(['PAST_DUE', 'UNPAID', 'PENDING'])('não usa endDate como trial estendido para %s', (status) => {
+		expect(subscriptionGrantsAccess({ status, endDate: new Date('2026-12-20T12:00:00Z') }, new Date('2026-10-01T12:00:00Z'), trialEnd).allowed).toBe(false)
+	})
+
 	it('após o trial sem pagamento, cardRequired é false (login não 402; APIs sim)', () => {
 		const after = new Date('2026-09-21T12:00:00Z')
 		const r = subscriptionGrantsAccess(null, after, trialEnd)

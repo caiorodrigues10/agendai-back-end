@@ -2,7 +2,7 @@ import { BRAND_NAME } from '@/config/brand';
 import { renderSvgToPng } from "@/shared/infra/worker/postRenderPool";
 import { FONT_FAMILY } from "./postSvgRenderer";
 import { getPostPalette, type PostPalette } from "./postPalettes";
-import { TEMPLATE_VERSION } from "./postTemplates";
+import { POST_TEMPLATES, TEMPLATE_VERSION } from "./postTemplates";
 
 export type PostSvgInput = {
   shopName: string;
@@ -216,25 +216,210 @@ function badge(ctx: LayoutCtx, cx: number, y: number, label: string): string {
 </g>`;
 }
 
+/** Imagem cheia sem sombra automática; a arte escolhe onde texto e foto convivem. */
+function editorialPhoto(ctx: LayoutCtx, href: string | null | undefined, x: number, y: number, w: number, h: number, id: string): string {
+  if (!isRealPhoto(href)) return '';
+  const box = focalImageBox(ctx, x, y, w, h);
+  return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" /></clipPath><image href="${escapeXml(href)}" x="${box.imgX}" y="${box.imgY}" width="${box.imgW}" height="${box.imgH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})" />`;
+}
+
+function editorialLines(raw: string, maxChars: number): string[] {
+  const words = raw.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    if (line && `${line} ${word}`.length > maxChars) { lines.push(line); line = word; }
+    else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 4);
+}
+
+/** Category artwork: ten editorial compositions, with type and CTA integrated into each canvas. */
+function collectionLayout(ctx: LayoutCtx, category: string, variant: number): string {
+  const image = ctx.input.primaryImageUrl;
+  const palette = getPostPalette(ctx.input.paletteKey);
+  const darkInk = '#171512';
+  const lightInk = '#F9F7F1';
+  const isBeauty = category === 'beleza';
+  const isSalon = category === 'salao';
+  const kickerText = isBeauty ? 'RITUAL DE CUIDADO' : isSalon ? 'SEU MOMENTO' : 'ASSINATURA DO SEU ESTILO';
+  const title = editorialLines(ctx.input.title || 'Conheça nossos serviços', 25);
+  const text = (lines: string[], x: number, y: number, size: number, color: string, anchor = 'start', maxWidth?: number) => {
+    const fittedSize = maxWidth ? Math.min(size, maxWidth / (Math.max(...lines.map(line => line.length), 1) * 0.59)) : size;
+    const fittedLineHeight = Math.round(fittedSize * 1.12);
+    return lines.map((line, i) => `<text x="${x}" y="${y + i * fittedLineHeight}" font-family="${FONT_FAMILY}" font-size="${fittedSize}" font-weight="800" fill="${color}" text-anchor="${anchor}">${escapeXml(line)}</text>`).join('');
+  };
+  const signature = `<text x="76" y="${ctx.height - 34}" font-family="${FONT_FAMILY}" font-size="16" font-weight="600" fill="${palette.muted}" letter-spacing="2">${escapeXml(ctx.input.shopName.toUpperCase())}</text>`;
+  const ctaLine = (x: number, y: number, color: string, anchor = 'start') => `<text x="${x}" y="${y}" font-family="${FONT_FAMILY}" font-size="25" font-weight="700" fill="${color}" text-anchor="${anchor}">${ctx.ctaText}</text><line x1="${anchor === 'end' ? x - 200 : x}" y1="${y + 17}" x2="${anchor === 'end' ? x : x + 200}" y2="${y + 17}" stroke="${palette.accent}" stroke-width="3" />`;
+  const brandTop = `<text x="76" y="76" font-family="${FONT_FAMILY}" font-size="20" font-weight="700" fill="${palette.muted}" letter-spacing="2">${escapeXml(ctx.input.shopName.toUpperCase())}</text>`;
+  let art = '';
+
+  switch (variant) {
+    case 0: { // Full-bleed campaign cover. Photo leads; a quiet gradient protects the headline.
+      const base = isBeauty ? lightInk : '#11100E';
+      const fg = isBeauty ? darkInk : lightInk;
+      const headlineY = ctx.height - 400 - Math.max(0, title.length - 1) * 76;
+      art = `<rect width="1080" height="${ctx.height}" fill="${base}" />${editorialPhoto(ctx, image, 0, 0, 1080, ctx.height, 'coverImage')}<defs><linearGradient id="coverFade" x1="0" y1="0" x2="0" y2="1"><stop offset="35%" stop-color="#11100E" stop-opacity="0"/><stop offset="100%" stop-color="#11100E" stop-opacity=".88"/></linearGradient></defs>${!isBeauty ? `<rect width="1080" height="${ctx.height}" fill="url(#coverFade)"/>` : `<rect x="0" y="${ctx.height - 760}" width="1080" height="760" fill="${base}" opacity=".88"/>`}${brandTop}<text x="76" y="${headlineY - 100}" font-family="${FONT_FAMILY}" font-size="19" font-weight="700" fill="${isBeauty ? palette.accent : '#E9C988'}" letter-spacing="4">${kickerText}</text>${text(title, 76, headlineY, 68, fg, 'start', 930)}${ctaLine(76, ctx.height - 110, fg)}`;
+      break;
+    }
+    case 1: // Asymmetric magazine split with image on the right.
+    case 2: { // Reversed split for a companion art, not a recolour.
+      const photoLeft = variant === 2;
+      const split = 550;
+      const textX = photoLeft ? 620 : 76;
+      const textWidth = 390;
+      const bg = isBeauty ? '#F2EAE0' : palette.background;
+      const fg = isBeauty ? '#26201D' : palette.foreground;
+      const px = photoLeft ? 0 : split;
+      art = `<rect width="1080" height="${ctx.height}" fill="${bg}" />${editorialPhoto(ctx, image, px, 0, 1080 - split, ctx.height, `splitImage${variant}`)}<rect x="${photoLeft ? split : 0}" y="0" width="${split}" height="${ctx.height}" fill="${bg}"/><text x="${textX}" y="76" font-family="${FONT_FAMILY}" font-size="18" font-weight="700" fill="${palette.muted}" letter-spacing="2">${escapeXml(ctx.input.shopName.toUpperCase())}</text><text x="${textX}" y="126" font-family="${FONT_FAMILY}" font-size="17" font-weight="700" fill="${palette.accent}" letter-spacing="3">${kickerText}</text><line x1="${textX}" y1="151" x2="${textX + 116}" y2="151" stroke="${palette.accent}" stroke-width="3"/>${text(editorialLines(ctx.input.title || 'Conheça nossos serviços', 17), textX, 265, 54, fg, 'start', textWidth)}<text x="${textX}" y="${ctx.ctaY - 190}" font-family="${FONT_FAMILY}" font-size="20" fill="${palette.muted}">${escapeXml(ctx.scheduleLabel)}</text>${ctaLine(textX, ctx.height - 120, fg)}`;
+      break;
+    }
+    case 3: // A large, uninterrupted photograph above a proper editorial headline.
+    case 9: {
+      const imageHeight = Math.round(ctx.height * (variant === 3
+        ? title.length > 1 ? .52 : .61
+        : title.length > 1 ? .40 : .52));
+      const fg = isBeauty ? darkInk : palette.foreground;
+      art = `<rect width="1080" height="${ctx.height}" fill="${isBeauty ? '#F2EAE0' : palette.background}"/>${editorialPhoto(ctx, image, 0, 0, 1080, imageHeight, `panorama${variant}`)}<text x="72" y="${imageHeight + 76}" font-family="${FONT_FAMILY}" font-size="17" font-weight="700" fill="${palette.accent}" letter-spacing="3">${kickerText}</text>${text(title, 72, imageHeight + 172, 60, fg, 'start', 930)}${ctaLine(72, ctx.height - 100, fg)}`;
+      break;
+    }
+    case 4: // Typography first, landscape photo as a flush lower-page anchor.
+    case 8: {
+      const photoHeight = Math.round(ctx.height * (variant === 4
+        ? title.length > 1 ? .25 : .42
+        : title.length > 1 ? .20 : .34));
+      const photoY = ctx.height - photoHeight;
+      const fg = isBeauty ? darkInk : palette.foreground;
+      art = `<rect width="1080" height="${ctx.height}" fill="${isBeauty ? '#F2EAE0' : palette.background}"/>${brandTop}<text x="76" y="${ctx.top + 150}" font-family="${FONT_FAMILY}" font-size="17" font-weight="700" fill="${palette.accent}" letter-spacing="3">${kickerText}</text>${text(title, 76, ctx.top + 270, 74, fg, 'start', 930)}${ctaLine(76, photoY - 54, fg)}${editorialPhoto(ctx, image, 0, photoY, 1080, photoHeight, `anchorPhoto${variant}`)}`;
+      break;
+    }
+    case 5: { // Strong crop with an editorial caption band, without a card or CTA pill.
+      const bandY = Math.round(Math.min(
+        ctx.height * .68,
+        ctx.ctaY - 292 - Math.max(0, title.length - 1) * 56,
+      ));
+      const fg = isBeauty ? darkInk : palette.foreground;
+      art = `<rect width="1080" height="${ctx.height}" fill="${isBeauty ? '#EDE1D2' : palette.background}"/>${editorialPhoto(ctx, image, 0, 0, 1080, bandY, 'cropPhoto')}<rect y="${bandY}" width="1080" height="${ctx.height - bandY}" fill="${isBeauty ? '#EDE1D2' : palette.background}"/><text x="72" y="${bandY + 58}" font-family="${FONT_FAMILY}" font-size="16" font-weight="700" fill="${palette.accent}" letter-spacing="3">${kickerText}</text>${text(title, 72, bandY + 142, 50, fg, 'start', 720)}${ctaLine(1010, ctx.ctaY - 60, fg, 'end')}`;
+      break;
+    }
+    case 6: { // Full-height narrow image with an offset masthead and open negative space.
+      const photoW = Math.round(1080 * .55);
+      const fg = isBeauty ? darkInk : palette.foreground;
+      art = `<rect width="1080" height="${ctx.height}" fill="${isBeauty ? '#F2EAE0' : palette.background}"/>${editorialPhoto(ctx, image, 0, 0, photoW, ctx.height, 'columnPhoto')}<text x="${photoW + 48}" y="76" font-family="${FONT_FAMILY}" font-size="15" font-weight="700" fill="${palette.muted}" letter-spacing="1">${escapeXml(ctx.input.shopName.toUpperCase())}</text><text x="${photoW + 48}" y="120" font-family="${FONT_FAMILY}" font-size="15" font-weight="700" fill="${palette.accent}" letter-spacing="2">${kickerText}</text>${text(editorialLines(ctx.input.title || 'Conheça nossos serviços', 15), photoW + 48, 260, 48, fg, 'start', 420)}<line x1="${photoW + 48}" y1="${ctx.ctaY - 150}" x2="${photoW + 180}" y2="${ctx.ctaY - 150}" stroke="${palette.accent}" stroke-width="3"/>${ctaLine(photoW + 48, ctx.ctaY - 96, fg)}`;
+      break;
+    }
+    case 7: // Calm typographic lead, image used as a cropped strip rather than a background.
+      {
+        const stripY = Math.round(ctx.height * .65);
+        const stripH = Math.round(ctx.height * .10);
+        const fg = isBeauty ? darkInk : palette.foreground;
+        art = `<rect width="1080" height="${ctx.height}" fill="${isBeauty ? '#F2EAE0' : palette.background}"/>${brandTop}<text x="76" y="${ctx.top + 148}" font-family="${FONT_FAMILY}" font-size="16" font-weight="700" fill="${palette.accent}" letter-spacing="3">${kickerText}</text>${text(title, 76, ctx.top + 270, 68, fg, 'start', 920)}${editorialPhoto(ctx, image, 76, stripY, 928, stripH, 'stripPhoto')}<text x="76" y="${ctx.ctaY - 60}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${fg}">${ctx.ctaText}</text><line x1="76" y1="${ctx.ctaY - 42}" x2="276" y2="${ctx.ctaY - 42}" stroke="${palette.accent}" stroke-width="3"/>`;
+      }
+      break;
+  }
+  return `<g data-business-category="${escapeXml(category)}" data-collection-variant="${variant}">${art}</g>`;
+}
+
+/** Bases ilustrativas usam composição SVG com áreas reservadas em todos os formatos. */
+function promotionalLayout(ctx: LayoutCtx, templateKey: string): string {
+  const template = POST_TEMPLATES.find(item => item.key === templateKey);
+  const cardY = ctx.top + 24;
+  const hoursY = ctx.ctaY - 110;
+  const title = titleBlock(ctx, cardY + 158, 48);
+  const contentTop = title.bottom + 32;
+  const contentBottom = hoursY - 34;
+  const middleY = (contentTop + contentBottom) / 2;
+  const service = ctx.services[0];
+  let detail = "";
+
+  if (templateKey === "menu-servicos") {
+    const rows = ctx.services.slice(0, Math.min(3, Math.floor((contentBottom - contentTop) / 74)));
+    detail = rows.map((item, index) => {
+      const y = contentTop + 32 + index * 74;
+      return `<text x="168" y="${y}" font-family="${FONT_FAMILY}" font-size="26" fill="${ctx.fg}">${escapeXml(truncate(item.name, 26))}</text>
+<text x="912" y="${y}" font-family="${FONT_FAMILY}" font-size="28" font-weight="800" fill="${ctx.accent}" text-anchor="end">${escapeXml(formatBRL(item.price))}</text>`;
+    }).join("");
+  } else if (template?.group === "ofertas" && service && !["novidade", "beleza-luxo", "lancamento-premium", "gift-card"].includes(templateKey)) {
+    detail = `<text x="540" y="${middleY - 30}" font-family="${FONT_FAMILY}" font-size="32" font-weight="700" fill="${ctx.fg}" text-anchor="middle">${escapeXml(truncate(service.name, 28))}</text>
+<text x="540" y="${middleY + 62}" font-family="${FONT_FAMILY}" font-size="84" font-weight="800" fill="${ctx.accent}" text-anchor="middle">${escapeXml(formatBRL(service.price))}</text>`;
+  } else {
+    const message = template?.group === "agenda"
+      ? (ctx.input.todaySchedule?.isOpen ? "HORÁRIOS DISPONÍVEIS" : "CONSULTE A AGENDA")
+      : templateKey === "fidelidade" ? "SEU PRÓXIMO VISUAL TE ESPERA"
+      : templateKey === "avaliacao-clientes" ? "CONTE SUA EXPERIÊNCIA"
+      : templateKey === "gift-card" ? "UM PRESENTE ESPECIAL"
+      : "CONHEÇA AS NOVIDADES";
+    detail = `<line x1="400" y1="${middleY - 44}" x2="680" y2="${middleY - 44}" stroke="${ctx.accent}" stroke-width="4" />
+<text x="540" y="${middleY + 20}" font-family="${FONT_FAMILY}" font-size="30" font-weight="700" fill="${ctx.accent}" text-anchor="middle">${message}</text>`;
+  }
+
+  return `${fullBleedImage(ctx, ctx.input.primaryImageUrl, "promoBackground")}
+<rect x="0" y="0" width="1080" height="${ctx.height}" fill="${ctx.surface}" opacity="0.38" />
+<rect x="88" y="${cardY}" width="904" height="${ctx.ctaY - cardY - 30}" rx="32" fill="${ctx.surface}" opacity="0.96" stroke="${ctx.border}" stroke-width="2" />
+${badge(ctx, 540, cardY + 30, (template?.name ?? "Novidade").toUpperCase())}
+${title.svg}
+${detail}
+<line x1="168" y1="${hoursY - 10}" x2="912" y2="${hoursY - 10}" stroke="${ctx.border}" stroke-width="2" />
+<text x="540" y="${hoursY + 35}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`;
+}
+
+/** Promotional templates use direct typography; no modal card or pill CTA. */
+function promotionArtwork(ctx: LayoutCtx, templateKey: string): string {
+  const service = ctx.services[0];
+  const title = ctx.titleLines.slice(0, 3);
+  const shop = escapeXml(truncate(ctx.input.shopName, 34).toUpperCase());
+  const accent = templateKey === "promocao-cobre" ? "#D49A70" : ctx.accent;
+  const priceText = service
+    ? escapeXml(formatBRL(service.price))
+    : "";
+  const serviceText = service ? escapeXml(truncate(service.name, 28)) : "";
+  const titleSvg = (x: number, y: number, size: number, color: string, anchor = "start") =>
+    title.map((line, index) => `<text x="${x}" y="${y + index * Math.round(size * 1.12)}" font-family="${FONT_FAMILY}" font-size="${size}" font-weight="800" fill="${color}" text-anchor="${anchor}">${line}</text>`).join("");
+  const brand = (x: number, y: number, color: string, logoX = x) => {
+    const logo = isRealPhoto(ctx.input.logoUrl)
+      ? `<image href="${escapeXml(ctx.input.logoUrl)}" x="${logoX}" y="${y - 32}" width="44" height="44" preserveAspectRatio="xMidYMid meet"/>`
+      : "";
+    return `${logo}<text x="${logo ? x + 60 : x}" y="${y}" font-family="${FONT_FAMILY}" font-size="18" font-weight="700" fill="${color}" letter-spacing="2">${shop}</text>`;
+  };
+  const offerPrice = (x: number, serviceY: number, priceY: number, color: string, size = 82, anchor = "start") => service
+    ? `<text x="${x}" y="${serviceY}" font-family="${FONT_FAMILY}" font-size="22" font-weight="600" fill="${color}" text-anchor="${anchor}">${serviceText}</text><text x="${x}" y="${priceY}" font-family="${FONT_FAMILY}" font-size="${size}" font-weight="800" fill="${accent}" text-anchor="${anchor}">${priceText}</text>`
+    : "";
+  const cta = (x: number, y: number, color: string) =>
+    `<text x="${x}" y="${y}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${color}">${ctx.ctaText}</text><line x1="${x}" y1="${y + 16}" x2="${x + 206}" y2="${y + 16}" stroke="${accent}" stroke-width="3"/>`;
+
+  if (templateKey === "oferta-clean") {
+    const splitX = 528;
+    const titleWidth = splitX - 120;
+    const brandY = 88;
+    const contentY = Math.round(ctx.height * 0.27);
+    const serviceY = Math.round(ctx.height * 0.68);
+    const priceY = Math.min(Math.round(ctx.height * 0.78), ctx.ctaY - 65);
+    const ctaY = ctx.ctaY + 56;
+    const titleSize = Math.min(54, titleWidth / (Math.max(...title.map(line => line.length), 1) * 0.59));
+    return `<rect width="1080" height="${ctx.height}" fill="#F4F0E8"/><rect x="${splitX}" width="${1080 - splitX}" height="${ctx.height}" fill="#E8E0D3"/>${editorialPhoto(ctx, ctx.input.primaryImageUrl, splitX, 0, 1080 - splitX, ctx.height, "offerCleanPhoto")}${brand(68, brandY, "#24221E")}<text x="68" y="${Math.round(ctx.height * 0.17)}" font-family="${FONT_FAMILY}" font-size="16" font-weight="700" fill="${accent}" letter-spacing="3">OFERTA ESPECIAL</text>${titleSvg(68, contentY, titleSize, "#24221E")}${offerPrice(68, serviceY, priceY, "#68635C", 66)}${cta(68, ctaY, "#24221E")}`;
+  }
+
+  if (templateKey === "promocao-cobre") {
+    const photoHeight = Math.round(ctx.height * 0.4);
+    const conditionY = photoHeight + 56;
+    const titleY = Math.max(Math.round(ctx.height * 0.52), conditionY + 100);
+    const serviceY = Math.round(ctx.height * 0.68);
+    const priceY = Math.min(Math.round(ctx.height * 0.78), ctx.ctaY - 65);
+    const ctaY = ctx.ctaY + 56;
+    return `<rect width="1080" height="${ctx.height}" fill="#191512"/>${editorialPhoto(ctx, ctx.input.primaryImageUrl, 0, 0, 1080, photoHeight, "copperOfferPhoto")}<text x="72" y="76" font-family="${FONT_FAMILY}" font-size="16" font-weight="700" fill="#F7EFE8" letter-spacing="3">EDIÇÃO ESPECIAL  /  ${shop}</text><text x="72" y="${conditionY}" font-family="${FONT_FAMILY}" font-size="16" font-weight="700" fill="${accent}" letter-spacing="4">CONDIÇÃO ESPECIAL</text>${titleSvg(72, titleY, 58, "#F7EFE8")}${offerPrice(72, serviceY, priceY, "#C5B9AF", 78)}${cta(72, ctaY, "#F7EFE8")}`;
+  }
+
+  const dark = "#F8F4EC";
+  const titleY = Math.round(ctx.height * 0.47);
+  const serviceY = Math.round(ctx.height * 0.68);
+  const priceY = Math.min(Math.round(ctx.height * 0.78), ctx.ctaY - 65);
+  const ctaY = ctx.ctaY + 56;
+  return `<rect width="1080" height="${ctx.height}" fill="#12120F"/>${fullBleedImage(ctx, ctx.input.primaryImageUrl, "promoBackground")}<defs><linearGradient id="promoHeadlineFade" x1="0" y1="0" x2="0" y2="1"><stop offset="16%" stop-color="#11100D" stop-opacity=".2"/><stop offset="100%" stop-color="#11100D" stop-opacity=".96"/></linearGradient></defs><rect width="1080" height="${ctx.height}" fill="url(#promoHeadlineFade)"/>${brand(72, 82, dark)}<text x="72" y="${Math.round(ctx.height * 0.43)}" font-family="${FONT_FAMILY}" font-size="17" font-weight="700" fill="${accent}" letter-spacing="4">PROMOÇÃO</text>${titleSvg(72, titleY + 34, 64, dark)}${offerPrice(72, serviceY, priceY, "#ECE3D8", 82)}${cta(72, ctaY, dark)}`;
+}
+
 const TEMPLATE_LAYOUTS: Record<string, (ctx: LayoutCtx) => string> = {
   "agenda-aberta": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "agendaPromoBg");
-      const title = titleBlock(ctx, ctx.top + 78, 46);
-      const services = ctx.services.slice(0, 3);
-      const startY = title.bottom + 94;
-      const rows = services
-        .map(
-          (service, i) =>
-            `<text x="240" y="${startY + i * 116}" font-family="${FONT_FAMILY}" font-size="28" font-weight="800" fill="${ctx.fg}">${escapeXml(truncate(service.name, 18))}</text>
-<text x="540" y="${startY + i * 116 + 46}" font-family="${FONT_FAMILY}" font-size="22" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(formatBRL(service.price))}</text>`
-        )
-        .join("");
-      return `${bg}
-${title.svg}
-${kicker(ctx, 540, title.bottom + 42, ctx.scheduleLabel, "middle")}
-${rows}`;
-    }
     const title = titleBlock(ctx, ctx.top + 56);
     const hours = hoursCard(ctx, title.bottom + 28);
     const services = serviceRows(ctx, hours.bottom + 20, ctx.services.slice(0, 3));
@@ -242,18 +427,6 @@ ${rows}`;
   },
 
   "ultimas-vagas": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "uvPromoBg");
-      const title = titleBlock(ctx, ctx.top + 76, 46);
-      const hours = hoursCard(ctx, ctx.ctaY - 132, { width: 700, x: 190 });
-      return `${bg}
-${title.svg}
-${badge(ctx, 540, title.bottom + 34, "ÚLTIMAS VAGAS")}
-<rect x="112" y="${title.bottom + 130}" width="856" height="240" rx="34" fill="${ctx.isLight ? "#FAF7EF" : "#101512"}" opacity="0.9" stroke="${ctx.accent}" stroke-width="2" />
-<text x="540" y="${title.bottom + 228}" font-family="${FONT_FAMILY}" font-size="76" font-weight="800" fill="${ctx.accent}" text-anchor="middle">HOJE</text>
-<text x="540" y="${title.bottom + 292}" font-family="${FONT_FAMILY}" font-size="34" font-weight="800" fill="${ctx.fg}" text-anchor="middle" letter-spacing="5">AGENDA LIMITADA</text>
-${hours.svg}`;
-    }
     const title = titleBlock(ctx, ctx.top + 50, 44);
     const span = ctx.ctaY - ctx.top;
     const hoursY = ctx.ctaY - 118; // card de horas ancorado acima do CTA
@@ -284,20 +457,6 @@ ${hours.svg}`;
   "promocao-relampago": (ctx) => {
     const svc = ctx.services[0];
     const span = ctx.ctaY - ctx.top;
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "promoBg");
-      const title = titleBlock(ctx, ctx.top + 70, 46);
-      const priceY = Math.min(ctx.ctaY - 150, title.bottom + 300);
-      const offer = svc
-        ? `<text x="540" y="${title.bottom + 176}" font-family="${FONT_FAMILY}" font-size="38" font-weight="800" fill="${ctx.fg}" text-anchor="middle">${escapeXml(truncate(svc.name, 24))}</text>
-<text x="540" y="${priceY}" font-family="${FONT_FAMILY}" font-size="100" font-weight="800" fill="${ctx.accent}" text-anchor="middle">${escapeXml(formatBRL(svc.price))}</text>`
-        : `<text x="540" y="${title.bottom + 236}" font-family="${FONT_FAMILY}" font-size="62" font-weight="800" fill="${ctx.accent}" text-anchor="middle">OFERTA ESPECIAL</text>`;
-      return `${bg}
-${title.svg}
-${badge(ctx, 540, title.bottom + 44, "SÓ HOJE")}
-<rect x="118" y="${title.bottom + 112}" width="844" height="330" rx="38" fill="${ctx.isLight ? "#FAF7EF" : "#111714"}" opacity="0.88" stroke="${ctx.accent}" stroke-width="2" />
-${offer}`;
-    }
     if (isRealPhoto(ctx.input.primaryImageUrl)) {
       // Orçamento: reserva título (≤2 linhas), selo, nome e preço; foto pega o resto.
       const titleLines = ctx.titleLines.length;
@@ -332,21 +491,6 @@ ${offer}`;
 
   "servico-destaque": (ctx) => {
     const svc = ctx.services[0];
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "svcPromoBg");
-      const title = titleBlock(ctx, ctx.top + 72, 44);
-      const cardY = title.bottom + 66;
-      const cardH = Math.min(390, ctx.ctaY - cardY - 40);
-      const card = svc
-        ? `<text x="540" y="${cardY + cardH * 0.34}" font-family="${FONT_FAMILY}" font-size="46" font-weight="800" fill="${ctx.fg}" text-anchor="middle">${escapeXml(truncate(svc.name, 22))}</text>
-<text x="540" y="${cardY + cardH * 0.66}" font-family="${FONT_FAMILY}" font-size="106" font-weight="800" fill="${ctx.accent}" text-anchor="middle">${escapeXml(formatBRL(svc.price))}</text>
-<text x="540" y="${cardY + cardH - 44}" font-family="${FONT_FAMILY}" font-size="22" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`
-        : `<text x="540" y="${cardY + cardH / 2}" font-family="${FONT_FAMILY}" font-size="42" font-weight="800" fill="${ctx.fg}" text-anchor="middle">Serviço em destaque</text>`;
-      return `${bg}
-${title.svg}
-<rect x="150" y="${cardY}" width="780" height="${cardH}" rx="34" fill="${ctx.isLight ? "#FAF7EF" : "#111714"}" opacity="0.9" stroke="${ctx.accent}" stroke-width="2" />
-${card}`;
-    }
     const title = titleBlock(ctx, ctx.top + 52, 44);
     const span = ctx.ctaY - title.bottom - 80;
     let photo = "";
@@ -429,22 +573,6 @@ ${kicker(ctx, 540, noteY, `${ctx.hoursKicker} · ${ctx.scheduleLabel}`, "middle"
   },
 
   "menu-servicos": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "menuPromoBg");
-      const title = titleBlock(ctx, ctx.top + 74, 42);
-      const list = ctx.services.slice(0, 4);
-      const listY = title.bottom + 90;
-      const rows = list
-        .map(
-          (service, i) =>
-            `<text x="260" y="${listY + i * 104}" font-family="${FONT_FAMILY}" font-size="28" font-weight="800" fill="${ctx.fg}">${escapeXml(truncate(service.name, 24))}</text>
-<text x="790" y="${listY + i * 104}" font-family="${FONT_FAMILY}" font-size="28" font-weight="800" fill="${ctx.accent}" text-anchor="end">${escapeXml(formatBRL(service.price))}</text>`
-        )
-        .join("");
-      return `${bg}
-${title.svg}
-${rows}`;
-    }
     const title = titleBlock(ctx, ctx.top + 52, 44);
     const list = ctx.services.slice(0, 5);
     const rowH = Math.min(92, Math.floor((ctx.ctaY - title.bottom - 60) / Math.max(list.length, 1)));
@@ -453,14 +581,6 @@ ${rows}`;
   },
 
   "horario-especial": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "hoursPromoBg");
-      const title = titleBlock(ctx, ctx.top + 170, 52);
-      return `${bg}
-${badge(ctx, 280, ctx.top + 52, ctx.hoursKicker)}
-${title.svg}
-<text x="540" y="${Math.min(title.bottom + 86, ctx.ctaY - 80)}" font-family="${FONT_FAMILY}" font-size="40" font-weight="800" fill="${ctx.accent}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`;
-    }
     const title = titleBlock(ctx, ctx.top + 56, 46);
     const cy = title.bottom + Math.round((ctx.ctaY - title.bottom) * 0.42);
     return `${title.svg}
@@ -473,15 +593,6 @@ ${title.svg}
 
   "novidade": (ctx) => {
     const cy = ctx.top + Math.round((ctx.ctaY - ctx.top) * 0.3);
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "newPromoBg");
-      const title = titleBlock(ctx, ctx.top + 220, 58);
-      return `${bg}
-${badge(ctx, 250, ctx.top + 42, "NOVO")}
-<rect x="112" y="${ctx.top + 144}" width="856" height="360" rx="44" fill="${ctx.isLight ? "#FBF8EF" : "#111714"}" opacity="0.86" stroke="${ctx.accent}" stroke-width="2" />
-${title.svg}
-<text x="540" y="${Math.min(title.bottom + 54, ctx.ctaY - 40)}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`;
-    }
     if (isRealPhoto(ctx.input.primaryImageUrl)) {
       // Orçamento: reserva selo NOVO (112, rotacionado ±) + título abaixo; foto pega o resto.
       const titleH = ctx.titleLines.length * 75; // 58px * 1.3
@@ -670,22 +781,6 @@ ${hrule(ctx, 120, 960, lastBase + 72, 0.7)}
 
   /** Tipográfico: só tipo — título grande centralizado entre filetes. */
   "tipografico": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "typePromoBg");
-      const span = ctx.ctaY - ctx.top;
-      const cy = ctx.top + Math.round(span / 2) - 40;
-      const lines = wrapTitle(ctx.input.title || "Vem pra cá hoje!").map(escapeXml);
-      const body = lines
-        .map(
-          (line, i) =>
-            `<text x="540" y="${cy + i * 82}" font-family="${FONT_FAMILY}" font-size="68" font-weight="800" fill="${ctx.fg}" text-anchor="middle">${line}</text>`
-        )
-        .join("");
-      return `${bg}
-${kicker(ctx, 540, ctx.top + 72, ctx.hoursKicker, "middle")}
-${body}
-<text x="540" y="${Math.min(cy + lines.length * 82 + 56, ctx.ctaY - 38)}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`;
-    }
     const span = ctx.ctaY - ctx.top;
     const cy = ctx.top + Math.round(span / 2) - 60;
     const lines = wrapTitle(ctx.input.title || "Vem pra cá hoje!").map(escapeXml);
@@ -705,20 +800,6 @@ ${hrule(ctx, 200, 880, cy + (lines.length - 1) * 92 + 46, 0.9)}
   /** Oferta clean: moldura fina, preço gigante, poucos elementos. */
   "oferta-clean": (ctx) => {
     const svc = ctx.services[0];
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "offerCleanBg");
-      const title = titleBlock(ctx, ctx.top + 76, 40);
-      const cy = title.bottom + 220;
-      const price = svc
-        ? `<text x="540" y="${cy - 32}" font-family="${FONT_FAMILY}" font-size="38" font-weight="800" fill="${ctx.fg}" text-anchor="middle">${escapeXml(truncate(svc.name, 24))}</text>
-<text x="540" y="${cy + 82}" font-family="${FONT_FAMILY}" font-size="112" font-weight="800" fill="${ctx.accent}" text-anchor="middle">${escapeXml(formatBRL(svc.price))}</text>`
-        : `<text x="540" y="${cy + 40}" font-family="${FONT_FAMILY}" font-size="72" font-weight="800" fill="${ctx.accent}" text-anchor="middle">Oferta especial</text>`;
-      return `${bg}
-${title.svg}
-<rect x="150" y="${title.bottom + 64}" width="780" height="360" rx="38" fill="${ctx.isLight ? "#FBF8EF" : "#101512"}" opacity="0.9" stroke="${ctx.accent}" stroke-width="2" />
-${kicker(ctx, 540, title.bottom + 122, "Oferta", "middle")}
-${price}`;
-    }
     if (isRealPhoto(ctx.input.primaryImageUrl)) {
       const photoH = Math.min(ctx.format === "story" ? 640 : 430, Math.max(240, ctx.ctaY - ctx.top - 420));
       const photo = photoFill(ctx, ctx.input.primaryImageUrl, 90, ctx.top + 8, 900, photoH, "offerPhoto", 30);
@@ -751,14 +832,6 @@ ${hrule(ctx, 340, 740, cy + 128, 0.5)}
 
   /** Recado do studio: cartão de aviso elegante e direto. */
   "recado-studio": (ctx) => {
-    if (ctx.input.illustrativeBackground && isRealPhoto(ctx.input.primaryImageUrl)) {
-      const bg = fullBleedImage(ctx, ctx.input.primaryImageUrl, "noticePromoBg");
-      const title = titleBlock(ctx, ctx.top + 190, 46);
-      return `${bg}
-${kicker(ctx, 300, ctx.top + 88, "Recado do studio", "middle")}
-${title.svg}
-<text x="540" y="${Math.min(title.bottom + 60, ctx.ctaY - 42)}" font-family="${FONT_FAMILY}" font-size="24" font-weight="700" fill="${ctx.muted}" text-anchor="middle">${escapeXml(ctx.scheduleLabel)}</text>`;
-    }
     const span = ctx.ctaY - ctx.top;
     const cardH = Math.min(460, span - 120);
     const cardY = ctx.top + Math.round((span - cardH) / 2);
@@ -864,7 +937,25 @@ export function buildPostSvg(input: PostSvgInput): string {
   };
 
   const layout = TEMPLATE_LAYOUTS[templateKey] ?? TEMPLATE_LAYOUTS["agenda-aberta"];
-  const middle = layout(ctx);
+  const collection = POST_TEMPLATES.find(template => template.key === templateKey);
+  const featuredPromotion = ["promocao-relampago", "oferta-clean", "promocao-cobre"].includes(templateKey);
+  const middle = collection?.layoutVariant !== undefined && collection.businessCategory
+    ? collectionLayout(ctx, collection.businessCategory, collection.layoutVariant)
+    : featuredPromotion
+    ? promotionArtwork(ctx, templateKey)
+    : input.illustrativeBackground && isRealPhoto(input.primaryImageUrl)
+    ? promotionalLayout(ctx, templateKey)
+    : layout(ctx);
+
+  if (collection?.layoutVariant !== undefined && collection.businessCategory) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}" viewBox="0 0 1080 ${height}" data-template-key="${escapeXml(templateKey)}" data-template-version="${TEMPLATE_VERSION}"><defs>
+      <linearGradient id="glowTR" cx="0.9" cy="0.05" r="0.48"><stop offset="0%" stop-color="${accent}" stop-opacity="${palette.isLight ? 0.08 : 0.2}"/><stop offset="100%" stop-color="${accent}" stop-opacity="0"/></linearGradient>
+    </defs>${middle}</svg>`;
+  }
+
+  if (featuredPromotion) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}" viewBox="0 0 1080 ${height}" data-template-key="${escapeXml(templateKey)}" data-template-version="${TEMPLATE_VERSION}">${middle}</svg>`;
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}" viewBox="0 0 1080 ${height}" data-template-key="${escapeXml(templateKey)}" data-template-version="${TEMPLATE_VERSION}">
   <defs>
@@ -876,9 +967,10 @@ export function buildPostSvg(input: PostSvgInput): string {
   <rect width="1080" height="${height}" fill="${palette.background}" />
   <rect width="1080" height="${height}" fill="url(#glowTR)" />
   <rect width="1080" height="6" fill="${accent}" />
+  ${middle}
+  <rect x="88" y="${24 + storyPad}" width="904" height="${shopY + 20 - 24 - storyPad}" rx="24" fill="${palette.surface}" opacity="0.94" />
   ${logoBlock}
   <text x="540" y="${shopY}" font-family="${FONT_FAMILY}" font-size="30" font-weight="800" fill="${fg}" text-anchor="middle" letter-spacing="4">${shopName}</text>
-  ${middle}
   <g>
     <rect x="170" y="${ctaY}" width="740" height="88" rx="44" fill="${accent}" />
     <text x="540" y="${ctaY + 56}" font-family="${FONT_FAMILY}" font-size="30" font-weight="800" fill="${palette.accentForeground}" text-anchor="middle">${ctx.ctaText}</text>

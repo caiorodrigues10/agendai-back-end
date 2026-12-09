@@ -1,34 +1,42 @@
-# Configuração do Gitleaks — agendai-back-end
-#
-# Motivo: o job `secrets` do CI roda `gitleaks detect` sobre TODO o histórico
-# (`fetch-depth: 0`) e falhava com 10 findings. Quatro deles são valores de
-# teste/CI ou a senha fixa do seed QA — nenhum deles é credencial real.
-#
-# Este allowlist é POR CAMINHO e cobre apenas os 3 arquivos de teste/CI.
-# Os findings de `.env` (ZAPI, EVOLUTION, ASAAS) NÃO estão aqui: são credenciais
-# históricas reais e a correção é a rotação no provedor, depois a aplicação de
-# `docs/security/gitleaksignore.draft` por fingerprint.
-#
-# Sintaxe validada com a imagem exata do CI: zricethezav/gitleaks:v8.24.3
-# (nota: nesta versão o allowlist global é `[allowlist]` — singular; um
-#  `[[allowlists]]` array é rejeitado com "expected a map, got 'slice'").
-# Docs: https://github.com/gitleaks/gitleaks#allowlist
-
+# Mantém as regras padrão e a varredura de todo o histórico.
+# Credenciais reais, inclusive as antigas em .env, nunca entram no allowlist.
+# Compatível com Gitleaks v8.24.3, versão fixada no CI.
 title = "agendai-back-end"
 
 [extend]
 useDefault = true
 
-[allowlist]
-description = """
-Valores sintéticos usados exclusivamente em testes locais (vitest) e no CI.
-Nenhum destes valores autentica em serviço algum:
-- src/tests/setup.ts               -> JWT_SECRET, JWT_REFRESH_SECRET, ASAAS_WEBHOOK_TOKEN fake (o código exige >=32 chars)
-- emailPreferenceService.spec.ts   -> EMAIL_UNSUBSCRIBE_SECRET fake
-- .github/workflows/ci.yml         -> JWT_SECRET/JWT_REFRESH_SECRET do job `secrets` (ambiente de teste do Actions)
-"""
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Somente valores sintéticos conhecidos, nos testes e no CI"
+condition = "AND"
 paths = [
-  '''src/tests/setup\.ts$''',
-  '''src/modules/email/services/emailPreferenceService\.spec\.ts$''',
-  '''\.github/workflows/ci\.yml$''',
+  '''(^|/)src/tests/setup\.ts$''',
+  '''(^|/)src/modules/email/services/emailPreferenceService\.spec\.ts$''',
+  '''(^|/)\.github/workflows/ci\.yml$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^test-secret-key-that-is-at-least-32-chars-long$''',
+  '''^test-refresh-secret-key-that-is-at-least-32-chars-long$''',
+  '''^test-webhook-token-that-is-at-least-32-chars-long$''',
+  '''^test-secret-nao-usar-em-producao-0123456789abcdef0123456789abcdef$''',
+  '''^ci-test-secret-key-that-is-at-least-32-chars-long$''',
+  '''^ci-test-refresh-secret-key-that-is-at-least-32-chars$''',
+  '''^ci-test-webhook-token-that-is-at-least-32-chars$''',
+]
+
+[[rules]]
+id = "private-environment-file"
+description = "Arquivo de ambiente privado versionado"
+path = '''(^|/)\.env(\..*)?$'''
+
+[[rules.allowlists]]
+description = "Exemplos e fixtures públicos; as regras de conteúdo continuam ativas"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.test$''',
+  '''(^|/)\.env\.pentest\.example$''',
 ]

@@ -7,6 +7,7 @@ import {
   type PostSvgInput,
 } from "./postImageService";
 import { listPostTemplates, TEMPLATE_VERSION } from "./postTemplates";
+import { loadPostStockImage } from "./postStockImages";
 
 const PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -59,9 +60,9 @@ const promoStockTemplates = [
   { key: "lancamento-premium", stockImageKey: "promo-launch" },
 ];
 
-describe("catálogo de templates v2", () => {
-  it("expõe templateVersion 2 e mantém chaves legadas", () => {
-    expect(TEMPLATE_VERSION).toBe(2);
+describe("catálogo de templates v4", () => {
+  it("expõe templateVersion 4 e mantém chaves legadas", () => {
+    expect(TEMPLATE_VERSION).toBe(4);
     const keys = listPostTemplates().map((t) => t.key);
     for (const legacy of [
       "agenda-aberta", "ultimas-vagas", "promocao-relampago", "servico-destaque",
@@ -70,7 +71,7 @@ describe("catálogo de templates v2", () => {
     ]) {
       expect(keys).toContain(legacy);
     }
-    expect(listPostTemplates().every((t) => t.templateVersion === 2)).toBe(true);
+    expect(listPostTemplates().every((t) => t.templateVersion === 4)).toBe(true);
   });
 
   it("foto obrigatória somente nos 4 modelos definidos", () => {
@@ -112,7 +113,7 @@ describe("novos modelos editoriais — SVG nos 3 formatos", () => {
     for (const format of formats) {
       const svg = buildPostSvg({ ...baseInput, templateKey: key as string, format });
       expect(svg).toContain("<svg");
-      expect(svg).toContain('data-template-version="2"');
+      expect(svg).toContain('data-template-version="4"');
       expect(svg).toContain(`data-template-key="${key}"`);
       expect(svg).toContain('width="1080"');
       const expectedHeight = format === "portrait" ? 1350 : format === "story" ? 1920 : 1080;
@@ -153,6 +154,53 @@ describe("novos modelos editoriais — SVG nos 3 formatos", () => {
     const svg = buildPostSvg({ ...baseInput, templateKey: "editorial-foto" });
     expect(svg).toContain("STUDIO AURORA");
     expect(svg).toContain("Feito com Agenda Já · agendai.app");
+  });
+});
+
+describe("coleções editoriais por segmento v4", () => {
+  it("renderiza as 30 opções nos três formatos com foto e CTA integrados", () => {
+    const catalog = listPostTemplates().filter((item) => item.businessCategory);
+    expect(catalog).toHaveLength(30);
+    for (const category of ["barbearia", "salao", "beleza"]) {
+      const categoryTemplates = catalog.filter((item) => item.businessCategory === category);
+      expect(categoryTemplates).toHaveLength(10);
+      expect(new Set(categoryTemplates.map((item) => item.description)).size).toBe(10);
+    }
+
+    for (const template of catalog) {
+      for (const format of formats) {
+        const svg = buildPostSvg({
+          ...baseInput,
+          templateKey: template.key,
+          title: template.sampleTitle!,
+          primaryImageUrl: PHOTO,
+          format,
+        });
+        expect(svg).toContain(`data-template-version="4"`);
+        expect(svg).toContain(`data-template-key="${template.key}"`);
+        for (const word of template.sampleTitle!.split(/\s+/)) expect(svg).toContain(word);
+        expect(svg).toContain("<image");
+        expect(svg).toContain("Agende agora");
+        expect(svg).not.toContain('<rect x="170"');
+        expect(svg).not.toContain('<rect x="88" y="24"');
+      }
+    }
+  });
+});
+
+describe("fotos variadas para as artes promocionais", () => {
+  it("carrega fundos diferentes para barbearia, salão e beleza", () => {
+    const keys = [
+      "promo-photo-barber-tools",
+      "promo-photo-barber-copper",
+      "promo-photo-salon-lobby",
+      "promo-photo-salon-calendar",
+      "promo-photo-beauty-products",
+      "promo-photo-beauty-gift",
+    ];
+    const photos = keys.map(key => loadPostStockImage(key));
+    expect(photos.every(photo => photo?.startsWith("data:image/png;base64,") === true)).toBe(true);
+    expect(new Set(photos).size).toBe(keys.length);
   });
 });
 

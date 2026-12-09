@@ -35,6 +35,7 @@
     "security:audit-logs": "tsx scripts/remediateSensitiveAuditLogs.ts",
     "ledger:backfill": "tsx scripts/backfillFinancialLedger.ts",
     "audit:backfill-shop": "tsx scripts/backfillAuditLogBarbershop.ts",
+    "admin:bootstrap": "node scripts/bootstrap-admin.cjs",
     "images:migrate-cloudinary": "tsx scripts/migrate-images-to-cloudinary.ts",
     "prisma:studio": "prisma studio",
     "db:push": "prisma db push",

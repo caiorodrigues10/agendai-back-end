@@ -18,6 +18,7 @@ const feedSelect = {
   imageUrl: true,
   videoUrl: true,
   format: true,
+  templateKey: true,
   _count: { select: { comments: true } },
   likes: true,
   createdAt: true,
@@ -38,6 +39,7 @@ type FeedRow = {
   imageUrl: string | null;
   videoUrl?: string | null;
   format?: string;
+  templateKey?: string;
   _count?: { comments: number };
   likes: number;
   createdAt: Date;
@@ -66,6 +68,7 @@ function toResponse(post: FeedRow) {
     imageUrl: post.imageUrl ?? undefined,
     videoUrl: post.videoUrl ?? undefined,
     format: (post.format ?? "SQUARE").toLowerCase(),
+    templateKey: post.templateKey,
     commentsCount: post._count?.comments ?? 0,
     likes: post.likes,
     createdAt: post.createdAt.getTime(),

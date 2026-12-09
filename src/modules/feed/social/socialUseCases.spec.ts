@@ -8,7 +8,7 @@ vi.mock("@/libs/prismaClient", () => ({ prisma: {} }));
 const post = {
   id: "post", barbershopId: "salon", authorId: "owner", type: "HAIRCUT", title: "Resultado",
   content: "Um novo corte", imageUrl: "https://cdn/image.png", videoUrl: "https://cdn/video.mp4",
-  likes: 2, createdAt: new Date(), publishedAt: new Date(), format: "PORTRAIT", postMode: "BOTH", ctaText: "Agendar",
+  likes: 2, createdAt: new Date(), publishedAt: new Date(), format: "PORTRAIT", templateKey: "advocacia-areas", postMode: "BOTH", ctaText: "Agendar",
   author: { name: "Equipe" }, barbershop: { name: "Studio", logoUrl: null }, _count: { comments: 1 },
 };
 const owner = { id: "owner", role: "OWNER", barbershopId: "salon" };
@@ -33,7 +33,7 @@ beforeEach(() => {
 describe("social published content and verified comments", () => {
   it("returns videos, original format and comment count without exposing personal data", async () => {
     const response = await useCases.getPost("salon", "post");
-    expect(response).toMatchObject({ videoUrl: post.videoUrl, format: "portrait", commentsCount: 1, shopName: "Studio" });
+    expect(response).toMatchObject({ videoUrl: post.videoUrl, format: "portrait", templateKey: "advocacia-areas", commentsCount: 1, shopName: "Studio" });
     expect(response).not.toHaveProperty("authorId");
   });
   it("rejects drafts, expired stories and posts belonging to another salon using the scoped lookup", async () => {

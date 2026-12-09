@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from "fastify";
+import { postAudience } from '../services/postAudience';
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { FEED_TYPE_MAP } from "@/modules/feed/schemas/feedSchemas";
@@ -50,6 +51,7 @@ const postSelect = {
   imageUrl: true,
   videoUrl: true,
   likes: true,
+  _count: { select: { comments: true } },
   createdAt: true,
   status: true,
   scheduledFor: true,
@@ -74,6 +76,7 @@ type PostRow = {
   imageUrl: string | null;
   videoUrl?: string | null;
   likes: number;
+  _count: { comments: number };
   createdAt: Date;
   status: "DRAFT" | "SCHEDULED" | "PUBLISHED";
   scheduledFor: Date | null;
@@ -100,6 +103,7 @@ function toPostResponse(post: PostRow) {
     imageUrl: post.imageUrl ?? undefined,
     videoUrl: post.videoUrl ?? undefined,
     likes: post.likes,
+    commentsCount: post._count.comments,
     createdAt: post.createdAt.getTime(),
     authorName: post.author?.name ?? "Equipe",
     status: post.status.toLowerCase(),
@@ -145,7 +149,7 @@ async function assertShopWhatsAppConnected(barbershopId: string): Promise<void> 
 async function loadPostContext(barbershopId: string) {
   const barbershop = await prisma.barbershop.findUnique({
     where: { id: barbershopId },
-    select: { id: true, name: true, logoUrl: true },
+    select: { id: true, name: true, logoUrl: true, businessSegment: true, targetAudience: true },
   });
   if (!barbershop) throw new AppError("Barbearia não encontrada", 404);
 
@@ -175,17 +179,22 @@ async function loadMediaDataUrl(
     select: { url: true },
   });
   if (!media?.url) throw new AppError("Imagem não encontrada na biblioteca deste salão", 404);
-  let response: Response;
-  try { response = await fetch(media.url, { signal: AbortSignal.timeout(10_000) }); }
-  catch { throw new AppError("Não foi possível carregar a foto. Tente novamente antes de publicar.", 503); }
-  if (!response.ok) throw new AppError("A foto enviada está indisponível. Envie novamente antes de publicar.", 503);
-  const contentType = response.headers.get("content-type") || "image/jpeg";
-  return `data:${contentType};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
+  try {
+    const response = await fetch(media.url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new AppError("A foto enviada está indisponível. Envie novamente antes de publicar.", 503);
+    const contentType = response.headers.get("content-type") || "image/jpeg";
+    return `data:${contentType};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError("Não foi possível carregar a foto. Tente novamente antes de publicar.", 503);
+  }
 }
 
 async function loadExternalImageUrl(url: string): Promise<string | null> {
   try {
-    const response = await fetch(url);
+    // O logo é opcional: um servidor de imagens lento não pode bloquear
+    // prévias, rascunhos e publicações indefinidamente.
+    const response = await fetch(url, { signal: AbortSignal.timeout(3_000) });
     if (!response.ok) return null;
     const contentType = response.headers.get("content-type") || "image/png";
     return `data:${contentType};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
@@ -194,15 +203,24 @@ async function loadExternalImageUrl(url: string): Promise<string | null> {
   }
 }
 
-async function assertRequiredPostMedia(post: { barbershopId: string; templateKey: string; primaryMediaId: string | null; secondaryMediaId: string | null }) {
-  const template = listPostTemplates().find(item => item.key === post.templateKey);
-  if (!template) throw new AppError("Modelo de post não encontrado", 400);
-  if (template.requiredMedia > 0 && !post.primaryMediaId) throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
-  if (template.requiredMedia > 1 && !post.secondaryMediaId) throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
-  await Promise.all([
-    loadMediaDataUrl(post.primaryMediaId, post.barbershopId),
-    loadMediaDataUrl(post.secondaryMediaId, post.barbershopId),
-  ]);
+function assertPublishable(post: {
+  title?: string | null;
+  content: string;
+  imageUrl?: string | null;
+  videoUrl?: string | null;
+  templateKey?: string;
+  primaryMediaId?: string | null;
+  secondaryMediaId?: string | null;
+}) {
+  if (post.templateKey && post.templateKey !== "manual") {
+    const required = listPostTemplates().find(template => template.key === post.templateKey)?.requiredMedia ?? 0;
+    if ((required > 0 && !post.primaryMediaId) || (required > 1 && !post.secondaryMediaId)) {
+      throw new AppError("A arte antiga exige fotos próprias. Escolha uma foto ou remova a arte antes de publicar.", 400);
+    }
+  }
+  if (!post.title?.trim() && !post.content.trim() && !post.imageUrl && !post.videoUrl) {
+    throw new AppError("Adicione um título, uma legenda, uma foto ou um vídeo antes de publicar.", 400);
+  }
 }
 
 /** Gera a imagem (SVG → PNG → data-URL) com os defaults de título e CTA. */
@@ -221,7 +239,8 @@ async function buildPostImage(
   }
 ) {
   const { barbershop, services, schedule } = await loadPostContext(barbershopId);
-  const title = opts.title ?? "Vem pra cá hoje!";
+  const definition = listPostTemplates().find(item => item.key === (opts.templateKey ?? 'agenda-aberta'));
+  const title = opts.title ?? definition?.sampleTitle ?? "Conheça nossos serviços";
   const ctaText = opts.ctaText ?? defaultCtaText(opts.postMode);
   const [primaryImageUrl, secondaryImageUrl, logoDataUrl] = await Promise.all([
     loadMediaDataUrl(opts.primaryMediaId, barbershopId),
@@ -230,7 +249,26 @@ async function buildPostImage(
     barbershop.logoUrl ? loadExternalImageUrl(barbershop.logoUrl) : Promise.resolve(null),
   ]);
   const template = listPostTemplates().find(item => item.key === (opts.templateKey ?? "agenda-aberta")) as { stockImageKey?: string } | undefined;
-  const stockImageUrl = primaryImageUrl ? null : loadPostStockImage(template?.stockImageKey);
+  const profile = postAudience(barbershop);
+  const promotionPhotos: Record<string, Record<string, string>> = {
+    "oferta-clean": {
+      barber: "promo-photo-barber-tools",
+      salon: "promo-photo-salon-lobby",
+      beauty: "promo-photo-beauty-products",
+    },
+    "promocao-cobre": {
+      barber: "promo-photo-barber-copper",
+      salon: "promo-photo-salon-calendar",
+      beauty: "promo-photo-beauty-gift",
+    },
+  };
+  const promotionStock = opts.templateKey && profile.stock
+    ? promotionPhotos[opts.templateKey]?.[profile.stock]
+    : undefined;
+  const stockKey = definition?.businessCategory
+    ? definition.stockImageKey
+    : promotionStock ?? (profile.stock && template?.stockImageKey ? profile.stock : undefined);
+  const stockImageUrl = primaryImageUrl ? null : loadPostStockImage(stockKey);
   const illustrativeBackground = Boolean(stockImageUrl && template?.stockImageKey?.startsWith("promo-"));
   const svg = buildPostSvg({
     shopName: barbershop.name,
@@ -259,8 +297,15 @@ export class PostsController {
     assertSameBarbershop(request.user!, query.barbershopId);
     return reply.send({ success: true, data: { imageUrl: await buildPostImage(query.barbershopId, query) } });
   }
-  async templates(_request: FastifyRequest, reply: FastifyReply) {
-    return reply.status(200).send({ success: true, data: listPostTemplates() });
+  async templates(request: FastifyRequest, reply: FastifyReply) {
+    const query = request.query as { barbershopId?: string } | undefined;
+    if (!query?.barbershopId) return reply.status(200).send({ success: true, data: listPostTemplates() });
+    const { barbershopId } = getConfigQuerySchema.parse(query);
+    assertSameBarbershop(request.user!, barbershopId);
+    const shop = await prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { businessSegment: true, targetAudience: true } });
+    if (!shop) throw new AppError('Estabelecimento não encontrado', 404);
+    const profile = postAudience(shop);
+    return reply.status(200).send({ success: true, data: listPostTemplates().map(template => ({ ...template, recommended: template.businessCategory === profile.category, contextLabel: `${profile.label} · Público: ${profile.audience}` })) });
   }
 
   async palettes(_request: FastifyRequest, reply: FastifyReply) {
@@ -293,7 +338,9 @@ export class PostsController {
     assertSameBarbershop(user, body.barbershopId);
 
     try {
-      const result = await generatePostContent(body);
+      const shop = await prisma.barbershop.findUnique({ where: { id: body.barbershopId }, select: { businessSegment: true, targetAudience: true } });
+      if (!shop) throw new AppError('Estabelecimento não encontrado', 404);
+      const result = await generatePostContent({ ...body, ...shop });
       return reply.status(200).send({ success: true, data: result });
     } catch (err) {
       if (err instanceof DailyLimitExceededError) {
@@ -332,41 +379,24 @@ export class PostsController {
         ? ("SCHEDULED" as const)
         : ("DRAFT" as const);
 
-    if (parsedScheduledFor) await assertRequiredPostMedia({
-      barbershopId: body.barbershopId, templateKey: body.templateKey ?? "agenda-aberta",
-      primaryMediaId: body.primaryMediaId ?? null, secondaryMediaId: body.secondaryMediaId ?? null,
-    });
-
-    const imageUrl = await buildPostImage(body.barbershopId, {
-      title: body.title,
-      ctaText: body.ctaText,
-      postMode: body.postMode,
-      templateKey: body.templateKey ?? "agenda-aberta",
-      format: body.format ?? "square",
-      paletteKey: body.paletteKey ?? "brand",
-      designOptions: body.designOptions ?? undefined,
-      primaryMediaId: body.primaryMediaId,
-      secondaryMediaId: body.secondaryMediaId,
-    });
+    const imageUrl = await loadMediaDataUrl(body.primaryMediaId, body.barbershopId);
+    if (parsedScheduledFor) assertPublishable({ ...body, imageUrl });
 
     const post = await prisma.feedPost.create({
       data: {
         barbershopId: body.barbershopId,
         authorId: user.id,
         type: FEED_TYPE_MAP[body.type],
-        title: body.title ?? "Vem pra cá hoje!",
+        title: body.title ?? null,
         content: body.content,
         imageUrl,
         videoUrl: body.videoUrl ?? null,
         status,
         postMode: POST_MODE_MAP[body.postMode],
         ctaText: body.ctaText ?? defaultCtaText(body.postMode),
-        templateKey: body.templateKey ?? "agenda-aberta",
+        templateKey: "manual",
         format: (body.format ?? "square").toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
-        paletteKey: body.paletteKey ?? "brand",
-        designOptions: body.designOptions,
         primaryMediaId: body.primaryMediaId ?? null,
-        secondaryMediaId: body.secondaryMediaId ?? null,
         scheduledFor: parsedScheduledFor,
         publishedAt: null,
       },
@@ -376,11 +406,7 @@ export class PostsController {
     return reply.status(201).send({ success: true, data: toPostResponse(post) });
   }
 
-  /**
-   * Edita conteúdo/mídia/opções visuais. Se algo visual mudou, regenera a
-   * imagem ANTES de salvar; se a geração falhar, o post fica intacto.
-   * Transições de status NÃO acontecem aqui — usar as rotas de ação.
-   */
+  /** A foto escolhida substitui a imagem salva apenas quando o campo é enviado. */
   async update(request: FastifyRequest, reply: FastifyReply) {
     const { id } = postParamsSchema.parse(request.params);
     const body = updatePostSchema.parse(request.body);
@@ -393,14 +419,9 @@ export class PostsController {
         barbershopId: true,
         status: true,
         title: true,
-        ctaText: true,
-        postMode: true,
-        templateKey: true,
-        format: true,
-        paletteKey: true,
-        designOptions: true,
-        primaryMediaId: true,
-        secondaryMediaId: true,
+        content: true,
+        imageUrl: true,
+        videoUrl: true,
       },
     });
     if (!existing) throw new AppError("Post não encontrado", 404);
@@ -409,54 +430,15 @@ export class PostsController {
 
     assertOwnedPostVideo(body.videoUrl, existing.barbershopId);
 
-    if (existing.status === "PUBLISHED" || existing.status === "SCHEDULED") await assertRequiredPostMedia({
-      barbershopId: existing.barbershopId, templateKey: body.templateKey ?? existing.templateKey,
-      primaryMediaId: body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
-      secondaryMediaId: body.secondaryMediaId !== undefined ? body.secondaryMediaId : existing.secondaryMediaId,
-    });
-
-    const visualChanged =
-      body.title !== undefined ||
-      body.ctaText !== undefined ||
-      body.templateKey !== undefined ||
-      body.format !== undefined ||
-      body.paletteKey !== undefined ||
-      body.designOptions !== undefined ||
-      body.primaryMediaId !== undefined ||
-      body.secondaryMediaId !== undefined;
-
-    let imageUrl: string | undefined;
-    if (visualChanged) {
-      const formatEnumToInput: Record<"SQUARE" | "PORTRAIT" | "STORY", "square" | "portrait" | "story"> = {
-        SQUARE: "square",
-        PORTRAIT: "portrait",
-        STORY: "story",
-      };
-      const modeEnumToInput: Record<"QUEUE" | "APPOINTMENTS" | "BOTH", "queue" | "appointments" | "both"> = {
-        QUEUE: "queue",
-        APPOINTMENTS: "appointments",
-        BOTH: "both",
-      };
-      imageUrl = await buildPostImage(existing.barbershopId, {
-        title: body.title !== undefined ? body.title : existing.title,
-        ctaText: body.ctaText !== undefined ? body.ctaText : existing.ctaText,
-        postMode: body.postMode ?? modeEnumToInput[existing.postMode as "QUEUE" | "APPOINTMENTS" | "BOTH"],
-        templateKey: body.templateKey ?? existing.templateKey,
-        format:
-          body.format ?? formatEnumToInput[(existing.format ?? "SQUARE") as "SQUARE" | "PORTRAIT" | "STORY"],
-        paletteKey: body.paletteKey ?? existing.paletteKey,
-        designOptions:
-          body.designOptions !== undefined
-            ? body.designOptions ?? undefined
-            : (existing.designOptions as { focalX?: number; focalY?: number; overlay?: number } | undefined) ?? undefined,
-        primaryMediaId:
-          body.primaryMediaId !== undefined
-            ? body.primaryMediaId
-            : existing.primaryMediaId,
-        secondaryMediaId:
-          body.secondaryMediaId !== undefined
-            ? body.secondaryMediaId
-            : existing.secondaryMediaId,
+    const imageUrl = body.primaryMediaId === undefined
+      ? undefined
+      : await loadMediaDataUrl(body.primaryMediaId, existing.barbershopId);
+    if (existing.status !== "DRAFT") {
+      assertPublishable({
+        title: body.title === undefined ? existing.title : body.title,
+        content: body.content ?? existing.content,
+        imageUrl: imageUrl === undefined ? existing.imageUrl : imageUrl,
+        videoUrl: body.videoUrl === undefined ? existing.videoUrl : body.videoUrl,
       });
     }
 
@@ -468,13 +450,10 @@ export class PostsController {
         ...(body.content !== undefined && { content: body.content }),
         ...(body.videoUrl !== undefined && { videoUrl: body.videoUrl }),
         ...(body.postMode && { postMode: POST_MODE_MAP[body.postMode] }),
-        ...(body.templateKey && { templateKey: body.templateKey }),
         ...(body.format && { format: body.format.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY" }),
-        ...(body.paletteKey && { paletteKey: body.paletteKey }),
-        ...(body.designOptions !== undefined && { designOptions: body.designOptions }),
-        ...(body.primaryMediaId !== undefined && { primaryMediaId: body.primaryMediaId }),
-        ...(body.secondaryMediaId !== undefined && { secondaryMediaId: body.secondaryMediaId }),
-        ...(imageUrl !== undefined && { imageUrl }),
+        ...(imageUrl !== undefined && {
+          imageUrl, primaryMediaId: body.primaryMediaId, secondaryMediaId: null, templateKey: "manual",
+        }),
       },
       select: postSelect,
     });
@@ -493,12 +472,12 @@ export class PostsController {
 
     const existing = await prisma.feedPost.findUnique({
       where: { id },
-      select: { id: true, barbershopId: true, status: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
+      select: { id: true, barbershopId: true, status: true, title: true, content: true, imageUrl: true, videoUrl: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
     });
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
-    await assertRequiredPostMedia(existing);
+    assertPublishable(existing);
 
     const result = await prisma.feedPost.updateMany({
       where: { id, status: { in: ["DRAFT", "SCHEDULED"] } },
@@ -509,7 +488,8 @@ export class PostsController {
     }
 
     const post = await prisma.feedPost.findUnique({ where: { id }, select: postSelect });
-    return reply.status(200).send({ success: true, data: toPostResponse(post!) });
+    if (!post) throw new AppError("Post não encontrado", 404);
+    return reply.status(200).send({ success: true, data: toPostResponse(post) });
   }
 
   /** Agenda (ou reagenda) um post. Requer horário futuro (persistido em UTC). */
@@ -520,24 +500,32 @@ export class PostsController {
 
     const existing = await prisma.feedPost.findUnique({
       where: { id },
-      select: { id: true, barbershopId: true, status: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
+      select: { id: true, barbershopId: true, status: true, title: true, content: true, imageUrl: true, videoUrl: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
     });
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
-    await assertRequiredPostMedia(existing);
+    if (existing.status === "PUBLISHED") {
+      throw new AppError("Posts publicados não podem ser agendados. Reutilize o post para criar uma nova publicação.", 409);
+    }
+
+    assertPublishable(existing);
 
     const when = new Date(body.scheduledFor);
     if (when.getTime() <= Date.now()) {
       throw new AppError("O agendamento precisa estar no futuro", 400);
     }
 
-    const post = await prisma.feedPost.update({
-      where: { id },
+    const result = await prisma.feedPost.updateMany({
+      where: { id, barbershopId: existing.barbershopId, status: existing.status },
       data: { status: "SCHEDULED", scheduledFor: when, publishedAt: null },
-      select: postSelect,
     });
+    if (result.count === 0) {
+      throw new AppError("O status do post mudou. Atualize a lista antes de agendar.", 409);
+    }
 
+    const post = await prisma.feedPost.findUnique({ where: { id }, select: postSelect });
+    if (!post) throw new AppError("Post não encontrado", 404);
     return reply.status(200).send({ success: true, data: toPostResponse(post) });
   }
 
@@ -557,12 +545,16 @@ export class PostsController {
       throw new AppError("Este post não está agendado", 400);
     }
 
-    const post = await prisma.feedPost.update({
-      where: { id },
+    const result = await prisma.feedPost.updateMany({
+      where: { id, barbershopId: existing.barbershopId, status: "SCHEDULED" },
       data: { status: "DRAFT", scheduledFor: null },
-      select: postSelect,
     });
+    if (result.count === 0) {
+      throw new AppError("O status do post mudou. Atualize a lista antes de cancelar o agendamento.", 409);
+    }
 
+    const post = await prisma.feedPost.findUnique({ where: { id }, select: postSelect });
+    if (!post) throw new AppError("Post não encontrado", 404);
     return reply.status(200).send({ success: true, data: toPostResponse(post) });
   }
 
@@ -608,7 +600,7 @@ export class PostsController {
       const queued = await broadcastPostToClients(
         existing.barbershopId,
         existing.id,
-        existing.title ?? "Novo post",
+        existing.title ?? "",
         existing.ctaText ?? null
       );
 
@@ -756,7 +748,12 @@ export class PostsController {
       );
     }
 
-    await prisma.feedPost.delete({ where: { id } });
+    const result = await prisma.feedPost.deleteMany({
+      where: { id, barbershopId: existing.barbershopId, status: existing.status },
+    });
+    if (result.count === 0) {
+      throw new AppError("O status do post mudou. Atualize a lista antes de excluir.", 409);
+    }
 
     return reply
       .status(200)

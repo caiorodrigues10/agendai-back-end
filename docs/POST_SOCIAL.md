@@ -2,19 +2,21 @@
 
 ## Conteúdo e mídia
 
-O catálogo `postTemplates.ts` é a fonte única dos modelos, grupos, formatos e requisitos de foto. O catálogo v2 mantém as chaves antigas e acrescenta seis composições editoriais. Cada modelo informa `photoMode` (`none`, `optional`, `required`) e `requiredMedia`.
+A equipe pode salvar rascunhos em `POST /posts` e editar o título, a legenda, a foto da biblioteca ou o vídeo em `PATCH /posts/:id`. Para publicar ou agendar, o post precisa ter título, legenda ou mídia. Uma edição de texto conserva a imagem existente. Para substituir ou remover a foto, envie o novo `primaryMediaId` ou `null`.
 
-As três fotografias geradas em `src/modules/posts/assets/` são **ilustrativas**, não resultados de clientes. Só são fallback nos modelos editoriais que declaram `stockImageKey`. Nunca são usadas para antes/depois, profissionais ou depoimentos. Os prompts e a origem estão no README dos assets. O build copia esses arquivos para `dist`.
+O feed aceita texto sem imagem. Fotos vêm da biblioteca do próprio salão e são salvas com os bytes do upload. Vídeos usam o upload do salão, com limite de 25 MB. O cron publica posts agendados pela equipe. O envio de texto ou foto pelo WhatsApp exige uma ação explícita após a publicação.
 
-Fotos enviadas precisam pertencer à biblioteca do salão. Modelos de resultados não podem ser publicados/agendados sem as fotos necessárias. Rascunhos incompletos são permitidos. Vídeos usam o upload existente do salão, limite de 25 MB e identificação de tenant no arquivo. Publicação e envio por WhatsApp permanecem ações diferentes.
+A geração de arte e de sugestões está reservada para uma versão futura. As artes existentes ficam disponíveis nos posts salvos, e os rascunhos legados de modelos com fotos obrigatórias conservam essa exigência para publicação.
 
 ## Perfil público
+
+Em **Posts → Galeria do perfil**, a equipe pode enviar até 30 fotos por estabelecimento. O upload de galeria usa o campo multipart `inGallery=true`. Fotos da biblioteca de posts e fotos anteriores à migração `20261022000000_post_media_in_gallery` ficam privadas por padrão. A rota pública `GET /api/salons/:salonId/gallery` retorna as fotos da galeria do estabelecimento ativo, das mais recentes para as mais antigas.
 
 - Post permanente: `/saloes/:salonId/posts/:postId` no frontend.
 - Perfil do salão: `/queue/:salonId?tab=profile`.
 - Stories: publicações no formato `STORY`, disponíveis por 24 horas desde `publishedAt` (com fallback para `createdAt` apenas em dados legados).
 - Rascunhos, posts agendados e salões inativos não entram nas leituras públicas.
-- Vídeos preservam o arquivo original; a imagem gerada pode ser usada como capa.
+- Vídeos preservam o arquivo original e aceitam uma foto de capa opcional.
 - Avaliações reutilizam o módulo de reputação. Não criar nota, seguidores, depoimentos ou contadores fictícios. Respeitar `showAverage` e o limiar de avaliações do backend.
 
 ## API social (prefixo `/api`)

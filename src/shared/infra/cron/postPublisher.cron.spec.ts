@@ -134,47 +134,11 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     );
   });
 
-  it("auto-post is created as PUBLISHED without broadcast", async () => {
-    mockFeedPostFindMany.mockResolvedValue([]);
-    mockBarbershopFindMany.mockResolvedValue([
-      {
-        id: BARBERSHOP_ID,
-        name: "Barber Shop",
-        logoUrl: null,
-        autoPostLastDate: null,
-      },
-    ]);
-
-    // Schedule: open today at 09:00
-    mockScheduleFindFirst.mockResolvedValue({
-      isOpen: true,
-      openTime: "09:00",
-      closeTime: "19:00",
-    });
-    mockServiceFindMany.mockResolvedValue([{ name: "Corte", price: 45 }]);
-
-    const fakeNow = new Date("2026-08-28T12:00:00Z"); // 09:00 BRT
-    vi.useFakeTimers();
-    vi.setSystemTime(fakeNow);
-
-    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
-    mockBarbershopUpdate.mockResolvedValue({});
-
+  it("does not generate opening announcements for salons that previously enabled them", async () => {
+    mockBarbershopFindMany.mockResolvedValue([{ id: BARBERSHOP_ID, autoPostLastDate: null }]);
     await handler();
-
-    expect(mockFeedPostCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        barbershopId: BARBERSHOP_ID,
-        status: "PUBLISHED",
-      }),
-    });
-    expect(mockBarbershopUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: { autoPostLastDate: expect.any(Date) },
-      })
-    );
-
-    vi.useRealTimers();
+    expect(mockBarbershopFindMany).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
   });
 
   it("a thrown error inside a post publish does not abort other posts", async () => {

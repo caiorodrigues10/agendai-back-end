@@ -85,21 +85,28 @@ describe("scripts/seed-qa-fixture", () => {
 		await expect(seedQaFixture(db, fakeHash)).rejects.toThrow(/outro salão/);
 	});
 
-	it("recusa quando a senha do fixture não vem de env (sem default fixo)", async () => {
+	it.each([undefined, "", "   "])("recusa senha ausente ou vazia (%s) antes de escrever dados", async (value) => {
 		const { db } = createFakeSeedDb();
-		db.plan.create({ data: { id: "plan-essencial", name: "Essencial", price: 14, active: true } });
-		delete process.env.SEED_QA_OWNER_PASSWORD;
+		const transaction = vi.spyOn(db, "$transaction");
+		if (value === undefined) delete process.env.SEED_QA_OWNER_PASSWORD;
+		else process.env.SEED_QA_OWNER_PASSWORD = value;
 		await expect(seedQaFixture(db, fakeHash)).rejects.toThrow(/SEED_QA_OWNER_PASSWORD não definida/);
 
 		process.env.SEED_QA_OWNER_PASSWORD = QA_OWNER_PASSWORD;
-		delete process.env.SEED_QA_EMPLOYEE_PASSWORD;
+		if (value === undefined) delete process.env.SEED_QA_EMPLOYEE_PASSWORD;
+		else process.env.SEED_QA_EMPLOYEE_PASSWORD = value;
 		await expect(seedQaFixture(db, fakeHash)).rejects.toThrow(/SEED_QA_EMPLOYEE_PASSWORD não definida/);
+		expect(transaction).not.toHaveBeenCalled();
+		expect(db.user.rows).toHaveLength(0);
+		expect(db.barbershop.rows).toHaveLength(0);
 	});
 
 	it("list só lê; purge sem --confirm é dry-run", async () => {
 		const { db } = createFakeSeedDb();
 		db.plan.create({ data: { id: "plan-essencial", name: "Essencial", price: 14, active: true } });
 		await seedQaFixture(db, fakeHash);
+		delete process.env.SEED_QA_OWNER_PASSWORD;
+		delete process.env.SEED_QA_EMPLOYEE_PASSWORD;
 
 		const listed = await listQaFixture(db);
 		expect(listed.shop?.name).toBe(QA_SHOP_NAME);

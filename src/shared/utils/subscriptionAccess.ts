@@ -21,6 +21,16 @@ export function shouldBlockOwnerCpfsOnDeniedAccess(
 	return status === 'PAST_DUE' || status === 'UNPAID'
 }
 
+/** An explicit admin extension can lengthen, but never shorten, the free calendar. */
+export function effectiveTrialEnd(
+	subscription: { status: string; endDate?: Date | null } | null | undefined,
+	calendarEnd: Date,
+): Date {
+	return subscription?.status === 'TRIALING' && subscription.endDate && subscription.endDate > calendarEnd
+		? subscription.endDate
+		: calendarEnd
+}
+
 export function subscriptionGrantsAccess(
 	subscription:
 		| {
@@ -37,7 +47,7 @@ export function subscriptionGrantsAccess(
 	// Portanto, cancelar uma assinatura opcional não pode retirar os dias de trial
 	// que ainda restam. Inadimplência real continua bloqueando o acesso.
 	if (
-		now <= trialEnd &&
+		now <= effectiveTrialEnd(subscription, trialEnd) &&
 		subscription?.status !== 'PAST_DUE' &&
 		subscription?.status !== 'UNPAID'
 	) {

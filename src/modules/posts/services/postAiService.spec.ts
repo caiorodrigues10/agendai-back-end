@@ -74,6 +74,46 @@ describe("postAiService", () => {
     vi.restoreAllMocks();
   });
 
+  describe("dependency timeouts", () => {
+    it('usa o segmento no fallback sem inventar descontos nem serviços de barba para salão', async () => {
+      const result = await generatePostContent({ ...baseInput, businessSegment: 'HAIR_SALON', targetAudience: 'UNISSEX' });
+      expect(result.source).toBe('template');
+      expect(result.suggestions[0].title).toBe('Seu cabelo, seu momento');
+      expect(JSON.stringify(result)).not.toMatch(/desconto|barba|promoção/i);
+    });
+    it('envia segmento e público reais ao provedor', async () => {
+      process.env.GEMINI_API_KEY = 'test-placeholder';
+      const fetchMock = mockFetch(200, { candidates: [{ content: { parts: [{ text: JSON.stringify([{ title: 'Cuide de você', ctaText: 'Agendar' }]) }] } }] });
+      vi.stubGlobal('fetch', fetchMock);
+      await generatePostContent({ ...baseInput, businessSegment: 'NAIL_STUDIO', targetAudience: 'UNISSEX' });
+      const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+      expect(body.contents[0].parts[0].text).toContain('NAIL_STUDIO');
+      expect(body.contents[0].parts[0].text).toContain('UNISSEX');
+    });
+    it("returns suggestions even when Redis never answers", async () => {
+      mockRedisGet.mockReturnValue(new Promise(() => undefined));
+      const result = await generatePostContent(baseInput);
+      expect(result.source).toBe("template");
+      expect(result.suggestions).toHaveLength(3);
+    });
+
+    it("falls back after a provider aborts and sends an abort signal", async () => {
+      process.env.GEMINI_API_KEY = "test-key";
+      const abort = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(abort.signal);
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
+      })));
+      const generation = generatePostContent(baseInput);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+      expect(timeout).toHaveBeenCalledWith(8_000);
+      abort.abort();
+      const result = await generation;
+      expect(result.source).toBe("template");
+      expect(result.suggestions.length).toBeGreaterThan(0);
+    });
+  });
+
   describe("template fallback (no keys configured)", () => {
     it("returns template suggestions when no provider keys are set", async () => {
       const result = await generatePostContent(baseInput);

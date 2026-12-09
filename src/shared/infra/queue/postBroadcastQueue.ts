@@ -1,6 +1,6 @@
 /**
  * Fila BullMQ para broadcast de posts publicados via WhatsApp.
- * Envia imagem (base64) + legenda para todos os clientes da barbearia.
+ * Envia o texto do post e a foto opcional para todos os clientes da barbearia.
  */
 import { Queue, QueueEvents } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
@@ -10,9 +10,10 @@ import { getCorrelationId } from "@/shared/utils/correlationContext";
 export interface PostBroadcastJobData {
   postId: string;
   barbershopId: string;
-  /** Base64 raw (sem prefixo data:image…) da imagem PNG do post. */
-  imageBase64: string;
-  /** Texto da legenda (título + CTA). */
+  /** Base64 raw (sem prefixo data:image…) da foto do post. */
+  imageBase64?: string;
+  mimeType?: string;
+  /** Texto da publicação. */
   caption: string;
   /** Nome da instância Evolution API da barbearia (sem fallback global). */
   instanceName?: string;
@@ -79,7 +80,7 @@ export async function enqueuePostBroadcast(
   await ensurePostBroadcastWorker();
   const jobId = toBullJobId(data.deduplicationKey);
   await getQueue().add(
-    "send-media",
+    data.imageBase64 ? "send-media" : "send-text",
     { ...data, correlationId: data.correlationId ?? getCorrelationId() },
     { jobId },
   );

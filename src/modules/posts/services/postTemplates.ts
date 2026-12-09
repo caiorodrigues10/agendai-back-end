@@ -1,4 +1,4 @@
-export const TEMPLATE_VERSION = 2;
+export const TEMPLATE_VERSION = 4;
 
 export type PostTemplateGroup = "agenda" | "ofertas" | "resultados" | "equipe" | "depoimentos" | "editorial";
 export type PostTemplatePhotoMode = "none" | "optional" | "required";
@@ -33,6 +33,9 @@ export interface PostTemplate {
   photoMode: PostTemplatePhotoMode;
   /** Imagem ilustrativa de fallback (assets locais) quando photoMode permite foto e não há upload. */
   stockImageKey?: PostStockImageKey;
+  businessCategory?: 'barbearia' | 'salao' | 'beleza';
+  layoutVariant?: number;
+  sampleTitle?: string;
 }
 
 /**
@@ -75,14 +78,50 @@ export const POST_TEMPLATES: PostTemplate[] = [
   { key: "lancamento-premium", name: "Lançamento premium", description: "Anuncie inauguração, novidade ou serviço novo.", requiredMedia: 0, group: "ofertas", photoMode: "optional", stockImageKey: "promo-launch" },
 ];
 
+// Ten compositions per business category; own photos can replace every stock image.
+const collections = [
+  { category: 'barbearia', label: 'Barbearia', stock: 'barber', titles: ['Corte que combina com você', 'Barba bem cuidada', 'Seu estilo em dia', 'Hora de renovar o visual', 'Cuidado em cada detalhe', 'Reserve seu momento', 'Conheça nossos serviços', 'Seu próximo corte é aqui', 'Um novo visual começa aqui', 'Estilo para a semana'] },
+  { category: 'salao', label: 'Salão', stock: 'salon', titles: ['Seu cabelo, seu momento', 'Renove seu visual', 'Cuidado da raiz às pontas', 'Sua próxima transformação', 'Beleza em cada detalhe', 'Reserve um tempo para você', 'Conheça nossos cuidados', 'Seu estilo merece atenção', 'Inspire seu novo visual', 'Uma semana de autocuidado'] },
+  { category: 'beleza', label: 'Beleza', stock: 'beauty', titles: ['Seu momento de autocuidado', 'Realce sua beleza', 'Cuidado que faz parte da rotina', 'Conheça nosso espaço', 'Atenção em cada detalhe', 'Reserve seu momento', 'Descubra nossos serviços', 'Beleza no seu ritmo', 'Inspire sua rotina de cuidados', 'Cuide de você nesta semana'] },
+] as const;
+const compositions = ['Capa editorial', 'Janela lateral direita', 'Janela lateral invertida', 'Foto panorâmica', 'Manchete e fotografia', 'Foto com legenda editorial', 'Coluna fotográfica', 'Editorial com faixa', 'Tipografia e recorte', 'Recorte panorâmico'];
+const compositionDescriptions = [
+  'Foto em tela cheia com chamada e CTA sobre degradê.',
+  'Foto em coluna à direita com tipografia aberta à esquerda.',
+  'Foto em coluna à esquerda com tipografia aberta à direita.',
+  'Foto panorâmica no topo e manchete na base.',
+  'Manchete no topo e fotografia de apoio na base.',
+  'Foto ampla com legenda editorial integrada abaixo.',
+  'Foto em coluna lateral com chamada ao lado.',
+  'Título editorial seguido por uma faixa fotográfica.',
+  'Chamada e CTA acima de um recorte fotográfico.',
+  'Foto panorâmica com manchete enxuta na parte inferior.',
+];
+for (const collection of collections) {
+  const photoNote = collection.category === 'barbearia'
+    ? 'Personalize com uma foto da barbearia.'
+    : collection.category === 'salao'
+      ? 'Personalize com uma foto do salão.'
+      : 'Personalize com uma foto do studio.';
+  compositions.forEach((composition, index) => POST_TEMPLATES.push({
+    key: `${collection.category}-colecao-${index + 1}`,
+    name: `${collection.label} · ${composition}`,
+    description: `${compositionDescriptions[index]} ${photoNote}`,
+    requiredMedia: 0, photoMode: 'optional', group: index === 5 || index === 9 ? 'agenda' : 'editorial',
+    stockImageKey: collection.stock, businessCategory: collection.category,
+    layoutVariant: index, sampleTitle: collection.titles[index],
+  }));
+}
+
 export function listPostTemplates() {
-  return POST_TEMPLATES.map(({ key, name, description, requiredMedia, group, photoMode, stockImageKey }) => ({
+  return POST_TEMPLATES.map(({ key, name, description, requiredMedia, group, photoMode, stockImageKey, businessCategory, layoutVariant, sampleTitle }) => ({
     key,
     name,
     description,
     requiredMedia,
     group,
     photoMode,
+    businessCategory, layoutVariant, sampleTitle,
     ...(stockImageKey ? { stockImageKey } : {}),
     formats: ["square", "portrait", "story"],
     previewUrl: `/api/posts/templates/${key}/preview`,

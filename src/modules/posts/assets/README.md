@@ -21,9 +21,9 @@ Geradas pela ferramenta integrada de imagens em 2026-10-02. Estes arquivos perte
 - `promo-review-warm.png`: arte premium para avaliações, comentários e prova social.
 - `promo-launch-premium.png`: arte premium para inauguração, lançamento ou novidade especial.
 
-Uso: fotos padrão exclusivamente nos modelos editoriais opcionais. Nunca apresentar estas imagens como atendimento real, comparação antes/depois, funcionário ou depoimento do salão. Upload próprio substitui a fotografia padrão. Modelos de resultados reais exigem as fotos do salão.
+Uso: as fotos editoriais padrão ilustram modelos opcionais e também servem de fundo limpo para modelos promocionais. Nunca apresentá-las como atendimento real, comparação antes/depois, funcionário ou depoimento do salão. Upload próprio substitui a fotografia padrão. Modelos de resultados reais exigem as fotos do salão.
 
-As artes `promo-*` são bases promocionais editáveis: não possuem texto, números ou logo renderizados na imagem; o app desenha título, preço, CTA, logo e demais dados por SVG no momento da prévia/publicação.
+As artes `promo-*` permanecem no histórico de assets, mas não compõem as prévias atuais: seus painéis e faixas vazios disputavam espaço com o conteúdo SVG e provocavam sobreposição. Os modelos promocionais atuais usam fotografia editorial limpa, camada de contraste e todos os elementos informativos desenhados por SVG na prévia e na publicação.
 
 Prompts usados (geração integrada, sem API externa/CLI):
 

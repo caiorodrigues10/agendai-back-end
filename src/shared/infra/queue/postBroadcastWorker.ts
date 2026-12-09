@@ -5,7 +5,7 @@
 import { Worker, Job } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { PostBroadcastJobData } from "./postBroadcastQueue";
-import { sendWhatsAppMedia } from "@/shared/services/evolutionApiService";
+import { sendWhatsAppMedia, sendWhatsAppMessage } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
 
@@ -33,7 +33,7 @@ function createWorker(): Worker<PostBroadcastJobData> {
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);
 
-          const { clientPhone, imageBase64, caption, instanceName } = job.data;
+          const { clientPhone, imageBase64, mimeType, caption, instanceName } = job.data;
 
           logger.debug(
             {
@@ -45,15 +45,13 @@ function createWorker(): Worker<PostBroadcastJobData> {
             "Processing post broadcast job"
           );
 
-          const sent = await sendWhatsAppMedia(
-            clientPhone,
-            imageBase64,
-            caption,
-            { instanceName: instanceName || undefined }
-          );
+          const options = { instanceName };
+          const sent = imageBase64
+            ? await sendWhatsAppMedia(clientPhone, imageBase64, caption, options, mimeType)
+            : await sendWhatsAppMessage(clientPhone, caption, options);
 
           if (!sent) {
-            throw new Error("Falha ao enviar mídia via WhatsApp");
+            throw new Error("Falha ao enviar publicação via WhatsApp");
           }
 
           resetIdleTimer();

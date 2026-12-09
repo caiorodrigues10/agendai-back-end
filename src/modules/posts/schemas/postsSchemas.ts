@@ -47,7 +47,7 @@ export const previewPostQuerySchema = z.object({
   designOptions: designOptionsSchema,
 });
 
-/** status "draft" salva rascunho; "scheduled" exige scheduledFor futuro. */
+/** Sem horário, salva como rascunho. */
 export const createPostSchema = z.object({
   barbershopId: z.string().uuid(),
   type: postTypeSchema,
@@ -55,30 +55,22 @@ export const createPostSchema = z.object({
   content: z.string().max(5000).optional().default(""),
   videoUrl: z.string().url().max(500).refine(url => new URL(url).protocol === "https:", "Use um vídeo enviado pela plataforma").optional().nullable(),
   ctaText: z.string().max(120).optional().nullable(),
-  templateKey: templateKeySchema.optional(),
   format: postFormatSchema.optional(),
   primaryMediaId: z.string().uuid().optional().nullable(),
-  secondaryMediaId: z.string().uuid().optional().nullable(),
-  paletteKey: paletteKeySchema.optional(),
-  designOptions: designOptionsSchema,
   postMode: postModeSchema.optional().default("both"),
   scheduledFor: z.string().datetime().optional().nullable(),
   status: z.enum(["draft"]).optional(),
 });
 
-/** Edição de conteúdo/mídia/visual. Transições de status ficam nas rotas de ação. */
+/** Edição de conteúdo e mídia. Transições de status ficam nas rotas de ação. */
 export const updatePostSchema = z.object({
   title: z.string().max(200).optional().nullable(),
   ctaText: z.string().max(120).optional().nullable(),
   content: z.string().max(5000).optional(),
   videoUrl: z.string().url().max(500).refine(url => new URL(url).protocol === "https:", "Use um vídeo enviado pela plataforma").optional().nullable(),
   postMode: postModeSchema.optional(),
-  templateKey: templateKeySchema.optional(),
   format: postFormatSchema.optional(),
-  paletteKey: paletteKeySchema.optional(),
   primaryMediaId: z.string().uuid().optional().nullable(),
-  secondaryMediaId: z.string().uuid().optional().nullable(),
-  designOptions: designOptionsSchema,
 });
 
 export const schedulePostSchema = z.object({

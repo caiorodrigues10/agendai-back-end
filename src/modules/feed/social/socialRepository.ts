@@ -1,10 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
+import { GALLERY_MAX_PHOTOS } from "@/modules/posts/gallery";
 
 export const publicPostSelect = {
   id: true, barbershopId: true, authorId: true, type: true, title: true,
   content: true, imageUrl: true, videoUrl: true, likes: true, createdAt: true,
-  publishedAt: true, format: true, postMode: true, ctaText: true,
+  publishedAt: true, format: true, templateKey: true, postMode: true, ctaText: true,
   author: { select: { name: true } },
   barbershop: { select: { name: true, logoUrl: true } },
   _count: { select: { comments: true } },
@@ -33,6 +34,15 @@ export function publishedPostWhere(salonId: string): Prisma.FeedPostWhereInput {
 }
 
 export class SocialRepository {
+  gallery(salonId: string) {
+    return prisma.postMedia.findMany({
+      where: { barbershopId: salonId, inGallery: true, barbershop: { active: true } },
+      select: { id: true, url: true, mimeType: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: GALLERY_MAX_PHOTOS,
+    });
+  }
+
   getPost(salonId: string, postId: string) {
     return prisma.feedPost.findFirst({ where: { ...publishedPostWhere(salonId), id: postId }, select: publicPostSelect });
   }

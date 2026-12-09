@@ -78,7 +78,7 @@ describe("broadcastPostToClients", () => {
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
 
-  it("skips when post has no imageUrl", async () => {
+  it("queues the typed caption as text when the publication has no photo", async () => {
     setupBarbershop();
     // Override post lookup to return null imageUrl
     mockFindUnique.mockImplementation((args: any) => {
@@ -89,7 +89,7 @@ describe("broadcastPostToClients", () => {
         };
       }
       if (args?.where?.id === POST_ID) {
-        return { imageUrl: null, title: "T", ctaText: null };
+        return { imageUrl: null, title: "T", content: "Abertos amanhã.", ctaText: null };
       }
       return null;
     });
@@ -97,7 +97,8 @@ describe("broadcastPostToClients", () => {
 
     await broadcastPostToClients(BARBERSHOP_ID, POST_ID, "Title", "CTA");
 
-    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ caption: "Title\n\nAbertos amanhã.\n\nCTA" }));
+    expect(mockEnqueue.mock.calls[0][0]).not.toHaveProperty("imageBase64");
   });
 
   it("enqueues broadcast for each client with a phone", async () => {

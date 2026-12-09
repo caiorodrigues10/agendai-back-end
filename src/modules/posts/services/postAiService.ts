@@ -1,4 +1,5 @@
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
+import { postAudience, type PostBusinessContext } from './postAudience';
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const logger = getModuleLogger("post-ai");
@@ -11,7 +12,7 @@ type PostMode = "queue" | "appointments" | "both";
 type PostType = "haircut" | "beard" | "announcement";
 type Tone = "promocional" | "informativo" | "divertido";
 
-export interface GeneratePostInput {
+export interface GeneratePostInput extends PostBusinessContext {
   barbershopId: string;
   type: PostType;
   postMode: PostMode;
@@ -66,9 +67,12 @@ function buildPrompt(input: GeneratePostInput): string {
   const tom = input.tone ? TONE_LABEL[input.tone] : "descontraído e amigável";
   const count = input.count ?? 3;
 
-  let prompt = `Gere ${count} opções de post para Instagram de barbearia/salão.
+  const profile = postAudience(input);
+  let prompt = `Gere ${count} opções de post para Instagram do estabelecimento.
 
 Contexto:
+- Segmento cadastrado: ${profile.segment} (${profile.label})
+- Público cadastrado: ${profile.audience}. Não deduza gênero por fotos ou pelo segmento.
 - Tipo de post: ${tipo}
 - Botão de ação deve direcionar para: ${modo}
 - Tom da mensagem: ${tom}`;
@@ -78,7 +82,7 @@ Contexto:
     if (extra) prompt += `\n- Informação adicional do usuário: ${extra}`;
   }
 
-  prompt += `\n\nPara cada opção, retorne APENAS um JSON com exatamente este formato (sem markdown, sem explicação):
+  prompt += `\nNão invente preços, descontos, resultados, depoimentos, escassez ou serviços. Use linguagem compatível com o segmento e com as informações fornecidas. Títulos curtos serão aplicados na imagem; evite repetições.\n\nPara cada opção, retorne APENAS um JSON com exatamente este formato (sem markdown, sem explicação):
 [
   { "title": "título do post (máx 40 caracteres)", "ctaText": "texto do botão de ação (máx 30 caracteres)" }
 ]
@@ -187,6 +191,7 @@ async function callGemini(
   try {
     const res = await fetch(url, {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
@@ -230,6 +235,7 @@ async function callOpenAI(
   try {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -278,6 +284,7 @@ async function callAnthropic(
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
@@ -326,6 +333,7 @@ async function callGroq(
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -374,6 +382,7 @@ async function callMistral(
   try {
     const res = await fetch("https://api.mistral.ai/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -422,6 +431,7 @@ async function callDeepseek(
   try {
     const res = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -502,11 +512,26 @@ function getProviderOrder(): string[] {
 const DAILY_LIMIT_KEY_PREFIX = "ai:daily-limit:";
 const DAILY_LIMIT_TTL_SECONDS = 24 * 60 * 60; // 24h
 
+/** O Redis é auxiliar; indisponibilidade não pode prender a geração. */
+async function withRedisDeadline<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Redis indisponível para sugestões de posts")), 500);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function isDailyLimited(barbershopId: string): Promise<Date | null> {
   try {
     const redis = getRedisConnection();
     const key = `${DAILY_LIMIT_KEY_PREFIX}${barbershopId}`;
-    const val = await redis.get(key);
+    const val = await withRedisDeadline(redis.get(key));
     if (!val) return null;
     const blockedAt = new Date(val);
     const retryAfter = new Date(blockedAt.getTime() + DAILY_LIMIT_TTL_SECONDS * 1000);
@@ -521,7 +546,7 @@ async function setDailyLimit(barbershopId: string): Promise<void> {
     const redis = getRedisConnection();
     const key = `${DAILY_LIMIT_KEY_PREFIX}${barbershopId}`;
     const now = new Date().toISOString();
-    await redis.set(key, now, "EX", DAILY_LIMIT_TTL_SECONDS);
+    await withRedisDeadline(redis.set(key, now, "EX", DAILY_LIMIT_TTL_SECONDS));
   } catch (err) {
     logger.warn({ err, barbershopId }, "Failed to set daily limit in Redis");
   }
@@ -550,6 +575,15 @@ const TYPE_DEFAULTS: Record<PostType, PostAiSuggestion[]> = {
 };
 
 function getTemplateSuggestions(input: GeneratePostInput): PostAiSuggestion[] {
+  if (input.businessSegment) {
+    const profile = postAudience(input);
+    const titles = profile.category === 'barbearia' ? ['Seu próximo corte é aqui', 'Seu estilo merece cuidado', 'Renove seu visual']
+      : profile.category === 'salao' ? ['Seu cabelo, seu momento', 'Cuidado da raiz às pontas', 'Renove seu visual']
+      : profile.category === 'beleza' ? ['Seu momento de autocuidado', 'Cuidado em cada detalhe', 'Conheça nossos serviços']
+      : ['Conheça nossos serviços', 'Atendimento com atenção', 'Reserve seu horário'];
+    const ctaText = input.postMode === 'queue' ? 'Entrar na fila' : input.postMode === 'both' ? 'Fila ou agenda' : 'Agendar horário';
+    return titles.slice(0, input.count ?? 3).map(title => ({ title, ctaText }));
+  }
   if (input.tone === "promocional") {
     return [
       { title: "Oferta especial por tempo limitado!", ctaText: "Garanta o seu" },

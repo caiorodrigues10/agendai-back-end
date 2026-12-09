@@ -52,25 +52,18 @@ export async function broadcastPostToClients(
       where: { id: postId },
       select: {
         imageUrl: true,
+        content: true,
         ctaText: true,
         title: true,
       },
     });
 
-    if (!post || !post.imageUrl) {
-      logger.warn({ postId }, "Post not found or has no image — broadcast aborted");
-      return 0;
-    }
+    if (!post) return 0;
 
-    if (!post.imageUrl.startsWith("data:image")) {
-      logger.warn({ postId }, "Post imageUrl is not a data URL — broadcast aborted");
-      return 0;
-    }
-
-    const imageBase64 = post.imageUrl.replace(/^data:image\/\w+;base64,/, "");
-    const resolvedTitle = title || post.title || "Novo post";
+    const imageMatch = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(post.imageUrl ?? "");
+    const resolvedTitle = title || post.title || null;
     const resolvedCta = ctaText || post.ctaText || null;
-    const caption = [resolvedTitle, resolvedCta].filter(Boolean).join("\n\n");
+    const caption = [resolvedTitle, post.content, resolvedCta].filter(Boolean).join("\n\n") || "Novo post";
 
     let queued = 0;
 
@@ -81,7 +74,7 @@ export async function broadcastPostToClients(
       await enqueuePostBroadcast({
         postId,
         barbershopId,
-        imageBase64,
+        ...(imageMatch && { imageBase64: imageMatch[2], mimeType: imageMatch[1] }),
         caption,
         clientPhone: finalPhone,
         instanceName: barbershop.evolutionInstanceName,

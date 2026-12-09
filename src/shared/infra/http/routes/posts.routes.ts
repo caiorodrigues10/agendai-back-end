@@ -17,14 +17,9 @@ export async function postsRoutes(app: FastifyInstance) {
     setRlsContext,
   ];
 
-  app.get("/posts/preview", { preHandler: staffGuard }, posts.preview.bind(posts));
-  app.get("/posts/templates", { preHandler: staffGuard }, posts.templates.bind(posts));
-  app.get("/posts/templates/:key/preview", { preHandler: staffGuard }, posts.templatePreview.bind(posts));
-  app.get("/posts/palettes", { preHandler: staffGuard }, posts.palettes.bind(posts));
   app.get("/posts/media", { preHandler: staffGuard }, media.list.bind(media));
   app.post("/posts/media/:barbershopId", { preHandler: staffGuard }, media.upload.bind(media));
   app.delete("/posts/media/:id", { preHandler: staffGuard }, media.remove.bind(media));
-  app.post("/posts/generate", { preHandler: staffGuard }, posts.generate.bind(posts));
 
   // CRUD + listagem paginada por status
   app.get("/posts", { preHandler: staffGuard }, posts.list.bind(posts));
@@ -41,6 +36,4 @@ export async function postsRoutes(app: FastifyInstance) {
 
   // Compat: lista legada (rascunhos + agendados)
   app.get("/posts/scheduled", { preHandler: staffGuard }, posts.listScheduled.bind(posts));
-  app.get("/posts/config", { preHandler: staffGuard }, posts.getConfig.bind(posts));
-  app.put("/posts/config", { preHandler: staffGuard }, posts.saveConfig.bind(posts));
 }
