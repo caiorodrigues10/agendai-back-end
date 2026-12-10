@@ -188,6 +188,21 @@ export const listMediaQuerySchema = z.object({
   inGallery: z.enum(["true", "false"]).optional(),
 });
 
+/** Texto opcional: vazio vira null (remove o valor salvo). */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform(value => (value === '' ? null : value));
+
 export const updateMediaBodySchema = z.object({
-  inGallery: z.boolean(),
+  inGallery: z.boolean().optional(),
+  /** Nome do serviço/título da foto (opcional). */
+  title: optionalText(120),
+  /** Preço em centavos (opcional). */
+  priceCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  description: optionalText(500),
 });
