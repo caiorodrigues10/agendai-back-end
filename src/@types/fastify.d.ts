@@ -4,8 +4,10 @@ declare module "fastify" {
   interface FastifyRequest {
     correlationId: string;
     idempotencyKey?: string;
-    /** true quando a request usa um JWT de impersonation (somente leitura, 30min). */
+    /** true quando a request usa um JWT de impersonation (30min). */
     impersonated?: boolean;
+    /** Administrador que iniciou o acesso temporário. */
+    impersonatedBy?: string;
     user?: {
       id: string;
       role: string;

@@ -10,7 +10,7 @@ interface JwtPayload {
   barbershopId?: string;
   /** Id da `UserSession` (login/dispositivo) — claim `sid`. Tokens antigos sem `sid` são aceitos. */
   sid?: string;
-  /** Presença = sessão de impersonation emitida pelo master (somente leitura). */
+  /** Sessão temporária emitida pelo master; só o cadastro de funcionário permite escrita. */
   imp?: boolean;
   /** id do master que iniciou o impersonation (auditoria). */
   impBy?: string;
@@ -47,7 +47,12 @@ export async function authenticate(
 
     if (decoded.imp === true) {
       const mutating = !["GET", "HEAD", "OPTIONS"].includes(request.method);
-      if (mutating) {
+      const canCreateEmployee =
+        request.method === "POST" &&
+        request.url.split("?")[0] === "/api/users" &&
+        decoded.role === "OWNER" &&
+        Boolean(decoded.barbershopId && decoded.impBy);
+      if (mutating && !canCreateEmployee) {
         throw new AppError("Sessão temporária é somente leitura", 403);
       }
     }
@@ -76,6 +81,7 @@ export async function authenticate(
       sid: decoded.sid,
     };
     request.impersonated = decoded.imp === true;
+    request.impersonatedBy = decoded.imp === true ? decoded.impBy : undefined;
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError("Token inválido", 401);

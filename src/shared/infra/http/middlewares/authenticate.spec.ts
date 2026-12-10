@@ -13,9 +13,10 @@ vi.mock("@/modules/auth/services/userSessionService", () => ({
 
 const reply = {} as FastifyReply;
 
-function makeRequest(method: string, token?: string): FastifyRequest {
+function makeRequest(method: string, token?: string, url = "/api/services"): FastifyRequest {
   return {
     method,
+    url,
     headers: token ? { authorization: `Bearer ${token}` } : {},
   } as unknown as FastifyRequest;
 }
@@ -39,6 +40,7 @@ describe("authenticate — sessão de impersonation (somente leitura)", () => {
     expect(request.user?.id).toBe("22222222-2222-4222-8222-222222222222");
     expect(request.user?.role).toBe("OWNER");
     expect(request.impersonated).toBe(true);
+    expect(request.impersonatedBy).toBe("master-1");
   });
 
   it.each(["POST", "PUT", "PATCH", "DELETE"])(
@@ -49,6 +51,23 @@ describe("authenticate — sessão de impersonation (somente leitura)", () => {
         statusCode: 403,
         message: expect.stringContaining("somente leitura"),
       });
+    },
+  );
+
+  it("permite somente cadastrar funcionário no salão acessado pelo master", async () => {
+    const request = makeRequest("POST", impersonationToken, "/api/users");
+
+    await authenticate(request, reply);
+
+    expect(request.user).toMatchObject({ role: "OWNER", barbershopId: "11111111-1111-4111-8111-111111111111" });
+    expect(request.impersonated).toBe(true);
+  });
+
+  it.each(["/api/users/123", "/api/admin/users", "/api/users/", "/api/services"])(
+    "bloqueia POST %s na sessão temporária",
+    async (url) => {
+      const request = makeRequest("POST", impersonationToken, url);
+      await expect(authenticate(request, reply)).rejects.toMatchObject({ statusCode: 403 });
     },
   );
 

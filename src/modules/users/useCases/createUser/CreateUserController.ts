@@ -4,6 +4,7 @@ import { CreateUserUseCase } from "./CreateUserUseCase";
 import { createUserSchema } from "../../schemas/userSchemas";
 import { ICreateUserDTO } from "../../dtos/ICreateUserDTO";
 import { AppError } from "@/shared/errors/AppError";
+import { createAuditLog } from "@/shared/services/auditLogService";
 
 export class CreateUserController {
   async handle(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -32,6 +33,16 @@ export class CreateUserController {
 
     const createUserUseCase = container.resolve(CreateUserUseCase);
     const user = await createUserUseCase.execute(data);
+    if (request.impersonatedBy && requester.barbershopId) {
+      await createAuditLog({
+        userId: request.impersonatedBy,
+        action: "ACCOUNT_IMPERSONATION_STAFF_CREATE",
+        resource: "User",
+        resourceId: user.id,
+        barbershopId: requester.barbershopId,
+        ipAddress: request.ip,
+      });
+    }
     return reply.status(201).send({
       success: true,
       message: "Usuário criado com sucesso",
