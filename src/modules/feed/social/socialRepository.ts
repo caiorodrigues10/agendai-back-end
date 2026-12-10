@@ -5,6 +5,7 @@ export const publicPostSelect = {
   id: true, barbershopId: true, authorId: true, type: true, title: true,
   content: true, imageUrl: true, videoUrl: true, likes: true, createdAt: true,
   publishedAt: true, format: true, postMode: true, ctaText: true,
+  designContent: true,
   author: { select: { name: true } },
   barbershop: { select: { name: true, logoUrl: true } },
   _count: { select: { comments: true } },
@@ -44,11 +45,11 @@ export class SocialRepository {
     });
   }
 
-  /** Galeria pública do perfil ("Fotos"): post_media marcadas com inGallery. */
+  /** Galeria pública do perfil (área "Publicações"): post_media marcadas com inGallery. */
   gallery(salonId: string) {
     return prisma.postMedia.findMany({
       where: { barbershopId: salonId, inGallery: true, barbershop: { active: true } },
-      select: { id: true, url: true, mimeType: true, createdAt: true },
+      select: { id: true, url: true, mimeType: true, createdAt: true, title: true, priceCents: true, description: true },
       orderBy: { createdAt: "desc" },
       take: 30,
     });

@@ -8,7 +8,7 @@ import { ALLOWED_LOGO_MIME_TYPES, validateMagicBytes } from "@/shared/config/upl
 import { POST_MEDIA_MAX_BYTES } from "@/shared/constants/imageSpecs";
 import { listMediaQuerySchema, updateMediaBodySchema } from "../schemas/postsSchemas";
 
-/** Limite de fotos na galeria pública do salão (perfil "Fotos"). */
+/** Limite de fotos na galeria pública do salão (área "Publicações" do perfil). */
 export const GALLERY_MAX_PHOTOS = 30;
 
 /** Lado máximo preservado no upload (transformação de entrada do Cloudinary). */
@@ -31,9 +31,19 @@ export function withCloudinaryDelivery(url: string): string {
   return url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload)\//, "$1/f_auto,q_auto/");
 }
 
-const mediaSelect = { id: true, url: true, mimeType: true, size: true, createdAt: true, inGallery: true } as const;
+const mediaSelect = {
+  id: true,
+  url: true,
+  mimeType: true,
+  size: true,
+  createdAt: true,
+  inGallery: true,
+  title: true,
+  priceCents: true,
+  description: true,
+} as const;
 
-function toMediaDto(media: { id: string; url: string; mimeType: string; size: number; createdAt: Date; inGallery: boolean }) {
+function toMediaDto<T extends { url: string }>(media: T) {
   return { ...media, url: withCloudinaryDelivery(media.url) };
 }
 
@@ -55,7 +65,7 @@ function mapStorageError(err: unknown): never {
   throw new AppError("Não foi possível enviar a imagem ao servidor de fotos. Tente novamente.", 502);
 }
 
-/** Limite da galeria pública do salão (perfil "Fotos"), verificado antes do upload. */
+/** Limite da galeria pública do salão (área "Publicações"), verificado antes do upload. */
 async function assertGalleryCapacity(barbershopId: string) {
   const count = await prisma.postMedia.count({ where: { barbershopId, inGallery: true } });
   if (count >= GALLERY_MAX_PHOTOS) {
@@ -113,7 +123,7 @@ export class PostMediaController {
     } catch (err) {
       mapStorageError(err);
     }
-    // Toda foto enviada entra na galeria pública do perfil (aba "Fotos").
+    // Toda foto enviada entra na área "Publicações" do perfil público.
     const media = await prisma.postMedia.create({
       data: { barbershopId, uploadedById: request.user!.id, url: uploaded.publicUrl, objectName: uploaded.objectName, mimeType, size: buffer.byteLength, inGallery: true },
       select: mediaSelect,
@@ -123,12 +133,18 @@ export class PostMediaController {
 
   async update(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const { inGallery } = updateMediaBodySchema.parse(request.body);
+    const body = updateMediaBodySchema.parse(request.body);
     const media = await prisma.postMedia.findUnique({ where: { id } });
     if (!media) throw new AppError("Imagem não encontrada.", 404);
     ensureTenant(request, media.barbershopId);
-    if (inGallery && !media.inGallery) await assertGalleryCapacity(media.barbershopId);
-    const data = await prisma.postMedia.update({ where: { id }, data: { inGallery }, select: mediaSelect });
+    if (body.inGallery && !media.inGallery) await assertGalleryCapacity(media.barbershopId);
+    // Só grava o que veio na requisição (null limpa o campo; ausente mantém).
+    const changes: { inGallery?: boolean; title?: string | null; priceCents?: number | null; description?: string | null } = {};
+    if (body.inGallery !== undefined) changes.inGallery = body.inGallery;
+    if (body.title !== undefined) changes.title = body.title;
+    if (body.priceCents !== undefined) changes.priceCents = body.priceCents;
+    if (body.description !== undefined) changes.description = body.description;
+    const data = await prisma.postMedia.update({ where: { id }, data: changes, select: mediaSelect });
     return reply.send({ success: true, data: toMediaDto(data) });
   }
 
