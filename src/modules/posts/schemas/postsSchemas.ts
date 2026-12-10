@@ -193,16 +193,61 @@ const optionalText = (max: number) =>
   z
     .string()
     .trim()
-    .max(max)
+    .max(max, `Máximo de ${max} caracteres.`)
     .nullable()
     .optional()
     .transform(value => (value === '' ? null : value));
+
+/**
+ * Preço em centavos (JSON): inteiro 0–100.000.000.
+ *
+ * `null` limpa o valor salvo; a ausência da chave mantém o que já existe.
+ * Mensagens em PT-BR: o 400 precisa ser compreensível sem tradução.
+ */
+export const priceCentsSchema = z
+  .number({ invalid_type_error: "Preço inválido." })
+  .int({ message: "Preço inválido." })
+  .min(0, { message: "Preço não pode ser negativo." })
+  .max(100_000_000, { message: "Preço muito alto." })
+  .nullable()
+  .optional();
+
+/**
+ * Preço em centavos vindo do multipart do upload: o valor chega como STRING
+ * (e vazio significa "não informado" — o front só anexa quando há valor).
+ */
+const multipartPriceCentsSchema = z.preprocess(
+  value => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z
+    .coerce.number({ invalid_type_error: "Preço inválido." })
+    .int({ message: "Preço inválido." })
+    .min(0, { message: "Preço não pode ser negativo." })
+    .max(100_000_000, { message: "Preço muito alto." })
+    .optional()
+);
 
 export const updateMediaBodySchema = z.object({
   inGallery: z.boolean().optional(),
   /** Nome do serviço/título da foto (opcional). */
   title: optionalText(120),
   /** Preço em centavos (opcional). */
-  priceCents: z.number().int().min(0).max(100_000_000).nullable().optional(),
-  description: optionalText(500),
+  priceCents: priceCentsSchema,
 });
+
+/**
+ * Campos do multipart de `POST /posts/media/:barbershopId`.
+ *
+ * O Fastify só expõe os fields que chegam ANTES do arquivo no stream — o
+ * front monta o `FormData` nessa ordem. `inGallery` ausente mantém o
+ * comportamento legado (entra na galeria).
+ */
+export const uploadMediaFieldsSchema = z.object({
+  inGallery: z.enum(["true", "false"]).optional(),
+  title: optionalText(120),
+  priceCents: multipartPriceCentsSchema,
+});
+
+/** Mensagem PT-BR do primeiro problema de validação (400 amigável). */
+export function firstZodMessage(error: z.ZodError, fallback = "Dados inválidos."): string {
+  return error.issues[0]?.message ?? fallback;
+}

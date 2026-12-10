@@ -49,7 +49,7 @@ export class SocialRepository {
   gallery(salonId: string) {
     return prisma.postMedia.findMany({
       where: { barbershopId: salonId, inGallery: true, barbershop: { active: true } },
-      select: { id: true, url: true, mimeType: true, createdAt: true },
+      select: { id: true, url: true, mimeType: true, createdAt: true, title: true, priceCents: true },
       orderBy: { createdAt: "desc" },
       take: 30,
     });

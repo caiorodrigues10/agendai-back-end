@@ -2053,6 +2053,10 @@ model PostMedia {
   mimeType       String     @db.VarChar(80)
   size           Int
   inGallery      Boolean    @default(true)
+  /** Nome do serviço exibido na foto (opcional, perfil público). */
+  title          String?    @db.VarChar(120)
+  /** Preço em centavos (opcional) — null = sem preço informado. */
+  priceCents     Int?
   createdAt      DateTime   @default(now())
   barbershop     Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   uploadedBy     User?      @relation("PostMediaUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)

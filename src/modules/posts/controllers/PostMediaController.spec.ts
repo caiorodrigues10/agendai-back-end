@@ -75,6 +75,39 @@ function mediaRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => vi.clearAllMocks());
 
+/** Multipart fake: fields ANTES do arquivo (ordem que o Fastify exige). */
+function uploadParts(fields: Record<string, string>, file: { mimetype: string; buffer: Buffer } = { mimetype: "image/png", buffer: PNG }) {
+  return fakeParts([
+    ...Object.entries(fields).map(([fieldname, value]) => ({ type: "field", fieldname, value })),
+    { type: "file", mimetype: file.mimetype, toBuffer: async () => file.buffer },
+  ]);
+}
+
+/** Upload de referência: grava `data` no mock e devolve a linha criada. */
+async function runUpload(fields: Record<string, string> = {}) {
+  mockPostMediaCount.mockResolvedValue(0);
+  mockPostMediaCreate.mockImplementation(async (args: { data: Record<string, unknown> }) =>
+    mediaRow({ ...args.data, id: MEDIA_ID })
+  );
+  const controller = new PostMediaController();
+  const reply = fakeReply();
+  await controller.upload(
+    fakeRequest({ params: { barbershopId: BARBERSHOP_ID }, parts: () => uploadParts(fields) }),
+    reply
+  );
+  return { reply, data: (mockPostMediaCreate.mock.calls[0][0] as { data: Record<string, unknown> }).data };
+}
+
+/** Upload que deve falhar antes de tocar no storage. */
+async function uploadError(fields: Record<string, string>) {
+  const controller = new PostMediaController();
+  const promise = controller.upload(
+    fakeRequest({ params: { barbershopId: BARBERSHOP_ID }, parts: () => uploadParts(fields) }),
+    fakeReply()
+  );
+  return promise.catch((e: unknown) => e);
+}
+
 describe("PostMediaController — galeria (inGallery)", () => {
   it("list filtra pela galeria quando inGallery=true", async () => {
     mockPostMediaFindMany.mockResolvedValueOnce([]);
@@ -105,7 +138,7 @@ describe("PostMediaController — galeria (inGallery)", () => {
       reply
     );
     expect(mockPostMediaCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ inGallery: true }),
+      data: expect.objectContaining({ inGallery: true, title: null, priceCents: null }),
     }));
     expect(reply.status).toHaveBeenCalledWith(201);
     expect(reply.send).toHaveBeenCalledWith(expect.objectContaining({
@@ -283,5 +316,164 @@ describe("PostMediaController — erros amigáveis do upload", () => {
     await controller.list(fakeRequest({ query: { barbershopId: BARBERSHOP_ID } }), reply);
     const payload = (reply.send as ReturnType<typeof vi.fn>).mock.calls[0][0] as { data: Array<{ url: string }> };
     expect(payload.data[0].url).toBe("https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/posts-media/m.png");
+  });
+});
+
+describe("PostMediaController — nome e preço opcionais na foto", () => {
+  it("upload sem nome e sem preço grava title/priceCents null", async () => {
+    const { data } = await runUpload();
+    expect(data).toMatchObject({ inGallery: true, title: null, priceCents: null });
+    expect(mockUploadBuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("upload só com nome do serviço", async () => {
+    const { data } = await runUpload({ title: "Corte + barba" });
+    expect(data).toMatchObject({ title: "Corte + barba", priceCents: null });
+  });
+
+  it("upload só com preço em centavos (string do multipart vira inteiro)", async () => {
+    const { data } = await runUpload({ priceCents: "4500" });
+    expect(data).toMatchObject({ title: null, priceCents: 4500 });
+  });
+
+  it("upload com nome e preço", async () => {
+    const { reply, data } = await runUpload({ title: "Barba terça", priceCents: "2500" });
+    expect(data).toMatchObject({ title: "Barba terça", priceCents: 2500 });
+    expect(reply.status).toHaveBeenCalledWith(201);
+  });
+
+  it("nome com mais de 120 caracteres → 400 PT-BR sem enviar ao storage", async () => {
+    const err = await uploadError({ title: "x".repeat(121) });
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ statusCode: 400, message: "Máximo de 120 caracteres." });
+    expect(mockUploadBuffer).not.toHaveBeenCalled();
+    expect(mockPostMediaCreate).not.toHaveBeenCalled();
+  });
+
+  it("preço negativo → 400 PT-BR sem enviar ao storage", async () => {
+    const err = await uploadError({ priceCents: "-1" });
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ statusCode: 400, message: "Preço não pode ser negativo." });
+    expect(mockUploadBuffer).not.toHaveBeenCalled();
+    expect(mockPostMediaCreate).not.toHaveBeenCalled();
+  });
+
+  it("preço que não é número → 400 PT-BR sem enviar ao storage", async () => {
+    const err = await uploadError({ priceCents: "gratis" });
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ statusCode: 400, message: "Preço inválido." });
+    expect(mockUploadBuffer).not.toHaveBeenCalled();
+  });
+
+  it("preço acima do máximo → 400 PT-BR sem enviar ao storage", async () => {
+    const err = await uploadError({ priceCents: "100000001" });
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ statusCode: 400, message: "Preço muito alto." });
+    expect(mockUploadBuffer).not.toHaveBeenCalled();
+  });
+
+  it("preço vazio não vira 0 (fica sem preço informado)", async () => {
+    const { data } = await runUpload({ priceCents: "" });
+    expect(data.priceCents).toBeNull();
+  });
+
+  it("inGallery=false não entra na galeria pública nem conta no limite de 30", async () => {
+    const { data } = await runUpload({ inGallery: "false" });
+    expect(data.inGallery).toBe(false);
+    // Sem checagem de capacidade: foto de biblioteca não disputa as 30 vagas.
+    expect(mockPostMediaCount).not.toHaveBeenCalled();
+  });
+
+  it("inGallery=true continua respeitando o limite de 30", async () => {
+    mockPostMediaCount.mockResolvedValue(GALLERY_MAX_PHOTOS);
+    const controller = new PostMediaController();
+    const promise = controller.upload(
+      fakeRequest({ params: { barbershopId: BARBERSHOP_ID }, parts: () => uploadParts({ inGallery: "true" }) }),
+      fakeReply()
+    );
+    const err = await promise.catch((e: unknown) => e);
+    expect(err).toMatchObject({ statusCode: 400 });
+    expect(mockUploadBuffer).not.toHaveBeenCalled();
+  });
+
+  it("update seta nome e preço junto com inGallery", async () => {
+    mockPostMediaFindUnique.mockResolvedValueOnce(mediaRow({ inGallery: true }));
+    mockPostMediaUpdate.mockResolvedValueOnce(mediaRow({ inGallery: true, title: "Platinado", priceCents: 120000 }));
+    const controller = new PostMediaController();
+    await controller.update(
+      fakeRequest({
+        params: { id: MEDIA_ID },
+        body: { inGallery: true, title: "Platinado", priceCents: 120000 },
+      }),
+      fakeReply()
+    );
+    expect(mockPostMediaUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: { inGallery: true, title: "Platinado", priceCents: 120000 },
+    }));
+  });
+
+  it("update limpa nome e preço com null", async () => {
+    mockPostMediaFindUnique.mockResolvedValueOnce(mediaRow({ inGallery: true, title: "Velho", priceCents: 10 }));
+    mockPostMediaUpdate.mockResolvedValueOnce(mediaRow({ inGallery: true, title: null, priceCents: null }));
+    const controller = new PostMediaController();
+    await controller.update(
+      fakeRequest({ params: { id: MEDIA_ID }, body: { title: null, priceCents: null } }),
+      fakeReply()
+    );
+    expect(mockPostMediaUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: { title: null, priceCents: null },
+    }));
+  });
+
+  it("update não mexe no que não veio no body (undefined não apaga valor)", async () => {
+    mockPostMediaFindUnique.mockResolvedValueOnce(mediaRow({ inGallery: true }));
+    mockPostMediaUpdate.mockResolvedValueOnce(mediaRow({ inGallery: true, title: "Só nome" }));
+    const controller = new PostMediaController();
+    await controller.update(
+      fakeRequest({ params: { id: MEDIA_ID }, body: { title: "Só nome" } }),
+      fakeReply()
+    );
+    const data = (mockPostMediaUpdate.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+    expect(data).toEqual({ title: "Só nome" });
+    expect(data).not.toHaveProperty("priceCents");
+    expect(data).not.toHaveProperty("inGallery");
+  });
+
+  it("update com preço inválido responde 400 PT-BR sem tocar no banco", async () => {
+    mockPostMediaFindUnique.mockResolvedValueOnce(mediaRow({ inGallery: true }));
+    const controller = new PostMediaController();
+    const promise = controller.update(
+      fakeRequest({ params: { id: MEDIA_ID }, body: { priceCents: -5 } }),
+      fakeReply()
+    );
+    const err = await promise.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ statusCode: 400, message: "Preço não pode ser negativo." });
+    expect(mockPostMediaUpdate).not.toHaveBeenCalled();
+  });
+
+  it("list devolve title e priceCents para o painel do dono", async () => {
+    // Linha com a forma do `mediaSelect` (o select nunca traz objectName/uploadedBy).
+    mockPostMediaFindMany.mockResolvedValueOnce([
+      {
+        id: MEDIA_ID,
+        url: "https://cdn.example.com/m.png",
+        mimeType: "image/png",
+        size: PNG.byteLength,
+        createdAt: new Date("2026-10-01"),
+        inGallery: true,
+        title: "Corte",
+        priceCents: 4500,
+      },
+    ]);
+    const controller = new PostMediaController();
+    const reply = fakeReply();
+    await controller.list(fakeRequest({ query: { barbershopId: BARBERSHOP_ID } }), reply);
+    expect(reply.send).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ title: "Corte", priceCents: 4500 })],
+    }));
+    const row = (reply.send as ReturnType<typeof vi.fn>).mock.calls[0][0].data[0] as Record<string, unknown>;
+    expect(row).not.toHaveProperty("objectName");
+    expect(row).not.toHaveProperty("uploadedById");
   });
 });

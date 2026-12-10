@@ -6,7 +6,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
 import { ALLOWED_LOGO_MIME_TYPES, validateMagicBytes } from "@/shared/config/upload";
 import { POST_MEDIA_MAX_BYTES } from "@/shared/constants/imageSpecs";
-import { listMediaQuerySchema, updateMediaBodySchema } from "../schemas/postsSchemas";
+import { listMediaQuerySchema, updateMediaBodySchema, uploadMediaFieldsSchema, firstZodMessage } from "../schemas/postsSchemas";
 
 /** Limite de fotos na galeria pública do salão (área "Publicações" do perfil). */
 export const GALLERY_MAX_PHOTOS = 30;
@@ -31,10 +31,42 @@ export function withCloudinaryDelivery(url: string): string {
   return url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload)\//, "$1/f_auto,q_auto/");
 }
 
-const mediaSelect = { id: true, url: true, mimeType: true, size: true, createdAt: true, inGallery: true } as const;
+const mediaSelect = {
+  id: true,
+  url: true,
+  mimeType: true,
+  size: true,
+  createdAt: true,
+  inGallery: true,
+  title: true,
+  priceCents: true,
+} as const;
 
-function toMediaDto(media: { id: string; url: string; mimeType: string; size: number; createdAt: Date; inGallery: boolean }) {
-  return { ...media, url: withCloudinaryDelivery(media.url) };
+/** Forma mínima aceita por `toMediaDto` (prisma rows e mocks de teste). */
+type MediaDtoInput = {
+  id: string;
+  url: string;
+  mimeType: string;
+  size: number;
+  createdAt: Date;
+  inGallery: boolean;
+  title?: string | null;
+  priceCents?: number | null;
+};
+
+function toMediaDto(media: MediaDtoInput) {
+  // Projeção explícita: mesmo que a linha venha com campos internos, o DTO
+  // público não expõe objectName, uploadedById etc.
+  return {
+    id: media.id,
+    url: withCloudinaryDelivery(media.url),
+    mimeType: media.mimeType,
+    size: media.size,
+    createdAt: media.createdAt,
+    inGallery: media.inGallery,
+    title: media.title ?? null,
+    priceCents: media.priceCents ?? null,
+  };
 }
 
 function ensureTenant(request: FastifyRequest, barbershopId: string) {
@@ -79,13 +111,18 @@ export class PostMediaController {
     const { barbershopId } = request.params as { barbershopId: string };
     ensureTenant(request, barbershopId);
     let fileData: { mimetype: string; buffer: Buffer } | null = null;
+    // Fields do multipart (inGallery, title, priceCents): o front os envia
+    // ANTES do arquivo; `fields` é o teto deles mais uma folga.
+    const fields: Record<string, unknown> = {};
     try {
       // fileSize por rota: mesmo limite do front (POST_MEDIA_MAX_BYTES). O
       // registro global do multipart não define fileSize p/ não quebrar outros
       // uploads (ex.: vídeo de 25 MB).
-      for await (const part of request.parts({ limits: { files: 1, fields: 2, fileSize: POST_MEDIA_MAX_BYTES } })) {
+      for await (const part of request.parts({ limits: { files: 1, fields: 4, fileSize: POST_MEDIA_MAX_BYTES } })) {
         if (part.type === "file") {
           fileData = { mimetype: String(part.mimetype ?? ""), buffer: await part.toBuffer() };
+        } else {
+          fields[part.fieldname] = part.value;
         }
       }
     } catch (err) {
@@ -96,14 +133,22 @@ export class PostMediaController {
       throw err;
     }
     if (!fileData) throw new AppError("Nenhuma imagem enviada.", 400);
+    // Valida title/priceCents/inGallery ANTES do Cloudinary: um 400 aqui não
+    // deixa asset órfão no storage.
+    const parsedFields = uploadMediaFieldsSchema.safeParse(fields);
+    if (!parsedFields.success) throw new AppError(firstZodMessage(parsedFields.error), 400);
+    const { title, priceCents } = parsedFields.data;
+    // `inGallery` ausente mantém o comportamento legado (foto entra na galeria).
+    const inGallery = parsedFields.data.inGallery === undefined ? true : parsedFields.data.inGallery === "true";
     const mimeType = fileData.mimetype;
     const extension = ALLOWED_LOGO_MIME_TYPES[mimeType];
     if (!extension) throw new AppError("Formato inválido. Envie JPG, PNG ou WebP.", 415);
     const buffer = fileData.buffer;
     if (!validateMagicBytes(buffer, mimeType)) throw new AppError("A imagem parece inválida ou corrompida.", 400);
     // Limite da galeria verificado ANTES do upload ao storage: quando a galeria
-    // está cheia nada é enviado ao Cloudinary (sem arquivo órfão).
-    await assertGalleryCapacity(barbershopId);
+    // está cheia nada é enviado ao Cloudinary (sem arquivo órfão). Foto de
+    // biblioteca (inGallery=false) não conta no limite.
+    if (inGallery) await assertGalleryCapacity(barbershopId);
     const storage = container.resolve<IStorageProvider>("ImageStorageProvider");
     let uploaded;
     try {
@@ -113,9 +158,18 @@ export class PostMediaController {
     } catch (err) {
       mapStorageError(err);
     }
-    // Toda foto enviada entra na área "Publicações" do perfil público.
     const media = await prisma.postMedia.create({
-      data: { barbershopId, uploadedById: request.user!.id, url: uploaded.publicUrl, objectName: uploaded.objectName, mimeType, size: buffer.byteLength, inGallery: true },
+      data: {
+        barbershopId,
+        uploadedById: request.user!.id,
+        url: uploaded.publicUrl,
+        objectName: uploaded.objectName,
+        mimeType,
+        size: buffer.byteLength,
+        inGallery,
+        title: title ?? null,
+        priceCents: priceCents ?? null,
+      },
       select: mediaSelect,
     });
     return reply.status(201).send({ success: true, data: toMediaDto(media) });
@@ -123,13 +177,22 @@ export class PostMediaController {
 
   async update(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const { inGallery } = updateMediaBodySchema.parse(request.body);
+    const parsed = updateMediaBodySchema.safeParse(request.body);
+    if (!parsed.success) throw new AppError(firstZodMessage(parsed.error), 400);
+    const body = parsed.data;
     const media = await prisma.postMedia.findUnique({ where: { id } });
     if (!media) throw new AppError("Imagem não encontrada.", 404);
     ensureTenant(request, media.barbershopId);
-    if (inGallery && !media.inGallery) await assertGalleryCapacity(media.barbershopId);
-    const data = await prisma.postMedia.update({ where: { id }, data: { inGallery }, select: mediaSelect });
-    return reply.send({ success: true, data: toMediaDto(data) });
+    if (body.inGallery && !media.inGallery) await assertGalleryCapacity(media.barbershopId);
+    // Só grava o que veio no body: `undefined` mantém o valor atual e `null`
+    // limpa o campo (Prisma ignora chaves ausentes, mas não queremos passar
+    // `undefined` explícito para ele).
+    const data: { inGallery?: boolean; title?: string | null; priceCents?: number | null } = {};
+    if (body.inGallery !== undefined) data.inGallery = body.inGallery;
+    if (body.title !== undefined) data.title = body.title;
+    if (body.priceCents !== undefined) data.priceCents = body.priceCents;
+    const updated = await prisma.postMedia.update({ where: { id }, data, select: mediaSelect });
+    return reply.send({ success: true, data: toMediaDto(updated) });
   }
 
   async remove(request: FastifyRequest, reply: FastifyReply) {

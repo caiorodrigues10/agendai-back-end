@@ -16,7 +16,7 @@ const client = { id: "client", role: "CLIENT" };
 const row = { id: "comment", postId: "post", authorId: null, clientIdentityId: "client", content: "Gostei!", createdAt: new Date(), author: null, clientIdentity: { name: "Ana" } };
 const repo = {
   getPost: vi.fn(), stories: vi.fn(), comments: vi.fn(), createComment: vi.fn(), getComment: vi.fn(), deleteComment: vi.fn(),
-  validateActor: vi.fn(), activeSalon: vi.fn(), tagged: vi.fn(), requestTag: vi.fn(), moderateTag: vi.fn(),
+  validateActor: vi.fn(), activeSalon: vi.fn(), tagged: vi.fn(), requestTag: vi.fn(), moderateTag: vi.fn(), gallery: vi.fn(),
 };
 const useCases = new SocialUseCases(repo as unknown as SocialRepository);
 
@@ -33,8 +33,11 @@ beforeEach(() => {
 describe("social published content and verified comments", () => {
   it("returns videos, original format and comment count without exposing personal data", async () => {
     const response = await useCases.getPost("salon", "post");
-    expect(response).toMatchObject({ videoUrl: post.videoUrl, format: "portrait", templateKey: "advocacia-areas", commentsCount: 1, shopName: "Studio" });
+    // `templateKey` é legado do Design v1: não é mais selecionado nem consumido
+    // pelo front (o editor usa o catálogo de objetivos, não o post público).
+    expect(response).toMatchObject({ videoUrl: post.videoUrl, format: "portrait", commentsCount: 1, shopName: "Studio" });
     expect(response).not.toHaveProperty("authorId");
+    expect(response).not.toHaveProperty("templateKey");
   });
   it("exposes title and ctaText from the legacy columns", async () => {
     const response = await useCases.getPost("salon", "post");
@@ -146,5 +149,45 @@ describe("social input and expiry boundaries", () => {
     const where = activeStoryWhere(new Date("2026-10-02T12:00:00Z"));
     expect(where).toMatchObject({ format: "STORY", OR: [{ publishedAt: { gte: new Date("2026-10-01T12:00:00Z") } }, { publishedAt: null, createdAt: { gte: new Date("2026-10-01T12:00:00Z") } }] });
     expect(publishedPostWhere("salon")).toMatchObject({ barbershopId: "salon", status: "PUBLISHED", barbershop: { active: true } });
+  });
+});
+
+describe("gallery pública do perfil", () => {
+  it("devolve title e priceCents com URL de entrega, sem dados internos", async () => {
+    repo.gallery.mockResolvedValue([
+      {
+        id: "media-1",
+        url: "https://res.cloudinary.com/demo/image/upload/v1/posts-media/m.png",
+        mimeType: "image/png",
+        createdAt: new Date("2026-10-01T12:00:00Z"),
+        title: "Corte + barba",
+        priceCents: 4500,
+      },
+      {
+        id: "media-2",
+        url: "https://res.cloudinary.com/demo/image/upload/v1/posts-media/n.png",
+        mimeType: "image/png",
+        createdAt: new Date("2026-10-02T12:00:00Z"),
+        title: null,
+        priceCents: null,
+      },
+    ]);
+
+    const rows = await useCases.gallery("salon");
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      id: "media-1",
+      title: "Corte + barba",
+      priceCents: 4500,
+      url: "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto/v1/posts-media/m.png",
+    });
+    // Foto sem nome/preço: chaves presentes e nulas (o front não renderiza faixa).
+    expect(rows[1]).toMatchObject({ title: null, priceCents: null });
+    // Contrato público: nada de metadado interno de storage/usuário.
+    expect(rows[0]).not.toHaveProperty("objectName");
+    expect(rows[0]).not.toHaveProperty("uploadedById");
+    expect(rows[0]).not.toHaveProperty("inGallery");
+    expect(repo.gallery).toHaveBeenCalledWith("salon");
   });
 });
