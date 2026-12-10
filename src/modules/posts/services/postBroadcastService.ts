@@ -78,22 +78,32 @@ export async function broadcastPostToClients(
         imageUrl: true,
         ctaText: true,
         title: true,
+        content: true,
       },
     });
 
-    if (!post || !post.imageUrl) {
-      logger.warn({ postId }, "Post not found or has no image — broadcast aborted");
+    if (!post) {
+      logger.warn({ postId }, "Post not found — broadcast aborted");
       return 0;
     }
 
-    const imageBase64 = await resolveBroadcastImage(postId, post.imageUrl);
-    if (!imageBase64) {
-      logger.warn({ postId }, "Post image could not be resolved — broadcast aborted");
-      return 0;
+    // Post COM foto: a imagem precisa ser resolvida (base64) — se falhar, o
+    // broadcast aborta (não envia mídia pela metade).
+    let imageBase64: string | undefined;
+    if (post.imageUrl) {
+      const resolved = await resolveBroadcastImage(postId, post.imageUrl);
+      if (!resolved) {
+        logger.warn({ postId }, "Post image could not be resolved — broadcast aborted");
+        return 0;
+      }
+      imageBase64 = resolved;
     }
+
+    // Post SEM foto: o broadcast sai só como texto (a fila decide: `send-text`
+    // quando não há `imageBase64`).
     const resolvedTitle = title || post.title || "Novo post";
     const resolvedCta = ctaText || post.ctaText || null;
-    const caption = [resolvedTitle, resolvedCta].filter(Boolean).join("\n\n");
+    const caption = [resolvedTitle, post.content, resolvedCta].filter(Boolean).join("\n\n");
 
     let queued = 0;
 
@@ -104,7 +114,9 @@ export async function broadcastPostToClients(
       await enqueuePostBroadcast({
         postId,
         barbershopId,
-        imageBase64,
+        // `imageBase64` só entra no payload quando há foto (a chave ausente é
+        // o que distingue o envio de texto do envio de mídia).
+        ...(imageBase64 ? { imageBase64 } : {}),
         caption,
         clientPhone: finalPhone,
         instanceName: barbershop.evolutionInstanceName,
