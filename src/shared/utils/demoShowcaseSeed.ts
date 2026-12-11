@@ -11,6 +11,7 @@ import {
   imageSpecPublicId,
 } from "@/shared/constants/imageSpecs";
 import { getSegmentConfig } from "@/shared/segments";
+import { BARBERSHOP_SERVICE_IMAGES } from "@/modules/services/serviceDefaultImages";
 import { seedBarbershopDefaults } from "@/shared/utils/seedBarbershopDefaults";
 import { looksLikeProductionEnvironment } from "@/shared/utils/productionEnvironment";
 import {
@@ -980,6 +981,7 @@ async function upsertDemoBusiness(
           price: service.price,
           avgTimeMinutes: service.avgTimeMinutes,
           icon: service.icon,
+          imageUrl: business.segmento === "BARBERSHOP" ? BARBERSHOP_SERVICE_IMAGES[service.name] ?? null : null,
           active: true,
           publicBookable: true,
           commissionPercent: serviceCommissionPercent(business, service.name),

@@ -22,6 +22,7 @@ export class MockServiceRepository implements IServiceRepository {
       price: payload.price,
       avgTimeMinutes: payload.avgTimeMinutes,
       icon: payload.icon,
+      imageUrl: payload.imageUrl ?? null,
       createdAt: now,
       active: true,
       commissionPercent: payload.commissionPercent ?? 0,

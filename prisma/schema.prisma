@@ -913,6 +913,7 @@ model Service {
   price             Float    @db.Real
   avgTimeMinutes    Int
   icon              String   @db.VarChar(50)
+  imageUrl          String?  @db.Text
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   active            Boolean  @default(true)

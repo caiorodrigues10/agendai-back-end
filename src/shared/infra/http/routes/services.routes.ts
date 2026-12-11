@@ -9,6 +9,7 @@ import { GetServiceController } from "@/modules/services/useCases/getService/Get
 import { UpdateServiceController } from "@/modules/services/useCases/updateService/UpdateServiceController";
 import { DeleteServiceController } from "@/modules/services/useCases/deleteService/DeleteServiceController";
 import { authenticateOptional } from "../middlewares/authenticateOptional";
+import { UploadServiceImageController } from "@/modules/services/useCases/uploadServiceImage/UploadServiceImageController";
 
 export async function servicesRoutes(app: FastifyInstance) {
   const create = new CreateServiceController();
@@ -16,6 +17,7 @@ export async function servicesRoutes(app: FastifyInstance) {
   const get = new GetServiceController();
   const update = new UpdateServiceController();
   const del = new DeleteServiceController();
+  const uploadImage = new UploadServiceImageController();
 
   // Rota pública: sem token devolve apenas serviços agendáveis pelo cliente;
   // com token do staff do estabelecimento devolve a lista completa.
@@ -26,5 +28,6 @@ export async function servicesRoutes(app: FastifyInstance) {
   app.post("/services", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, create.handle.bind(create));
   app.put("/services/:id", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, update.handle.bind(update));
   app.patch("/services/:id", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, update.handle.bind(update));
+  app.post("/services/:id/image/upload", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, uploadImage.handle.bind(uploadImage));
   app.delete("/services/:id", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, del.handle.bind(del));
 }

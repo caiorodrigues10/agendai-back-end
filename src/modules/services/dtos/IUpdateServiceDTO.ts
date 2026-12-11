@@ -4,6 +4,7 @@ export interface IUpdateServiceDTO {
   price?: number;
   avgTimeMinutes?: number;
   icon?: string;
+  imageUrl?: string | null;
   active?: boolean;
   commissionPercent?: number;
   publicBookable?: boolean;

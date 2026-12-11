@@ -2,6 +2,7 @@ import type { AppTx } from "@/libs/prismaClient";
 import type { BusinessSegment } from "@prisma/client";
 import { listNotificationPreferences } from "@/modules/notifications/services/notificationRegistry";
 import { CATALOG_TEMPLATES } from "@/modules/products/catalogTemplates";
+import { BARBERSHOP_SERVICE_IMAGES } from "@/modules/services/serviceDefaultImages";
 import { getSegmentConfig } from "@/shared/segments";
 import {
   isAdvertisingRestricted,
@@ -86,11 +87,15 @@ export async function seedBarbershopDefaults(
           price: service.price,
           avgTimeMinutes: service.avgTimeMinutes,
           icon: service.icon,
+          imageUrl: config.segment === "BARBERSHOP" ? BARBERSHOP_SERVICE_IMAGES[service.name] ?? null : null,
           ...(categoryId ? { categoryId } : {}),
         },
       });
-    } else if (!existing.categoryId && categoryId) {
-      await tx.service.update({ where: { id: existing.id }, data: { categoryId } });
+    } else if ((!existing.categoryId && categoryId) || (!existing.imageUrl && config.segment === "BARBERSHOP" && BARBERSHOP_SERVICE_IMAGES[service.name])) {
+      await tx.service.update({ where: { id: existing.id }, data: {
+        ...(!existing.categoryId && categoryId ? { categoryId } : {}),
+        ...(!existing.imageUrl && config.segment === "BARBERSHOP" ? { imageUrl: BARBERSHOP_SERVICE_IMAGES[service.name] } : {}),
+      } });
     }
   }
 

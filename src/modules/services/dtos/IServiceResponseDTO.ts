@@ -6,6 +6,7 @@ export interface IServiceResponseDTO {
   price: number;
   avgTimeMinutes: number;
   icon: string;
+  imageUrl?: string | null;
   createdAt: Date;
   active: boolean;
   commissionPercent: number;

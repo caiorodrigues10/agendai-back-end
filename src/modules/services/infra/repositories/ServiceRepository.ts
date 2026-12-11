@@ -22,6 +22,7 @@ const serviceSelect = {
   price: true,
   avgTimeMinutes: true,
   icon: true,
+  imageUrl: true,
   createdAt: true,
   active: true,
   commissionPercent: true,

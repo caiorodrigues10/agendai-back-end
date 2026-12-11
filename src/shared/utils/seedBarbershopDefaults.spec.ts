@@ -42,6 +42,8 @@ describe("seedBarbershopDefaults", () => {
     expect(corte.price).toBe(45);
     expect(corte.avgTimeMinutes).toBe(30);
     expect(barbaSvc.icon).toBe("user");
+    expect(corte.imageUrl).toContain("images.pexels.com/photos/13138585/");
+    expect(barbaSvc.imageUrl).toContain("images.pexels.com/photos/5568412/");
     expect(corte.categoryId).toBe(cortes.id);
     expect(barbaSvc.categoryId).toBe(barba.id);
 
