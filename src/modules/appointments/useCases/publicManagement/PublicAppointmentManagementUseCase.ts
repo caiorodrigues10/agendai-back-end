@@ -1,9 +1,9 @@
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
-import { assertAppointmentBookable } from "../../utils/assertAppointmentBookable";
+import { runAppointmentTransaction } from "../appointmentAtomic";
 import { refundPromotionUsages } from "@/modules/pricingEngine/appointmentPricing";
 import { createPublicAppointmentToken, readPublicAppointmentToken } from "../../services/publicAppointmentToken";
-import { publishRealtime } from "@/shared/services/realtimeService";
+import { publishAppointmentChange } from "../../services/publishAppointmentChange";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -98,7 +98,7 @@ export class PublicAppointmentManagementUseCase {
       await refundPromotionUsages(tx, appointment.id);
       return updated;
     });
-    publishRealtime(appointment.barbershopId, "appointments:changed");
+    publishAppointmentChange("cancelled", cancelled);
 
     // Avisa o DONO por WhatsApp (TODOS os cancelamentos do cliente, não só
     // os urgentes). Fire-and-forget: a resposta ao cliente não espera o
@@ -163,15 +163,28 @@ export class PublicAppointmentManagementUseCase {
       throw new AppError("O prazo para remarcar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
     }
 
-    const updated = await prisma.$transaction(async (tx: AppTx) => {
-      await assertAppointmentBookable({ barbershopId: appointment.barbershopId, serviceId: appointment.serviceId, staffId: appointment.staffId, customerName: appointment.customerName, whatsapp: appointment.whatsapp, date, time }, tx, { excludeAppointmentId: appointment.id });
-      return tx.appointment.update({
-        where: { id: appointment.id },
-        data: { date: new Date(date), time, publicAccessVersion: { increment: 1 } },
-        select: publicAppointmentSelect,
-      });
-    });
-    publishRealtime(updated.barbershopId, "appointments:changed");
+    const updated = await runAppointmentTransaction(
+      appointment.barbershopId,
+      date,
+      undefined,
+      async (tx, bookable) => {
+        await bookable({
+          barbershopId: appointment.barbershopId,
+          serviceId: appointment.serviceId,
+          staffId: appointment.staffId,
+          customerName: appointment.customerName,
+          whatsapp: appointment.whatsapp,
+          date,
+          time,
+        }, tx, { excludeAppointmentId: appointment.id });
+        return tx.appointment.update({
+          where: { id: appointment.id },
+          data: { date: new Date(date), time, publicAccessVersion: { increment: 1 } },
+          select: publicAppointmentSelect,
+        });
+      },
+    );
+    publishAppointmentChange("rescheduled", updated);
 
     // Se a remarcação alterou um horário nas próximas 24h, avisa o salão.
     const oldMsUntil = appointmentInstant(

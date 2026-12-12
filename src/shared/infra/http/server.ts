@@ -49,7 +49,7 @@ import {
   stopDataImportWorker,
   startDataExportWorker,
   stopDataExportWorker,
-} from "@/shared/infra/queue";
+} from "@/shared/infra/queue/workers";
 import { cleanupTimers as cleanupBruteForceTimers } from "@/shared/services/bruteForceProtection";
 import { initSentry } from "@/shared/utils/sentry";
 import { logger, getModuleLogger, withCorrelationLogs } from "@/shared/utils/logger";

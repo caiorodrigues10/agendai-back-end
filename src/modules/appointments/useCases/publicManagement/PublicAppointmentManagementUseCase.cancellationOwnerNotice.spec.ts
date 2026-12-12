@@ -5,8 +5,10 @@ const mocks = vi.hoisted(() => ({
   appointmentUpdate: vi.fn(),
   appointmentPolicyUpsert: vi.fn(),
   transaction: vi.fn(),
+  acquireDayLock: vi.fn(),
   refundPromotionUsages: vi.fn(),
   publishRealtime: vi.fn(),
+  sendPushToBarbershop: vi.fn(),
   enqueueEmail: vi.fn(),
   getOwnerContactForBarbershop: vi.fn(),
   purgeAppointmentReferenceImages: vi.fn(),
@@ -37,6 +39,14 @@ vi.mock("@/modules/pricingEngine/appointmentPricing", () => ({
 
 vi.mock("@/shared/services/realtimeService", () => ({
   publishRealtime: mocks.publishRealtime,
+}));
+
+vi.mock("@/modules/notifications/services/pushNotificationService", () => ({
+  sendPushToBarbershop: mocks.sendPushToBarbershop,
+}));
+
+vi.mock("../../utils/assertAppointmentBookable", () => ({
+  assertAppointmentBookable: vi.fn().mockResolvedValue({ durationMinutes: 30 }),
 }));
 
 vi.mock("@/shared/infra/queue/emailQueue", () => ({
@@ -115,10 +125,11 @@ beforeEach(() => {
     return { ...appointmentFixture, status: "CANCELLED" };
   });
   mocks.transaction.mockImplementation(async (fn: (tx: any) => Promise<unknown>) =>
-    fn({ appointment: { update: mocks.appointmentUpdate } }),
+    fn({ $executeRaw: mocks.acquireDayLock, appointment: { update: mocks.appointmentUpdate } }),
   );
   mocks.refundPromotionUsages.mockResolvedValue(undefined);
   mocks.publishRealtime.mockReturnValue(undefined);
+  mocks.sendPushToBarbershop.mockResolvedValue({ sent: 1, skipped: false });
   mocks.enqueueEmail.mockResolvedValue(undefined);
   mocks.getOwnerContactForBarbershop.mockResolvedValue({
     name: "Dono",
@@ -126,6 +137,45 @@ beforeEach(() => {
   });
   mocks.purgeAppointmentReferenceImages.mockResolvedValue(undefined);
   mocks.notifyOwnerCancellation.mockResolvedValue(undefined);
+});
+
+describe("Avisos de mudanças pelo link público", () => {
+  it("envia o dia cancelado sem expor o cliente ou o motivo", async () => {
+    const date = appointmentFixture.date.toISOString().slice(0, 10);
+    await new PublicAppointmentManagementUseCase().cancel("session-token", "Vou viajar");
+
+    expect(mocks.publishRealtime).toHaveBeenCalledExactlyOnceWith(SHOP_ID, "appointments:changed");
+    expect(mocks.sendPushToBarbershop).toHaveBeenCalledExactlyOnceWith(SHOP_ID, expect.objectContaining({
+      title: "Agendamento cancelado",
+      date,
+      url: `/app/appointments?date=${date}`,
+    }));
+    const payload = JSON.stringify(mocks.sendPushToBarbershop.mock.calls[0][1]);
+    expect(payload).not.toContain(appointmentFixture.customerName);
+    expect(payload).not.toContain(appointmentFixture.whatsapp);
+    expect(payload).not.toContain("Vou viajar");
+  });
+
+  it("publica a nova data sem aguardar a entrega do push", async () => {
+    const updated = appointmentAt(96);
+    const date = updated.date.toISOString().slice(0, 10);
+    mocks.appointmentPolicyUpsert.mockResolvedValueOnce({
+      allowPublicReschedule: true,
+      rescheduleNoticeMinutes: 0,
+    });
+    mocks.appointmentUpdate.mockResolvedValueOnce(updated);
+    mocks.sendPushToBarbershop.mockImplementationOnce(() => new Promise(() => {}));
+
+    const result = await new PublicAppointmentManagementUseCase().reschedule("session-token", date, updated.time);
+    expect(result.appointment.date).toEqual(updated.date);
+    expect(mocks.acquireDayLock).toHaveBeenCalledBefore(mocks.appointmentUpdate);
+    expect(mocks.publishRealtime).toHaveBeenCalledExactlyOnceWith(SHOP_ID, "appointments:changed");
+    expect(mocks.sendPushToBarbershop).toHaveBeenCalledExactlyOnceWith(SHOP_ID, expect.objectContaining({
+      title: "Agendamento remarcado",
+      date,
+      url: `/app/appointments?date=${date}`,
+    }));
+  });
 });
 
 describe("PublicAppointmentManagementUseCase.cancel — aviso ao dono", () => {

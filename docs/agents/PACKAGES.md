@@ -18,6 +18,8 @@
 | `@fastify/swagger` | `^8.15.0` | HTTP | OpenAPI | app |
 | `@fastify/swagger-ui` | `^4.1.0` | HTTP | UI Swagger | app |
 | `@fastify/websocket` | `^10.0.1` | Realtime | WebSocket | ws.routes.ts |
+| `web-push` | `^4.0.0` | Notificações | Envio Web Push com VAPID | modules/notifications/infra/webPush.ts |
+| `@types/web-push` | `^3.6.4` | Tipos | Tipagem do provedor Web Push | tsc |
 | `@google-cloud/storage` | `^7.21.0` | Storage | GCS | GcsStorageProvider |
 | `@opentelemetry/api` | `^1.9.0` | Observabilidade | API OTEL | instrumentação |
 | `@opentelemetry/exporter-prometheus` | `^0.56.0` | Observabilidade | Métricas Prometheus | OTEL_ENABLED |

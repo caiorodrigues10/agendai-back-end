@@ -105,7 +105,8 @@ function snap(name: string, request: string, res: InjectedResponse): void {
       `Snapshot ausente: ${file} — gere com: npm run contract:appointments:update`
     );
   }
-  const expected = readFileSync(file, "utf8");
+  // O checkout no Windows pode converter as quebras de linha dos arquivos versionados.
+  const expected = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   if (expected !== content) {
     throw new Error(
       `Caracterização de agendamento mudou: ${name} (${request})\n` +
@@ -129,6 +130,16 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
   let prisma: ReturnType<typeof createProbePrisma>;
 
   const shopId = randomUUID();
+
+  // O cliente de verificação não usa a extensão de RLS da aplicação.
+  // Consultar o caixa com o salão explícito exercita as políticas mesmo sem BYPASSRLS.
+  function withShopLedger<T>(query: (ledger: typeof prisma.cashMovement) => Promise<T>) {
+    return prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('app.current_barbershop_id', ${shopId}, TRUE)`;
+      return query(tx.cashMovement);
+    });
+  }
+
   const ownerId = randomUUID();
   const serviceId = randomUUID();
   const clientId = randomUUID();
@@ -260,7 +271,7 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
       if (prisma) {
         await prisma.appointment.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
         await prisma.commissionEntry.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
-        await prisma.cashMovement.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
+        await withShopLedger(ledger => ledger.deleteMany({ where: { barbershopId: shopId } })).catch(() => {});
         await prisma.clientPackage.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
         await prisma.servicePackage.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
         await prisma.salonClient.deleteMany({ where: { barbershopId: shopId } }).catch(() => {});
@@ -276,6 +287,27 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
     }
     if (app && closeTestApp) await closeTestApp(app);
     if (harness) await harness.stop();
+  });
+
+  it("libera a trava do dia após confirmação e rollback, inclusive entre conexões distintas", async () => {
+    const { appointmentTransactions } = await import("@/modules/appointments/infra/appointmentTransactions");
+    const { AdvisoryLock } = await import("@/shared/infra/redis/advisoryLock");
+    const key = AdvisoryLock.generateLockId(shopId, date);
+    const canAcquire = async () => {
+      const [row] = await prisma.$queryRaw<Array<{ acquired: boolean }>>`
+        SELECT pg_try_advisory_xact_lock(${BigInt(key)}::bigint) AS acquired
+      `;
+      return row.acquired;
+    };
+    await appointmentTransactions.withDayLock(key, async () => {
+      expect(await canAcquire()).toBe(false);
+    });
+    expect(await canAcquire()).toBe(true);
+    await expect(appointmentTransactions.withDayLock(key, async () => {
+      expect(await canAcquire()).toBe(false);
+      throw new Error("cancelar gravação");
+    })).rejects.toThrow("cancelar gravação");
+    expect(await canAcquire()).toBe(true);
   });
 
   it("GET /api/appointments/slots devolve os horários livres do dia (200)", async () => {
@@ -509,9 +541,9 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
     expect(body.data.finalPrice).toBe(55);
     expect(body.data.paymentMethod).toBe("pix");
 
-    const ledger = await prisma.cashMovement.findFirst({
+    const ledger = await withShopLedger(table => table.findFirst({
       where: { barbershopId: shopId, sourceType: "APPOINTMENT", sourceId: appointmentAId, type: "SERVICE_SALE" },
-    });
+    }));
     expect(ledger).not.toBeNull();
     expect(Number(ledger!.amount)).toBe(55);
 
@@ -550,9 +582,9 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
   });
 
   it("POST /api/appointments/:id/complete de sessão de pacote não gera receita nova (200)", async () => {
-    const movementsBefore = await prisma.cashMovement.count({
+    const movementsBefore = await withShopLedger(table => table.count({
       where: { barbershopId: shopId, sourceType: "APPOINTMENT", sourceId: packageAppointmentId },
-    });
+    }));
     const commissionsBefore = await prisma.commissionEntry.count({
       where: { barbershopId: shopId, appointmentId: packageAppointmentId },
     });
@@ -578,9 +610,9 @@ describe("caracterização — agendamento sem adicional (Postgres real, snapsho
     expect(body.data.finalPrice).toBe(50);
     expect(body.data.clientPackageId).toBe(clientPackageId);
 
-    const movementsAfter = await prisma.cashMovement.count({
+    const movementsAfter = await withShopLedger(table => table.count({
       where: { barbershopId: shopId, sourceType: "APPOINTMENT", sourceId: packageAppointmentId },
-    });
+    }));
     const commissionsAfter = await prisma.commissionEntry.count({
       where: { barbershopId: shopId, appointmentId: packageAppointmentId },
     });

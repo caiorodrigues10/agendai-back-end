@@ -18,6 +18,27 @@
  */
 module.exports = {
   forbidden: [
+    {
+      name: "queue-producers-independent-of-workers",
+      severity: "error",
+      comment: "Business modules use producers. The queue adapters handle on-demand startup.",
+      from: { path: "^src/modules/", pathNot: ["\\.spec\\.ts$"] },
+      to: { path: "^src/shared/infra/queue/(workers|[^/]*Worker|notificationDispatcher)\\.ts$" },
+    },
+    {
+      name: "queue-notification-entry-point",
+      severity: "error",
+      comment: "Specialized producers are imported directly by their consumers.",
+      from: { path: "^src/shared/infra/queue/index\\.ts$" },
+      to: { path: "^src/shared/infra/queue/", pathNot: "^src/shared/infra/queue/(emailQueue|whatsappQueue)\\.ts$" },
+    },
+    {
+      name: "notifications-http-through-module",
+      severity: "error",
+      comment: "Notification routes delegate persistence and push delivery to the module.",
+      from: { path: "^src/shared/infra/http/routes/notifications\\.routes\\.ts$" },
+      to: { path: ["^src/libs/prismaClient\\.ts$", "^src/modules/notifications/infra/"] },
+    },
     // ── Dívida conhecida (baseline Fase 0 — warn até zerar) ──────────────────
     {
       name: "no-prisma-runtime-in-use-cases",

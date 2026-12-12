@@ -7,7 +7,7 @@
  */
 import { AppError } from "@/shared/errors/AppError";
 import { MAX_IMPORT_COLUMNS } from "../dataImport.constants";
-import { normalizeHeaders } from "./csvParser";
+import { normalizeHeaders } from "./sheetHeaders";
 
 /** Resultado da montagem. */
 export interface SheetMatrixResult {

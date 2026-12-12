@@ -10,13 +10,16 @@ import { SendAppointmentRemindersUseCase } from "@/modules/appointments/useCases
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { AppError } from "@/shared/errors/AppError";
 import { requireOpenShopWhatsAppInstance } from "@/modules/barbershops/utils/requireOpenShopWhatsApp";
-import { prisma } from "@/libs/prismaClient";
-import {
-  canOwnerConfigureNotification,
-  listNotificationPreferences,
-} from "@/modules/notifications/services/notificationRegistry";
+import { listDeliveries } from "@/modules/notifications/repositories/notificationHistory";
+import { readPreferences, updatePreferences } from "@/modules/notifications/services/notificationPreferences";
 import { retryNotification } from "@/modules/notifications/services/notificationDeliveryService";
-import { getPushPublicKey, sendPushToBarbershop } from "@/modules/notifications/services/pushNotificationService";
+import {
+  getPushPublicKey,
+  isDeviceEnabled,
+  subscribeDevice,
+  testDevicePush,
+  unsubscribeDevice,
+} from "@/modules/notifications/services/pushNotificationService";
 
 const whatsappBodySchema = z.object({
   phone: z.string().min(8).max(20),
@@ -65,50 +68,37 @@ export async function notificationsRoutes(app: FastifyInstance) {
     setRlsContext,
   ];
 
-  app.get("/notifications/push/public-key", { preHandler: staffGuard }, async (_request, reply) => {
+  const ownerGuard = [authenticate, authorize(["OWNER"]), checkSubscription, setRlsContext];
+  const deviceSchema = pushSubscriptionSchema.pick({ endpoint: true });
+
+  app.get("/notifications/push/public-key", { preHandler: ownerGuard }, async (_request, reply) => {
     return reply.send({ success: true, data: { publicKey: getPushPublicKey() } });
   });
 
-  app.post("/notifications/push/subscriptions", { preHandler: staffGuard }, async (request, reply) => {
+  app.post("/notifications/push/subscriptions", { preHandler: ownerGuard }, async (request, reply) => {
     const subscription = pushSubscriptionSchema.parse(request.body);
     const user = request.user!;
-    if (!user.barbershopId) throw new AppError("Usuário sem salão vinculado", 403);
-    const saved = await prisma.pushSubscription.upsert({
-      where: { userId_endpoint: { userId: user.id, endpoint: subscription.endpoint } },
-      create: {
-        userId: user.id,
-        barbershopId: user.barbershopId,
-        endpoint: subscription.endpoint,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        userAgent: subscription.userAgent,
-      },
-      update: {
-        barbershopId: user.barbershopId,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        userAgent: subscription.userAgent,
-        updatedAt: new Date(),
-      },
-    });
+    const saved = await subscribeDevice(user.id, ownerShop(user), subscription);
     return reply.send({ success: true, data: { id: saved.id, enabled: true } });
   });
 
   app.delete("/notifications/push/subscriptions", { preHandler: staffGuard }, async (request, reply) => {
-    const subscription = pushSubscriptionSchema.pick({ endpoint: true }).parse(request.body);
-    await prisma.pushSubscription.deleteMany({ where: { userId: request.user!.id, endpoint: subscription.endpoint } });
+    const { endpoint } = deviceSchema.parse(request.body);
+    await unsubscribeDevice(request.user!.id, endpoint);
     return reply.send({ success: true, data: { enabled: false } });
   });
 
-  app.post("/notifications/push/test", { preHandler: staffGuard }, async (request, reply) => {
+  app.post("/notifications/push/subscriptions/status", { preHandler: ownerGuard }, async (request, reply) => {
     const user = request.user!;
-    if (!user.barbershopId) throw new AppError("Usuário sem salão vinculado", 403);
-    const result = await sendPushToBarbershop(user.barbershopId, {
-      title: "Agenda Já",
-      body: "As notificações push estão ativas neste dispositivo.",
-      url: "/app/settings?section=notifications",
-      tag: "agendai-push-test",
-    });
+    const { endpoint } = deviceSchema.parse(request.body);
+    const enabled = await isDeviceEnabled(ownerShop(user), user.id, endpoint);
+    return reply.send({ success: true, data: { enabled } });
+  });
+
+  app.post("/notifications/push/test", { preHandler: ownerGuard }, async (request, reply) => {
+    const user = request.user!;
+    const { endpoint } = deviceSchema.partial().parse(request.body ?? {});
+    const result = await testDevicePush(ownerShop(user), user.id, endpoint);
     return reply.send({ success: true, data: result });
   });
 
@@ -165,58 +155,8 @@ export async function notificationsRoutes(app: FastifyInstance) {
     const barbershopId = user.role === "MASTER_ADMIN"
       ? query.barbershopId
       : ownerShop(user);
-    const dateRange = query.from || query.to
-      ? { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) }
-      : undefined;
-    const where = {
-      ...(barbershopId ? { barbershopId } : {}),
-      ...(query.channel ? { channel: query.channel } : {}),
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.type ? { type: query.type } : {}),
-      ...(dateRange ? { createdAt: dateRange } : {}),
-    };
-    const [total, rows] = await Promise.all([
-      prisma.notificationDelivery.count({ where }),
-      prisma.notificationDelivery.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip: (query.page - 1) * query.limit,
-        take: query.limit,
-        select: {
-          id: true,
-          barbershopId: true,
-          channel: true,
-          type: true,
-          status: true,
-          destinationMasked: true,
-          attemptCount: true,
-          errorCode: true,
-          errorMessage: true,
-          createdAt: true,
-          queuedAt: true,
-          sentAt: true,
-          deliveredAt: true,
-          readAt: true,
-          failedAt: true,
-          barbershop: { select: { name: true } },
-        },
-      }),
-    ]);
-    return reply.send({
-      success: true,
-      data: rows.map(({ barbershop, ...row }: (typeof rows)[number]) => ({
-        ...row,
-        barbershopName: barbershop?.name ?? null,
-        lastErrorCode: row.errorCode,
-        lastErrorMessage: row.errorMessage,
-      })),
-      meta: {
-        total,
-        page: query.page,
-        limit: query.limit,
-        totalPages: Math.max(1, Math.ceil(total / query.limit)),
-      },
-    });
+    const history = await listDeliveries({ ...query, barbershopId });
+    return reply.send({ success: true, ...history });
   });
 
   app.post(
@@ -241,47 +181,15 @@ export async function notificationsRoutes(app: FastifyInstance) {
     },
   );
 
-  const preferenceGuard = [authenticate, authorize(["OWNER"]), checkSubscription, setRlsContext];
-
-  app.get("/notifications/preferences", { preHandler: preferenceGuard }, async (request, reply) => {
-    const shopId = ownerShop(request.user!);
-    const stored = await prisma.notificationPreference.findMany({ where: { barbershopId: shopId } });
-    const values = new Map(stored.map((item: (typeof stored)[number]) => [`${item.channel}:${item.type}`, item.enabled]));
-    const preferences = listNotificationPreferences().map((item) => ({
-      channel: item.channel,
-      type: item.type,
-      label: item.label,
-      enabled: values.get(`${item.channel}:${item.type}`) ?? item.defaultEnabled,
-    }));
+  app.get("/notifications/preferences", { preHandler: ownerGuard }, async (request, reply) => {
+    const preferences = await readPreferences(ownerShop(request.user!));
     return reply.send({ success: true, data: { preferences } });
   });
 
-  app.patch("/notifications/preferences", { preHandler: preferenceGuard }, async (request, reply) => {
-    const shopId = ownerShop(request.user!);
-    const { preferences } = preferencesSchema.parse(request.body);
-    if (preferences.some((item) => !canOwnerConfigureNotification(item.type))) {
-      throw new AppError("Tipo de notificação não configurável", 400);
-    }
-    await prisma.$transaction(preferences.map((item) => prisma.notificationPreference.upsert({
-      where: {
-        barbershopId_channel_type: {
-          barbershopId: shopId,
-          channel: item.channel,
-          type: item.type,
-        },
-      },
-      create: { barbershopId: shopId, ...item },
-      update: { enabled: item.enabled },
-    })));
-    const stored = await prisma.notificationPreference.findMany({ where: { barbershopId: shopId } });
-    const values = new Map(stored.map((item: (typeof stored)[number]) => [`${item.channel}:${item.type}`, item.enabled]));
-    const result = listNotificationPreferences().map((item) => ({
-      channel: item.channel,
-      type: item.type,
-      label: item.label,
-      enabled: values.get(`${item.channel}:${item.type}`) ?? item.defaultEnabled,
-    }));
-    return reply.send({ success: true, data: { preferences: result } });
+  app.patch("/notifications/preferences", { preHandler: ownerGuard }, async (request, reply) => {
+    const input = preferencesSchema.parse(request.body);
+    const preferences = await updatePreferences(ownerShop(request.user!), input.preferences);
+    return reply.send({ success: true, data: { preferences } });
   });
 
   /**
