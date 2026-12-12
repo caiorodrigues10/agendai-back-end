@@ -32,6 +32,12 @@ export interface ComputeShopOpenStateInput {
   openingMode: OpeningMode;
   queueClosedAt: Date | null;
   weekly?: WeeklyHours | null;
+  /**
+   * Expediente do dia da semana ANTERIOR ao da data consultada. Necessário para
+   * expediente que passa da meia-noite (ex.: quinta 09:00–01:00): a madrugada de
+   * sexta ainda pertence ao expediente de quinta.
+   */
+  previousWeekly?: WeeklyHours | null;
 }
 
 function pad2(n: number): string {
@@ -82,6 +88,58 @@ export function addDaysYmd(ymd: string, days: number): string {
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
 
+
+/** Dia da semana anterior (0 = domingo … 6 = sábado). */
+export function previousWeekday(dayOfWeek: number): number {
+  return (dayOfWeek + 6) % 7;
+}
+
+/**
+ * Expediente que atravessa a meia-noite: fechamento menor que a abertura
+ * (ex.: 09:00–01:00). Fechamento igual à abertura NÃO é válido.
+ */
+export function isOvernightHours(hours: { openTime: string; closeTime: string }): boolean {
+  return timeToMinutes(hours.closeTime) < timeToMinutes(hours.openTime);
+}
+
+/**
+ * Quantos minutos do dia SEGUINTE ainda pertencem ao expediente deste dia.
+ * Ex.: 09:00–01:00 → 60 (a "cauda" vai de 00:00 até 01:00). 0 = sem cauda.
+ */
+export function overnightTailMinutes(
+  hours: { isOpen: boolean; openTime: string; closeTime: string } | null | undefined
+): number {
+  if (!hours || !hours.isOpen) return 0;
+  return isOvernightHours(hours) ? timeToMinutes(hours.closeTime) : 0;
+}
+
+export interface TimeWindow {
+  /** Minutos desde 00:00 (inclusive). */
+  start: number;
+  /** Minutos desde 00:00 (exclusive). 1440 = meia-noite. */
+  end: number;
+}
+
+/**
+ * Janelas de atendimento de uma DATA CIVIL: a cauda do expediente de ontem
+ * (00:00 → fechamento de ontem) mais o expediente próprio de hoje
+ * (abertura → fechamento, ou → 24:00 se o expediente de hoje passa da meia-noite).
+ */
+export function serviceWindowsForDate(
+  today: { isOpen: boolean; openTime: string; closeTime: string } | null | undefined,
+  yesterday: { isOpen: boolean; openTime: string; closeTime: string } | null | undefined
+): TimeWindow[] {
+  const windows: TimeWindow[] = [];
+  const tail = overnightTailMinutes(yesterday);
+  if (tail > 0) windows.push({ start: 0, end: tail });
+  if (today && today.isOpen) {
+    const open = timeToMinutes(today.openTime || "00:00");
+    const close = timeToMinutes(today.closeTime || "23:59");
+    windows.push({ start: open, end: close < open ? 24 * 60 : close });
+  }
+  return windows;
+}
+
 function effectiveManualStatus(input: ComputeShopOpenStateInput, todayYmd: string): ManualShopStatus {
   if (input.manualStatus !== "OPEN") return input.manualStatus;
   if (!input.manualStatusSetAt) return "AUTO";
@@ -124,16 +182,28 @@ export function computeShopOpenState(input: ComputeShopOpenStateInput): ShopOpen
   }
 
   const hours = hoursFrom(input.weekly);
-  if (!hours || !hours.isOpen) {
+  const tailMinutes = overnightTailMinutes(hoursFrom(input.previousWeekly));
+  const todayOpen = Boolean(hours && hours.isOpen);
+
+  // Dia sem expediente próprio e sem madrugada herdada do dia anterior.
+  if (!todayOpen && tailMinutes === 0) {
     return { open: false, reason: "SCHEDULE", queueClosed };
   }
 
   if (!input.forDateOnly && isToday) {
     const nowMin = minutesInTimeZone(input.now, input.timeZone);
-    const openMin = timeToMinutes(hours.openTime);
-    const closeMin = timeToMinutes(hours.closeTime);
-    if (nowMin < openMin || nowMin >= closeMin) {
-      return { open: false, reason: "OUTSIDE_HOURS", queueClosed };
+    const inTail = nowMin < tailMinutes;
+    let inToday = false;
+    if (hours && hours.isOpen) {
+      const openMin = timeToMinutes(hours.openTime);
+      const closeMin = timeToMinutes(hours.closeTime);
+      inToday =
+        closeMin < openMin
+          ? nowMin >= openMin // expediente passa da meia-noite: vai até 24:00 hoje
+          : nowMin >= openMin && nowMin < closeMin;
+    }
+    if (!inTail && !inToday) {
+      return { open: false, reason: todayOpen ? "OUTSIDE_HOURS" : "SCHEDULE", queueClosed };
     }
   }
 

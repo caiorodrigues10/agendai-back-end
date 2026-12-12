@@ -4,6 +4,7 @@ import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 import { getFrontendUrl } from "@/shared/constants/env";
 import { createPublicAppointmentToken } from "../../services/publicAppointmentToken";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { isOvernightHours } from "@/modules/barbershops/utils/shopOpenState";
 import {
   buildLateClientMessage,
   buildLateStaffMessage,
@@ -202,7 +203,7 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
   const dayOfWeek = civilDayOfWeek(y, mo, d);
 
   const [schedule, policy] = await Promise.all([
-    prisma.schedule.findFirst({ where: { barbershopId, dayOfWeek }, select: { isOpen: true, closeTime: true } }),
+    prisma.schedule.findFirst({ where: { barbershopId, dayOfWeek }, select: { isOpen: true, openTime: true, closeTime: true } }),
     prisma.appointmentPolicy.findUnique({ where: { barbershopId }, select: { lateToleranceMinutes: true } }),
   ]);
 
@@ -210,7 +211,9 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
   let closeAt: Date | null = null;
   if (closeTime) {
     const [ch, cm] = closeTime.split(":").map(Number);
-    closeAt = civilInstantInTimezone(y, mo, d, ch || 0, cm || 0, timezone);
+    // Expediente que passa da meia-noite (ex.: 09:00–01:00): o fechamento é no dia seguinte.
+    const closesNextDay = Boolean(schedule?.openTime) && isOvernightHours({ openTime: schedule!.openTime, closeTime });
+    closeAt = civilInstantInTimezone(y, mo, closesNextDay ? d + 1 : d, ch || 0, cm || 0, timezone);
   }
 
   return {

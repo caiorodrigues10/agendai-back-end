@@ -11,6 +11,7 @@ import {
   minutesInTimeZone,
   timeToMinutes,
   addDaysYmd,
+  previousWeekday,
 } from "@/modules/barbershops/utils/shopOpenState";
 
 export interface OrgDashboardShopDTO {
@@ -265,7 +266,11 @@ export class GetOrganizationDashboardUseCase {
   ): Promise<DadosDoLote> {
     const ids = calendarios.map((cal) => cal.shop.id);
     const datasDeHoje = [...new Map(calendarios.map((cal) => [cal.todayDate.getTime(), cal.todayDate])).values()];
-    const diasDaSemana = [...new Set(calendarios.map((cal) => cal.weekday))];
+    // Inclui o dia anterior: expediente que passa da meia-noite (ex.: 09:00–01:00)
+    // ainda vale na madrugada do dia seguinte.
+    const diasDaSemana = [
+      ...new Set(calendarios.flatMap((cal) => [cal.weekday, previousWeekday(cal.weekday)])),
+    ];
     const menorInicioDoDia = new Date(
       Math.min(...calendarios.map((cal) => cal.todayDate.getTime()))
     );
@@ -383,6 +388,7 @@ export class GetOrganizationDashboardUseCase {
     const liveNow = waitingCount + inServiceCount;
 
     const escala = dados.escalas.get(`${shop.id}:${weekday}`) ?? null;
+    const escalaOntem = dados.escalas.get(`${shop.id}:${previousWeekday(weekday)}`) ?? null;
     const openState = computeShopOpenState({
       now,
       timeZone: tz,
@@ -393,6 +399,13 @@ export class GetOrganizationDashboardUseCase {
       queueClosedAt: shop.queueClosedAt,
       weekly: escala
         ? { isOpen: escala.isOpen, openTime: escala.openTime, closeTime: escala.closeTime }
+        : null,
+      previousWeekly: escalaOntem
+        ? {
+            isOpen: escalaOntem.isOpen,
+            openTime: escalaOntem.openTime,
+            closeTime: escalaOntem.closeTime,
+          }
         : null,
     });
 

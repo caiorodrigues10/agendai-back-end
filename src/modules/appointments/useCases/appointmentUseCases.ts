@@ -21,6 +21,7 @@ import {
   IAvailabilitySlotDTO,
 } from "../dtos/IAppointmentDTO";
 import { assertAppointmentBookable } from "../utils/assertAppointmentBookable";
+import { previousWeekday, serviceWindowsForDate } from "@/modules/barbershops/utils/shopOpenState";
 import {
   buildAppointmentItems,
   buildPricingSnapshot,
@@ -886,19 +887,32 @@ export class GetAvailableSlotsUseCase {
       prisma.calendarBlock.findMany({ where: { barbershopId, startAt: { lt: next }, endAt: { gt: day }, ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}) }, select: { staffId: true, startAt: true, endAt: true } }),
       prisma.appointmentPolicy.upsert({ where: { barbershopId }, create: { barbershopId }, update: {} }),
     ]);
-    const schedule = await prisma.schedule.findUnique({ where: { barbershopId_dayOfWeek: { barbershopId, dayOfWeek: day.getUTCDay() } } });
-    if (!schedule || !schedule.isOpen) return [];
+    // Hoje + ontem: expediente que passa da meia-noite (ex.: 09:00–01:00) continua na madrugada do dia seguinte.
+    const dayOfWeek = day.getUTCDay();
+    const scheduleRows = await prisma.schedule.findMany({ where: { barbershopId, dayOfWeek: { in: [dayOfWeek, previousWeekday(dayOfWeek)] } } });
+    const schedule = scheduleRows.find((row: { dayOfWeek: number }) => row.dayOfWeek === dayOfWeek);
+    const prevSchedule = scheduleRows.find((row: { dayOfWeek: number }) => row.dayOfWeek === previousWeekday(dayOfWeek));
+    const serviceWindows = serviceWindowsForDate(schedule, prevSchedule);
+    if (!serviceWindows.length) return [];
     const timeToMinutes = (value: string) => { const [h, m] = value.split(':').map(Number); return h * 60 + m; };
     const overlap = (a: number, ad: number, b: number, bd: number) => a < b + bd && b < a + ad;
     const blockedMinutes = (block: { startAt: Date; endAt: Date }) => {
       const parts = (value: Date) => { const f = new Intl.DateTimeFormat('en-GB', { timeZone: shop?.timezone || 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(value); return timeToMinutes(f); };
       return { start: parts(block.startAt), duration: Math.max(1, parts(block.endAt) - parts(block.startAt)) };
     };
-    const start = timeToMinutes(schedule.openTime);
-    const end = timeToMinutes(schedule.closeTime) - service.avgTimeMinutes;
     const now = Date.now() + policy.bookingNoticeMinutes * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
-    for (let minute = start; minute <= end; minute += 30) {
+    const seenMinutes = new Set<number>();
+    const candidateMinutes: number[] = [];
+    for (const window of serviceWindows) {
+      for (let minute = window.start; minute + service.avgTimeMinutes <= window.end; minute += 30) {
+        if (seenMinutes.has(minute)) continue;
+        seenMinutes.add(minute);
+        candidateMinutes.push(minute);
+      }
+    }
+    candidateMinutes.sort((a, b) => a - b);
+    for (const minute of candidateMinutes) {
       const hh = String(Math.floor(minute / 60)).padStart(2, '0');
       const mm = String(minute % 60).padStart(2, '0');
       if (new Date(`${date}T${hh}:${mm}:00-03:00`).getTime() < now) continue;
