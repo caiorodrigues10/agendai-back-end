@@ -20,6 +20,9 @@ graphify-out/
 # Artefatos locais de QA, folhas de contato e processamento do showcase
 tmp/
 
+# Scripts de debug locais do backend (nunca versionar)
+scripts/tmp-*.ts
+
 # Material-fonte e processados da fase de mídia do showcase — nunca versionar
 postsbusinesscategories/
 **/postsbusinesscategories/
