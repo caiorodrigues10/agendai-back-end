@@ -2,6 +2,7 @@ import type { AppTx } from "@/libs/prismaClient";
 import type { BusinessSegment } from "@prisma/client";
 import { listNotificationPreferences } from "@/modules/notifications/services/notificationRegistry";
 import { CATALOG_TEMPLATES } from "@/modules/products/catalogTemplates";
+import type { CatalogTemplate } from "@/modules/products/catalogTemplates";
 import { BARBERSHOP_SERVICE_IMAGES } from "@/modules/services/serviceDefaultImages";
 import { getSegmentConfig } from "@/shared/segments";
 import {
@@ -33,7 +34,14 @@ export async function seedBarbershopDefaults(
   tx: SeedTx,
   barbershopId: string,
   segment?: BusinessSegment | null,
-  schedule?: Array<{ dayOfWeek: number; isOpen: boolean; openTime: string; closeTime: string }>
+  schedule?: Array<{ dayOfWeek: number; isOpen: boolean; openTime: string; closeTime: string }>,
+  options?: {
+    /**
+     * Categorias do showcase. Quando `undefined`, usa o catálogo geral do
+     * segmento; quando `[]`, cria deliberadamente nenhuma categoria.
+     */
+    productCategories?: readonly CatalogTemplate["productCategories"][number][];
+  },
 ) {
   // Compatível com RLS em bancos criados via migrate deploy: tabelas como
   // barbershop_email_settings/loyalty_programs só liberam INSERT/UPSERT quando o
@@ -112,13 +120,17 @@ export async function seedBarbershopDefaults(
   // Categorias de produto também variam por segmento (um petshop não vende
   // "Finalizadores"). O template de catálogo de produtos já é indexado por
   // segmento e cai em OTHER quando não houver.
-  await tx.productCategory.createMany({
-    data: CATALOG_TEMPLATES[config.segment].productCategories.map(category => ({
-      barbershopId,
-      ...category,
-    })),
-    skipDuplicates: true,
-  });
+  const productCategories =
+    options?.productCategories ?? CATALOG_TEMPLATES[config.segment].productCategories;
+  if (productCategories.length > 0) {
+    await tx.productCategory.createMany({
+      data: productCategories.map(category => ({
+        barbershopId,
+        ...category,
+      })),
+      skipDuplicates: true,
+    });
+  }
 
   await tx.appointmentPolicy.upsert({
     where: { barbershopId },

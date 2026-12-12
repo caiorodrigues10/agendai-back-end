@@ -196,6 +196,24 @@ export async function locateDemoShowcaseMaterialsDirectory(projectRoot: string):
 export async function locateDemoShowcaseExamplesDirectory(
   projectRoot: string,
 ): Promise<string | null> {
+  return locateDemoShowcaseDirectoryByName(projectRoot, "exemplos");
+}
+
+/**
+ * Localiza a pasta de MÍDIA (`postsbusinesscategories/`) pelo nome, sem abrir
+ * nenhum arquivo. Devolve `null` quando não existe — a fase é opcional e o
+ * seed/verify seguem sem ela.
+ */
+export async function locateDemoShowcaseMediaDirectory(
+  projectRoot: string,
+): Promise<string | null> {
+  return locateDemoShowcaseDirectoryByName(projectRoot, "postsbusinesscategories");
+}
+
+async function locateDemoShowcaseDirectoryByName(
+  projectRoot: string,
+  expectedName: string,
+): Promise<string | null> {
   const candidates: string[] = [];
 
   const visit = async (directory: string, depth: number): Promise<void> => {
@@ -209,7 +227,7 @@ export async function locateDemoShowcaseExamplesDirectory(
 
       const fullPath = path.join(directory, entry.name);
       const normalizedName = nfc(entry.name).toLocaleLowerCase("pt-BR");
-      if (normalizedName === "exemplos") {
+      if (normalizedName === expectedName) {
         candidates.push(fullPath);
         continue;
       }

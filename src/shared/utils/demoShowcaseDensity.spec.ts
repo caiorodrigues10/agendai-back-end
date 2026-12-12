@@ -1,12 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getSegmentConfig } from "@/shared/segments";
 import {
   buildDemoClients,
+  buildDemoProductsForMediaMatching,
+  buildDemoProductsForScope,
   demoAgendaPresentation,
   demoClientCount,
   demoDailyTarget,
+  demoProductId,
+  demoShowcaseProductCatalogForScope,
   fakeDemoCpf,
   planDemoAppointments,
+  seedDemoShowcaseProducts,
   type DemoShowcaseDensityService,
 } from "./demoShowcaseDensity";
 import {
@@ -15,6 +20,7 @@ import {
   timeToMinutes,
 } from "./demoShowcaseHelpers";
 import type { DemoShowcaseManifestBusiness } from "./demoShowcaseAssets";
+import type { BusinessSegment } from "@prisma/client";
 
 /** Data fixa para manter os testes determinísticos (miolo de novembro/2026). */
 const TODAY = "2026-11-18";
@@ -79,6 +85,109 @@ function isValidCpf(value: string): boolean {
   };
   return checkDigit(9) === Number(digits[9]) && checkDigit(10) === Number(digits[10]);
 }
+
+describe("demoShowcaseDensity — escopo de produtos", () => {
+  it("preserva o catálogo de HEAD em um segmento que já tinha produtos", () => {
+    const catalog = demoShowcaseProductCatalogForScope(
+      "BARBERSHOP",
+      new Set<BusinessSegment>(["BARBERSHOP"]),
+    );
+    expect(catalog.products.map(product => product.name)).toEqual([
+      "Pomada modeladora",
+      "Shampoo masculino",
+      "Balm para barba",
+      "Óleo para barba",
+    ]);
+    expect(catalog.productCategories.map(category => category.name)).toEqual([
+      "Finalizadores",
+      "Higiene",
+    ]);
+  });
+
+  it("ativa o catálogo v2 somente em um segmento antes vazio que recebeu fotos", () => {
+    const catalog = demoShowcaseProductCatalogForScope(
+      "MAKEUP_STUDIO",
+      new Set<BusinessSegment>(["MAKEUP_STUDIO"]),
+    );
+    expect(catalog.products.map(product => product.name)).toEqual([
+      "Paleta de sombras",
+      "Primer facial",
+      "Máscara de cílios Glam Beauty",
+      "Batom líquido",
+    ]);
+    expect(catalog.productCategories.map(category => category.name)).toEqual(["Maquiagem"]);
+  });
+
+  it("mantém vazio um segmento antes vazio que não recebeu fotos", () => {
+    const catalog = demoShowcaseProductCatalogForScope(
+      "HOME_SERVICES",
+      new Set<BusinessSegment>(),
+    );
+    expect(catalog.products).toEqual([]);
+    expect(catalog.productCategories).toEqual([]);
+    expect(
+      buildDemoProductsForScope(
+        businessFixture("diarista", "HOME_SERVICES"),
+        new Set<BusinessSegment>(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("usa aliases de matching sem alterar o nome persistido do legado", () => {
+    const products = buildDemoProductsForMediaMatching(
+      businessFixture("barbearia", "BARBERSHOP"),
+    );
+    expect(products[0]).toEqual({
+      name: "Pomada modeladora",
+      matchNames: ["Pomada preta em gel"],
+    });
+  });
+
+  it("não apaga nem reconcilia produtos/categorias antigos fora da fixture", async () => {
+    const deleteMany = vi.fn();
+    const categoryDeleteMany = vi.fn();
+    const upsert = vi.fn();
+    const create = vi.fn();
+    const persistedFixtureId = demoProductId("barbearia", 0);
+    const existingProduct = {
+      id: persistedFixtureId,
+      name: "Pomada modeladora",
+      stockQty: 7,
+    };
+    const tx = {
+      productCategory: {
+        findFirst: vi.fn(async () => ({ id: "categoria-antiga" })),
+        deleteMany: categoryDeleteMany,
+      },
+      product: {
+        findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+          where.id === existingProduct.id ? existingProduct : null,
+        ),
+        upsert,
+        create,
+        deleteMany,
+      },
+    };
+
+    const count = await seedDemoShowcaseProducts(tx as never, {
+      business: businessFixture("barbearia", "BARBERSHOP"),
+      shopId: "10000000-0000-4000-8000-000000000001",
+      refresh: true,
+    });
+
+    expect(count).toBe(4);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(categoryDeleteMany).not.toHaveBeenCalled();
+    expect(create.mock.calls.map(([args]) => (args as { data: { id: string } }).data.id)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^d1a0b00b-/u),
+      ]),
+    );
+    expect(existingProduct.stockQty).toBe(7);
+  });
+});
 
 describe("demoShowcaseDensity — clientes", () => {
   it("demoClientCount fica na faixa 25–40 e é determinístico", () => {

@@ -17,8 +17,13 @@ graphify-out/
 # OpenCode local artifacts
 .opencode/snapshots/
 
-# Artefatos locais de QA e folhas de contato
+# Artefatos locais de QA, folhas de contato e processamento do showcase
 tmp/
+
+# Material-fonte e processados da fase de mídia do showcase — nunca versionar
+postsbusinesscategories/
+**/postsbusinesscategories/
+tmp/demo-showcase-images/
 
 # Snapshots locais de produção — nunca versionar
 *.dump

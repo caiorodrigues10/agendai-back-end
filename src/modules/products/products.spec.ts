@@ -192,7 +192,7 @@ describe("catalog templates", () => {
   });
 
   it("segunda instalação da mesma versão é identificável pelo par tenant+segmento+versão", () => {
-    expect(CATALOG_TEMPLATE_VERSION).toBe("v1");
+    expect(CATALOG_TEMPLATE_VERSION).toBe("v2");
     expect(getCatalogTemplate("NAIL_STUDIO").products.some((p) => /esmalte/i.test(p.name))).toBe(true);
   });
 });

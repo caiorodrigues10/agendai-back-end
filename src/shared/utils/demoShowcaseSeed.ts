@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { BusinessSegment, Prisma, PrismaClient } from "@prisma/client";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import type { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
@@ -7,6 +9,7 @@ import { PAGE_THEME_DEFAULTS } from "@/modules/barbershops/utils/pageThemeDefaul
 import {
   COVER_IMAGE_SPEC,
   LOGO_IMAGE_SPEC,
+  POST_MEDIA_MAX_BYTES,
   imageSpecFolder,
   imageSpecPublicId,
 } from "@/shared/constants/imageSpecs";
@@ -23,9 +26,38 @@ import {
   timeToMinutes,
 } from "@/shared/utils/demoShowcaseHelpers";
 import {
+  buildDemoProductsForMediaMatching,
   demoAgendaPresentation,
+  demoProductId,
+  demoShowcaseProductCategoriesForScope,
   seedDemoShowcaseDensity,
 } from "@/shared/utils/demoShowcaseDensity";
+import {
+  DEMO_MEDIA_GALLERY_MAX_PHOTOS,
+  DEMO_MEDIA_NAMESPACE,
+  DEMO_MEDIA_PHOTO_PUBLIC_ID_PREFIX,
+  DEMO_MEDIA_PRODUCT_PUBLIC_ID_PREFIX,
+  DEMO_MEDIA_PRODUCT_UUID_PREFIX,
+  demoMediaGalleryPostUuid,
+  demoMediaInventoryErrors,
+  demoMediaInventoryReport,
+  demoMediaPhotoPublicId,
+  demoMediaPostMediaUuid,
+  demoMediaProductFixturePublicId,
+  demoMediaProductPublicId,
+  demoMediaProductSegments,
+  demoMediaPublicIdFromUrl,
+  inventoryDemoMedia,
+  isDemoMediaFixtureAsset,
+  isDemoMediaGalleryFixtureRow,
+  loadDemoMediaFiles,
+  planDemoMedia,
+  processDemoMediaPostImage,
+  processDemoMediaProductImage,
+  type DemoMediaFiles,
+  type DemoMediaInventory,
+  type DemoMediaPlan,
+} from "@/shared/utils/demoShowcaseMedia";
 import { seedDemoShowcaseOffers } from "@/shared/utils/demoShowcaseOffers";
 import {
   cleanupDemoReferenceImageLegacyAssets,
@@ -273,6 +305,17 @@ export interface DemoShowcaseSeedOptions {
    * nenhum reenvio. Slots futuros com ids novos recebem assets próprios.
    */
   examplesDir?: string | null;
+  /**
+   * Diretório da fase de MÍDIA (`postsbusinesscategories/`). `null`/ausente
+   * desliga a fase: nada é lido, processado nem enviado.
+   *
+   * A fase roda **também no `--refresh`**: o plano é idêntico e só o que
+   * falta é enviado (produto sem `imageUrl`, `PostMedia`/`feedPost` inexistente)
+   * — a segunda execução não reenvia nada.
+   */
+  mediaDir?: string | null;
+  /** Onde gravar as cópias WebP processadas (`tmp/demo-showcase-images/`). */
+  mediaOutputDirectory?: string | null;
 }
 
 export interface DemoShowcaseBusinessCounts {
@@ -414,7 +457,8 @@ function staffServiceIdFor(
   );
 }
 
-function feedPostIdFor(business: DemoShowcaseManifestBusiness): string {
+/** Post de capa do tenant — preservado e separado dos posts da galeria. */
+export function demoShowcaseCoverPostId(business: DemoShowcaseManifestBusiness): string {
   return demoShowcaseUuid(UUID_NAMESPACES.feedPost, `demo-showcase:post:${business.id}`);
 }
 
@@ -634,7 +678,7 @@ async function preflightDemoShowcase(client: AnyClient, businesses: DemoShowcase
     ownerIdFor(business),
     ...[0, 1].map(index => staffIdFor(business, index)),
   ]);
-  const postIds = businesses.map(feedPostIdFor);
+  const postIds = businesses.map(demoShowcaseCoverPostId);
   const showcaseIds = businesses.map(showcaseEntryIdFor);
 
   const existingShops = await client.barbershop.findMany({
@@ -677,7 +721,7 @@ async function preflightDemoShowcase(client: AnyClient, businesses: DemoShowcase
     select: { id: true, barbershopId: true },
   });
   for (const post of existingPosts) {
-    const owner = businesses.find(business => feedPostIdFor(business) === post.id);
+    const owner = businesses.find(business => demoShowcaseCoverPostId(business) === post.id);
     if (!owner || post.barbershopId !== shopIdFor(owner)) {
       throw new Error(`UUID de post fixture já pertence a outro salão: ${post.id}`);
     }
@@ -695,11 +739,43 @@ async function preflightDemoShowcase(client: AnyClient, businesses: DemoShowcase
   }
 }
 
+/**
+ * Refresh: os serviços PERSISTIDOS são a fonte de verdade (nome, preço,
+ * duração e comissão já gravados) — o template só devolve a categoria. Se
+ * algum serviço fixture faltar, o refresh aborta em vez de recriar linha.
+ */
+export function resolveDemoShowcaseServicesForRefresh(
+  businessId: string,
+  generated: Array<{ id: string; categoryName: string }>,
+  existing: ReadonlyArray<{
+    id: string;
+    name: string;
+    price: number;
+    avgTimeMinutes: number;
+    commissionPercent: number;
+    icon: string;
+  }>,
+): Array<(typeof existing)[number] & { categoryName: string }> {
+  if (existing.length !== generated.length) {
+    throw new Error(
+      `Refresh abortado: serviços fixture ausentes ou alterados para ${businessId}`,
+    );
+  }
+  return generated.map(template => {
+    const persisted = existing.find(row => row.id === template.id);
+    if (!persisted) {
+      throw new Error(`Refresh abortado: serviço fixture ausente para ${businessId}`);
+    }
+    return { ...persisted, categoryName: template.categoryName };
+  });
+}
+
 async function upsertDemoBusiness(
   tx: Tx,
   business: DemoShowcaseManifestBusiness,
   passwordHash: string | undefined,
   refresh: boolean,
+  productCategories: Array<{ name: string; icon: string; color: string }>,
 ) {
   const shopId = shopIdFor(business);
   const config = getSegmentConfig(business.segmento);
@@ -728,25 +804,14 @@ async function upsertDemoBusiness(
         price: true,
         avgTimeMinutes: true,
         commissionPercent: true,
+        icon: true,
       },
     });
-    if (existingServices.length !== generatedServices.length) {
-      throw new Error(
-        `Refresh abortado: serviços fixture ausentes ou alterados para ${business.id}`,
-      );
-    }
-    services = generatedServices.map(generated => {
-      const existing = existingServices.find(
-        (service: (typeof existingServices)[number]) => service.id === generated.id,
-      );
-      if (!existing) {
-        throw new Error(`Refresh abortado: serviço fixture ausente para ${business.id}`);
-      }
-      return {
-        ...existing,
-        categoryName: generated.categoryName,
-      };
-    });
+    services = resolveDemoShowcaseServicesForRefresh(
+      business.id,
+      generatedServices,
+      existingServices,
+    );
   }
 
   await tx.$executeRaw`SELECT set_config('app.current_barbershop_id', ${shopId}, TRUE)`;
@@ -1014,7 +1079,9 @@ async function upsertDemoBusiness(
       await tx.service.deleteMany({ where: { id: { in: strayServiceIds } } });
     }
 
-    await seedBarbershopDefaults(tx as any, shopId, business.segmento);
+    await seedBarbershopDefaults(tx as any, shopId, business.segmento, undefined, {
+      productCategories,
+    });
 
     for (const [staffIndex, staffId] of staffIds.entries()) {
       for (const [serviceIndex, serviceId] of serviceIds.entries()) {
@@ -1193,7 +1260,7 @@ async function applyUploadedAssets(
     },
   });
 
-  const postId = feedPostIdFor(business);
+  const postId = demoShowcaseCoverPostId(business);
   const entryId = showcaseEntryIdFor(business);
   const publishedAt = new Date();
   await tx.feedPost.upsert({
@@ -1456,6 +1523,467 @@ async function countBusinessData(client: AnyClient, business: DemoShowcaseManife
   };
 }
 
+// ─── Fase de mídia: produto com foto + galeria + posts ───────────────────────
+
+/**
+ * Copy curta PT-BR dos posts de galeria (2–4 por negócio). O índice parte de
+ * um hash do negócio, então cada tenant começa numa frase diferente e as
+ * 2–4 publicações do mesmo tenant nunca repetem título.
+ */
+const DEMO_MEDIA_POST_COPIES = [
+  {
+    title: "Agende pelo app",
+    content: "Escolha o horário que encaixa na sua rotina e confirme na hora, sem fila.",
+  },
+  {
+    title: "Sem espera",
+    content: "Quem marca pelo app chega na hora marcada e é atendido direto.",
+  },
+  {
+    title: "Por aqui é assim",
+    content: "Atendimento com hora marcada e o cuidado combinado antes de começar.",
+  },
+  {
+    title: "Leve para casa",
+    content: "Pergunte à equipe quais produtos combinam com o seu cuidado.",
+  },
+  {
+    title: "Queremos te ver",
+    content: "Marque o próximo cuidado antes que a agenda da semana encha.",
+  },
+] as const;
+
+function demoMediaGalleryPostCopy(
+  businessId: string,
+  postIndex: number,
+): { title: string; content: string } {
+  const offset = parseInt(demoShowcaseFingerprint(`demo-showcase:gallery-copy:${businessId}`).slice(0, 2), 16);
+  return DEMO_MEDIA_POST_COPIES[(offset + postIndex) % DEMO_MEDIA_POST_COPIES.length];
+}
+
+export interface DemoShowcaseMediaSummary {
+  /** Negócios do filtro `--only` que receberam a fase. */
+  businesses: number;
+  /** Produtos planejados que ficaram (ou já estavam) com `imageUrl`. */
+  productsWithImage: number;
+  /** Uploads NOVOS de foto de produto (0 numa segunda execução). */
+  productUploads: number;
+  /** Fotos na galeria (`PostMedia inGallery = true`). */
+  galleryPhotos: number;
+  /** Uploads NOVOS de foto de galeria (0 numa segunda execução). */
+  galleryUploads: number;
+  /** `feedPost` PUBLISHED criados/atualizados pela fase. */
+  galleryPosts: number;
+}
+
+export interface DemoShowcasePreparedMedia {
+  files: DemoMediaFiles;
+  inventory: DemoMediaInventory;
+  plan: DemoMediaPlan;
+  now: Date;
+}
+
+/**
+ * Carrega, inventaria e planeia a fase de mídia ANTES de qualquer escrita no
+ * banco. Assim uma pasta desconhecida, um metadata inválido ou um pareamento
+ * ambíguo aborta o seed sem deixar metade da fixture gravada.
+ */
+export async function prepareDemoShowcaseMedia(input: {
+  mediaDir: string | null;
+  manifestBusinesses: DemoShowcaseManifestBusiness[];
+  outputDirectory?: string | null;
+  now?: Date;
+}): Promise<DemoShowcasePreparedMedia | null> {
+  if (!input.mediaDir) return null;
+
+  try {
+    const info = await stat(input.mediaDir);
+    if (!info.isDirectory()) {
+      console.log(
+        `[demo-showcase] mídia: ${input.mediaDir} não é um diretório — fase ignorada.`,
+      );
+      return null;
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      console.log(
+        `[demo-showcase] mídia: diretório ${input.mediaDir} não encontrado — fase ignorada.`,
+      );
+      return null;
+    }
+    throw error;
+  }
+
+  const files = await loadDemoMediaFiles(input.mediaDir);
+  if (files.products.length === 0 && files.posts.length === 0) {
+    console.log(
+      `[demo-showcase] mídia: ${input.mediaDir} sem arquivos em products/ ou posts/ — fase ignorada.`,
+    );
+    return null;
+  }
+
+  const inventory = await inventoryDemoMedia(input.mediaDir, files);
+  for (const line of demoMediaInventoryReport(inventory)) {
+    console.log(`[demo-showcase] ${line}`);
+  }
+  const inventoryErrors = demoMediaInventoryErrors(inventory);
+  if (inventoryErrors.length > 0) {
+    throw new Error(
+      `Inventário de mídia inválido (${inventoryErrors.length} problema(s)):\n  - ${inventoryErrors.join("\n  - ")}`,
+    );
+  }
+
+  if (input.outputDirectory) {
+    await mkdir(input.outputDirectory, { recursive: true });
+    await writeFile(
+      path.join(input.outputDirectory, "media-inventory.json"),
+      `${JSON.stringify(inventory, null, 2)}\n`,
+      "utf8",
+    );
+  }
+
+  const now = input.now ?? new Date();
+  const plan = planDemoMedia({
+    files,
+    businesses: input.manifestBusinesses,
+    productsFor: buildDemoProductsForMediaMatching,
+    servicesFor: buildServices,
+    now,
+  });
+  return { files, inventory, plan, now };
+}
+
+interface DemoShowcaseMediaSeedOptions {
+  client: AnyClient;
+  storage: IStorageProvider;
+  prepared: DemoShowcasePreparedMedia | null;
+  outputDirectory: string | null;
+  /** Negócios já filtrados por `--only` (únicos que recebem escrita). */
+  businesses: DemoShowcaseManifestBusiness[];
+  /** Manifest COMPLETO — o plano valida TODAS as pastas mesmo com `--only`. */
+  manifestBusinesses: DemoShowcaseManifestBusiness[];
+}
+
+/**
+ * Fase de mídia (`--media=<dir>`): fotos de `Product.imageUrl`, fotos de
+ * galeria (`PostMedia`) e 2–4 `feedPost` publicados por negócio.
+ *
+ * Invariante: **upload ANTES de gravar a URL** — se o upload falhar, o banco
+ * fica sem URL e a próxima execução (idempotente) refaz só o que faltar.
+ * Ids são determinísticos; uma segunda execução não reenvia nenhum byte.
+ */
+export async function seedDemoShowcaseMedia(
+  options: DemoShowcaseMediaSeedOptions,
+): Promise<DemoShowcaseMediaSummary | null> {
+  const { client, storage, prepared } = options;
+  const summary: DemoShowcaseMediaSummary = {
+    businesses: 0,
+    productsWithImage: 0,
+    productUploads: 0,
+    galleryPhotos: 0,
+    galleryUploads: 0,
+    galleryPosts: 0,
+  };
+  if (!prepared) return null;
+
+  const { files, plan, now } = prepared;
+  console.log(
+    `[demo-showcase] mídia: ${files.products.length} foto(s) de produto e ${files.posts.length} ` +
+      `foto(s) de galeria — ${plan.report.length} destino(s) planejado(s):`,
+  );
+  for (const line of plan.report) console.log(`  ${line}`);
+  for (const warning of plan.warnings) console.warn(`  ⚠️ ${warning}`);
+
+  const selectedIds = new Set(options.businesses.map(business => business.id));
+  const manifestById = new Map(options.manifestBusinesses.map(business => [business.id, business]));
+
+  for (const businessPlan of plan.businesses) {
+    if (!selectedIds.has(businessPlan.businessId)) continue;
+    const business = manifestById.get(businessPlan.businessId);
+    if (!business) continue;
+    const shopId = shopIdFor(business);
+    const ownerId = ownerIdFor(business);
+    summary.businesses += 1;
+
+    // ── 1) o que JÁ existe + linhas STALE de outra execução ────────────────
+    // Identidade EXATA: só o par UUID + `public_id` determinístico conta como
+    // "já enviado". Par divergente = STALE (reenviado abaixo); linha fixture
+    // sem destino no plano atual = STALE irrecuperável → aborta e pede
+    // `--purge` explícito (nada é apagado automaticamente).
+    const productTargets = businessPlan.productImages.map(image => ({
+      productId: demoProductId(businessPlan.businessId, image.productIndex),
+      image,
+    }));
+    const expectedProductIds = new Set(productTargets.map(target => target.productId));
+    const persistedProducts = await client.product.findMany({
+      where: { id: { in: productTargets.map(target => target.productId) } },
+      select: { id: true, imageUrl: true },
+    });
+    const persistedProductUrls = new Map(persistedProducts.map(row => [row.id, row.imageUrl]));
+    // Varredura por TENANT só para achar fixture órfã (falha aberta: se a
+    // leitura não devolver linhas, não há stale a reportar).
+    const shopProducts = await client.product.findMany({
+      where: { barbershopId: shopId },
+      select: { id: true },
+    });
+    const staleProductIds = shopProducts
+      .filter(row => row.id.startsWith(DEMO_MEDIA_PRODUCT_UUID_PREFIX))
+      .filter(row => !expectedProductIds.has(row.id))
+      .map(row => row.id);
+    if (staleProductIds.length > 0) {
+      throw new Error(
+        `STALE entre execução anterior e esta: ${staleProductIds.length} produto(s) fixture ` +
+          `de ${business.id} sem destino no plano de mídia atual (${staleProductIds.join(", ")}). ` +
+          `O conserto é explícito: rode --purge (com --confirm) e depois o seed novamente.`,
+      );
+    }
+
+    const photoTargets = businessPlan.photos.map(photo => ({
+      mediaId: demoMediaPostMediaUuid(businessPlan.businessId, photo.fileKey),
+      photo,
+    }));
+    const expectedMediaIds = new Set(photoTargets.map(target => target.mediaId));
+    const persistedMedia = await client.postMedia.findMany({
+      where: { id: { in: photoTargets.map(target => target.mediaId) } },
+      select: { id: true, url: true, objectName: true, mimeType: true, size: true },
+    });
+    const persistedMediaById = new Map(persistedMedia.map(row => [row.id, row]));
+    const shopMedia = await client.postMedia.findMany({
+      where: { barbershopId: shopId },
+      select: { id: true, objectName: true },
+    });
+    const staleMediaIds = shopMedia
+      .filter(row => row.id.startsWith(`${DEMO_MEDIA_NAMESPACE}-`))
+      .filter(row => !expectedMediaIds.has(row.id))
+      .map(row => row.id);
+    if (staleMediaIds.length > 0) {
+      throw new Error(
+        `STALE entre execução anterior e esta: ${staleMediaIds.length} foto(s) fixture ` +
+          `de ${business.id} sem destino no plano de mídia atual (${staleMediaIds.join(", ")}). ` +
+          `O conserto é explícito: rode --purge (com --confirm) e depois o seed novamente.`,
+      );
+    }
+
+    // ── 2) processa e envia SÓ o que falta (upload antes da URL) ───────────
+    const productUrls = new Map<string, string>();
+    for (const target of productTargets) {
+      const expectedPublicId = demoMediaProductPublicId(target.productId);
+      const persistedUrl = persistedProductUrls.get(target.productId) ?? null;
+      const persistedPublicId = persistedUrl
+        ? demoMediaPublicIdFromUrl(
+            storage,
+            persistedUrl,
+            DEMO_MEDIA_PRODUCT_PUBLIC_ID_PREFIX,
+          )
+        : null;
+      if (persistedPublicId === expectedPublicId) {
+        productUrls.set(target.productId, persistedUrl!);
+        continue;
+      }
+      if (persistedUrl) {
+        console.warn(
+          `  ⚠️ ${businessPlan.folder}: produto ${target.productId} com public_id STALE ` +
+            `(${persistedPublicId ?? "sem asset"} ≠ ${expectedPublicId}) — reenviando.`,
+        );
+      }
+      const processed = await processDemoMediaProductImage(
+        target.image.file.absolutePath,
+        options.outputDirectory
+          ? path.join(
+              options.outputDirectory,
+              `${businessPlan.businessId}-product-${target.image.productIndex}.webp`,
+            )
+          : undefined,
+      );
+      const upload = await storage.uploadBuffer(
+        "demo-showcase/products",
+        `${target.productId}.webp`,
+        processed.buffer,
+        processed.mimeType,
+        { publicId: demoMediaProductPublicId(target.productId), overwrite: true },
+      );
+      productUrls.set(target.productId, upload.publicUrl);
+      summary.productUploads += 1;
+    }
+
+    const mediaUrls = new Map<string, string>();
+    const newMedia = new Map<string, { publicUrl: string; objectName: string; mimeType: string; size: number }>();
+    for (const target of photoTargets) {
+      const expectedObjectName = demoMediaPhotoPublicId(target.mediaId);
+      const persisted = persistedMediaById.get(target.mediaId);
+      const persistedPublicId = persisted?.url
+        ? demoMediaPublicIdFromUrl(
+            storage,
+            persisted.url,
+            DEMO_MEDIA_PHOTO_PUBLIC_ID_PREFIX,
+          )
+        : null;
+      // Par EXATO UUID + public_id: qualquer divergência é stale e reenvia.
+      if (
+        persisted &&
+        persisted.objectName === expectedObjectName &&
+        persistedPublicId === expectedObjectName
+      ) {
+        mediaUrls.set(target.mediaId, persisted.url);
+        continue;
+      }
+      if (persisted) {
+        console.warn(
+          `  ⚠️ ${businessPlan.folder}: foto ${target.mediaId} com par STALE ` +
+            `(${persisted.objectName} / ${persistedPublicId ?? "sem asset"} ≠ ` +
+            `${expectedObjectName}) — reenviando.`,
+        );
+      }
+      const processed = await processDemoMediaPostImage(
+        target.photo.file.absolutePath,
+        options.outputDirectory
+          ? path.join(
+              options.outputDirectory,
+              `${businessPlan.businessId}-gallery-${target.photo.index}.webp`,
+            )
+          : undefined,
+      );
+      const upload = await storage.uploadBuffer(
+        "demo-showcase/media",
+        `${target.mediaId}.webp`,
+        processed.buffer,
+        processed.mimeType,
+        { publicId: demoMediaPhotoPublicId(target.mediaId), overwrite: true },
+      );
+      mediaUrls.set(target.mediaId, upload.publicUrl);
+      newMedia.set(target.mediaId, { ...upload, mimeType: processed.mimeType });
+      summary.galleryUploads += 1;
+    }
+
+    // ── 3) grava linhas (só depois de os bytes estarem no storage) ─────────
+    await client.$transaction(async (tx: Tx) => {
+      for (const target of productTargets) {
+        const url = productUrls.get(target.productId);
+        if (!url) throw new Error(`URL de produto ausente para ${target.productId}`);
+        if ((persistedProductUrls.get(target.productId) ?? null) === url) continue;
+        await tx.product.update({ where: { id: target.productId }, data: { imageUrl: url } });
+      }
+
+      for (const target of photoTargets) {
+        const upload = newMedia.get(target.mediaId);
+        const persisted = persistedMediaById.get(target.mediaId);
+        const url = upload?.publicUrl ?? persisted?.url;
+        const objectName = upload?.objectName ?? persisted?.objectName;
+        if (!url || !objectName) {
+          throw new Error(`Asset de galeria ausente para ${target.mediaId}`);
+        }
+        const data = {
+          barbershopId: shopId,
+          uploadedById: ownerId,
+          url,
+          objectName,
+          mimeType: upload?.mimeType ?? persisted!.mimeType,
+          size: upload?.size ?? persisted!.size,
+          inGallery: true,
+          title: target.photo.title,
+          priceCents: target.photo.priceCents,
+        };
+        if (persisted) {
+          // `createdAt` NÃO entra no update: a data escalonada é âncora da
+          // primeira execução e uma reexecução não pode deslocar a galeria.
+          await tx.postMedia.update({ where: { id: target.mediaId }, data });
+        } else {
+          await tx.postMedia.create({
+            data: { id: target.mediaId, ...data, createdAt: target.photo.createdAt },
+          });
+        }
+        summary.galleryPhotos += 1;
+      }
+
+      // As datas são escalonadas pela posição (postPhotoIndexes), mas a
+      // IDENTIDADE (UUID) vem sempre do fileKey da foto primária.
+      for (const postIndex of businessPlan.postPhotoIndexes) {
+        const photo = businessPlan.photos[postIndex];
+        const mediaId = demoMediaPostMediaUuid(businessPlan.businessId, photo.fileKey);
+        const imageUrl = mediaUrls.get(mediaId);
+        if (!imageUrl) throw new Error(`Imagem do post ${postIndex} ausente para ${businessPlan.businessId}`);
+
+        const postId = demoMediaGalleryPostUuid(businessPlan.businessId, photo.fileKey);
+        const copy = demoMediaGalleryPostCopy(businessPlan.businessId, postIndex);
+        const data = {
+          barbershopId: shopId,
+          authorId: ownerId,
+          type: "ANNOUNCEMENT" as const,
+          title: copy.title,
+          content: copy.content,
+          imageUrl,
+          // `imageAssetName` fica nulo: o asset pertence ao `PostMedia`
+          // (`primaryMediaId`) e não à pasta `posts-art`.
+          imageAssetName: null,
+          status: "PUBLISHED" as const,
+          postMode: "BOTH" as const,
+          ctaText: "Agendar agora",
+          format: "SQUARE" as const,
+          paletteKey: "brand",
+          primaryMediaId: mediaId,
+        };
+        const existing = await tx.feedPost.findUnique({
+          where: { id: postId },
+          select: { id: true },
+        });
+        if (existing) {
+          await tx.feedPost.update({ where: { id: postId }, data });
+        } else {
+          await tx.feedPost.create({
+            data: {
+              id: postId,
+              ...data,
+              publishedAt: new Date(now.getTime() - (postIndex + 1) * 24 * 60 * 60 * 1000),
+            },
+          });
+        }
+        summary.galleryPosts += 1;
+      }
+    });
+
+    summary.productsWithImage += productTargets.length;
+    console.log(
+      `[demo-showcase] mídia ${businessPlan.folder}: ${productTargets.length} produto(s) com foto, ` +
+        `${businessPlan.photos.length} foto(s) na galeria, ${businessPlan.postPhotoIndexes.length} post(s) publicado(s).`,
+    );
+  }
+
+  // Negócios SELECIONADOS sem plano de mídia: qualquer linha fixture ali veio
+  // de uma execução anterior em que a pasta existia e ficou STALE. Também é
+  // erro explícito — o seed nunca apaga linha sozinho.
+  const plannedBusinessIds = new Set(plan.businesses.map(item => item.businessId));
+  for (const business of options.businesses) {
+    if (plannedBusinessIds.has(business.id)) continue;
+    const shopId = shopIdFor(business);
+    const orphanProducts = (
+      await client.product.findMany({
+        where: { barbershopId: shopId },
+        select: { id: true },
+      })
+    )
+      .filter(row => row.id.startsWith(DEMO_MEDIA_PRODUCT_UUID_PREFIX))
+      .map(row => row.id);
+    const orphanPhotos = (
+      await client.postMedia.findMany({
+        where: { barbershopId: shopId },
+        select: { id: true },
+      })
+    )
+      .filter(row => row.id.startsWith(`${DEMO_MEDIA_NAMESPACE}-`))
+      .map(row => row.id);
+    if (orphanProducts.length === 0 && orphanPhotos.length === 0) continue;
+    throw new Error(
+      `STALE entre execução anterior e esta: ${business.id} não tem pasta no plano de mídia ` +
+        `atual, mas ainda tem ${orphanProducts.length} produto(s) e ${orphanPhotos.length} ` +
+        `foto(s) fixture (${[...orphanProducts, ...orphanPhotos].join(", ")}). ` +
+        `O conserto é explícito: rode --purge (com --confirm) e depois o seed novamente.`,
+    );
+  }
+
+  return summary;
+}
+
 export async function seedDemoShowcase(
   options: DemoShowcaseSeedOptions & { assets: DemoShowcaseAssetReport[] },
 ): Promise<DemoShowcaseSeedReport> {
@@ -1492,6 +2020,20 @@ export async function seedDemoShowcase(
   }
 
   const refresh = options.refresh ?? false;
+
+  // Planeja/inventaria a mídia ANTES do banco: erro de pasta, metadado ou
+  // matching não pode deixar metade da fixture gravada. O escopo do catálogo
+  // preserva os segmentos que já tinham produtos/categorias em `HEAD` e só
+  // ativa os que eram vazios quando recebem fotos de produto.
+  const preparedMedia = await prepareDemoShowcaseMedia({
+    mediaDir: options.mediaDir ?? null,
+    manifestBusinesses,
+    outputDirectory: options.mediaOutputDirectory ?? null,
+  });
+  const productSegments = preparedMedia
+    ? demoMediaProductSegments(preparedMedia.plan)
+    : undefined;
+
   await preflightDemoShowcase(client, businesses);
   const passwordHash = refresh
     ? undefined
@@ -1506,7 +2048,13 @@ export async function seedDemoShowcase(
     // transação interativa precisa caber no timeout do Prisma.
     await client.$transaction(
       async (tx: Tx) => {
-        const refs = await upsertDemoBusiness(tx, business, passwordHash, refresh);
+        const refs = await upsertDemoBusiness(
+          tx,
+          business,
+          passwordHash,
+          refresh,
+          demoShowcaseProductCategoriesForScope(business.segmento, productSegments),
+        );
         await seedDemoShowcaseDensity(tx, {
           business,
           shopId: shopIdFor(business),
@@ -1515,6 +2063,7 @@ export async function seedDemoShowcase(
           staff: refs.staff,
           services: refs.services,
           refresh,
+          mediaProductSegments: productSegments,
         });
         // Combos + promoções (ofertas): depois da densidade (precisa dos
         // clientes para os usos do voucher) e na MESMA transação por negócio.
@@ -1539,18 +2088,23 @@ export async function seedDemoShowcase(
       uploads.set(business.id, await uploadDemoAssets(storage, business, asset));
     }
 
-    await client.$transaction(async (tx: Tx) => {
-      for (const business of businesses) {
-        const asset = assets.find(item => item.businessId === business.id)!;
-        await applyUploadedAssets(
-          tx,
-          business,
-          uploads.get(business.id)!,
-          asset.banner.accentColor,
-          ownerIdFor(business),
-        );
-      }
-    });
+    await client.$transaction(
+      async (tx: Tx) => {
+        for (const business of businesses) {
+          const asset = assets.find(item => item.businessId === business.id)!;
+          await applyUploadedAssets(
+            tx,
+            business,
+            uploads.get(business.id)!,
+            asset.banner.accentColor,
+            ownerIdFor(business),
+          );
+        }
+      },
+      // 16 tenants × (update + 2 upserts) passam de 5 s no banco local sob
+      // carga — o timeout padrão derrubava o seed com P2028.
+      { timeout: 120_000, maxWait: 10_000 },
+    );
   }
 
   // Imagens de REFERÊNCIA (fase opcional): bytes opacos de `exemplos/` →
@@ -1630,6 +2184,25 @@ export async function seedDemoShowcase(
           (summary.notes.length > 0 ? ` (${summary.notes.join(" | ")})` : ""),
       );
     }
+  }
+
+  // Fase de MÍDIA (`--media=<dir>`): fotos de produto, galeria e posts.
+  // Depois dos produtos existirem (densidade) e com upload ANTES da URL.
+  const mediaSummary = await seedDemoShowcaseMedia({
+    client,
+    storage,
+    prepared: preparedMedia,
+    outputDirectory: options.mediaOutputDirectory ?? null,
+    businesses,
+    manifestBusinesses,
+  });
+  if (mediaSummary) {
+    console.log(
+      `[demo-showcase] mídia: ${mediaSummary.productsWithImage} produto(s) com foto ` +
+        `(${mediaSummary.productUploads} upload(s) novo(s)), ` +
+        `${mediaSummary.galleryPhotos} foto(s) de galeria (${mediaSummary.galleryUploads} novo(s)), ` +
+        `${mediaSummary.galleryPosts} post(s) publicado(s).`,
+    );
   }
 
   const report: DemoShowcaseSeedReport = {
@@ -1726,6 +2299,12 @@ export interface DemoShowcasePurgePlan {
   referenceLines: number;
   /** Assets privados distintos (`public_id`) dessas linhas, no storage. */
   privateAssets: number;
+  /** Fotos de galeria (`post_media`, fase de mídia). */
+  galleryPhotos: number;
+  /** Assets públicos distintos (`public_id`) dessas fotos, no storage. */
+  galleryAssets: number;
+  /** Produtos com `imageUrl` (fase de mídia) — apagados junto com o tenant. */
+  productImages: number;
   /** `combo_items` removidos em cascata pelos combos/serviços do tenant. */
   comboItems: number;
   /**
@@ -1741,6 +2320,9 @@ export interface DemoShowcasePurgePlan {
     promotions: number;
     referenceLines: number;
     privateAssets: number;
+    galleryPhotos: number;
+    galleryAssets: number;
+    productImages: number;
     comboItems: number;
   }>;
 }
@@ -1761,17 +2343,42 @@ export interface DemoShowcasePurgeResult {
  */
 async function buildDemoShowcasePurgePlan(
   client: AnyClient,
+  storage: IStorageProvider,
   shops: Array<{ id: string; name: string }>,
 ): Promise<DemoShowcasePurgePlan> {
   const tenants: DemoShowcasePurgePlan["tenants"] = [];
   let privateAssets = 0;
   let orphanComboItems = 0;
+  let galleryPhotos = 0;
+  let galleryAssets = 0;
+  let productImages = 0;
 
   for (const shop of shops) {
     const referenceRows = await client.appointmentReferenceImage.findMany({
       where: { barbershopId: shop.id },
       select: { publicId: true },
     });
+    const galleryCandidates = await client.postMedia.findMany({
+      where: { barbershopId: shop.id },
+      select: { id: true, objectName: true },
+    });
+    const galleryRows = galleryCandidates.filter(isDemoMediaGalleryFixtureRow);
+    const galleryAssetCount = new Set(
+      galleryRows.map(row => row.objectName).filter(Boolean),
+    ).size;
+    const productCandidates = await client.product.findMany({
+      where: {
+        barbershopId: shop.id,
+        imageUrl: { not: null },
+      },
+      select: { id: true, imageUrl: true },
+    });
+    const productImageCount = productCandidates.filter(
+      row => demoMediaProductFixturePublicId(storage, row) !== null,
+    ).length;
+    galleryPhotos += galleryRows.length;
+    galleryAssets += galleryAssetCount;
+    productImages += productImageCount;
     // `combo_items` não tem barbershopId: escopo via combo OU serviço do
     // tenant (as duas cascatas que o purge dispara).
     const comboItemRows = await client.$queryRaw<Array<{ count: number }>>`
@@ -1800,6 +2407,9 @@ async function buildDemoShowcasePurgePlan(
       promotions: await client.voucher.count({ where: { barbershopId: shop.id } }),
       referenceLines: referenceRows.length,
       privateAssets: assetCount,
+      galleryPhotos: galleryRows.length,
+      galleryAssets: galleryAssetCount,
+      productImages: productImageCount,
       comboItems: comboItemRows[0]?.count ?? 0,
     });
   }
@@ -1809,6 +2419,9 @@ async function buildDemoShowcasePurgePlan(
     promotions: tenants.reduce((sum, row) => sum + row.promotions, 0),
     referenceLines: tenants.reduce((sum, row) => sum + row.referenceLines, 0),
     privateAssets,
+    galleryPhotos,
+    galleryAssets,
+    productImages,
     comboItems: tenants.reduce((sum, row) => sum + row.comboItems, 0),
     orphanComboItems,
     tenants,
@@ -1848,7 +2461,7 @@ export async function purgeDemoShowcase(
       purged: 0,
       skipped: existingShops.length,
       leftovers: {},
-      plan: await buildDemoShowcasePurgePlan(client, existingShops),
+      plan: await buildDemoShowcasePurgePlan(client, storage, existingShops),
     };
   }
 
@@ -1858,6 +2471,32 @@ export async function purgeDemoShowcase(
     where: { barbershopId: { in: targetIds } },
     select: { publicId: true },
   });
+
+  // Assets PÚBLICOS da fase de mídia: `PostMedia.objectName` (galeria) e o
+  // `public_id` derivado da URL do produto. Também ANTES do cascade — as
+  // linhas morrem com o tenant e deixariam os assets órfãos no storage.
+  const galleryCandidates = await client.postMedia.findMany({
+    where: { barbershopId: { in: targetIds } },
+    select: { id: true, objectName: true },
+  });
+  const galleryPublicIds = [
+    ...new Set(
+      galleryCandidates
+        .filter(isDemoMediaGalleryFixtureRow)
+        .map(row => row.objectName)
+        .filter(Boolean),
+    ),
+  ];
+  const productCandidates = await client.product.findMany({
+    where: {
+      barbershopId: { in: targetIds },
+      imageUrl: { not: null },
+    },
+    select: { id: true, imageUrl: true },
+  });
+  const productPublicIds = productCandidates
+    .map(row => demoMediaProductFixturePublicId(storage, row))
+    .filter((value): value is string => Boolean(value));
 
   for (const shop of existingShops) {
     const business = businesses.find(item => shopIdFor(item) === shop.id)!;
@@ -1889,6 +2528,16 @@ export async function purgeDemoShowcase(
   for (const shop of existingShops) {
     await storage.deleteObject(imageSpecPublicId(shop.id, LOGO_IMAGE_SPEC)).catch(() => undefined);
     await storage.deleteObject(imageSpecPublicId(shop.id, COVER_IMAGE_SPEC)).catch(() => undefined);
+  }
+
+  // Mídia: fotos de galeria e de produto (mesmos `public_id`s da fase).
+  // BLOCO D: dupla trava — par UUID + public_id exatos (filtro acima) e
+  // raiz `demo-showcase/` (nenhum asset fora da fase entra no delete).
+  const mediaAssets = [...galleryPublicIds, ...productPublicIds].filter(
+    isDemoMediaFixtureAsset,
+  );
+  for (const publicId of mediaAssets) {
+    await storage.deleteObject(publicId).catch(() => undefined);
   }
 
   // Mesma lógica para os assets privados (o port `IPrivateImageStorage` é a
@@ -1967,6 +2616,22 @@ async function headImage(url: string): Promise<{ status: number; contentType: st
     status: response.status,
     contentType: response.headers.get("content-type") ?? "",
   };
+}
+
+/**
+ * BLOCO C: limite da galeria contando TODAS as linhas `inGallery = true` do
+ * salão — inclusive as de terceiros (upload pela própria API). Retorna a
+ * falha do verify ou `null` quando cabe no espelho do `GALLERY_MAX_PHOTOS`.
+ */
+export function demoMediaGalleryLimitFailure(
+  businessId: string,
+  inGalleryTotal: number,
+): string | null {
+  if (inGalleryTotal <= DEMO_MEDIA_GALLERY_MAX_PHOTOS) return null;
+  return (
+    `${businessId}: galeria com ${inGalleryTotal} linha(s) inGallery=true ` +
+    `(incluindo terceiros) acima do limite ${DEMO_MEDIA_GALLERY_MAX_PHOTOS}`
+  );
 }
 
 async function getJson(url: string): Promise<any> {
@@ -2092,6 +2757,7 @@ export async function verifyDemoShowcase(
   only: string[] = [],
   password?: string,
   storage?: unknown,
+  mediaDir?: string | null,
 ): Promise<DemoShowcaseVerificationReport[]> {
   const baseUrl = apiBaseUrl.replace(/\/+$/u, "");
   const reports: DemoShowcaseVerificationReport[] = [];
@@ -2110,6 +2776,26 @@ export async function verifyDemoShowcase(
   const overlapFailures: string[] = [];
   const momFailures: string[] = [];
   const privateFailures: string[] = [];
+  const mediaFailures: string[] = [];
+
+  // ── Fase de mídia: o inventário e o plano inteiro são refeitos aqui (falha
+  // se algum arquivo ficar SEM destino) e viram a expectativa por negócio. ────
+  const preparedMedia = await prepareDemoShowcaseMedia({
+    mediaDir: mediaDir ?? null,
+    manifestBusinesses: manifest.negocios,
+    now,
+  });
+  const mediaPlan: DemoMediaPlan | null = preparedMedia?.plan ?? null;
+  if (mediaPlan) {
+    console.log(
+      `[demo-showcase] verify mídia: ${mediaPlan.report.length} arquivo(s) planejado(s)`,
+    );
+    // BLOCO C: aviso do plano = arquivo SEM destino (pareamento perdido,
+    // foto além do limite). No verify isso é falha, não é informativo.
+    for (const warning of mediaPlan.warnings) {
+      mediaFailures.push(`arquivo sem destino: ${warning}`);
+    }
+  }
 
   // GET /offers tem rate limit próprio da rota (10/min por IP, fixo em todos
   // os ambientes). O verify varre os 16 negócios em sequência: sem espaçar,
@@ -2450,6 +3136,301 @@ export async function verifyDemoShowcase(
       }
     }
 
+    // ── Mídia: foto de produto, galeria (DB + rota pública) e posts ────────
+    if (mediaPlan) {
+      const businessMediaPlan = mediaPlan.businesses.find(item => item.businessId === business.id);
+      if (!businessMediaPlan) {
+        // Negócio sem pasta `posts/` nem `products/`: o seed não pode ter
+        // gravado mídia fixture. Linhas de terceiros (upload pela própria API)
+        // não são do seed e ficam fora do escopo da verificação.
+        const strayCandidates = await client.postMedia.findMany({
+          where: { barbershopId: shopId },
+          select: { id: true, objectName: true },
+        });
+        const strayFixturePhotos = strayCandidates.filter(
+          isDemoMediaGalleryFixtureRow,
+        ).length;
+        if (strayFixturePhotos > 0) {
+          mediaFailures.push(
+            `${business.id}: ${strayFixturePhotos} foto(s) fixture de galeria sem plano de mídia`,
+          );
+        }
+      } else {
+        for (const image of businessMediaPlan.productImages) {
+          const productId = demoProductId(business.id, image.productIndex);
+          const product = await client.product.findUnique({
+            where: { id: productId },
+            select: { name: true, imageUrl: true },
+          });
+          if (!product) {
+            mediaFailures.push(`${business.id}: produto fixture ausente (${productId})`);
+            continue;
+          }
+          if (!product.imageUrl) {
+            mediaFailures.push(
+              `${business.id}: produto "${product.name}" sem imageUrl ` +
+                `(foto planejada ${image.file.folder}/${image.file.fileName})`,
+            );
+            continue;
+          }
+          const productHead = await headImage(product.imageUrl);
+          if (productHead.status !== 200 || !productHead.contentType.startsWith("image/")) {
+            mediaFailures.push(
+              `${business.id}: foto de produto "${product.name}" HTTP ${productHead.status} ${productHead.contentType}`,
+            );
+          }
+        }
+
+        const plannedPhotos = businessMediaPlan.photos;
+        // Limite da galeria: TODAS as linhas `inGallery = true` do salão,
+        // inclusive as de terceiros (upload pela própria API) — o espelho do
+        // `GALLERY_MAX_PHOTOS` vale para a galeria real, não só pares fixture.
+        const inGalleryTotal = await client.postMedia.count({
+          where: { barbershopId: shopId, inGallery: true },
+        });
+        const limitFailure = demoMediaGalleryLimitFailure(business.id, inGalleryTotal);
+        if (limitFailure) {
+          mediaFailures.push(limitFailure);
+        }
+        // Só pares fixture UUID + public_id exatos: uploads feitos pela
+        // própria API (`posts-media/…`) não pertencem ao plano do showcase.
+        const galleryCandidates = await client.postMedia.findMany({
+          where: { barbershopId: shopId },
+          select: { id: true, objectName: true },
+        });
+        const galleryCount = galleryCandidates.filter(
+          isDemoMediaGalleryFixtureRow,
+        ).length;
+        if (plannedPhotos.length === 0) {
+          if (galleryCount > 0) {
+            mediaFailures.push(
+              `${business.id}: ${galleryCount} foto(s) de galeria sem pasta posts/ no plano de mídia`,
+            );
+          }
+        } else {
+          if (galleryCount < 1 || galleryCount > DEMO_MEDIA_GALLERY_MAX_PHOTOS) {
+            mediaFailures.push(
+              `${business.id}: galeria com ${galleryCount} foto(s) fora da faixa ` +
+                `1–${DEMO_MEDIA_GALLERY_MAX_PHOTOS}`,
+            );
+          }
+          if (galleryCount !== plannedPhotos.length) {
+            mediaFailures.push(
+              `${business.id}: galeria com ${galleryCount} foto(s), o plano de mídia espera ` +
+                `${plannedPhotos.length}`,
+            );
+          }
+
+          const photoIds = plannedPhotos.map(photo =>
+            demoMediaPostMediaUuid(business.id, photo.fileKey),
+          );
+          const galleryRows = await client.postMedia.findMany({
+            where: { id: { in: photoIds } },
+            select: {
+              id: true,
+              url: true,
+              title: true,
+              priceCents: true,
+              inGallery: true,
+              barbershopId: true,
+              mimeType: true,
+              size: true,
+              createdAt: true,
+            },
+          });
+          if (galleryRows.length !== plannedPhotos.length) {
+            mediaFailures.push(
+              `${business.id}: ${galleryRows.length}/${plannedPhotos.length} linha(s) de PostMedia no banco`,
+            );
+          }
+          const plannedById = new Map(
+            plannedPhotos.map(photo => [demoMediaPostMediaUuid(business.id, photo.fileKey), photo]),
+          );
+          // Identidade por NOME: cada linha fixture no banco precisa corresponder
+          // a um fileKey do plano (e vice-versa). Linha órfã (foto renomeada /
+          // removida) ou foto nova sem linha é falha do verify.
+          const fixtureRows = await client.postMedia.findMany({
+            where: { barbershopId: shopId },
+            select: { id: true },
+          });
+          const persistedFixtureIds = new Set(
+            fixtureRows
+              .filter(row => row.id.startsWith(`${DEMO_MEDIA_NAMESPACE}-`))
+              .map(row => row.id),
+          );
+          const plannedIdSet = new Set(photoIds);
+          for (const rowId of persistedFixtureIds) {
+            if (!plannedIdSet.has(rowId)) {
+              mediaFailures.push(
+                `${business.id}: linha fixture ${rowId} sem fileKey correspondente no plano ` +
+                  `(foto renomeada/removida — exige purge)`,
+              );
+            }
+          }
+          for (const plannedId of plannedIdSet) {
+            if (!persistedFixtureIds.has(plannedId)) {
+              mediaFailures.push(
+                `${business.id}: foto planejada ${plannedId} sem linha fixture no banco`,
+              );
+            }
+          }
+          for (const row of galleryRows) {
+            if (!row.inGallery) {
+              mediaFailures.push(`${business.id}: PostMedia ${row.id} fora da galeria`);
+              continue;
+            }
+            // BLOCO C: owner, MIME, size e datas da linha fixture.
+            if (row.barbershopId !== shopId) {
+              mediaFailures.push(
+                `${business.id}: PostMedia ${row.id} pertence a outro salão (${row.barbershopId})`,
+              );
+            }
+            if (!row.mimeType.startsWith("image/")) {
+              mediaFailures.push(
+                `${business.id}: PostMedia ${row.id} com mimeType inválido (${row.mimeType})`,
+              );
+            }
+            if (row.size <= 0 || row.size > POST_MEDIA_MAX_BYTES) {
+              mediaFailures.push(
+                `${business.id}: PostMedia ${row.id} com size fora do limite ` +
+                  `(${row.size} B > ${POST_MEDIA_MAX_BYTES} B)`,
+              );
+            }
+            if (row.createdAt.getTime() > Date.now()) {
+              mediaFailures.push(`${business.id}: PostMedia ${row.id} com createdAt no futuro`);
+            }
+            const galleryHead = await headImage(row.url);
+            if (galleryHead.status !== 200 || !galleryHead.contentType.startsWith("image/")) {
+              mediaFailures.push(
+                `${business.id}: foto de galeria ${row.id} HTTP ${galleryHead.status} ${galleryHead.contentType}`,
+              );
+            }
+            const planned = plannedById.get(row.id);
+            if (
+              planned &&
+              ((row.title ?? null) !== planned.title ||
+                (row.priceCents ?? null) !== planned.priceCents)
+            ) {
+              mediaFailures.push(
+                `${business.id}: title/priceCents divergentes do plano em ${row.id} ` +
+                  `(${row.title ?? "null"}/${row.priceCents ?? "null"} ≠ ` +
+                  `${planned.title ?? "null"}/${planned.priceCents ?? "null"})`,
+              );
+            }
+          }
+
+          const postIds = businessMediaPlan.postPhotoIndexes.map(index =>
+            demoMediaGalleryPostUuid(business.id, businessMediaPlan.photos[index].fileKey),
+          );
+          const postRows = await client.feedPost.findMany({
+            where: { id: { in: postIds } },
+            select: {
+              id: true,
+              status: true,
+              imageUrl: true,
+              imageAssetName: true,
+              primaryMediaId: true,
+              publishedAt: true,
+            },
+          });
+          if (postRows.length !== businessMediaPlan.postPhotoIndexes.length) {
+            mediaFailures.push(
+              `${business.id}: ${postRows.length}/${businessMediaPlan.postPhotoIndexes.length} post(s) da galeria no banco`,
+            );
+          }
+          const urlByMediaId = new Map(galleryRows.map(row => [row.id, row.url]));
+          const publishedDates: Array<{ id: string; publishedAt: Date | null }> = [];
+          for (const postIndex of businessMediaPlan.postPhotoIndexes) {
+            const plannedPhoto = businessMediaPlan.photos[postIndex];
+            const post = postRows.find(
+              row => row.id === demoMediaGalleryPostUuid(business.id, plannedPhoto.fileKey),
+            );
+            if (!post) continue;
+            if (post.status !== "PUBLISHED") {
+              mediaFailures.push(`${business.id}: post ${post.id} com status ${post.status}`);
+            }
+            // `primaryMediaId` aponta para a PostMedia planejada do próprio post.
+            const expectedMediaId = demoMediaPostMediaUuid(business.id, plannedPhoto.fileKey);
+            if (post.primaryMediaId !== expectedMediaId) {
+              mediaFailures.push(
+                `${business.id}: post ${post.id} com primaryMediaId ` +
+                  `${post.primaryMediaId ?? "null"} ≠ ${expectedMediaId}`,
+              );
+            }
+            // Capa do post = a MESMA URL pública da linha de galeria.
+            const expectedUrl = urlByMediaId.get(expectedMediaId);
+            if (expectedUrl && post.imageUrl !== expectedUrl) {
+              mediaFailures.push(
+                `${business.id}: post ${post.id} com capa divergente da galeria ` +
+                  `(${post.imageUrl ?? "null"} ≠ ${expectedUrl})`,
+              );
+            }
+            // O asset pertence ao `PostMedia`: o post não guarda copia própria.
+            if (post.imageAssetName !== null) {
+              mediaFailures.push(
+                `${business.id}: post ${post.id} com imageAssetName próprio (${post.imageAssetName})`,
+              );
+            }
+            if (!post.publishedAt) {
+              mediaFailures.push(`${business.id}: post ${post.id} sem publishedAt`);
+            } else if (post.publishedAt.getTime() > Date.now()) {
+              mediaFailures.push(`${business.id}: post ${post.id} com publishedAt no futuro`);
+            }
+            publishedDates.push({ id: post.id, publishedAt: post.publishedAt });
+          }
+          // `publishedAt` decrescente pelo índice do post (0 = mais recente).
+          for (let cursor = 1; cursor < publishedDates.length; cursor += 1) {
+            const previous = publishedDates[cursor - 1].publishedAt;
+            const current = publishedDates[cursor].publishedAt;
+            if (previous && current && current.getTime() >= previous.getTime()) {
+              mediaFailures.push(
+                `${business.id}: publishedAt fora de ordem entre posts ` +
+                  `${publishedDates[cursor - 1].id} e ${publishedDates[cursor].id}`,
+              );
+            }
+          }
+
+          // Rota pública: as MESMAS fotos, com title/priceCents coerentes.
+          const galleryPayload = await getJson(`${baseUrl}/salons/${shopId}/gallery`);
+          const galleryItems: any[] = Array.isArray(galleryPayload)
+            ? galleryPayload
+            : Array.isArray(galleryPayload?.items)
+              ? galleryPayload.items
+              : [];
+          if (galleryItems.length === 0 && galleryRows.length > 0) {
+            mediaFailures.push(
+              `${business.id}: GET /salons/${shopId}/gallery retornou lista VAZIA com ` +
+                `${galleryRows.length} foto(s) no banco — POSTS_ENABLED=false esconde a galeria: ` +
+                `lide POSTS_ENABLED=true no backend e VITE_POSTS_ENABLED=true no front`,
+            );
+          } else {
+            // Paridade por INCLUSÃO: toda foto planejada precisa estar na rota
+            // pública com title/priceCents coerentes. Fotos de terceiros (upload
+            // pela API, `posts-media/…`) podem coexistir sem quebrar o verify —
+            // linhas fixture excedentes são pegas pela contagem acima.
+            const itemsById = new Map(galleryItems.map((item: any) => [item?.id, item]));
+            for (const row of galleryRows) {
+              const item = itemsById.get(row.id);
+              if (!item) {
+                mediaFailures.push(
+                  `${business.id}: galeria pública não devolveu a foto planejada ${row.id}`,
+                );
+                continue;
+              }
+              if (
+                (item?.title ?? null) !== (row.title ?? null) ||
+                (item?.priceCents ?? null) !== (row.priceCents ?? null)
+              ) {
+                mediaFailures.push(
+                  `${business.id}: galeria pública sem title/priceCents coerentes (${row.id})`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
     const publicShop = await getJson(`${baseUrl}/barbershops/${shopId}`);
     if (publicShop.logoUrl !== shop.logoUrl) {
       throw new Error(`Rota pública sem logoUrl para ${business.id}`);
@@ -2561,6 +3542,9 @@ export async function verifyDemoShowcase(
   }
   if (privateFailures.length > 0) {
     failures.push(`Telas privadas sem HTTP 200: ${privateFailures.join(", ")}`);
+  }
+  if (mediaFailures.length > 0) {
+    failures.push(`Fase de mídia (produto/galeria/posts): ${mediaFailures.join(", ")}`);
   }
   if (failures.length > 0) {
     throw new DemoShowcaseVerificationError(failures.join(" || "), reports);

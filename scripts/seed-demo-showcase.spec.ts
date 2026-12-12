@@ -42,7 +42,26 @@ describe("seed-demo-showcase — parser do CLI", () => {
     });
   });
 
-  it("interpreta a troca isolada de imagens", () => {
+  it("interpreta --images e o alias --media no seed e no verify", () => {
+    expect(parseDemoShowcaseArgs(["--images=/tmp/midia"])).toMatchObject({
+      mode: "seed",
+      media: "/tmp/midia",
+    });
+    expect(parseDemoShowcaseArgs(["--media=/tmp/midia"])).toMatchObject({
+      mode: "seed",
+      media: "/tmp/midia",
+    });
+    expect(parseDemoShowcaseArgs(["--verify", "--images=/tmp/midia"])).toMatchObject({
+      mode: "verify",
+      media: "/tmp/midia",
+    });
+    expect(parseDemoShowcaseArgs(["--verify", "--media=/tmp/midia"])).toMatchObject({
+      mode: "verify",
+      media: "/tmp/midia",
+    });
+  });
+
+  it("interpreta a troca isolada de logo/capa", () => {
     expect(parseDemoShowcaseArgs(["--swap-images=barbearia"])).toMatchObject({
       mode: "seed",
       imageMode: "swap",
@@ -50,7 +69,7 @@ describe("seed-demo-showcase — parser do CLI", () => {
     });
     expect(
       parseDemoShowcaseArgs([
-        "--images=barbearia",
+        "--replace-images=barbearia",
         "--logo=/tmp/logo.png",
         "--banner=/tmp/banner.png",
       ]),
@@ -67,15 +86,18 @@ describe("seed-demo-showcase — parser do CLI", () => {
     expect(() => parseDemoShowcaseArgs(["--verify", "--purge"])).toThrow(
       /incompatíveis/u,
     );
-    expect(() => parseDemoShowcaseArgs(["--swap-images=a", "--images=b"])).toThrow(
+    expect(() => parseDemoShowcaseArgs(["--swap-images=a", "--replace-images=b"])).toThrow(
       /incompatíveis/u,
     );
-    expect(() => parseDemoShowcaseArgs(["--images=barbearia"])).toThrow(
+    expect(() => parseDemoShowcaseArgs(["--replace-images=barbearia"])).toThrow(
       /exige --logo/u,
     );
     expect(() => parseDemoShowcaseArgs(["--logo=/tmp/logo.png"])).toThrow(
-      /exige --images/u,
+      /exige --replace-images/u,
     );
+    expect(() =>
+      parseDemoShowcaseArgs(["--swap-images=a", "--images=/tmp/midia"]),
+    ).toThrow(/não pode ser combinado/u);
     expect(() => parseDemoShowcaseArgs(["--refresh", "--verify"])).toThrow(
       /--refresh/u,
     );
@@ -88,6 +110,7 @@ describe("seed-demo-showcase — parser do CLI", () => {
   it("rejeita opções vazias e argumentos desconhecidos", () => {
     expect(() => parseDemoShowcaseArgs(["--only="])).toThrow(/--only/u);
     expect(() => parseDemoShowcaseArgs(["--swap-images="])).toThrow(/--swap-images/u);
+    expect(() => parseDemoShowcaseArgs(["--replace-images="])).toThrow(/--replace-images/u);
     expect(() => parseDemoShowcaseArgs(["--images="])).toThrow(/--images/u);
     expect(() => parseDemoShowcaseArgs(["--examples="])).toThrow(/--examples/u);
     expect(() => parseDemoShowcaseArgs(["--examples=/tmp/exemplos", "--verify"])).toThrow(
@@ -96,6 +119,12 @@ describe("seed-demo-showcase — parser do CLI", () => {
     expect(() => parseDemoShowcaseArgs(["--examples=/tmp/exemplos", "--purge"])).toThrow(
       /--examples/u,
     );
+    expect(() => parseDemoShowcaseArgs(["--media="])).toThrow(/--media/u);
+    expect(() => parseDemoShowcaseArgs(["--purge", "--media=/tmp/midia"])).toThrow(/--media/u);
+    expect(() => parseDemoShowcaseArgs(["--purge", "--images=/tmp/midia"])).toThrow(/--media/u);
+    expect(() =>
+      parseDemoShowcaseArgs(["--images=/tmp/a", "--media=/tmp/b"]),
+    ).toThrow(/mesmo diretório/u);
     expect(() => parseDemoShowcaseArgs(["--desconhecido"])).toThrow(
       /Argumento desconhecido/u,
     );
