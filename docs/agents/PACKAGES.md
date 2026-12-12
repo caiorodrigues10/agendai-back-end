@@ -65,6 +65,7 @@
 | `tsconfig-paths` | `^4.2.0` | Build | Aliases runtime | tsx/dev |
 | `unpdf` | `^2.1.0` | PDF | Extração de texto posicionado de PDF | modules/dataImport/utils/pdfParser.ts |
 | `tsyringe` | `^4.8.0` | DI | Injeção de dependências | shared/container |
+| `web-push` | `^4.0.0` | Notificações | Envio de push via VAPID/Web Push | notifications/services/pushNotificationService.ts |
 | `zod` | `^3.23.8` | Validação | Schemas HTTP | modules/*/schemas |
 
 ## devDependencies
@@ -77,6 +78,7 @@
 | `@types/jsonwebtoken` | `^9.0.6` | Tipos | Tipagens JWT | tsc |
 | `@types/node` | `^22.19.20` | Tipos | Tipagens Node | tsc |
 | `@types/node-cron` | `^3.0.11` | Tipos | Tipagens cron | tsc |
+| `@types/web-push` | `^3.6.4` | Tipos | Tipagens web-push | tsc |
 | `@types/archiver` | `^6.0.4` | Tipos | Tipagens archiver | tsc |
 | `@types/pdfkit` | `^0.17.7` | Tipos | Tipagens pdfkit | tsc |
 | `@types/pg` | `^8.18.0` | Tipos | Tipagens pg | tsc |
