@@ -11,8 +11,7 @@ import type { IAppointmentCancellationRepository } from "../../repositories/IApp
  * devolução do uso das promoções. Se qualquer parte falhar, nada é aplicado.
  */
 export class AppointmentCancellationRepository
-  implements IAppointmentCancellationRepository
-{
+  implements IAppointmentCancellationRepository {
   async cancel(
     appointmentId: string,
     options: {
