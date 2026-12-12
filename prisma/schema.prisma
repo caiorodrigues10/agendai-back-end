@@ -34,6 +34,7 @@ model User {
   barbershop                Barbershop?                @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   refreshTokens             RefreshToken[]
   userSessions              UserSession[]
+  pushSubscriptions         PushSubscription[]
   appointments              Appointment[]              @relation("staff")
   casesAsResponsible        ClientCase[]               @relation("caseResponsible")
   caseTasksAsAssignee       CaseTask[]                 @relation("caseTaskAssignee")
@@ -102,6 +103,26 @@ model User {
   @@index([cpf])
   @@index([deletedAt])
   @@map("users")
+}
+
+model PushSubscription {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  barbershopId String?   @db.Uuid
+  endpoint     String    @db.Text
+  p256dh       String    @db.Text
+  auth         String    @db.Text
+  userAgent    String?   @db.VarChar(500)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastUsedAt   DateTime?
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  barbershop Barbershop? @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, endpoint])
+  @@index([barbershopId])
+  @@map("push_subscriptions")
 }
 
 enum Role {
@@ -538,73 +559,73 @@ enum PetSize {
 }
 
 model Barbershop {
-  id                    String           @id @default(uuid()) @db.Uuid
-  name                  String           @db.VarChar(200)
-  whatsapp              String           @db.VarChar(20)
-  logoUrl               String?          @db.VarChar(500)
+  id                     String           @id @default(uuid()) @db.Uuid
+  name                   String           @db.VarChar(200)
+  whatsapp               String           @db.VarChar(20)
+  logoUrl                String?          @db.VarChar(500)
   /// public_id determinístico da logo no Cloudinary (agendaja/{id}/logo/logo).
-  logoPublicId          String?          @db.VarChar(300)
-  cnpj                  String?          @db.VarChar(20)
-  address               String?          @db.Text
-  city                  String?          @db.VarChar(120)
-  latitude              Float?
-  longitude             Float?
-  operationMode         OperationMode    @default(HYBRID)
-  timezone              String           @default("America/Sao_Paulo") @db.VarChar(64)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
-  active                Boolean          @default(true)
-  approvalStatus        ApprovalStatus   @default(PENDING)
-  rejectionReason       String?          @db.Text
+  logoPublicId           String?          @db.VarChar(300)
+  cnpj                   String?          @db.VarChar(20)
+  address                String?          @db.Text
+  city                   String?          @db.VarChar(120)
+  latitude               Float?
+  longitude              Float?
+  operationMode          OperationMode    @default(HYBRID)
+  timezone               String           @default("America/Sao_Paulo") @db.VarChar(64)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  active                 Boolean          @default(true)
+  approvalStatus         ApprovalStatus   @default(PENDING)
+  rejectionReason        String?          @db.Text
   /// Nome da instância da Evolution API conectada ao WhatsApp desta barbearia.
   /// Se vazio, cai no fallback da env var EVOLUTION_INSTANCE_NAME.
-  evolutionInstanceName String?          @db.VarChar(100)
+  evolutionInstanceName  String?          @db.VarChar(100)
   /// Atendente de IA no WhatsApp ligado para este salão (resposta automática).
   /// Enquanto falso, o webhook da Evolution ignora as mensagens deste salão.
-  whatsappAiEnabled     Boolean          @default(false)
+  whatsappAiEnabled      Boolean          @default(false)
   /// Imagens de referência no agendamento (opcional para o cliente).
   /// `null` = herda o padrão do segmento (ver `shared/segments/referenceImagesPolicy.ts`);
   /// `true`/`false` = decisão explícita do dono. Segmentos OFF nem enxergam o
   /// toggle — a API recusa com REFERENCE_IMAGES_NOT_AVAILABLE.
   referenceImagesEnabled Boolean?
-  queueAlertEnabled     Boolean          @default(false)
-  queueAlertThreshold   Int              @default(10)
-  queueAlertPhone       String?          @db.VarChar(20)
-  queueAlertUpdatedAt   DateTime?
+  queueAlertEnabled      Boolean          @default(false)
+  queueAlertThreshold    Int              @default(10)
+  queueAlertPhone        String?          @db.VarChar(20)
+  queueAlertUpdatedAt    DateTime?
   /// Código de indicação que trouxe este salão (dono→dono).
-  referredByCodeId      String?          @db.Uuid
-  organizationId        String?          @db.Uuid
+  referredByCodeId       String?          @db.Uuid
+  organizationId         String?          @db.Uuid
   /// Publicação automática de posts no horário de abertura (Schedule.openTime).
-  autoPostEnabled       Boolean          @default(false)
+  autoPostEnabled        Boolean          @default(false)
   /// Última data em que o auto-post foi disparado (evita duplicidade no mesmo dia).
-  autoPostLastDate      DateTime?
+  autoPostLastDate       DateTime?
   /// AUTO segue a agenda; OPEN/CLOSED sobrescrevem o dia (OPEN expira no fim do dia).
-  manualStatus          ManualShopStatus @default(AUTO)
-  manualStatusSetAt     DateTime?
+  manualStatus           ManualShopStatus @default(AUTO)
+  manualStatusSetAt      DateTime?
   /// Fila fechada manualmente (expira no dia seguinte, timezone do salão).
-  queueClosedAt         DateTime?
+  queueClosedAt          DateTime?
   /// SCHEDULE abre pelo horário; MANUAL só abre quando o dono aperta "Abrir salão".
-  openingMode           OpeningMode      @default(SCHEDULE)
+  openingMode            OpeningMode      @default(SCHEDULE)
   /// Nicho do estabelecimento — orienta vocabulário, catálogo sugerido e
   /// textos de onboarding; não altera permissões nem URLs.
-  businessSegment       BusinessSegment  @default(BARBERSHOP)
+  businessSegment        BusinessSegment  @default(BARBERSHOP)
   /// Público atendido (só relevante em segmentos de beleza). Nulo em PETSHOP
   /// e nos demais segmentos que não perguntam público.
-  targetAudience        TargetAudience?
+  targetAudience         TargetAudience?
   /// Texto livre do usuário quando o segmento é OTHER (máx. 80 chars).
   /// Nulo/ausente nos demais segmentos.
-  businessSegmentOther  String?          @db.VarChar(80)
+  businessSegmentOther   String?          @db.VarChar(80)
   /// Link público configurado pelo salão para avaliações no Google.
-  googleReviewUrl       String?          @db.VarChar(500)
+  googleReviewUrl        String?          @db.VarChar(500)
   /// Redes sociais do dono no perfil público: mapa rede → URL canônica (https).
   /// Nulo = nenhuma rede cadastrada. Validação/normalização em utils/socialLinks.
-  socialLinks           Json?
+  socialLinks            Json?
   /// Áreas de atuação do escritório (tags livres configuráveis em Configurações).
   /// Aparecem no perfil público e podem classificar um atendimento. Vazio = nenhuma.
-  practiceAreas         String[]         @default([])
+  practiceAreas          String[]         @default([])
   /// Registro na OAB do estabelecimento (texto livre opcional, ex.: "SP 123456").
   /// Exibido no perfil público como "OAB/SP nº 123456". Sem consulta externa.
-  oabRegistration       String?          @db.VarChar(40)
+  oabRegistration        String?          @db.VarChar(40)
 
   onboardingCompletedSteps String[]
   onboardingCurrentStep    String?
@@ -614,6 +635,7 @@ model Barbershop {
   schedules                      Schedule[]
   services                       Service[]
   users                          User[]
+  pushSubscriptions              PushSubscription[]
   queue                          QueueItem[]
   appointments                   Appointment[]
   feedPosts                      FeedPost[]
@@ -1219,36 +1241,36 @@ model AppointmentItem {
 /// contada do `appointments.completedAt` (N dias após conclusão, env
 /// `REFERENCE_IMAGES_RETENTION_DAYS`, padrão 90) ou do cancelamento.
 model AppointmentReferenceImage {
-  id             String    @id @default(uuid()) @db.Uuid
+  id              String               @id @default(uuid()) @db.Uuid
   /// Nulo enquanto PENDING. CASCADE: apagar o agendamento apaga a linha.
-  appointmentId  String?   @db.Uuid
+  appointmentId   String?              @db.Uuid
   /// Tenant — coluna direta, RLS `tenant_isolation` idempotente.
-  barbershopId   String    @db.Uuid
+  barbershopId    String               @db.Uuid
   /// `public_id` no Cloudinary (sem extensão, sem URL permanente).
-  publicId       String    @db.VarChar(300)
+  publicId        String               @db.VarChar(300)
   /// Legenda opcional do cliente (máx. 140 chars).
-  caption        String?   @db.VarChar(140)
-  width          Int       @default(0)
-  height         Int       @default(0)
-  bytes          Int       @default(0)
+  caption         String?              @db.VarChar(140)
+  width           Int                  @default(0)
+  height          Int                  @default(0)
+  bytes           Int                  @default(0)
   /// Formato normalizado no servidor ("jpeg" | "png" | "webp").
-  format         String    @db.VarChar(10)
+  format          String               @db.VarChar(10)
   /// Ciclo de vida da linha.
-  status         ReferenceImageStatus @default(PENDING)
+  status          ReferenceImageStatus @default(PENDING)
   /// Quem subiu: PUBLIC (cliente) ou STAFF (painel).
-  uploadedBy     String    @db.VarChar(20) @default("PUBLIC")
+  uploadedBy      String               @default("PUBLIC") @db.VarChar(20)
   /// Sessão de upload (UUID gerado pelo backend) — vincula as imagens enviadas
   /// na mesma tentativa de agendamento. Só o backend gera/leit.
-  uploadSessionId String?  @db.Uuid
+  uploadSessionId String?              @db.Uuid
   /// Telefone normalizado de quem uploaded (quando informado) — vínculo extra.
-  uploadPhone    String?   @db.VarChar(20)
+  uploadPhone     String?              @db.VarChar(20)
   /// Hash (sha256) do token de upload — prova de posse para remover a PENDING.
-  uploadTokenHash String?  @db.VarChar(64)
+  uploadTokenHash String?              @db.VarChar(64)
   /// Órfãs: expiração (+24h). Vinculadas: nulo.
-  expiresAt      DateTime?
+  expiresAt       DateTime?
   /// Soft delete (remoção manual, cancelamento ou retenção concluída).
-  deletedAt      DateTime?
-  createdAt      DateTime  @default(now())
+  deletedAt       DateTime?
+  createdAt       DateTime             @default(now())
 
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   barbershop  Barbershop   @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
@@ -2054,9 +2076,13 @@ model PostMedia {
   mimeType       String     @db.VarChar(80)
   size           Int
   inGallery      Boolean    @default(true)
-  /** Nome do serviço exibido na foto (opcional, perfil público). */
+  /**
+   * Nome do serviço exibido na foto (opcional, perfil público).
+   */
   title          String?    @db.VarChar(120)
-  /** Preço em centavos (opcional) — null = sem preço informado. */
+  /**
+   * Preço em centavos (opcional) — null = sem preço informado.
+   */
   priceCents     Int?
   createdAt      DateTime   @default(now())
   barbershop     Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)

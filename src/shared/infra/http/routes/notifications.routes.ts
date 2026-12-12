@@ -16,11 +16,18 @@ import {
   listNotificationPreferences,
 } from "@/modules/notifications/services/notificationRegistry";
 import { retryNotification } from "@/modules/notifications/services/notificationDeliveryService";
+import { getPushPublicKey, sendPushToBarbershop } from "@/modules/notifications/services/pushNotificationService";
 
 const whatsappBodySchema = z.object({
   phone: z.string().min(8).max(20),
   message: z.string().min(1).max(2000),
   barbershopId: z.string().uuid(),
+});
+
+const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url().max(2000),
+  keys: z.object({ p256dh: z.string().min(16).max(500), auth: z.string().min(8).max(500) }),
+  userAgent: z.string().max(500).optional(),
 });
 
 const listSchema = z.object({
@@ -57,6 +64,53 @@ export async function notificationsRoutes(app: FastifyInstance) {
     checkSubscription,
     setRlsContext,
   ];
+
+  app.get("/notifications/push/public-key", { preHandler: staffGuard }, async (_request, reply) => {
+    return reply.send({ success: true, data: { publicKey: getPushPublicKey() } });
+  });
+
+  app.post("/notifications/push/subscriptions", { preHandler: staffGuard }, async (request, reply) => {
+    const subscription = pushSubscriptionSchema.parse(request.body);
+    const user = request.user!;
+    if (!user.barbershopId) throw new AppError("Usuário sem salão vinculado", 403);
+    const saved = await prisma.pushSubscription.upsert({
+      where: { userId_endpoint: { userId: user.id, endpoint: subscription.endpoint } },
+      create: {
+        userId: user.id,
+        barbershopId: user.barbershopId,
+        endpoint: subscription.endpoint,
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+        userAgent: subscription.userAgent,
+      },
+      update: {
+        barbershopId: user.barbershopId,
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+        userAgent: subscription.userAgent,
+        updatedAt: new Date(),
+      },
+    });
+    return reply.send({ success: true, data: { id: saved.id, enabled: true } });
+  });
+
+  app.delete("/notifications/push/subscriptions", { preHandler: staffGuard }, async (request, reply) => {
+    const subscription = pushSubscriptionSchema.pick({ endpoint: true }).parse(request.body);
+    await prisma.pushSubscription.deleteMany({ where: { userId: request.user!.id, endpoint: subscription.endpoint } });
+    return reply.send({ success: true, data: { enabled: false } });
+  });
+
+  app.post("/notifications/push/test", { preHandler: staffGuard }, async (request, reply) => {
+    const user = request.user!;
+    if (!user.barbershopId) throw new AppError("Usuário sem salão vinculado", 403);
+    const result = await sendPushToBarbershop(user.barbershopId, {
+      title: "Agenda Já",
+      body: "As notificações push estão ativas neste dispositivo.",
+      url: "/app/settings?section=notifications",
+      tag: "agendai-push-test",
+    });
+    return reply.send({ success: true, data: result });
+  });
 
   /** POST /notifications/whatsapp — envio manual pelo staff (ex.: aviso ao cliente). */
   app.post("/notifications/whatsapp", { preHandler: staffGuard }, async (request, reply) => {

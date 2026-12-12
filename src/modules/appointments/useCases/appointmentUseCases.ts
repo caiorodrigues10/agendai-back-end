@@ -31,6 +31,7 @@ import {
 import type { PricingChannel } from "@/modules/pricingEngine/types";
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
 import { publishRealtime } from "@/shared/services/realtimeService";
+import { sendPushToBarbershop } from "@/modules/notifications/services/pushNotificationService";
 import {
   GetQueueWaitEstimateUseCase,
   QueueWaitEstimate,
@@ -300,6 +301,13 @@ async function createAppointmentAtomic(
   if (deps === UNIT_TEST_ATOMIC_DEPS) {
     const created = await fallbackRepo.create(data);
     publishRealtime(data.barbershopId, "appointments:changed");
+    void sendPushToBarbershop(data.barbershopId, {
+      title: "Novo agendamento",
+      body: `${created.customerName} agendou ${created.time}.`,
+      url: `/app/appointments?date=${created.date}`,
+      date: created.date instanceof Date ? created.date.toISOString().slice(0, 10) : String(created.date),
+      tag: `appointment-${created.id}`,
+    });
     return created;
   }
 
@@ -755,6 +763,12 @@ export class UpdateAppointmentUseCase {
           });
         });
         publishRealtime(appointment.barbershopId, "appointments:changed");
+        void sendPushToBarbershop(appointment.barbershopId, {
+          title: "Agendamento remarcado",
+          body: `${appointment.customerName} foi remarcado para ${updateData.time ?? appointment.time}.`,
+          url: "/app/appointments",
+          tag: `appointment-updated-${id}`,
+        });
         return this.repo.findById(id) as any;
       } finally {
         await release();
@@ -776,6 +790,14 @@ export class UpdateAppointmentUseCase {
     }
 
     publishRealtime(appointment.barbershopId, "appointments:changed");
+    if (data.status === "CANCELLED") {
+      void sendPushToBarbershop(appointment.barbershopId, {
+        title: "Agendamento cancelado",
+        body: `${appointment.customerName} cancelou um agendamento.`,
+        url: "/app/appointments",
+        tag: `appointment-cancelled-${id}`,
+      });
+    }
     return updated;
   }
 }
