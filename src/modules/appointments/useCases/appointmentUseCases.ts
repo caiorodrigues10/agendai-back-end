@@ -75,7 +75,7 @@ export type AppointmentAtomicDeps = {
  */
 export const UNIT_TEST_ATOMIC_DEPS: AppointmentAtomicDeps = {
   bookable: async () => ({ durationMinutes: 30 }),
-  lock: { acquire: async () => async () => {} },
+  lock: { acquire: async () => async () => { } },
   tx: async () => {
     throw new Error("UNIT_TEST_ATOMIC_DEPS não deve executar transação real");
   },
@@ -558,7 +558,7 @@ export class CreateAppointmentUseCase {
     private repo: IAppointmentRepository,
     @inject("ClientPackageRepository")
     private packages?: IClientPackageRepository
-  ) {}
+  ) { }
 
   async execute(
     data: ICreateAppointmentDTO,
@@ -597,7 +597,7 @@ export class CreatePublicAppointmentUseCase {
   constructor(
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository
-  ) {}
+  ) { }
 
   async execute(
     data: ICreateAppointmentDTO,
@@ -625,7 +625,7 @@ export class GetAppointmentUseCase {
   constructor(
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository
-  ) {}
+  ) { }
 
   async execute(
     id: string,
@@ -652,7 +652,7 @@ export class ListAppointmentsUseCase {
   constructor(
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository
-  ) {}
+  ) { }
 
   async execute(
     barbershopId: string,
@@ -677,7 +677,7 @@ export class UpdateAppointmentUseCase {
   constructor(
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository
-  ) {}
+  ) { }
 
   async execute(
     id: string,
@@ -810,7 +810,7 @@ export class GetAvailabilityUseCase {
   constructor(
     @inject("AppointmentRepository")
     private repo: IAppointmentRepository
-  ) {}
+  ) { }
 
   /**
    * Rota pública: slots OCUPADOS do dia.
@@ -938,7 +938,7 @@ export class CancelAppointmentUseCase {
     private packages?: IClientPackageRepository,
     @inject("AppointmentCancellationRepository")
     private cancellation?: IAppointmentCancellationRepository
-  ) {}
+  ) { }
 
   async execute(
     id: string,
@@ -1155,7 +1155,7 @@ export class SendAppointmentRemindersUseCase {
     private getQueueWaitEstimate: GetQueueWaitEstimateUseCase,
     @inject("BarbershopRepository")
     private barbershopRepository: IBarbershopRepository
-  ) {}
+  ) { }
 
   async execute(): Promise<ReminderResult> {
     const appointments = await this.repo.findConfirmedForReminderToday();
@@ -1230,4 +1230,3 @@ export class SendAppointmentRemindersUseCase {
     return { sent, failed, queueMessagesFailed };
   }
 }
-
