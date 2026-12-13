@@ -1,6 +1,6 @@
 import type { BusinessSegment } from "@/modules/barbershops/dtos/IBarbershopResponseDTO";
 
-export const CATALOG_TEMPLATE_VERSION = "v1";
+export const CATALOG_TEMPLATE_VERSION = "v2";
 
 export type CatalogTemplate = {
   version: string;
@@ -130,6 +130,8 @@ export const CATALOG_TEMPLATES: Record<BusinessSegment, CatalogTemplate> = {
     products: [
       { name: "Sérum para cílios", categoryName: "Home care", salePrice: 79, unitLabel: "frasco", type: "RETAIL" },
       { name: "Escovinha de cílios", categoryName: "Home care", salePrice: 15, unitLabel: "unidade", type: "RETAIL" },
+      { name: "Escova de cílios", categoryName: "Home care", salePrice: 18, unitLabel: "unidade", type: "RETAIL", description: "Escova para separação dos fios" },
+      { name: "Removedor de cílios", categoryName: "Home care", salePrice: 34, unitLabel: "frasco", type: "CONSUMABLE", description: "Removedor à base de gel" },
     ],
     posts: [
       { title: "Cuide da extensão em casa", content: "Use o sérum e a escovinha indicados para alongar o resultado." },
@@ -160,6 +162,7 @@ export const CATALOG_TEMPLATES: Record<BusinessSegment, CatalogTemplate> = {
       { name: "Óleo corporal", categoryName: "Autocuidado", salePrice: 64, unitLabel: "frasco", type: "BOTH" },
       { name: "Kit de relaxamento", categoryName: "Autocuidado", salePrice: 98, unitLabel: "kit", type: "RETAIL" },
       { name: "Vela aromática", categoryName: "Autocuidado", salePrice: 45, unitLabel: "unidade", type: "RETAIL" },
+      { name: "Óleo essencial de lavanda", categoryName: "Autocuidado", salePrice: 49, unitLabel: "frasco", type: "RETAIL", description: "Aromaterapia para banho" },
     ],
     posts: [
       { title: "Leve o spa para casa", content: "Óleos, velas e kits de relaxamento prolongam a experiência." },
@@ -198,14 +201,25 @@ export const CATALOG_TEMPLATES: Record<BusinessSegment, CatalogTemplate> = {
       { title: "Tosa com conforto", content: "Avisamos na recepção se o pet ficar estressado durante a tosa." },
     ],
   }),
-  // Segmentos ampliados (2026-10): template mínimo — categorias e um serviço
-  // de exemplo sem preço (o dono preenche). Sem produtos/posts inventados.
-  MAKEUP_STUDIO: minimal("MAKEUP_STUDIO", {
+  // Segmentos ampliados (2026-10): serviço de exemplo sem preço (o dono
+  // preenche) e **produtos reais** quando existe pasta em
+  // `postsbusinesscategories/products/` — a imagem manda no nome, na
+  // descrição e na categoria (`docs/DEMO_SHOWCASE.md`). Segmentos sem material
+  // de produto continuam no `minimal()` (sem produtos/posts inventados).
+  MAKEUP_STUDIO: base("MAKEUP_STUDIO", {
     serviceCategories: [{ name: "Maquiagem", icon: "palette" }, { name: "Cabelo", icon: "scissors" }],
+    productCategories: [{ name: "Maquiagem", icon: "palette", color: "#DB2777" }],
     services: [
       { name: "Maquiagem social", price: 0, avgTimeMinutes: 60, icon: "palette", categoryName: "Maquiagem" },
       { name: "Penteado", price: 0, avgTimeMinutes: 45, icon: "scissors", categoryName: "Cabelo" },
     ],
+    products: [
+      { name: "Paleta de sombras", categoryName: "Maquiagem", salePrice: 89, unitLabel: "unidade", type: "RETAIL", description: "Paleta com 12 tons" },
+      { name: "Primer facial", categoryName: "Maquiagem", salePrice: 62, unitLabel: "unidade", type: "RETAIL", description: "Base preparadora de pele" },
+      { name: "Máscara de cílios Glam Beauty", categoryName: "Maquiagem", salePrice: 55, unitLabel: "unidade", type: "RETAIL", description: "Máscara volumizadora" },
+      { name: "Batom líquido", categoryName: "Maquiagem", salePrice: 47, unitLabel: "unidade", type: "RETAIL", description: "Batom de longa duração" },
+    ],
+    posts: [],
   }),
   PHYSIOTHERAPY: minimal("PHYSIOTHERAPY", {
     serviceCategories: [{ name: "Sessões", icon: "heart" }],
@@ -231,17 +245,33 @@ export const CATALOG_TEMPLATES: Record<BusinessSegment, CatalogTemplate> = {
       { name: "Consulta veterinária", price: 0, avgTimeMinutes: 30, icon: "stethoscope", categoryName: "Consultas" },
     ],
   }),
-  CAR_WASH: minimal("CAR_WASH", {
+  CAR_WASH: base("CAR_WASH", {
     serviceCategories: [{ name: "Lavagem", icon: "droplets" }],
+    productCategories: [{ name: "Estética", icon: "sparkles", color: "#0891B2" }],
     services: [
       { name: "Lavagem simples", price: 0, avgTimeMinutes: 30, icon: "droplets", categoryName: "Lavagem" },
     ],
+    products: [
+      { name: "Cera líquida", categoryName: "Estética", salePrice: 58, unitLabel: "frasco", type: "CONSUMABLE", description: "Proteção e brilho" },
+      { name: "Kit de limpeza interna automotiva", categoryName: "Estética", salePrice: 44, unitLabel: "kit", type: "RETAIL", description: "Pano microfibra + kit de limpeza" },
+      { name: "Perfume automotivo", categoryName: "Estética", salePrice: 25, unitLabel: "unidade", type: "RETAIL", description: "Ambientador de longa duração" },
+      { name: "Pasta de pneu", categoryName: "Estética", salePrice: 37, unitLabel: "frasco", type: "CONSUMABLE", description: "Realça o preto do pneu" },
+    ],
+    posts: [],
   }),
-  AUTO_REPAIR: minimal("AUTO_REPAIR", {
+  AUTO_REPAIR: base("AUTO_REPAIR", {
     serviceCategories: [{ name: "Manutenção", icon: "wrench" }],
+    productCategories: [{ name: "Manutenção", icon: "wrench", color: "#B45309" }],
     services: [
       { name: "Troca de óleo", price: 0, avgTimeMinutes: 40, icon: "wrench", categoryName: "Manutenção" },
     ],
+    products: [
+      { name: "Óleo 5W30 sintético", categoryName: "Manutenção", salePrice: 49, unitLabel: "frasco", type: "CONSUMABLE", description: "Óleo sintético para motor" },
+      { name: "Filtro de ar", categoryName: "Manutenção", salePrice: 65, unitLabel: "unidade", type: "RETAIL", description: "Filtro de cabine" },
+      { name: "Fluido de freio", categoryName: "Manutenção", salePrice: 32, unitLabel: "frasco", type: "CONSUMABLE", description: "DOT 4" },
+      { name: "Limpador de bicos", categoryName: "Manutenção", salePrice: 29, unitLabel: "frasco", type: "CONSUMABLE", description: "Aditivo de limpeza" },
+    ],
+    posts: [],
   }),
   PHOTO_STUDIO: minimal("PHOTO_STUDIO", {
     serviceCategories: [{ name: "Ensaio", icon: "camera" }],
@@ -249,11 +279,22 @@ export const CATALOG_TEMPLATES: Record<BusinessSegment, CatalogTemplate> = {
       { name: "Ensaio fotográfico", price: 0, avgTimeMinutes: 90, icon: "camera", categoryName: "Ensaio" },
     ],
   }),
-  TATTOO_PIERCING: minimal("TATTOO_PIERCING", {
+  TATTOO_PIERCING: base("TATTOO_PIERCING", {
     serviceCategories: [{ name: "Tatuagem", icon: "pen" }],
+    productCategories: [
+      { name: "Cuidados", icon: "heart", color: "#4338CA" },
+      { name: "Acessórios", icon: "package", color: "#0F766E" },
+    ],
     services: [
       { name: "Sessão de tatuagem", price: 0, avgTimeMinutes: 120, icon: "pen", categoryName: "Tatuagem" },
     ],
+    products: [
+      { name: "Pomada cicatrizante", categoryName: "Cuidados", salePrice: 36, unitLabel: "frasco", type: "CONSUMABLE", description: "Pós-tatuagem" },
+      { name: "Sabonete líquido", categoryName: "Cuidados", salePrice: 22, unitLabel: "frasco", type: "CONSUMABLE", description: "Higienização da pele" },
+      { name: "Protetor solar pós-tattoo", categoryName: "Cuidados", salePrice: 48, unitLabel: "unidade", type: "RETAIL", description: "FPS 60" },
+      { name: "Piercing de titânio", categoryName: "Acessórios", salePrice: 70, unitLabel: "unidade", type: "RETAIL", description: "Hipoalergênico" },
+    ],
+    posts: [],
   }),
   COACHING: minimal("COACHING", {
     serviceCategories: [{ name: "Sessões", icon: "briefcase" }],

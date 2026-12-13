@@ -1,6 +1,11 @@
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { assertPublicShopOperationalAccess } from "@/shared/utils/assertPublicShopOperationalAccess";
+import {
+  overnightTailMinutes,
+  previousWeekday,
+  serviceWindowsForDate,
+} from "@/modules/barbershops/utils/shopOpenState";
 import type { ICreateAppointmentDTO } from "../dtos/IAppointmentDTO";
 
 type DbClient = AppTx;
@@ -191,15 +196,26 @@ export async function assertAppointmentBookable(
   });
 
   const hours = schedule;
-  if (hours) {
-    if (!hours.isOpen) {
+  // Expediente que passa da meia-noite (ex.: 09:00–01:00): a madrugada da data
+  // civil seguinte ainda pertence ao expediente do dia anterior.
+  const previousSchedule = await db.schedule.findUnique({
+    where: {
+      barbershopId_dayOfWeek: {
+        barbershopId: data.barbershopId,
+        dayOfWeek: previousWeekday(dayOfWeek),
+      },
+    },
+  });
+  const hasOvernightTail = overnightTailMinutes(previousSchedule) > 0;
+
+  if (hours || hasOvernightTail) {
+    const windows = serviceWindowsForDate(hours, previousSchedule);
+    if (windows.length === 0) {
       throw new AppError("Estabelecimento fechado neste dia", 400);
     }
     const slot = timeToMinutes(data.time);
-    const open = timeToMinutes(hours.openTime ?? "00:00");
-    const close = timeToMinutes(hours.closeTime ?? "23:59");
     const ends = slot + durationMinutes;
-    if (slot < open || ends > close) {
+    if (!windows.some((window) => slot >= window.start && ends <= window.end)) {
       throw new AppError("Horário fora da agenda do estabelecimento", 400);
     }
   }

@@ -4,6 +4,12 @@ import { demoShowcaseFingerprint } from "./demoShowcaseAssets";
 import { getSegmentConfig } from "@/shared/segments";
 import { CATALOG_TEMPLATES } from "@/modules/products/catalogTemplates";
 import {
+  DEMO_SHOWCASE_LEGACY_PRODUCT_CATEGORIES,
+  DEMO_SHOWCASE_LEGACY_PRODUCTS,
+  DEMO_SHOWCASE_LEGACY_PRODUCT_SEGMENTS,
+  type DemoShowcaseLegacyProduct,
+} from "./demoShowcaseLegacyCatalog";
+import {
   DEMO_FINANCIAL_NAMESPACES,
   seedDemoShowcaseFinancial,
   type DemoFinancialSummary,
@@ -79,6 +85,8 @@ export const DEMO_FIXTURE_UUID_PREFIXES = [
   "d1a0b026-", "d1a0b027-", "d1a0b028-", "d1a0b029-",
   // Imagens de referência (demoShowcaseReferenceImages)
   "d1a0b030-",
+  // Mídia de produtos/galeria (demoShowcaseMedia)
+  "d1a0b031-",
 ] as const;
 
 // ─── Pools de dados fictícios ────────────────────────────────────────────────
@@ -198,6 +206,12 @@ export interface DemoShowcaseDensityInput {
   services: DemoShowcaseDensityService[];
   /** Reancora somente os dados volteis, preservando clientes e histórico. */
   refresh?: boolean;
+  /**
+   * Segmentos ativados por fotos de produto na fase de mídia. Os segmentos
+   * que já tinham produtos/categorias em `HEAD` permanecem no catálogo
+   * legado; os demais só são ativados quando incluídos neste conjunto.
+   */
+  mediaProductSegments?: ReadonlySet<BusinessSegment>;
   /** Data civil e instante injetáveis para testes/refresh determinístico. */
   today?: string;
   now?: Date;
@@ -273,6 +287,11 @@ export interface DemoShowcaseDensitySummary {
 // ─── Helpers de identidade ───────────────────────────────────────────────────
 function densityUuid(namespace: string, key: string): string {
   return demoShowcaseUuid(namespace, `demo-showcase:${key}`);
+}
+
+/** UUID fixture do produto no índice `index` (compartilhado com a fase de mídia). */
+export function demoProductId(businessId: string, index: number): string {
+  return densityUuid(DEMO_DENSITY_NAMESPACES.product, `product:${businessId}:${index}`);
 }
 
 function stripAccents(value: string): string {
@@ -375,7 +394,14 @@ export function buildDemoClients(
 }
 
 // ─── Produtos ────────────────────────────────────────────────────────────────
-/** Produtos do template do segmento, complementados até 4 quando o template tem 1–3. */
+/**
+ * Catálogo efetivo de produtos do showcase em `HEAD`.
+ *
+ * O golden snapshot em `demoShowcaseLegacyCatalog.ts` já inclui os
+ * supplements que eram aplicados e o corte final em oito itens. Manter esta
+ * função como fonte única do legado evita que a fase de mídia altere os
+ * produtos que já existiam.
+ */
 export function buildDemoProducts(business: DemoShowcaseManifestBusiness): Array<{
   name: string;
   description: string;
@@ -384,88 +410,115 @@ export function buildDemoProducts(business: DemoShowcaseManifestBusiness): Array
   unitLabel: string;
   type: "RETAIL" | "CONSUMABLE" | "BOTH";
 }> {
-  const template = CATALOG_TEMPLATES[business.segmento];
-  const products = template.products.map(product => ({ ...product, description: product.description ?? "" }));
-  if (products.length === 0) return [];
+  return (DEMO_SHOWCASE_LEGACY_PRODUCTS[business.segmento] ?? []).map(
+    ({ mediaMatchNames: _mediaMatchNames, ...product }) => ({ ...product }),
+  );
+}
 
-  const supplements: Partial<Record<BusinessSegment, Array<typeof products[number]>>> = {
-    LASH_BROW_STUDIO: [
-      { name: "Removedor de cílios", categoryName: "Home care", salePrice: 34, unitLabel: "frasco", type: "CONSUMABLE", description: "Removedor à base de gel" },
-      { name: "Escova de cílios", categoryName: "Home care", salePrice: 18, unitLabel: "unidade", type: "RETAIL", description: "Escova para separação dos fios" },
-    ],
-    SPA: [
-      { name: "Óleo essencial de lavanda", categoryName: "Autocuidado", salePrice: 49, unitLabel: "frasco", type: "RETAIL", description: "Aromaterapia para banho" },
-      { name: "Vela aromática", categoryName: "Autocuidado", salePrice: 42, unitLabel: "unidade", type: "RETAIL", description: "Vela de soja com aroma suave" },
-    ],
-    MAKEUP_STUDIO: [
-      { name: "Paleta de sombras", categoryName: "Maquiagem", salePrice: 89, unitLabel: "unidade", type: "RETAIL", description: "Paleta com 12 tons" },
-      { name: "Primer facial", categoryName: "Maquiagem", salePrice: 62, unitLabel: "unidade", type: "RETAIL", description: "Base preparadora de pele" },
-      { name: "Máscara de cílios", categoryName: "Maquiagem", salePrice: 55, unitLabel: "unidade", type: "RETAIL", description: "Máscara volumizadora" },
-      { name: "Batom líquido", categoryName: "Maquiagem", salePrice: 47, unitLabel: "unidade", type: "RETAIL", description: "Batom de longa duração" },
-    ],
-    PHYSIOTHERAPY: [
-      { name: "Faixa elástica", categoryName: "Cuidados", salePrice: 39, unitLabel: "unidade", type: "RETAIL", description: "Resistência média para exercícios" },
-      { name: "Bola de pilates", categoryName: "Cuidados", salePrice: 79, unitLabel: "unidade", type: "RETAIL", description: "Bola de 22 cm" },
-      { name: "Alongador de pés", categoryName: "Cuidados", salePrice: 29, unitLabel: "unidade", type: "RETAIL", description: "Acessório para relaxamento" },
-      { name: "Álcool gel", categoryName: "Cuidados", salePrice: 15, unitLabel: "frasco", type: "CONSUMABLE", description: "Higienização das mãos" },
-    ],
-    NUTRITION: [
-      { name: "Shaker", categoryName: "Cuidados", salePrice: 35, unitLabel: "unidade", type: "RETAIL", description: "Copo misturador 500 ml" },
-      { name: "Ceia proteica", categoryName: "Cuidados", salePrice: 68, unitLabel: "unidade", type: "RETAIL", description: "Mistura pronta para a noite" },
-      { name: "Frasco de medição", categoryName: "Cuidados", salePrice: 12, unitLabel: "unidade", type: "RETAIL", description: "Medida de 30 g" },
-      { name: "Chá detox (10 sachês)", categoryName: "Cuidados", salePrice: 27, unitLabel: "caixa", type: "RETAIL", description: "Blend de ervas" },
-    ],
-    PSYCHOTHERAPY: [
-      { name: "Caderno de registro", categoryName: "Cuidados", salePrice: 32, unitLabel: "unidade", type: "RETAIL", description: "Para anotações de sessão" },
-      { name: "Aromaterapia relaxante", categoryName: "Cuidados", salePrice: 54, unitLabel: "frasco", type: "RETAIL", description: "Spray para ambientes" },
-      { name: "Chá calmante (20 sachês)", categoryName: "Cuidados", salePrice: 24, unitLabel: "caixa", type: "RETAIL", description: "Blend de camomila e lavanda" },
-      { name: "Vela de soja", categoryName: "Cuidados", salePrice: 45, unitLabel: "unidade", type: "RETAIL", description: "Aroma relaxante" },
-    ],
-    CAR_WASH: [
-      { name: "Cera líquida", categoryName: "Estética", salePrice: 58, unitLabel: "frasco", type: "CONSUMABLE", description: "Proteção e brilho" },
-      { name: "Kit limpador interno", categoryName: "Estética", salePrice: 44, unitLabel: "kit", type: "RETAIL", description: "Pano microfibra + limpeza" },
-      { name: "Perfume automotivo", categoryName: "Estética", salePrice: 25, unitLabel: "unidade", type: "RETAIL", description: "Ambientador de longa duração" },
-      { name: "Pasta de pneu", categoryName: "Estética", salePrice: 37, unitLabel: "frasco", type: "CONSUMABLE", description: "Realça o preto do pneu" },
-    ],
-    AUTO_REPAIR: [
-      { name: "Óleo 5W30 (1 L)", categoryName: "Manutenção", salePrice: 49, unitLabel: "litro", type: "CONSUMABLE", description: "Óleo sintético" },
-      { name: "Filtro de ar", categoryName: "Manutenção", salePrice: 65, unitLabel: "unidade", type: "RETAIL", description: "Filtro de cabine" },
-      { name: "Fluido de freio", categoryName: "Manutenção", salePrice: 32, unitLabel: "frasco", type: "CONSUMABLE", description: "DOT 4" },
-      { name: "Limpador de bicos", categoryName: "Manutenção", salePrice: 29, unitLabel: "frasco", type: "CONSUMABLE", description: "Aditivo de limpeza" },
-    ],
-    PHOTO_STUDIO: [
-      { name: "Impressão 20×30", categoryName: "Serviços", salePrice: 45, unitLabel: "unidade", type: "RETAIL", description: "Papel fotográfico mate" },
-      { name: "Álbum 30 fotos", categoryName: "Serviços", salePrice: 180, unitLabel: "unidade", type: "RETAIL", description: "Álbum capa dura" },
-      { name: "Moldura 20×30", categoryName: "Serviços", salePrice: 60, unitLabel: "unidade", type: "RETAIL", description: "Moldura de madeira" },
-      { name: "Cartão de agradecimento", categoryName: "Serviços", salePrice: 15, unitLabel: "unidade", type: "RETAIL", description: "Impressão personalizada" },
-    ],
-    TATTOO_PIERCING: [
-      { name: "Pomada cicatrizante", categoryName: "Cuidados", salePrice: 36, unitLabel: "frasco", type: "CONSUMABLE", description: "Pós-tatuagem" },
-      { name: "Sabonete líquido", categoryName: "Cuidados", salePrice: 22, unitLabel: "frasco", type: "CONSUMABLE", description: "Higienização da pele" },
-      { name: "Protetor solar pós-tattoo", categoryName: "Cuidados", salePrice: 48, unitLabel: "unidade", type: "RETAIL", description: "FPS 60" },
-      { name: "Piercing de titânio", categoryName: "Acessórios", salePrice: 70, unitLabel: "unidade", type: "RETAIL", description: "Hipoalergênico" },
-    ],
-    HOME_SERVICES: [
-      { name: "Kit de limpeza", categoryName: "Insumos", salePrice: 89, unitLabel: "kit", type: "RETAIL", description: "Produtos de uso doméstico" },
-      { name: "Pano de microfibra (3 un)", categoryName: "Insumos", salePrice: 27, unitLabel: "pacote", type: "RETAIL", description: "Alto poder de absorção" },
-      { name: "Desengordurante", categoryName: "Insumos", salePrice: 33, unitLabel: "frasco", type: "CONSUMABLE", description: "Cozinha e fogão" },
-      { name: "Luvas de borracha", categoryName: "Insumos", salePrice: 19, unitLabel: "par", type: "RETAIL", description: "Proteção das mãos" },
-    ],
-    LAW_FIRM: [
-      { name: "Pasta processual", categoryName: "Material", salePrice: 25, unitLabel: "unidade", type: "RETAIL", description: "Pasta com divisórias" },
-      { name: "Cópia certificada", categoryName: "Material", salePrice: 12, unitLabel: "folha", type: "RETAIL", description: "Conforme cartório" },
-      { name: "Malote", categoryName: "Material", salePrice: 18, unitLabel: "unidade", type: "RETAIL", description: "Envio de documentos" },
-      { name: "Bloco de protocolo", categoryName: "Material", salePrice: 15, unitLabel: "unidade", type: "RETAIL", description: "50 folhas numeradas" },
-    ],
-  };
-
-  const extra = supplements[business.segmento] ?? [];
-  for (const product of extra) {
-    if (products.length >= 4) break;
-    if (products.some(existing => existing.name === product.name)) continue;
-    products.push(product);
+/**
+ * Escopo de produtos/categorias do showcase.
+ *
+ * Regras:
+ * - segmentos que já tinham produtos/categorias em `HEAD` mantêm exatamente
+ *   esse catálogo, mesmo quando recebem fotos;
+ * - segmentos que eram vazios em `HEAD` só são ativados quando têm foto de
+ *   produto; nesse caso usam o catálogo de produtos da fase de mídia;
+ * - segmentos que eram vazios e continuam sem foto permanecem vazios.
+ *
+ * A função é somente de leitura. A execução grava/upserta somente as linhas
+ * fixture e não apaga nem reconcilia produtos/categorias antigas.
+ */
+export function demoShowcaseProductCatalogForScope(
+  segment: BusinessSegment,
+  mediaProductSegments?: ReadonlySet<BusinessSegment>,
+): {
+  products: readonly DemoShowcaseLegacyProduct[];
+  productCategories: NonNullable<
+    (typeof DEMO_SHOWCASE_LEGACY_PRODUCT_CATEGORIES)[BusinessSegment]
+  >;
+} {
+  if (DEMO_SHOWCASE_LEGACY_PRODUCT_SEGMENTS.has(segment)) {
+    return {
+      products: DEMO_SHOWCASE_LEGACY_PRODUCTS[segment] ?? [],
+      productCategories: DEMO_SHOWCASE_LEGACY_PRODUCT_CATEGORIES[segment] ?? [],
+    };
   }
-  return products.slice(0, 8);
+
+  if (mediaProductSegments?.has(segment)) {
+    const current = CATALOG_TEMPLATES[segment];
+    return {
+      products: current.products.map(product => ({
+        ...product,
+        description: product.description ?? "",
+      })),
+      productCategories: current.productCategories,
+    };
+  }
+
+  return { products: [], productCategories: [] };
+}
+
+/** Categorias do catálogo efetivo do showcase para um segmento. */
+export function demoShowcaseProductCategoriesForScope(
+  segment: BusinessSegment,
+  mediaProductSegments?: ReadonlySet<BusinessSegment>,
+): Array<{ name: string; icon: string; color: string }> {
+  return demoShowcaseProductCatalogForScope(segment, mediaProductSegments).productCategories.map(
+    category => ({ ...category }),
+  );
+}
+
+/**
+ * Só os segmentos realmente ativados pela fase de mídia usam o catálogo v2.
+ * Os demais preservam o golden snapshot legado, inclusive quando a fase não
+ * está presente.
+ */
+export function demoShowcaseMediaProductSegments(
+  legacySegments: ReadonlySet<BusinessSegment>,
+  mediaProductSegments?: ReadonlySet<BusinessSegment>,
+): Set<BusinessSegment> {
+  const activated = new Set<BusinessSegment>();
+  for (const segment of mediaProductSegments ?? []) {
+    if (!legacySegments.has(segment)) activated.add(segment);
+  }
+  return activated;
+}
+
+/**
+ * Só os segmentos realmente ativados pela fase de mídia usam o catálogo v2.
+ * Os demais preservam o golden snapshot legado, inclusive quando a fase não
+ * está presente.
+ */
+/** Catálogo de produtos respeitando o escopo legado/mídia descrito acima. */
+export function buildDemoProductsForScope(
+  business: DemoShowcaseManifestBusiness,
+  mediaProductSegments?: ReadonlySet<BusinessSegment>,
+): ReturnType<typeof buildDemoProducts> {
+  return demoShowcaseProductCatalogForScope(business.segmento, mediaProductSegments).products.map(
+    ({ mediaMatchNames: _mediaMatchNames, ...product }) => ({ ...product }),
+  );
+}
+
+/**
+ * Produtos candidatos ao matching de fotos. O rótulo persistido continua
+ * sendo o do catálogo de `HEAD`; aliases فقط ajudam a reconhecer o arquivo
+ * físico sem trocar a identidade/posição do produto fixture.
+ */
+export function buildDemoProductsForMediaMatching(
+  business: DemoShowcaseManifestBusiness,
+): Array<{ name: string; matchNames: readonly string[] }> {
+  const legacy = DEMO_SHOWCASE_LEGACY_PRODUCTS[business.segmento];
+  if (legacy) {
+    return legacy.map(product => ({
+      name: product.name,
+      matchNames: product.mediaMatchNames ?? [],
+    }));
+  }
+
+  return CATALOG_TEMPLATES[business.segmento].products.map(product => ({
+    name: product.name,
+    matchNames: [],
+  }));
 }
 
 // ─── Planejamento da agenda (puro) ───────────────────────────────────────────
@@ -1007,6 +1060,81 @@ function distribute(total: number, weights: number[]): number[] {
   return floors;
 }
 
+/**
+ * Persiste somente as linhas fixture do catálogo em escopo.
+ *
+ * Esta função é deliberadamente NÃO destrutiva: consulta/upserta produtos
+ * pelos UUIDs determinísticos e nunca apaga nem reconcilia produtos/categorias
+ * que já existam fora da fixture. No refresh, inclusive o estoque dos
+ * produtos persistidos é preservado.
+ */
+export async function seedDemoShowcaseProducts(
+  tx: Tx,
+  input: {
+    business: DemoShowcaseManifestBusiness;
+    shopId: string;
+    mediaProductSegments?: ReadonlySet<BusinessSegment>;
+    refresh?: boolean;
+  },
+): Promise<number> {
+  const products = buildDemoProductsForScope(input.business, input.mediaProductSegments);
+  if (products.length === 0) return 0;
+
+  const categoryIds = new Map<string, string | null>();
+  for (const product of products) {
+    if (categoryIds.has(product.categoryName)) continue;
+    const category = await tx.productCategory.findFirst({
+      where: { barbershopId: input.shopId, name: product.categoryName },
+      select: { id: true },
+    });
+    categoryIds.set(product.categoryName, category?.id ?? null);
+  }
+
+  for (const [index, product] of products.entries()) {
+    const productId = demoProductId(input.business.id, index);
+    const stock = demoProductInitialStock(input.business.id, index);
+    const data = {
+      barbershopId: input.shopId,
+      categoryId: categoryIds.get(product.categoryName) ?? null,
+      name: product.name,
+      description: product.description,
+      sku: `DEMO-${input.business.id.slice(0, 4).toUpperCase()}-${String(index + 1).padStart(3, "0")}`,
+      unitLabel: product.unitLabel,
+      salePrice: product.salePrice,
+      averageCost: round2(product.salePrice * 0.62),
+      stockQty: stock,
+      minStock: 4,
+      active: true,
+      type: product.type,
+      trackStock: true,
+    };
+    if (input.refresh) {
+      // No refresh o produto e seu saldo são estado preservado. Um upsert com
+      // update vazio ainda pode tocar `updatedAt`; portanto, só criamos o
+      // fixture quando ele realmente não existe.
+      const existing = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true },
+      });
+      if (!existing) {
+        await tx.product.create({ data: { id: productId, ...data } });
+      }
+      continue;
+    }
+
+    await tx.product.upsert({
+      where: { id: productId },
+      create: { id: productId, ...data },
+      // `stockQty` é propriedade da cadeia canônica de movimentos. Uma
+      // reexecução do seed não pode repor o saldo inicial e apagar o efeito
+      // das vendas já registradas; o financeiro reconcilia a cadeia depois.
+      update: { ...data, stockQty: undefined },
+    });
+  }
+
+  return products.length;
+}
+
 export async function seedDemoShowcaseDensity(
   tx: Tx,
   input: DemoShowcaseDensityInput,
@@ -1018,6 +1146,7 @@ export async function seedDemoShowcaseDensity(
   const refresh = input.refresh ?? false;
   const now = input.now ?? new Date();
   const today = input.today ?? saoPauloCivilDate(now);
+  const presentation = demoAgendaPresentation({ business, today, now });
 
   const summary: DemoShowcaseDensitySummary = {
     clientCount: 0,
@@ -1096,59 +1225,12 @@ export async function seedDemoShowcaseDensity(
   }
 
   // ── 2. Produtos com estoque ───────────────────────────────────────────────
-  const products = buildDemoProducts(business);
-  summary.productCount = products.length;
-  if (products.length > 0) {
-    const categoryIds = new Map<string, string | null>();
-    for (const product of products) {
-      if (categoryIds.has(product.categoryName)) continue;
-      const category = await tx.productCategory.findFirst({
-        where: { barbershopId: shopId, name: product.categoryName },
-        select: { id: true },
-      });
-      categoryIds.set(product.categoryName, category?.id ?? null);
-    }
-    for (const [index, product] of products.entries()) {
-      const productId = densityUuid(DEMO_DENSITY_NAMESPACES.product, `product:${business.id}:${index}`);
-      const stock = demoProductInitialStock(business.id, index);
-      const data = {
-        barbershopId: shopId,
-        categoryId: categoryIds.get(product.categoryName) ?? null,
-        name: product.name,
-        description: product.description,
-        sku: `DEMO-${business.id.slice(0, 4).toUpperCase()}-${String(index + 1).padStart(3, "0")}`,
-        unitLabel: product.unitLabel,
-        salePrice: product.salePrice,
-        averageCost: round2(product.salePrice * 0.62),
-        stockQty: stock,
-        minStock: 4,
-        active: true,
-        type: product.type,
-        trackStock: true,
-      };
-      if (refresh) {
-        // No refresh o produto e seu saldo são estado preservado. Um upsert com
-        // update vazio ainda pode tocar `updatedAt`; portanto, só criamos o
-        // fixture quando ele realmente não existe.
-        const existing = await tx.product.findUnique({
-          where: { id: productId },
-          select: { id: true },
-        });
-        if (!existing) {
-          await tx.product.create({ data: { id: productId, ...data } });
-        }
-      } else {
-        await tx.product.upsert({
-          where: { id: productId },
-          create: { id: productId, ...data },
-          // `stockQty` é propriedade da cadeia canônica de movimentos. Uma
-          // reexecução do seed não pode repor o saldo inicial e apagar o efeito
-          // das vendas já registradas; o financeiro reconcilia a cadeia depois.
-          update: { ...data, stockQty: undefined },
-        });
-      }
-    }
-  }
+  summary.productCount = await seedDemoShowcaseProducts(tx, {
+    business,
+    shopId,
+    mediaProductSegments: input.mediaProductSegments,
+    refresh,
+  });
 
   // ── 3. Agenda (apaga e recria apenas linhas do fixture) ───────────────────
   const allPlans = planDemoAppointments({
@@ -1196,6 +1278,51 @@ export async function seedDemoShowcaseDensity(
       status: { in: ["CONFIRMED", "CHECKED_IN"] },
     },
   });
+  // Datas ESPECIAIS (dia vivo/cheio): o preset exige composição exata. Uma
+  // execução antiga, quando essas datas ainda eram dias comuns, deixou linhas
+  // fixture com status terminal (ex.: CANCELLED) que o delete seletivo acima
+  // preserva — elas ocupam os mesmos IDs e o `createMany skipDuplicates`
+  // descartaria o preset novo. As datas especiais nunca são passado (vivo =
+  // hoje ou o próximo dia aberto), então apagá-las não toca histórico.
+  await tx.appointment.deleteMany({
+    where: {
+      id: { in: appointmentIds },
+      date: {
+        in: [
+          civilDateToUtcDate(presentation.liveDate),
+          civilDateToUtcDate(presentation.fullDate),
+        ],
+      },
+    },
+  });
+
+  // Datas PASSADAS no seed normal: quando a data ainda era "dia vivo/cheio",
+  // o preset âncora gravou horários próprios nos IDs dos slots 0–1. Agora a
+  // data é comum e o plano regular prevê outros horários para esses mesmos
+  // IDs — sem este ajuste, as linhas do preset e os slots vizinhos coexistem
+  // e geram sobreposição de agenda (o `--verify` falha para sempre). Só
+  // linhas FIXTURE cujo horário difere do plano corrente são reescritas (com
+  // os mesmos IDs, no mesmo status); num banco consistente nada é apagado.
+  if (!refresh) {
+    const planTimeById = new Map(plans.map(plan => [demoAppointmentId(business, plan), plan.time]));
+    const pastFixtureRows: Array<{ id: string; time: string }> = await tx.appointment.findMany({
+      where: {
+        barbershopId: shopId,
+        id: { in: appointmentIds },
+        date: { lt: civilDateToUtcDate(today) },
+      },
+      select: { id: true, time: true },
+    });
+    const stalePastIds = pastFixtureRows
+      .filter(row => {
+        const planTime = planTimeById.get(row.id);
+        return planTime !== undefined && planTime !== row.time;
+      })
+      .map(row => row.id);
+    if (stalePastIds.length > 0) {
+      await tx.appointment.deleteMany({ where: { id: { in: stalePastIds } } });
+    }
+  }
 
   // Particularidades por segmento (pets/veículos/casos) — necessárias antes
   // da agenda para vincular petId/caseId aos atendimentos.
@@ -1990,13 +2117,15 @@ export async function seedDemoShowcaseDensity(
       name: client.name,
       whatsapp: client.whatsapp,
     })),
-    products: products.map((product, index) => ({
-      id: densityUuid(DEMO_DENSITY_NAMESPACES.product, `product:${business.id}:${index}`),
-      name: product.name,
-      salePrice: product.salePrice,
-      averageCost: round2(product.salePrice * 0.62),
-      initialStock: demoProductInitialStock(business.id, index),
-    })),
+    products: buildDemoProductsForScope(business, input.mediaProductSegments).map(
+      (product, index) => ({
+        id: demoProductId(business.id, index),
+        name: product.name,
+        salePrice: product.salePrice,
+        averageCost: round2(product.salePrice * 0.62),
+        initialStock: demoProductInitialStock(business.id, index),
+      }),
+    ),
     today,
     now,
     refresh,

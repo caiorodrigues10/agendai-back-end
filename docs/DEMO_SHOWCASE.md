@@ -4,15 +4,19 @@ Seed local de demonstração com **16 negócios**, agenda viva, histórico,
 financeiro, CRM, estoque, avaliações e imagens reais selecionadas pelo
 manifesto `../agendaja-materiais/manifest.json`.
 
-Todos os tenants e registros de fixture usam UUIDs determinísticos. No mesmo
+Todos os tenants e registros de fixture usam UUIDs determinísticos. A
+**identidade da fase de mídia é o NOME normalizado do arquivo** (`fileKey`,
+NFC): o UUID de `PostMedia` e do post de galeria deriva dele, nunca da posição
+na pasta. No mesmo
 dia, uma nova execução preserva as contagens e os estados terminais; o modo
 `--refresh` reancora somente a agenda corrente/futura.
 
 - CLI: `scripts/seed-demo-showcase.ts`
 - Implementação: `src/shared/utils/demoShowcaseSeed.ts`,
   `demoShowcaseDensity.ts`, `demoShowcaseFinancial.ts`,
-  `demoShowcaseHelpers.ts` e `demoShowcaseAssets.ts`
+  `demoShowcaseHelpers.ts`, `demoShowcaseAssets.ts` e `demoShowcaseMedia.ts`
 - Manifesto: `../agendaja-materiais/manifest.json`
+- Fotos de produto/publicações: `../postsbusinesscategories` (`--images=<dir>`; alias legado: `--media=<dir>`)
 
 ## Pré-requisitos e guardas
 
@@ -59,11 +63,17 @@ SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
   npm run prisma:seed:demo-showcase -- --only=LAW_FIRM
 ```
 
-Opcionais: `--materials=<dir>`, `--examples=<dir>`, `--output=<dir>` e
-`--api=<baseUrl incluindo /api>`.
+Opcionais: `--materials=<dir>`, `--examples=<dir>`, `--images=<dir>`,
+`--media=<dir>` (alias), `--output=<dir>` e `--api=<baseUrl incluindo /api>`.
 
 `--examples=<dir>` aponta as pastas das **imagens de referência** (padrão:
-`<monorepo>/exemplos`); `--materials` aponta os materiais de logo/capa.
+`<monorepo>/exemplos`); `--materials` aponta os materiais de logo/capa;
+`--images=<dir>` aponta a pasta de **fotos de produto e publicações** (padrão:
+`<monorepo>/postsbusinesscategories` — ver próxima seção).
+
+> **Nome da flag:** a pasta de mídia usa `--images=<dir>`. O alias
+> `--media=<dir>` continua aceito para compatibilidade. A troca de logo/capa
+> usa `--replace-images=<id>` e permanece separada.
 
 ### Login da API durante a verificação
 
@@ -150,6 +160,9 @@ Por negócio:
   sem converter pagamentos em dinheiro;
 - catálogo, estoque, RetailSale e RetailSaleLine nos segmentos em que produto
   e venda são coerentes; os demais mantêm Fiado de serviço;
+- **fotos de produto** (`Product.imageUrl`) e **fotos de publicações**
+  (`PostMedia.inGallery` + 2–4 `feedPost` `PUBLISHED`) nos 11 negócios com
+  pasta em `postsbusinesscategories/` — ver a fase de mídia abaixo;
 - `Payment` fictício `approved`, sem `providerPaymentId` e sem chamada real a
   provedor;
 - `DailyCloseout` do último dia aberto;
@@ -221,7 +234,7 @@ restaurar a ordem original.
 
 ```bash
 SEED_DEMO=true npm run prisma:seed:demo-showcase -- \
-  --images=barbearia \
+  --replace-images=barbearia \
   --logo=/caminho/para/logo.png \
   --banner=/caminho/para/banner.png
 ```
@@ -234,6 +247,96 @@ SEED_DEMO=true npm run prisma:seed:demo-showcase -- \
 - Em caso de falha, o manifest e os arquivos substituídos são restaurados.
 - A troca não pode ser combinada com `--only`, `--verify`, `--purge` ou
   `--refresh`.
+
+## Fotos de produto e publicações (fase de mídia)
+
+O seed também preenche, a partir da pasta `postsbusinesscategories/`
+(`--images=<dir>`; alias `--media=<dir>`; **padrão**:
+`<monorepo>/postsbusinesscategories`):
+
+```
+<dir>/products/<pasta>/*.png   → foto de `Product.imageUrl` (painel Produtos + carrossel público)
+<dir>/posts/<pasta>/*.png      → fotos da galeria (`PostMedia.inGallery`) + posts publicados
+```
+
+```bash
+# Padrão: localiza `postsbusinesscategories` pelo nome (como `exemplos`).
+SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
+  npm run prisma:seed:demo-showcase
+
+# Aponta outra pasta (válida no seed e no --verify).
+SEED_DEMO=true SEED_DEMO_SHOWCASE_PASSWORD='<senha>' \
+  npm run prisma:seed:demo-showcase -- --images=/caminho/para/postsbusinesscategories
+```
+
+- **Pasta ausente = fase pulada** (aviso no log, o seed não falha). O mesmo
+  vale para `--verify`: as checagens de foto/galeria ficam de fora com aviso.
+- **Mapa pasta → segmento**: um único objeto tipado
+  (`DEMO_MEDIA_FOLDER_SEGMENTS` em `demoShowcaseMedia.ts`), com as chaves
+  normalizadas (trim/NFC/minúsculas/sem acento) — ` barber` (espaço à
+  esquerda) e `jet wash` caem sozinhos. Pasta desconhecida ou segmento sem
+  negócio no manifesto é **erro do plano**, nunca um chute.
+- **Foto de produto ↔ produto**: pareamento por similaridade de tokens
+  (bigramas + contenção), com atribuição **global ótima** (cada arquivo em um
+  produto distinto). Score baixo (`< 0,35`) ou pareamento dentro da folga de
+  ambiguidade (`0,04`) é **erro explícito** com o relatório
+  `pasta → arquivo → produto (score)`; **produto sem imagem é erro** e arquivo
+  sem produto correspondente é aviso (o plano não falha por sobra de arquivo).
+- **Foto → serviço/preço**: regra explícita — o nome do serviço aparece no
+  arquivo como palavra inteira OU algum token do serviço (≥4 letras) casa com
+  Dice ≥ 0,7. Com match, `title` = nome do serviço real do negócio e
+  `priceCents` = preço × 100; sem match, os dois ficam `null`.
+- **Processamento**: `sharp` → WebP (produto: lado maior ≤ 1200 px, qualidade
+  82; galeria: largura ≤ 2000 px, qualidade 80), sempre ≤
+  `POST_MEDIA_MAX_BYTES`. Cópias processadas em `tmp/demo-showcase-images/`
+  (fora do Git). Nada é aberto em ferramenta de visualização.
+- **Upload pelo storage da aplicação** (`IStorageProvider`/Cloudinary; storage
+  local de dev só sem credenciais), pastas `demo-showcase/products` e
+  `demo-showcase/media`, `public_id` determinístico derivado da UUID fixture
+  (`demo-showcase/products/<productId>`, `demo-showcase/media/<postMediaId>`).
+- **Idempotência e identidade**: UUIDs no namespace fixture `d1a0b031-`
+  derivados do **`fileKey` (nome NFC do arquivo)** —
+  `demoMediaPostMediaUuid(businessId, fileKey)` e
+  `demoMediaGalleryPostUuid(businessId, fileKey)` (post de galeria usa o
+  `fileKey` da foto primária); `postPhotoIndexes` serve só para ordenar e
+  escalonar datas, nunca para gerar ID. O `public_id` continua derivado da
+  UUID (par exato UUID + `public_id`). A URL só é gravada
+  **depois** do upload; numa reexecução o asset/página existente é reutilizado
+  **sem reenviar bytes** (contadores `upload(s) novo(s)` = 0).
+- **Galeria**: até `GALLERY_MAX_PHOTOS` (30) fotos por negócio **contando as
+  de terceiros** (`inGallery = true` de uploads pela API), ordem estável por
+  nome de arquivo (identidade = nome normalizado, NFC), `createdAt`
+  escalonado (1 foto a cada 1–2 dias para trás) e `createdAt` **não** é
+  reescrito numa reexecução.
+- **Posts**: `min(4, fotos)` `feedPost` `PUBLISHED` por negócio — 2 a 4 posts
+  quando há fotos suficientes; **menos de 2 fotos na pasta é erro do plano**
+  (`primaryMediaId` reaproveitado para o front deduplicar), copy curta em
+  PT-BR, `publishedAt` decrescente. O post de capa existente é mantido.
+- **STALE**: linha fixture (`d1a0b031-` / `d1a0b00b-`) sem destino no plano
+  atual aborta o seed apontando `--purge --confirm` — nada é apagado
+  automaticamente. Como a identidade é o `fileKey`, **renomear, adicionar ou
+  remover uma foto deixa a linha antiga (ou a nova) sem correspondência**: a
+  única correção é o `--purge` da linha stale seguido do seed — as demais
+  fotos mantêm UUID e asset (nenhum reenvio).
+- **`--verify` (mídia)**: refaz o inventário e o plano (arquivo sem destino é
+  falha), confere a **identidade por `fileKey` nos dois sentidos** (linha
+  fixture sem foto no plano e foto planejada sem linha), checa pares UUID +
+  `public_id`, owner/MIME/size/`createdAt`,
+  `primaryMediaId` e capa dos posts, `publishedAt`, HEAD de cada asset e o
+  limite da galeria incluindo terceiros.
+- **`--refresh`**: a fase roda também no refresh, mas só envia o que falta
+  (ex.: produto com `imageUrl` nulo) — nada de reenvio nem mudança de estoque
+  nem dos serviços já persistidos.
+- **Exige `POSTS_ENABLED=true`** (backend) e `VITE_POSTS_ENABLED=true` (front)
+  para a galeria aparecer no perfil público; sem isso `GET /salons/:id/gallery`
+  devolve lista vazia e o `--verify` aponta a flag.
+
+### Limites do material atual
+
+11 pastas de posts e 9 de produtos cobrem 11 dos 16 negócios (barber, eyelash,
+`jet wash`, makeup, mechanics, nails, petshop, photographer, physiotherapist,
+spa, tattoo). Segmentos **sem** pasta continuam exatamente como estavam (sem
+produtos inventados): o plano só roda onde há arquivo.
 
 ## Imagens de referência (fase opcional)
 
@@ -378,8 +481,17 @@ SEED_DEMO=true npm run prisma:seed:demo-showcase -- --purge --confirm
 O purge remove os tenants selecionados, dados derivados, referências de
 tráfego e imagens no storage. O DRY-RUN imprime o plano real, restrito aos
 UUIDs fixture: combos, promoções, linhas e assets privados de referência e
-`combo_items` removidos em cascata (com a contagem de órfãos), além de uma
-linha por tenant; o `--confirm` executa o mesmo recorte e relata os resíduos.
+`combo_items` removidos em cascata (com a contagem de órfãos), fotos de
+galeria e de produto da fase de mídia, além de uma linha por tenant; o
+`--confirm` executa o mesmo recorte e relata os resíduos.
+
+**Fase de mídia**: o purge só apaga par **UUID + `public_id` exatos**
+(`isDemoMediaGalleryFixtureRow` para `PostMedia`, `demoMediaProductFixturePublicId`
+para `Product`) e só chama `deleteObject` em assets sob a raiz
+`demo-showcase/` (`isDemoMediaFixtureAsset`) — mídia enviada pela própria API
+(`posts-media/…`) ou de terceiros nunca entra no recorte. `--purge` não aceita
+`--images`/`--media` (a fase é pulada; repita o purge sem a flag).
+
 Dependentes com FK `RESTRICT` são removidos
 primeiro; a auditoria final consulta dinamicamente todas as tabelas com
 `barbershopId`. `--only` limita a limpeza a um id ou segmento. Dados de

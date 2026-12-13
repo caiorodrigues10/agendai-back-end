@@ -1,10 +1,26 @@
 import webpush from "web-push";
 
+let validated: { publicKey: string; privateKey: string; subject: string } | undefined;
+
+export function resetPushConfigForTests() {
+  validated = undefined;
+}
+
 export function readVapid() {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
   const subject = process.env.VAPID_SUBJECT?.trim();
-  return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null;
+  if (!publicKey || !privateKey || !subject) return null;
+  if (validated?.publicKey === publicKey && validated.privateKey === privateKey && validated.subject === subject) {
+    return validated;
+  }
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    validated = { publicKey, privateKey, subject };
+    return validated;
+  } catch {
+    return null;
+  }
 }
 
 export function isPushEndpoint(endpoint: string) {
@@ -24,12 +40,13 @@ export async function sendWebPush(
   device: { endpoint: string; p256dh: string; auth: string },
   payload: string,
   vapidDetails: NonNullable<ReturnType<typeof readVapid>>,
+  options: { TTL: number; urgency: "very-low" | "low" | "normal" | "high" },
 ) {
   try {
     await webpush.sendNotification(
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
       payload,
-      { vapidDetails, timeout: 10_000 },
+      { ...options, vapidDetails, timeout: 10_000 },
     );
     return "sent";
   } catch (error: unknown) {

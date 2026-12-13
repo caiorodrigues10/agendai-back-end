@@ -61,6 +61,7 @@ import {
   copyDemoShowcaseAssetFile,
   locateDemoShowcaseExamplesDirectory,
   locateDemoShowcaseMaterialsDirectory,
+  locateDemoShowcaseMediaDirectory,
   processDemoShowcaseAssets,
   readDemoShowcaseManifest,
   readDemoShowcaseManifestJson,
@@ -78,6 +79,7 @@ import {
   demoShowcaseUuid,
   DemoShowcaseVerificationError,
   filterDemoShowcaseBusinesses,
+  prepareDemoShowcaseMedia,
   purgeDemoShowcase,
   seedDemoShowcase,
   seedDemoShowcaseImages,
@@ -104,6 +106,12 @@ export interface DemoShowcaseArgs {
   materials?: string;
   /** Diretório das imagens de referência (padrão: `<monorepo>/exemplos`). */
   examples?: string;
+  /**
+   * Diretório da fase de mídia (padrão: `<monorepo>/postsbusinesscategories`).
+   * Aceito por `--images=<dir>` e pelo alias `--media=<dir>`.
+   * Válido nos modos `seed` e `verify`.
+   */
+  media?: string;
   output?: string;
   api?: string;
   imageMode?: "swap" | "replace";
@@ -128,7 +136,9 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
   let verify = false;
   let purge = false;
   let swapImages: string | undefined;
-  let images: string | undefined;
+  let replaceImages: string | undefined;
+  let imagesDirectory: string | undefined;
+  let mediaDirectory: string | undefined;
 
   for (const arg of argv) {
     if (arg === "--verify") verify = true;
@@ -142,14 +152,18 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
       args.materials = requiredOptionValue(arg, "--materials=");
     } else if (arg.startsWith("--examples=")) {
       args.examples = requiredOptionValue(arg, "--examples=");
+    } else if (arg.startsWith("--media=")) {
+      mediaDirectory = requiredOptionValue(arg, "--media=");
     } else if (arg.startsWith("--output=")) {
       args.output = requiredOptionValue(arg, "--output=");
     } else if (arg.startsWith("--api=")) {
       args.api = requiredOptionValue(arg, "--api=");
     } else if (arg.startsWith("--swap-images=")) {
       swapImages = requiredOptionValue(arg, "--swap-images=");
+    } else if (arg.startsWith("--replace-images=")) {
+      replaceImages = requiredOptionValue(arg, "--replace-images=");
     } else if (arg.startsWith("--images=")) {
-      images = requiredOptionValue(arg, "--images=");
+      imagesDirectory = requiredOptionValue(arg, "--images=");
     } else if (arg.startsWith("--logo=")) {
       args.logoSource = requiredOptionValue(arg, "--logo=");
     } else if (arg.startsWith("--banner=")) {
@@ -162,15 +176,19 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
   if (verify && purge) throw new Error("--verify e --purge são modos incompatíveis");
   if (verify) args.mode = "verify";
   if (purge) args.mode = "purge";
-  if (swapImages && images) {
-    throw new Error("--swap-images e --images são operações incompatíveis");
+  if (swapImages && replaceImages) {
+    throw new Error("--swap-images e --replace-images são operações incompatíveis");
   }
+  if (imagesDirectory && mediaDirectory && imagesDirectory !== mediaDirectory) {
+    throw new Error("--images e --media devem apontar o mesmo diretório");
+  }
+  args.media = imagesDirectory ?? mediaDirectory;
   if (swapImages) {
     args.imageMode = "swap";
     args.imageBusinessId = swapImages;
-  } else if (images) {
+  } else if (replaceImages) {
     args.imageMode = "replace";
-    args.imageBusinessId = images;
+    args.imageBusinessId = replaceImages;
   }
 
   if (args.imageMode) {
@@ -178,22 +196,26 @@ export function parseDemoShowcaseArgs(argv: string[]): DemoShowcaseArgs {
       throw new Error("Modos de imagem só podem ser usados no seed");
     }
     if (args.only) throw new Error("--only não pode ser combinado com modos de imagem");
+    if (args.media) throw new Error("--images=<dir> de mídia não pode ser combinado com troca de imagens");
     if (args.refresh) throw new Error("--refresh não pode ser combinado com troca de imagens");
     if (args.imageMode === "replace" && !args.logoSource && !args.bannerSource) {
-      throw new Error("--images exige --logo=<arquivo> e/ou --banner=<arquivo>");
+      throw new Error("--replace-images exige --logo=<arquivo> e/ou --banner=<arquivo>");
     }
   }
   if (args.logoSource && !args.imageMode) {
-    throw new Error("--logo exige --images=<id>");
+    throw new Error("--logo exige --replace-images=<id>");
   }
   if (args.bannerSource && !args.imageMode) {
-    throw new Error("--banner exige --images=<id>");
+    throw new Error("--banner exige --replace-images=<id>");
   }
   if (args.refresh && args.mode !== "seed") {
     throw new Error("--refresh só pode ser usado com o seed");
   }
   if (args.examples && args.mode !== "seed") {
     throw new Error("--examples só pode ser usado com o seed");
+  }
+  if (args.media && args.mode !== "seed" && args.mode !== "verify") {
+    throw new Error("--images/--media só podem ser usados com o seed ou o verify");
   }
   if (args.confirm && args.mode !== "purge") {
     throw new Error("--confirm só faz sentido com --purge");
@@ -262,6 +284,36 @@ async function loadManifest(materialsOverride?: string) {
     materialsOverride ?? (await locateDemoShowcaseMaterialsDirectory(demoShowcaseWorkspaceRoot()));
   const manifest = await readDemoShowcaseManifest(materialsDirectory);
   return { materialsDirectory, manifest };
+}
+
+/**
+ * Resolve a pasta de mídia sem abrir imagens. Um caminho explícito que não
+ * existe apenas avisa e desliga a fase; nunca aborta o seed/verify.
+ */
+async function resolveDemoShowcaseMediaDirectory(explicit?: string): Promise<string | null> {
+  const candidate =
+    explicit ?? (await locateDemoShowcaseMediaDirectory(demoShowcaseWorkspaceRoot()));
+  if (!candidate) return null;
+
+  try {
+    const info = await stat(candidate);
+    if (!info.isDirectory()) {
+      console.warn(
+        `[demo-showcase] mídia: ${candidate} não é um diretório — fase de produto/galeria pulada.`,
+      );
+      return null;
+    }
+    return path.resolve(candidate);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      console.warn(
+        `[demo-showcase] mídia: diretório ${candidate} não encontrado — fase de produto/galeria pulada.`,
+      );
+      return null;
+    }
+    throw error;
+  }
 }
 
 function defaultApiBaseUrl(): string {
@@ -642,10 +694,24 @@ async function runIsolatedImageUpdate(input: {
 
 export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void> {
   if (args.list) {
-    // Estático: só manifest (não toca banco, não exige SEED_DEMO).
+    // Estático: manifesto + inventário/plano de mídia (não toca banco e não
+    // exige SEED_DEMO). A pasta ausente apenas avisa e é omitida.
     const { materialsDirectory, manifest } = await loadManifest(args.materials);
     console.log(`[demo-showcase] manifest: ${materialsDirectory} (${manifest.negocios.length} negócios)`);
     printShowcaseList(manifest, onlyTerms(args));
+    const mediaDirectory = await resolveDemoShowcaseMediaDirectory(args.media);
+    if (mediaDirectory) {
+      const prepared = await prepareDemoShowcaseMedia({
+        mediaDir: mediaDirectory,
+        manifestBusinesses: manifest.negocios,
+      });
+      if (prepared) {
+        console.log("");
+        console.log("### Plano de mídia");
+        for (const line of prepared.plan.report) console.log(line);
+        for (const warning of prepared.plan.warnings) console.warn(`⚠️ ${warning}`);
+      }
+    }
     return;
   }
 
@@ -690,16 +756,19 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
         console.log(
           `Plano (só fixtures d1a0b0): ${plan.combos} combo(s), ${plan.promotions} promoção(ões), ` +
             `${plan.referenceLines} linha(s) de referência → ${plan.privateAssets} asset(s) privado(s), ` +
+            `${plan.galleryPhotos} foto(s) de galeria → ${plan.galleryAssets} asset(s) público(s) + ` +
+            `${plan.productImages} foto(s) de produto, ` +
             `${plan.comboItems} combo_item(s) em cascata (${plan.orphanComboItems} órfão(s)) seriam removidos.`,
         );
         console.log(
-          "| id | nome | combos | promoções | linhas ref. | assets privados | combo_items |",
+          "| id | nome | combos | promoções | linhas ref. | assets privados | fotos galeria | assets galeria | fotos produto | combo_items |",
         );
-        console.log("|---|---|---:|---:|---:|---:|---:|");
+        console.log("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|");
         for (const tenant of plan.tenants) {
           console.log(
             `| ${tenant.id} | ${tenant.name} | ${tenant.combos} | ${tenant.promotions} | ` +
-              `${tenant.referenceLines} | ${tenant.privateAssets} | ${tenant.comboItems} |`,
+              `${tenant.referenceLines} | ${tenant.privateAssets} | ${tenant.galleryPhotos} | ` +
+              `${tenant.galleryAssets} | ${tenant.productImages} | ${tenant.comboItems} |`,
           );
         }
       } else {
@@ -717,6 +786,15 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       server = localServer;
       let reports: DemoShowcaseVerificationReport[] = [];
       let verifyError: unknown = null;
+      // Fase de mídia: o mesmo diretório do seed (`--images`/`--media` ou o
+      // padrão localizado pelo nome) — sem ele as checagens ficam de fora.
+      const mediaDirectory = await resolveDemoShowcaseMediaDirectory(args.media);
+      if (!mediaDirectory) {
+        console.log(
+          "[demo-showcase] mídia: pasta postsbusinesscategories não encontrada — " +
+            "checagens de fotos de produto e galeria ficam de fora (use --images=<dir>).",
+        );
+      }
       try {
         reports = await verifyDemoShowcase(
           client,
@@ -725,6 +803,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
           onlyTerms(args),
           requiredPassword(),
           storage,
+          mediaDirectory,
         );
       } catch (error) {
         // Falha de verificação: as tabelas ainda são impressas com os
@@ -808,6 +887,14 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
           "(use --examples=<dir> para apontar outra).",
       );
     }
+    // Fase de MÍDIA (opcional): fotos de produto, galeria e posts.
+    const mediaDirectory = await resolveDemoShowcaseMediaDirectory(args.media);
+    if (!mediaDirectory) {
+      console.log(
+        "[demo-showcase] pasta postsbusinesscategories não encontrada — fotos de produto, " +
+          "galeria e posts ficam de fora (use --images=<dir> para apontar outra).",
+      );
+    }
     const report = await seedDemoShowcase({
       client,
       hashProvider: new BcryptHashProvider(),
@@ -821,6 +908,10 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       // Roda também no refresh (a linha é recriada no banco; o asset existente
       // é reutilizado sem reenvio).
       examplesDir: examplesDirectory,
+      // Fase opcional: mídia (`products/` + `posts/`) → Product.imageUrl,
+      // PostMedia de galeria e feedPost publicados.
+      mediaDir: mediaDirectory,
+      mediaOutputDirectory: outputDirectory,
     });
 
     printBusinessTable(report.businesses);

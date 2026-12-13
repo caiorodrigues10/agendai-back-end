@@ -1,5 +1,12 @@
 /// <reference types="vitest/globals" />
-import { computeShopOpenState, type ComputeShopOpenStateInput } from "./shopOpenState";
+import {
+  computeShopOpenState,
+  isOvernightHours,
+  overnightTailMinutes,
+  previousWeekday,
+  serviceWindowsForDate,
+  type ComputeShopOpenStateInput,
+} from "./shopOpenState";
 
 const weekly = { isOpen: true, openTime: "09:00", closeTime: "18:00" };
 const tz = "America/Sao_Paulo";
@@ -105,5 +112,99 @@ describe("computeShopOpenState", () => {
       base({ queueClosedAt: new Date("2026-09-01T18:00:00-03:00") })
     );
     expect(state.queueClosed).toBe(false);
+  });
+});
+
+describe("expediente que passa da meia-noite (09:00–01:00)", () => {
+  // 2026-09-03 é quinta-feira; 2026-09-04 é sexta-feira.
+  const overnight = { isOpen: true, openTime: "09:00", closeTime: "01:00" };
+  const normal = { isOpen: true, openTime: "09:00", closeTime: "19:00" };
+  const closed = { isOpen: false, openTime: "09:00", closeTime: "18:00" };
+
+  it("helpers: detecta overnight e calcula a cauda", () => {
+    expect(isOvernightHours(overnight)).toBe(true);
+    expect(isOvernightHours(normal)).toBe(false);
+    expect(isOvernightHours({ openTime: "09:00", closeTime: "09:00" })).toBe(false);
+    expect(overnightTailMinutes(overnight)).toBe(60);
+    expect(overnightTailMinutes(normal)).toBe(0);
+    expect(overnightTailMinutes(closed)).toBe(0);
+    expect(previousWeekday(0)).toBe(6);
+    expect(previousWeekday(4)).toBe(3);
+  });
+
+  it("serviceWindowsForDate junta a cauda de ontem com o expediente de hoje", () => {
+    expect(serviceWindowsForDate(normal, overnight)).toEqual([
+      { start: 0, end: 60 },
+      { start: 540, end: 1140 },
+    ]);
+    expect(serviceWindowsForDate(overnight, null)).toEqual([{ start: 540, end: 1440 }]);
+    expect(serviceWindowsForDate(closed, overnight)).toEqual([{ start: 0, end: 60 }]);
+    expect(serviceWindowsForDate(closed, normal)).toEqual([]);
+  });
+
+  it("quinta 23:00 está aberto", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-03T23:00:00-03:00"), weekly: overnight, previousWeekly: normal })
+    );
+    expect(state).toMatchObject({ open: true, reason: "SCHEDULE" });
+  });
+
+  it("quinta 08:00 ainda está fechado (antes de abrir)", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-03T08:00:00-03:00"), weekly: overnight, previousWeekly: normal })
+    );
+    expect(state).toMatchObject({ open: false, reason: "OUTSIDE_HOURS" });
+  });
+
+  it("sexta 00:30 está aberto pela madrugada de quinta", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-04T00:30:00-03:00"), weekly: normal, previousWeekly: overnight })
+    );
+    expect(state).toMatchObject({ open: true, reason: "SCHEDULE" });
+  });
+
+  it("sexta 01:00 em ponto já fechou", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-04T01:00:00-03:00"), weekly: normal, previousWeekly: overnight })
+    );
+    expect(state).toMatchObject({ open: false, reason: "OUTSIDE_HOURS" });
+  });
+
+  it("sexta 03:00 continua fechado (entre a madrugada e a abertura)", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-04T03:00:00-03:00"), weekly: normal, previousWeekly: overnight })
+    );
+    expect(state.open).toBe(false);
+  });
+
+  it("dia sem expediente próprio ainda abre na madrugada herdada", () => {
+    const madrugada = computeShopOpenState(
+      base({ now: new Date("2026-09-05T00:30:00-03:00"), weekly: closed, previousWeekly: overnight })
+    );
+    expect(madrugada.open).toBe(true);
+    const manha = computeShopOpenState(
+      base({ now: new Date("2026-09-05T10:00:00-03:00"), weekly: closed, previousWeekly: overnight })
+    );
+    expect(manha).toMatchObject({ open: false, reason: "SCHEDULE" });
+  });
+
+  it("reserva por data (forDateOnly): dia fechado com madrugada herdada é reservável", () => {
+    const state = computeShopOpenState(
+      base({
+        now: new Date("2026-09-01T12:00:00-03:00"),
+        dateYmd: "2026-09-05",
+        forDateOnly: true,
+        weekly: closed,
+        previousWeekly: overnight,
+      })
+    );
+    expect(state.open).toBe(true);
+  });
+
+  it("sem previousWeekly o comportamento antigo não muda", () => {
+    const state = computeShopOpenState(
+      base({ now: new Date("2026-09-04T00:30:00-03:00"), weekly: normal })
+    );
+    expect(state).toMatchObject({ open: false, reason: "OUTSIDE_HOURS" });
   });
 });

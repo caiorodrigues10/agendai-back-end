@@ -5,8 +5,9 @@ import { isPushEndpoint, readVapid, sendWebPush } from "../infra/webPush";
 import {
   findShopSubscriptions,
   findSubscriberIdentities,
-  markSubscriptionUsed,
-  removeExpiredSubscription,
+  markSubscriptionsUsed,
+  removeExpiredSubscriptions,
+  type SubscriptionVersion,
   removeSubscription,
   saveSubscription,
   type BrowserSubscription,
@@ -37,8 +38,8 @@ export function unsubscribeDevice(userId: string, endpoint: string) {
 
 type DeviceFilter = { userId: string; endpoint?: string };
 
-async function findOwnerSubscriptions(barbershopId: string, device?: DeviceFilter) {
-  const items = await findShopSubscriptions(barbershopId, device);
+async function findOwnerSubscriptions(barbershopId: string, device?: DeviceFilter, excludeUserId?: string) {
+  const items = await findShopSubscriptions(barbershopId, device, excludeUserId);
   if (!items.length) return [];
   const userIds = [...new Set(items.map(item => item.userId))];
   const identities = await findSubscriberIdentities(barbershopId, userIds);
@@ -56,48 +57,104 @@ export async function isDeviceEnabled(barbershopId: string, userId: string, endp
   return (await findOwnerSubscriptions(barbershopId, { userId, endpoint })).length > 0;
 }
 
-export function sendPushToBarbershop(barbershopId: string, message: PushMessage) {
-  return deliver(barbershopId, message);
+export { resetPushConfigForTests } from "../infra/webPush";
+
+export interface PushSendOptions {
+  /** Não envia para este usuário (ex.: quem fez a ação já viu a tela). */
+  excludeUserId?: string;
+  /** Segundos que o serviço de push (FCM/APNs/Mozilla) guarda a mensagem se o aparelho estiver offline. */
+  ttlSeconds?: number;
+  /** "high" acorda o aparelho (Android Doze / iOS). Use só para eventos que pedem ação. */
+  urgency?: "very-low" | "low" | "normal" | "high";
 }
 
-export function testDevicePush(barbershopId: string, userId: string, endpoint?: string) {
-  return deliver(barbershopId, {
+export interface PushSendResult {
+  sent: number;
+  failed: number;
+  removed: number;
+  skipped: boolean;
+}
+
+const DEFAULT_TTL_SECONDS = 60 * 60 * 24;
+const SEND_CONCURRENCY = 10;
+const MAX_TITLE = 80;
+const MAX_BODY = 240;
+
+function truncate(value: string, max: number) {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+export async function sendPushToBarbershop(
+  barbershopId: string,
+  message: PushMessage,
+  options: PushSendOptions = {},
+): Promise<PushSendResult> {
+  try {
+    return await deliver(barbershopId, message, options);
+  } catch {
+    logger.error({ barbershopId }, "Erro inesperado no envio de push");
+    return { sent: 0, failed: 0, removed: 0, skipped: true };
+  }
+}
+
+export async function testDevicePush(barbershopId: string, userId: string, endpoint?: string) {
+  const { sent, skipped } = await deliver(barbershopId, {
     title: "Agenda Já",
     body: "As notificações push estão ativas neste dispositivo.",
     url: "/app/settings?section=notifications",
     tag: "agendai-push-test",
-  }, { userId, endpoint });
+  }, {}, { userId, endpoint });
+  return { sent, skipped };
 }
 
 async function deliver(
   barbershopId: string,
   message: PushMessage,
+  options: PushSendOptions,
   device?: DeviceFilter,
-) {
+): Promise<PushSendResult> {
+  const result = { sent: 0, failed: 0, removed: 0, skipped: false };
   const vapid = readVapid();
-  if (!vapid) return { sent: 0, skipped: true };
-  const subscriptions = await findOwnerSubscriptions(barbershopId, device);
+  if (!vapid) return { ...result, skipped: true };
+  const subscriptions = await findOwnerSubscriptions(barbershopId, device, options.excludeUserId);
   // Versões anteriores do PWA enviavam um teste sem endpoint.
   if (device && !device.endpoint && subscriptions.length > 1) {
     throw new AppError("Atualize o aplicativo para escolher o dispositivo de teste", 400);
   }
-  let sent = 0;
-  for (const item of subscriptions) {
-    if (!isPushEndpoint(item.endpoint)) continue;
-    try {
-      const status = await sendWebPush(item, JSON.stringify(message), vapid);
-      if (status === "expired") {
-        await removeExpiredSubscription(item);
-      } else if (status === "sent") {
-        sent += 1;
-        await markSubscriptionUsed(item);
+  const payload = JSON.stringify({
+    ...message,
+    title: truncate(message.title, MAX_TITLE),
+    body: truncate(message.body, MAX_BODY),
+  });
+  const request = { TTL: options.ttlSeconds ?? DEFAULT_TTL_SECONDS, urgency: options.urgency ?? "normal" };
+  const delivered: SubscriptionVersion[] = [];
+  const expired: SubscriptionVersion[] = [];
+  for (let i = 0; i < subscriptions.length; i += SEND_CONCURRENCY) {
+    const batch = subscriptions.slice(i, i + SEND_CONCURRENCY);
+    const statuses = await Promise.all(batch.map(item =>
+      isPushEndpoint(item.endpoint) ? sendWebPush(item, payload, vapid, request) : "failed"
+    ));
+    statuses.forEach((status, index) => {
+      const { id, updatedAt } = batch[index];
+      if (status === "sent") {
+        delivered.push({ id, updatedAt });
+        result.sent++;
       } else {
-        logger.warn("Provedor não confirmou a entrega do push");
+        result.failed++;
+        if (status === "expired") expired.push({ id, updatedAt });
+        else logger.warn({ subscriptionId: id }, "Provedor não confirmou a entrega do push");
       }
-    } catch {
-      // Não registrar URLs, chaves ou o conteúdo do push.
-      logger.warn("Falha ao atualizar assinatura push");
-    }
+    });
   }
-  return { sent, skipped: false };
+  if (delivered.length) {
+    await markSubscriptionsUsed(delivered).catch(() => logger.warn("Falha ao atualizar assinaturas push"));
+  }
+  if (expired.length) {
+    const removed = await removeExpiredSubscriptions(expired).catch(() => {
+      logger.warn("Falha ao remover assinaturas expiradas");
+      return { count: 0 };
+    });
+    result.removed = removed.count;
+  }
+  return result;
 }

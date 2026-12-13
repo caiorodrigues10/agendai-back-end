@@ -14,4 +14,3 @@ export {
   buildQueueUpdateMessage,
   type ReminderResult,
 } from "./appointmentReminders";
-

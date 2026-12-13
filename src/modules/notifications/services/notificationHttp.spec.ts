@@ -143,10 +143,10 @@ describe("Web Push", () => {
     ]);
     mocks.send.mockRejectedValueOnce({ statusCode: 410 }).mockRejectedValueOnce({ statusCode: 503 });
     const result = await sendPushToBarbershop("shop", { title: "Agenda", body: "Teste" });
-    expect(result).toEqual({ sent: 1, skipped: false });
+    expect(result).toEqual({ sent: 1, failed: 2, removed: 1, skipped: false });
     expect(mocks.subscriptions.deleteMany).toHaveBeenCalledTimes(1);
     expect(mocks.subscriptions.deleteMany).toHaveBeenCalledWith({
-      where: { id: "device", updatedAt: subscription.updatedAt },
+      where: { OR: [{ id: "device", updatedAt: subscription.updatedAt }] },
     });
     expect(mocks.subscriptions.updateMany).toHaveBeenCalledTimes(1);
   });

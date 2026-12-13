@@ -206,21 +206,21 @@ container.registerSingleton(AddonCatalogUseCases)
 import { TRAFFIC_COUNTER } from '@/modules/traffic/application/useCases/RecordVisitUseCase'
 import { TRAFFIC_REPORT_REPOSITORY } from '@/modules/traffic/application/useCases/GetTrafficReportUseCase'
 import {
-  ConsolidateTrafficUseCase,
-  TRAFFIC_CONSOLIDATION_REPOSITORY,
-  TRAFFIC_CONSOLIDATION_SOURCE,
+	ConsolidateTrafficUseCase,
+	TRAFFIC_CONSOLIDATION_REPOSITORY,
+	TRAFFIC_CONSOLIDATION_SOURCE,
 } from '@/modules/traffic/application/useCases/ConsolidateTrafficUseCase'
 import { RedisTrafficCounter } from '@/modules/traffic/infra/redisTrafficCounter'
 import { RedisTrafficConsolidationSource } from '@/modules/traffic/infra/redisTrafficConsolidationSource'
 import { PrismaTrafficConsolidationRepository } from '@/modules/traffic/infra/trafficConsolidationRepository'
 import { PrismaTrafficReportRepository } from '@/modules/traffic/infra/trafficReportRepository'
 import {
-  SALON_TRAFFIC_ATTRIBUTION_RESOLVER,
-  RecordSalonTrafficUseCase,
+	SALON_TRAFFIC_ATTRIBUTION_RESOLVER,
+	RecordSalonTrafficUseCase,
 } from '@/modules/traffic/application/useCases/RecordSalonTrafficUseCase'
 import {
-  SALON_TRAFFIC_REPORT_REPOSITORY,
-  GetSalonTrafficReportUseCase,
+	SALON_TRAFFIC_REPORT_REPOSITORY,
+	GetSalonTrafficReportUseCase,
 } from '@/modules/traffic/application/useCases/GetSalonTrafficReportUseCase'
 import { PrismaSalonAttributionResolver } from '@/modules/traffic/infra/prismaSalonAttributionResolver'
 import { PrismaSalonTrafficReportRepository } from '@/modules/traffic/infra/prismaSalonTrafficReportRepository'

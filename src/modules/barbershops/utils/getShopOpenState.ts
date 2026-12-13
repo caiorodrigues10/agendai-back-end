@@ -1,6 +1,7 @@
 import { prisma } from "@/libs/prismaClient";
 import {
   computeShopOpenState,
+  previousWeekday,
   weekdayInTimeZone,
   ymdInTimeZone,
   type ShopOpenState,
@@ -34,10 +35,19 @@ export async function getShopOpenState(
   const targetDate = utcDateFromYmd(targetYmd);
   const weekday = weekdayInTimeZone(targetDate, "UTC");
 
-  const weekly = await prisma.schedule.findUnique({
-    where: { barbershopId_dayOfWeek: { barbershopId, dayOfWeek: weekday } },
-    select: { isOpen: true, openTime: true, closeTime: true },
+  // Hoje + ontem: expediente que passa da meia-noite (ex.: 09:00–01:00)
+  // continua valendo na madrugada do dia seguinte.
+  const prevWeekday = previousWeekday(weekday);
+  const rows = await prisma.schedule.findMany({
+    where: { barbershopId, dayOfWeek: { in: [weekday, prevWeekday] } },
+    select: { dayOfWeek: true, isOpen: true, openTime: true, closeTime: true },
   });
+  const toHours = (row?: { isOpen: boolean; openTime: string; closeTime: string }) =>
+    row ? { isOpen: row.isOpen, openTime: row.openTime, closeTime: row.closeTime } : null;
+  const weekly = toHours(rows.find((row: { dayOfWeek: number }) => row.dayOfWeek === weekday));
+  const previousWeekly = toHours(
+    rows.find((row: { dayOfWeek: number }) => row.dayOfWeek === prevWeekday)
+  );
 
   return computeShopOpenState({
     now,
@@ -49,5 +59,6 @@ export async function getShopOpenState(
     openingMode: shop.openingMode,
     queueClosedAt: shop.queueClosedAt,
     weekly,
+    previousWeekly,
   });
 }

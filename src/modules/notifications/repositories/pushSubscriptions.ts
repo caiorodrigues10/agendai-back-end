@@ -26,10 +26,15 @@ export function removeSubscription(userId: string, endpoint: string) {
   return prisma.pushSubscription.deleteMany({ where: { userId, endpoint } });
 }
 
-export function findShopSubscriptions(barbershopId: string, device?: { userId: string; endpoint?: string }) {
+export function findShopSubscriptions(
+  barbershopId: string,
+  device?: { userId: string; endpoint?: string },
+  excludeUserId?: string,
+) {
   return prisma.pushSubscription.findMany({
     where: {
       barbershopId,
+      ...(excludeUserId ? { userId: { not: excludeUserId } } : {}),
       ...(device ? { userId: device.userId, endpoint: device.endpoint } : {}),
     },
     select: { id: true, userId: true, updatedAt: true, endpoint: true, p256dh: true, auth: true },
@@ -52,12 +57,12 @@ export function findSubscriberIdentities(barbershopId: string, userIds: string[]
 }
 
 // Uma resposta antiga do provedor não deve apagar uma assinatura renovada durante o envio.
-type SubscriptionVersion = { id: string; updatedAt: Date };
+export type SubscriptionVersion = { id: string; updatedAt: Date };
 
-export function removeExpiredSubscription({ id, updatedAt }: SubscriptionVersion) {
-  return prisma.pushSubscription.deleteMany({ where: { id, updatedAt } });
+export function removeExpiredSubscriptions(versions: SubscriptionVersion[]) {
+  return prisma.pushSubscription.deleteMany({ where: { OR: versions } });
 }
 
-export function markSubscriptionUsed({ id, updatedAt }: SubscriptionVersion) {
-  return prisma.pushSubscription.updateMany({ where: { id, updatedAt }, data: { lastUsedAt: new Date() } });
+export function markSubscriptionsUsed(versions: SubscriptionVersion[]) {
+  return prisma.pushSubscription.updateMany({ where: { OR: versions }, data: { lastUsedAt: new Date() } });
 }
