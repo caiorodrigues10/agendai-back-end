@@ -49,6 +49,7 @@ vi.mock("@/libs/prismaClient", () => ({
 
 import { WhatsAppAiController } from "@/modules/whatsappAi/whatsappAiController";
 import { OwnerBotController } from "@/modules/whatsappOwnerBot/ownerBotController";
+import { OutreachController } from "@/modules/outreach/controllers/OutreachController";
 
 /** Payload de mídia sem texto nenhum. */
 const PAYLOAD_SO_MIDIA = {
@@ -126,6 +127,7 @@ describe("consumidores do parseEvolutionWebhook — mensagem só-mídia", () => 
 
   it("a lista de consumidores é a do código (toda mudança precisa de teste)", () => {
     expect(listaConsumidores()).toEqual([
+      "modules/outreach/controllers/OutreachController.ts",
       "modules/whatsappAi/whatsappAiController.ts",
       "modules/whatsappOwnerBot/ownerBotController.ts",
     ]);
@@ -160,5 +162,15 @@ describe("consumidores do parseEvolutionWebhook — mensagem só-mídia", () => 
       })
     );
     expect(sent).toHaveLength(1);
+  });
+
+  it("divulgação ignora mensagem só-mídia (não marca REPLIED)", async () => {
+    const controller = new OutreachController();
+    const { sent, reply } = replyCollector();
+
+    await controller.handleEvolutionWebhook(request(PAYLOAD_SO_MIDIA), reply);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].data).toMatchObject({ ignored: "mensagem sem texto" });
   });
 });

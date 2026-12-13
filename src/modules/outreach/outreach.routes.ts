@@ -1,0 +1,131 @@
+import { FastifyInstance } from "fastify";
+import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
+import { authorize } from "@/shared/infra/http/middlewares/authorize";
+import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
+import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInternalAdmin";
+import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
+import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
+import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
+import { OutreachController } from "./controllers/OutreachController";
+import {
+  outreachCampaignBodySchema,
+  outreachIdParamsSchema,
+  outreachImportLeadsBodySchema,
+  outreachListLeadsQuerySchema,
+  outreachPaginationQuerySchema,
+  outreachPauseBodySchema,
+  outreachPreviewBodySchema,
+  outreachProvisionBodySchema,
+  outreachRecipientsQuerySchema,
+  outreachStartBodySchema,
+} from "./schemas/outreachSchemas";
+
+/**
+ * Divulgação da plataforma — painel master (/api/admin/outreach/*) e webhook
+ * da instância dedicada (/api/webhooks/evolution/outreach).
+ *
+ * Reaproveita as permissões internas de WhatsApp (leitura / gestão).
+ */
+export async function outreachRoutes(app: FastifyInstance) {
+  const controller = new OutreachController();
+
+  const base = [authenticate, authorize(["MASTER_ADMIN"]), verifyInternalAdmin, setRlsContext];
+  const read = [...base, requireInternalPermission(INTERNAL_PERMISSIONS.WHATSAPP_READ)];
+  const manage = [...base, requireInternalPermission(INTERNAL_PERMISSIONS.WHATSAPP_MANAGE)];
+
+  // Webhook da Evolution — sem usuário, autenticado por segredo.
+  app.post("/webhooks/evolution/outreach", controller.handleEvolutionWebhook.bind(controller));
+
+  // Visão geral + instância dedicada
+  app.get("/admin/outreach/overview", { preHandler: read }, controller.overview.bind(controller));
+  app.get("/admin/outreach/instance", { preHandler: read }, controller.instanceStatus.bind(controller));
+  app.post(
+    "/admin/outreach/instance/provision",
+    { preHandler: [...manage, validateSchema(outreachProvisionBodySchema, "body")] },
+    controller.instanceProvision.bind(controller)
+  );
+  app.get("/admin/outreach/instance/qr", { preHandler: manage }, controller.instanceQr.bind(controller));
+  app.post("/admin/outreach/instance/logout", { preHandler: manage }, controller.instanceLogout.bind(controller));
+
+  // Leads
+  app.get(
+    "/admin/outreach/leads",
+    { preHandler: [...read, validateSchema(outreachListLeadsQuerySchema, "query")] },
+    controller.listLeads.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/leads/import",
+    { preHandler: [...manage, validateSchema(outreachImportLeadsBodySchema, "body")] },
+    controller.importLeads.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/leads/:id/opt-out",
+    { preHandler: [...manage, validateSchema(outreachIdParamsSchema, "params")] },
+    controller.optOutLead.bind(controller)
+  );
+
+  // Campanhas
+  app.get(
+    "/admin/outreach/campaigns",
+    { preHandler: [...read, validateSchema(outreachPaginationQuerySchema, "query")] },
+    controller.listCampaigns.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns",
+    { preHandler: [...manage, validateSchema(outreachCampaignBodySchema, "body")] },
+    controller.createCampaign.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns/preview",
+    { preHandler: [...read, validateSchema(outreachPreviewBodySchema, "body")] },
+    controller.previewMessage.bind(controller)
+  );
+  app.get(
+    "/admin/outreach/campaigns/:id",
+    { preHandler: [...read, validateSchema(outreachIdParamsSchema, "params")] },
+    controller.getCampaign.bind(controller)
+  );
+  app.get(
+    "/admin/outreach/campaigns/:id/recipients",
+    {
+      preHandler: [
+        ...read,
+        validateSchema(outreachIdParamsSchema, "params"),
+        validateSchema(outreachRecipientsQuerySchema, "query"),
+      ],
+    },
+    controller.listRecipients.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns/:id/start",
+    {
+      preHandler: [
+        ...manage,
+        validateSchema(outreachIdParamsSchema, "params"),
+        validateSchema(outreachStartBodySchema, "body"),
+      ],
+    },
+    controller.startCampaign.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns/:id/pause",
+    {
+      preHandler: [
+        ...manage,
+        validateSchema(outreachIdParamsSchema, "params"),
+        validateSchema(outreachPauseBodySchema, "body"),
+      ],
+    },
+    controller.pauseCampaign.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns/:id/resume",
+    { preHandler: [...manage, validateSchema(outreachIdParamsSchema, "params")] },
+    controller.resumeCampaign.bind(controller)
+  );
+  app.post(
+    "/admin/outreach/campaigns/:id/cancel",
+    { preHandler: [...manage, validateSchema(outreachIdParamsSchema, "params")] },
+    controller.cancelCampaign.bind(controller)
+  );
+}

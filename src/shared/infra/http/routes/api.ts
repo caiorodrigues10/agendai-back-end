@@ -72,6 +72,7 @@ import { adminInternalRoutes } from './adminInternal.routes'
 import { supportRoutes } from '@/modules/support/support.routes'
 import { npsRoutes } from '@/modules/nps/routes/nps.routes'
 import { ownerBotRoutes } from '@/modules/whatsappOwnerBot/ownerBot.routes'
+import { outreachRoutes } from '@/modules/outreach/outreach.routes'
 import { addonCatalogRoutes } from '@/modules/addons/presentation/addonCatalogRoutes'
 import { referenceImagesRoutes } from '@/modules/appointments/referenceImages/referenceImages.routes'
 
@@ -150,6 +151,7 @@ export async function apiRoutes(app: FastifyInstance) {
 	await supportRoutes(app)
 	await npsRoutes(app)
 	await ownerBotRoutes(app)
+	await outreachRoutes(app)
 	await addonCatalogRoutes(app)
 	await referenceImagesRoutes(app)
 }
