@@ -6291,3 +6291,94 @@ model PlatformWhatsAppSetting {
 
   @@map("platform_whatsapp_settings")
 }
+
+// ─── Divulgação da plataforma (outreach) ─────────────────────────────────────
+// Disparos da PRÓPRIA plataforma para leads (nada a ver com clientes de salão),
+// feitos por uma instância Evolution dedicada (EVOLUTION_OUTREACH_INSTANCE_NAME).
+
+enum OutreachLeadStatus {
+  NEW
+  SENT
+  REPLIED
+  OPTED_OUT
+  INVALID
+}
+
+enum OutreachCampaignStatus {
+  DRAFT
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELED
+}
+
+enum OutreachRecipientStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model OutreachLead {
+  id              String             @id @default(uuid()) @db.Uuid
+  phone           String             @unique @db.VarChar(20)
+  name            String?            @db.VarChar(160)
+  source          String?            @db.VarChar(120)
+  notes           String?            @db.Text
+  status          OutreachLeadStatus @default(NEW)
+  optedOutAt      DateTime?
+  lastContactedAt DateTime?
+  repliedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  recipients OutreachCampaignRecipient[]
+
+  @@index([status])
+  @@map("outreach_leads")
+}
+
+model OutreachCampaign {
+  id             String                 @id @default(uuid()) @db.Uuid
+  name           String                 @db.VarChar(160)
+  message        String                 @db.Text
+  imageUrl       String?                @db.Text
+  status         OutreachCampaignStatus @default(DRAFT)
+  pauseReason    String?                @db.Text
+  createdById    String                 @db.Uuid
+  recipientCount Int                    @default(0)
+  sentCount      Int                    @default(0)
+  failedCount    Int                    @default(0)
+  skippedCount   Int                    @default(0)
+  createdAt      DateTime               @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  updatedAt      DateTime               @updatedAt
+
+  recipients OutreachCampaignRecipient[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("outreach_campaigns")
+}
+
+model OutreachCampaignRecipient {
+  id         String                  @id @default(uuid()) @db.Uuid
+  campaignId String                  @db.Uuid
+  leadId     String                  @db.Uuid
+  status     OutreachRecipientStatus @default(PENDING)
+  error      String?                 @db.Text
+  providerId String?                 @db.VarChar(160)
+  attemptedAt DateTime?
+  sentAt     DateTime?
+  createdAt  DateTime                @default(now())
+
+  campaign OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     OutreachLead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, leadId])
+  @@index([campaignId, status])
+  @@index([sentAt])
+  @@map("outreach_campaign_recipients")
+}

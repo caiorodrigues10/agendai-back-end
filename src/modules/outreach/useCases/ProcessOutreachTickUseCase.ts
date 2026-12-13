@@ -1,0 +1,207 @@
+/**
+ * Processa UM "tick" de uma campanha: tenta enviar UMA mensagem e diz ao worker
+ * quando voltar. Proteções (todas para não derrubar o número):
+ *   - só envia dentro da janela (dias/horas comerciais);
+ *   - cota diária global (OUTREACH_DAILY_LIMIT);
+ *   - intervalo aleatório entre mensagens, inclusive entre campanhas;
+ *   - só envia com a instância de divulgação conectada;
+ *   - confere se o número tem WhatsApp antes de enviar;
+ *   - respeita descadastro (SAIR) e não recontacta quem recebeu há pouco;
+ *   - pausa a campanha sozinha após N falhas seguidas (disjuntor);
+ *   - respeita a pausa global de envios da plataforma.
+ */
+import { inject, injectable } from "tsyringe";
+import { getModuleLogger } from "@/shared/utils/logger";
+import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
+import type { IOutreachRecipientWithLead, OutreachTickResult } from "../dtos/IOutreachDTO";
+import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
+import {
+  getOutreachConfig,
+  isInsideSendWindow,
+  nextSendWindowStart,
+  randomDelayMs,
+  startOfLocalDay,
+  type OutreachConfig,
+} from "../services/outreachConfig";
+import { buildOutreachMessage } from "../services/outreachText";
+
+const logger = getModuleLogger("outreach:tick");
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const MAX_SKIPS_PER_TICK = 50;
+
+/** Erros que não são culpa do destinatário: tenta de novo mais tarde. */
+const TRANSIENT_ERRORS = new Set([
+  "QUOTA_EXCEEDED",
+  "OUTBOUND_PAUSED",
+  "CHANNEL_NOT_CONFIGURED",
+  "EVOLUTION_UNAVAILABLE",
+]);
+
+const done = (reason: string): OutreachTickResult => ({ action: "done", reason });
+
+const later = (delayMs: number, reason: string): OutreachTickResult => ({
+  action: "reschedule",
+  delayMs: Math.max(5_000, Math.floor(delayMs)),
+  reason,
+});
+
+const jitter = (maxMs: number): number => Math.floor(Math.random() * maxMs);
+
+type NextRecipient = IOutreachRecipientWithLead | "MORE" | null;
+
+@injectable()
+export class ProcessOutreachTickUseCase {
+  constructor(
+    @inject("OutreachCampaignRepository")
+    private campaigns: IOutreachCampaignRepository,
+    @inject("OutreachWhatsAppProvider")
+    private whatsapp: IOutreachWhatsAppProvider
+  ) {}
+
+  async execute(campaignId: string, now: Date = new Date()): Promise<OutreachTickResult> {
+    const cfg = getOutreachConfig();
+
+    const campaign = await this.campaigns.findById(campaignId);
+    if (!campaign) return done("campanha inexistente");
+    if (campaign.status !== "RUNNING") return done(`campanha ${campaign.status}`);
+
+    if (!cfg.instanceName) {
+      await this.campaigns.pause(campaignId, "Instância de divulgação não configurada");
+      return done("instância não configurada");
+    }
+
+    if (await this.whatsapp.isOutboundPaused()) {
+      return later(15 * MINUTE_MS, "envios pausados globalmente");
+    }
+
+    if (!isInsideSendWindow(now, cfg)) {
+      const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
+      return later(wait + jitter(10 * MINUTE_MS), "fora da janela de envio");
+    }
+
+    const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg));
+    if (sentToday >= cfg.dailyLimit) {
+      const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
+      return later(wait + jitter(10 * MINUTE_MS), "cota diária atingida");
+    }
+
+    const instance = await this.whatsapp.getInstanceStatus();
+    if (instance.state !== "open") {
+      logger.warn({ campaignId, state: instance.state }, "Instância de divulgação não está conectada");
+      return later(10 * MINUTE_MS, `instância ${instance.state}`);
+    }
+
+    const wait = await this.whatsapp.acquireSendSlot(cfg.minDelayMs);
+    if (wait > 0) return later(wait + 1_000 + jitter(5_000), "intervalo mínimo entre envios");
+
+    const next = await this.claimNextRecipient(campaignId, cfg, now);
+    if (next === "MORE") {
+      await this.whatsapp.releaseSendSlot();
+      return later(1_000, "mais destinatários a avaliar");
+    }
+    if (!next) {
+      await this.whatsapp.releaseSendSlot();
+      await this.campaigns.refreshCounts(campaignId);
+      await this.campaigns.complete(campaignId);
+      return done("sem destinatários pendentes");
+    }
+
+    // Número sem WhatsApp: pula sem gastar envio.
+    const existence = await this.whatsapp.checkNumbers([next.lead.phone]);
+    if (existence?.get(next.lead.phone) === false) {
+      await this.campaigns.markRecipientInvalidNumber(next.id, next.lead.id);
+      await this.campaigns.refreshCounts(campaignId);
+      await this.whatsapp.releaseSendSlot();
+      return later(10_000 + jitter(10_000), "número sem WhatsApp");
+    }
+
+    const text = buildOutreachMessage(campaign.message, { name: next.lead.name }, cfg.optOutFooter);
+    const outcome = await this.whatsapp.sendMessage({
+      phone: next.lead.phone,
+      text,
+      imageUrl: campaign.imageUrl,
+    });
+
+    if (outcome.ok) {
+      await this.campaigns.markRecipientSent({
+        recipientId: next.id,
+        leadId: next.lead.id,
+        providerId: outcome.providerId,
+        sentAt: now,
+        leadWasNew: next.lead.status === "NEW",
+      });
+      await this.campaigns.refreshCounts(campaignId);
+      return later(randomDelayMs(cfg), "próximo envio");
+    }
+
+    // Falha transitória: devolve para a fila e tenta daqui a pouco.
+    if (TRANSIENT_ERRORS.has(outcome.errorCode) || /^EVOLUTION_HTTP_5\d\d$/.test(outcome.errorCode)) {
+      await this.campaigns.releaseRecipient(next.id, outcome.error);
+      await this.whatsapp.releaseSendSlot();
+      logger.warn({ campaignId, errorCode: outcome.errorCode }, "Falha transitória no envio de divulgação");
+      return later(15 * MINUTE_MS, `falha transitória (${outcome.errorCode})`);
+    }
+
+    await this.campaigns.markRecipientFailed(next.id, `${outcome.errorCode}: ${outcome.error}`);
+    await this.campaigns.refreshCounts(campaignId);
+
+    if (await this.breakerTripped(campaignId, cfg)) {
+      await this.campaigns.pause(
+        campaignId,
+        `${cfg.breakerFailures} falhas seguidas — verifique a instância/número antes de retomar`
+      );
+      logger.warn({ campaignId }, "Campanha de divulgação pausada automaticamente (disjuntor)");
+      return done("disjuntor acionado");
+    }
+
+    return later(randomDelayMs(cfg), "próximo envio após falha");
+  }
+
+  /** Várias falhas seguidas = sinal de problema na linha. */
+  private async breakerTripped(campaignId: string, cfg: OutreachConfig): Promise<boolean> {
+    const recent = await this.campaigns.findRecentAttemptStatuses(campaignId, cfg.breakerFailures);
+    return recent.length === cfg.breakerFailures && recent.every((status) => status === "FAILED");
+  }
+
+  private async claimNextRecipient(
+    campaignId: string,
+    cfg: OutreachConfig,
+    now: Date
+  ): Promise<NextRecipient> {
+    const recontactSince =
+      cfg.recontactDays > 0 ? new Date(now.getTime() - cfg.recontactDays * DAY_MS) : null;
+
+    for (let i = 0; i < MAX_SKIPS_PER_TICK; i++) {
+      const candidate = await this.campaigns.findNextPendingRecipient(campaignId);
+      if (!candidate) return null;
+
+      const skipReason = this.skipReason(candidate, recontactSince);
+      if (skipReason) {
+        await this.campaigns.markRecipientSkipped(candidate.id, skipReason);
+        continue;
+      }
+
+      if (await this.campaigns.claimRecipient(candidate.id, now)) return candidate;
+    }
+    return "MORE";
+  }
+
+  private skipReason(candidate: IOutreachRecipientWithLead, recontactSince: Date | null): string | null {
+    switch (candidate.lead.status) {
+      case "OPTED_OUT":
+        return "Lead pediu para não receber mensagens";
+      case "INVALID":
+        return "Número sem WhatsApp";
+      case "REPLIED":
+        return "Lead já respondeu — atendimento humano";
+      default:
+        break;
+    }
+    if (recontactSince && candidate.lead.lastContactedAt && candidate.lead.lastContactedAt > recontactSince) {
+      return "Contatado recentemente";
+    }
+    return null;
+  }
+}

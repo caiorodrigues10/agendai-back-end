@@ -1,0 +1,79 @@
+/**
+ * Worker BullMQ da divulgação. Fica sempre ligado (os jobs são atrasados de
+ * propósito) e processa um envio por vez, em toda a plataforma.
+ */
+import { DelayedError, Job, Worker } from "bullmq";
+import { getRedisConnection } from "./redisConnection";
+import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachQueue";
+import { container } from "tsyringe";
+import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessOutreachTickUseCase";
+import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";
+import { getModuleLogger } from "@/shared/utils/logger";
+import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+
+const logger = getModuleLogger("queue:outreach");
+
+let _worker: Worker<OutreachJobData> | null = null;
+
+function createWorker(): Worker<OutreachJobData> {
+  const worker = new Worker<OutreachJobData>(
+    OUTREACH_QUEUE_NAME,
+    (job: Job<OutreachJobData>, token?: string) =>
+      runWithCorrelationId(
+        jobCorrelationId(OUTREACH_QUEUE_NAME, job.id, job.data.correlationId),
+        async () => {
+          let result: OutreachTickResult;
+          try {
+            result = await container.resolve(ProcessOutreachTickUseCase).execute(job.data.campaignId);
+          } catch (err) {
+            // Erro inesperado não pode matar o relógio da campanha: tenta de novo em 5 min.
+            logger.error({ err, campaignId: job.data.campaignId }, "Erro no tick de divulgação");
+            result = { action: "reschedule", delayMs: 5 * 60_000, reason: "erro inesperado" };
+          }
+
+          if (result.action === "reschedule") {
+            // Mantém o MESMO job vivo: nenhum outro relógio pode ser criado
+            // para a campanha enquanto ele existir.
+            await job.moveToDelayed(Date.now() + result.delayMs, token);
+            throw new DelayedError();
+          }
+
+          return { done: true, reason: result.reason };
+        }
+      ),
+    {
+      connection: getRedisConnection(),
+      concurrency: 1,
+      lockDuration: 60_000,
+    }
+  );
+
+  worker.on("failed", (job, err) => {
+    logger.error({ err, jobId: job?.id }, "Outreach job failed");
+  });
+  worker.on("error", (err) => {
+    logger.error({ err }, "Outreach worker error");
+  });
+
+  return worker;
+}
+
+export async function startOutreachWorker(): Promise<void> {
+  if (process.env.VITEST) return;
+  if (!_worker) {
+    _worker = createWorker();
+    logger.info("Outreach worker started");
+  }
+}
+
+export async function ensureOutreachWorker(): Promise<void> {
+  await startOutreachWorker();
+}
+
+export async function stopOutreachWorker(): Promise<void> {
+  if (_worker) {
+    await _worker.close();
+    _worker = null;
+    logger.info("Outreach worker stopped");
+  }
+}

@@ -1,0 +1,45 @@
+import { inject, injectable } from "tsyringe";
+import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
+import type { IOutreachOverview } from "../dtos/IOutreachDTO";
+import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
+import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
+import { getOutreachConfig, startOfLocalDay } from "../services/outreachConfig";
+
+@injectable()
+export class GetOutreachOverviewUseCase {
+  constructor(
+    @inject("OutreachCampaignRepository")
+    private campaigns: IOutreachCampaignRepository,
+    @inject("OutreachLeadRepository")
+    private leads: IOutreachLeadRepository,
+    @inject("OutreachWhatsAppProvider")
+    private whatsapp: IOutreachWhatsAppProvider
+  ) {}
+
+  async execute(): Promise<IOutreachOverview> {
+    const cfg = getOutreachConfig();
+    const [instance, leads, sentToday, runningCampaigns] = await Promise.all([
+      this.whatsapp.getInstanceStatus(),
+      this.leads.countByStatus(),
+      this.campaigns.countSentSince(startOfLocalDay(new Date(), cfg)),
+      this.campaigns.countRunning(),
+    ]);
+
+    return {
+      instance,
+      limits: {
+        dailyLimit: cfg.dailyLimit,
+        minDelaySeconds: cfg.minDelayMs / 1_000,
+        maxDelaySeconds: cfg.maxDelayMs / 1_000,
+        windowStartHour: cfg.windowStartHour,
+        windowEndHour: cfg.windowEndHour,
+        sendDays: cfg.sendDays,
+        recontactDays: cfg.recontactDays,
+      },
+      sentToday,
+      remainingToday: Math.max(0, cfg.dailyLimit - sentToday),
+      runningCampaigns,
+      leads,
+    };
+  }
+}

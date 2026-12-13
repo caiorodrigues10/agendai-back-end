@@ -45,6 +45,8 @@ import {
   stopOwnerBotWorker,
   startWhatsAppAiWorker,
   stopWhatsAppAiWorker,
+  startOutreachWorker,
+  stopOutreachWorker,
   startDataImportWorker,
   stopDataImportWorker,
   startDataExportWorker,
@@ -77,6 +79,7 @@ const WORKER_STOPS: Array<[string, () => Promise<void>]> = [
   ['notification worker', stopNotificationWorker],
   ['owner bot worker', stopOwnerBotWorker],
   ['whatsapp ai worker', stopWhatsAppAiWorker],
+  ['outreach worker', stopOutreachWorker],
   ['post-broadcast worker', stopPostBroadcastWorker],
   ['data-import worker', stopDataImportWorker],
   ['data-export worker', stopDataExportWorker],
@@ -237,6 +240,7 @@ async function start() {
     await startNotificationDispatcher();
     await startOwnerBotWorker();
     await startWhatsAppAiWorker();
+    await startOutreachWorker();
     await startDataImportWorker();
     await startDataExportWorker();
   }

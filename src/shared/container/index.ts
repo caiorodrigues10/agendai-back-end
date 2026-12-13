@@ -47,6 +47,11 @@ import { PlanRepository } from '@/modules/plans/infra/repositories/PlanRepositor
 import { IFiadoRepository } from '@/modules/fiado/repositories/IFiadoRepository'
 import { FiadoRepository } from '@/modules/fiado/infra/repositories/FiadoRepository'
 
+import { IOutreachLeadRepository } from '@/modules/outreach/repositories/IOutreachLeadRepository'
+import { OutreachLeadRepository } from '@/modules/outreach/infra/repositories/OutreachLeadRepository'
+import { IOutreachCampaignRepository } from '@/modules/outreach/repositories/IOutreachCampaignRepository'
+import { OutreachCampaignRepository } from '@/modules/outreach/infra/repositories/OutreachCampaignRepository'
+
 import { IExpenseRepository } from '@/modules/expenses/repositories/IExpenseRepository'
 import { ExpenseRepository } from '@/modules/expenses/infra/repositories/ExpenseRepository'
 
@@ -127,6 +132,14 @@ container.registerSingleton<IPlanRepository>('PlanRepository', PlanRepository)
 container.registerSingleton<IFiadoRepository>(
 	'FiadoRepository',
 	FiadoRepository,
+)
+container.registerSingleton<IOutreachLeadRepository>(
+	'OutreachLeadRepository',
+	OutreachLeadRepository,
+)
+container.registerSingleton<IOutreachCampaignRepository>(
+	'OutreachCampaignRepository',
+	OutreachCampaignRepository,
 )
 container.registerSingleton<IExpenseRepository>(
 	'ExpenseRepository',

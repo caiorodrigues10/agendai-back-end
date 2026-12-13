@@ -24,3 +24,6 @@ export { dataImportWorker, startDataImportWorker, stopDataImportWorker, ensureDa
 export { dataExportQueue, dataExportQueueEvents, enqueueDataExport } from './dataExportQueue';
 export type { DataExportJobData } from './dataExportQueue';
 export { dataExportWorker, startDataExportWorker, stopDataExportWorker, ensureDataExportWorker } from './dataExportWorker';
+export { outreachQueue, enqueueOutreachCampaign, removeOutreachCampaignJob } from './outreachQueue';
+export type { OutreachJobData } from './outreachQueue';
+export { startOutreachWorker, stopOutreachWorker, ensureOutreachWorker } from './outreachWorker';
