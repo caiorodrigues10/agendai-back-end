@@ -76,7 +76,7 @@ export class ProductCatalogUseCase {
   constructor(
     @inject(InventoryEngine) private engine: InventoryEngine,
     @inject("ImageStorageProvider") private storage: IStorageProvider,
-  ) {}
+  ) { }
 
   /**
    * Reservas vigentes (RESERVED e não vencidas) dos produtos de UMA página —
@@ -216,7 +216,7 @@ export class ProductCatalogUseCase {
         prisma.$queryRaw<{ id: string }[]>`
           SELECT id::text AS id FROM products
           WHERE ${lowStockWhere}
-          ORDER BY name ASC
+          ORDER BY active DESC, name ASC
           LIMIT ${query.limit} OFFSET ${skip}
         `,
         prisma.$queryRaw<[{ count: bigint }]>`
@@ -227,9 +227,9 @@ export class ProductCatalogUseCase {
       const ids = idRows.map((row: { id: string }) => row.id);
       const rows = ids.length
         ? await prisma.product.findMany({
-            where: { id: { in: ids } },
-            include: { category: true },
-          })
+          where: { id: { in: ids } },
+          include: { category: true },
+        })
         : [];
       const order = new Map<string, number>(ids.map((id: string, index: number) => [id, index]));
       rows.sort((a: { id: string }, b: { id: string }) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -247,7 +247,9 @@ export class ProductCatalogUseCase {
       prisma.product.findMany({
         where,
         include: { category: true },
-        orderBy: { name: "asc" },
+        // Ativos primeiro, depois inativos; dentro de cada grupo, por nome. A ordem vale para
+        // o catálogo inteiro (não só para a página), senão "Carregar mais" misturaria os grupos.
+        orderBy: [{ active: "desc" }, { name: "asc" }],
         skip: (query.page - 1) * query.limit,
         take: query.limit,
       }),
@@ -339,7 +341,7 @@ export class ProductCatalogUseCase {
         ? requestedQty
         : 0;
     try {
-      return await prisma.$transaction(async (tx: any) => {
+      return await prisma.$transaction(async (tx) => {
         const product = await tx.product.create({
           data: {
             ...rest,
@@ -399,9 +401,9 @@ export class ProductCatalogUseCase {
     // Resolve unit fields from payload
     const unitFields = data.unit !== undefined || data.unitLabel !== undefined
       ? resolveUnitFields({
-          unit: data.unit as string | null | undefined,
-          unitLabel: data.unitLabel as string | null | undefined,
-        })
+        unit: data.unit as string | null | undefined,
+        unitLabel: data.unitLabel as string | null | undefined,
+      })
       : undefined;
     // Normalize: if type result is RETAIL, clear expirationDate and lotNumber
     const effectiveType = ((data.type as string) ?? product.type) as string;
@@ -890,10 +892,12 @@ export class ProductCatalogUseCase {
       prisma.product.findMany({
         where: {
           ...baseWhere,
-          expirationDate: { gte: new Date(todayISO), lte: new Date(Date.UTC(
-            ...todayISO.split("-").map(Number) as [number, number, number],
-            effectiveDays,
-          )) },
+          expirationDate: {
+            gte: new Date(todayISO), lte: new Date(Date.UTC(
+              ...todayISO.split("-").map(Number) as [number, number, number],
+              effectiveDays,
+            ))
+          },
         },
         select: {
           id: true, name: true, stockQty: true, unit: true, unitLabel: true,
