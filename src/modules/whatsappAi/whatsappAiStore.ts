@@ -2,6 +2,7 @@ import type IORedis from "ioredis";
 import { getApiRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { AiResolvedSalon } from "./whatsappAi.types";
+import type { AiBooking } from "./whatsappAiBooking";
 
 /**
  * Estado efêmero do atendente de IA.
@@ -18,6 +19,8 @@ const MESSAGE_DEDUPE_TTL_SECONDS = 24 * 60 * 60;
 const RATE_LIMIT_SECONDS = 60;
 const RATE_LIMIT_MAX = 10;
 
+const BOOKING_TTL_SECONDS = 30 * 60;
+const BOOKING_PREFIX = "whatsappai:booking:";
 const SELECTION_PREFIX = "whatsappai:selection:";
 const MESSAGE_PREFIX = "whatsappai:msg:";
 const RATE_LIMIT_PREFIX = "whatsappai:rate:";
@@ -35,6 +38,9 @@ export interface WhatsAppAiStore {
   getSelection(phone: string): Promise<AiPendingSelection | null>;
   setSelection(phone: string, selection: AiPendingSelection): Promise<void>;
   clearSelection(phone: string): Promise<void>;
+  /** Agendamento em andamento; a chave inclui a linha que recebeu a conversa. */
+  getBooking(key: string): Promise<AiBooking | null>;
+  setBooking(key: string, booking: AiBooking | null): Promise<void>;
 }
 
 /** Store em memória — usado em teste e como fallback quando o Redis cai. */
@@ -74,12 +80,23 @@ export class InMemoryWhatsAppAiStore implements WhatsAppAiStore {
   async clearSelection(phone: string): Promise<void> {
     this.selections.delete(phone);
   }
+
+  private bookings = new Map<string, AiBooking>();
+
+  async getBooking(key: string): Promise<AiBooking | null> {
+    return this.bookings.get(key) ?? null;
+  }
+
+  async setBooking(key: string, booking: AiBooking | null): Promise<void> {
+    if (booking) this.bookings.set(key, booking);
+    else this.bookings.delete(key);
+  }
 }
 
 export class RedisWhatsAppAiStore implements WhatsAppAiStore {
   private fallback = new InMemoryWhatsAppAiStore();
 
-  constructor(private redis?: IORedis) {}
+  constructor(private redis?: IORedis) { }
 
   private client(): IORedis {
     if (!this.redis) this.redis = getApiRedisConnection();
@@ -146,6 +163,29 @@ export class RedisWhatsAppAiStore implements WhatsAppAiStore {
       logger.warn({ err }, "Redis indisponível ao limpar a seleção — usando memória");
     }
     await this.fallback.clearSelection(phone);
+  }
+
+  async getBooking(key: string): Promise<AiBooking | null> {
+    try {
+      const raw = await this.client().get(`${BOOKING_PREFIX}${key}`);
+      return raw ? (JSON.parse(raw) as AiBooking) : null;
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao ler o agendamento — usando memória");
+      return this.fallback.getBooking(key);
+    }
+  }
+
+  async setBooking(key: string, booking: AiBooking | null): Promise<void> {
+    try {
+      if (booking) {
+        await this.client().set(`${BOOKING_PREFIX}${key}`, JSON.stringify(booking), "EX", BOOKING_TTL_SECONDS);
+      } else {
+        await this.client().del(`${BOOKING_PREFIX}${key}`);
+      }
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao gravar o agendamento — usando memória");
+      await this.fallback.setBooking(key, booking);
+    }
   }
 }
 

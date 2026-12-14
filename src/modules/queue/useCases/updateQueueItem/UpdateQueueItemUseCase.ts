@@ -55,7 +55,7 @@ export class UpdateQueueItemUseCase {
     @inject("CommissionRepository") private commissionRepository?: ICommissionRepository,
     @inject(ProductCatalogUseCase) private productCatalog?: ProductCatalogUseCase,
     @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository,
-  ) {}
+  ) { }
 
   async execute(
     id: string,
@@ -117,7 +117,7 @@ export class UpdateQueueItemUseCase {
       // inteira (status + comissões + ledger + título fiado) é atômica.
       let fiadoClientId = item.clientId ?? null;
       if (isFiadoCompletion && !fiadoClientId) {
-        const client = await this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
+        const client = await this.resolveClient(item);
         fiadoClientId = client?.id ?? null;
       }
       try {
@@ -129,12 +129,12 @@ export class UpdateQueueItemUseCase {
           couponCode: details?.couponCode ?? null,
           fiado: isFiadoCompletion
             ? {
-                customerName: item.customerName,
-                whatsapp: item.whatsapp,
-                clientId: fiadoClientId,
-                description: item.serviceName || "Atendimento na fila",
-                createdById: details?.completedBy || requestingUser.id,
-              }
+              customerName: item.customerName,
+              whatsapp: item.whatsapp,
+              clientId: fiadoClientId,
+              description: item.serviceName || "Atendimento na fila",
+              createdById: details?.completedBy || requestingUser.id,
+            }
             : null,
         });
         updated = result.item;
@@ -163,7 +163,7 @@ export class UpdateQueueItemUseCase {
     // registrada/logada e nunca desfaz a conclusão financeira já confirmada.
     if (nextStatus === "completed" || nextStatus === "waiting") {
       try {
-        const client = await this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
+        const client = await this.resolveClient(item);
         if (client) await this.queueRepository.assignClient(updated.id, client.id);
       } catch { /* CRM nao bloqueia */ }
     }
@@ -177,7 +177,7 @@ export class UpdateQueueItemUseCase {
       try {
         let clientId = item.clientId ?? null;
         if (!clientId) {
-          const client = await this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
+          const client = await this.resolveClient(item);
           clientId = client?.id ?? null;
         }
         if (clientId && this.procedureRepository) {
@@ -233,6 +233,14 @@ export class UpdateQueueItemUseCase {
     return updated;
   }
 
+  /** Dependente já vinculado mantém o cadastro do responsável. */
+  private async resolveClient(
+    item: Pick<IQueueItemResponseDTO, "barbershopId" | "clientId" | "customerName" | "whatsapp" | "responsibleQueueItemId">
+  ): Promise<{ id: string } | null | undefined> {
+    if (item.responsibleQueueItemId && item.clientId) return { id: item.clientId };
+    return this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
+  }
+
   private async attachRetailSale(
     item: { id: string; barbershopId: string; clientId?: string | null; customerName: string; whatsapp: string },
     requestingUser: QueueRequestingUser,
@@ -242,7 +250,7 @@ export class UpdateQueueItemUseCase {
     let clientId = retailSale.clientId ?? item.clientId ?? null;
     if (!clientId && (retailSale.paymentMethod === "fiado" || item.customerName)) {
       try {
-        const client = await this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
+        const client = await this.resolveClient(item);
         clientId = client?.id ?? clientId;
         if (clientId) await this.queueRepository.assignClient(item.id, clientId);
       } catch { /* CRM nao bloqueia a venda */ }

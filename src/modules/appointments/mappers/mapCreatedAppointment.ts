@@ -24,6 +24,7 @@ export function mapCreatedAppointment(record: CreatedAppointment): IAppointmentR
     staffId: record.staffId ?? null,
     staffName: record.staff?.name ?? null,
     customerName: record.customerName,
+    responsibleName: record.responsibleName ?? null,
     whatsapp: record.whatsapp,
     date: record.date,
     time: record.time,

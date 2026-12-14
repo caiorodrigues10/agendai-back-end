@@ -127,7 +127,7 @@ export class NotifyQueuePositionUpdatesUseCase {
     private queueRepository: IQueueRepository,
     @inject("BarbershopRepository")
     private barbershopRepository: IBarbershopRepository
-  ) {}
+  ) { }
 
   async execute(barbershopId: string): Promise<NotifyQueuePositionResult> {
     const waiting = await this.queueRepository.findWaitingByBarbershop(barbershopId);
@@ -159,17 +159,19 @@ export class NotifyQueuePositionUpdatesUseCase {
         position === 1
           ? this.buildYouAreNextMessage(item.customerName, shopLabel)
           : this.buildPositionUpdateMessage(
-              item.customerName,
-              shopLabel,
-              position,
-              estimatedWaitMinutes
-            );
+            item.customerName,
+            shopLabel,
+            position,
+            estimatedWaitMinutes,
+            lastNotified
+          );
 
       const ok = await enqueueWhatsApp({
         phone: item.whatsapp,
         message,
         instanceName,
-        deduplicationKey: `position:${barbershopId}:${item.id}:${position}`,
+        // Origem, destino e minuto: trocar de volta também avisa.
+        deduplicationKey: `position:${barbershopId}:${item.id}:${lastNotified ?? 0}-${position}:${Math.floor(Date.now() / 60_000)}`,
         notificationType: position === 1 ? "QUEUE_CALLED" : "QUEUE_POSITION",
         barbershopId,
         clientId: item.clientId ?? undefined,
@@ -206,11 +208,18 @@ export class NotifyQueuePositionUpdatesUseCase {
     customerName: string,
     shopLabel: string,
     position: number,
-    estimatedWaitMinutes: number
+    estimatedWaitMinutes: number,
+    previousPosition: number | null
   ): string {
+    const change =
+      previousPosition === null
+        ? ""
+        : position > previousPosition
+          ? "Outro cliente passou à sua frente. "
+          : "Você avançou na fila! ";
     return (
       `📋 Atualização de fila, ${customerName}!\n\n` +
-      `Você agora está na posição *${position}ª* da fila${shopLabel ? ` em *${shopLabel}*` : ""}.\n` +
+      `${change}Você agora está na posição *${position}ª* da fila${shopLabel ? ` em *${shopLabel}*` : ""}.\n` +
       `⏱️ Tempo médio estimado até seu atendimento: ${estimatedWaitMinutes} min\n\n` +
       `Assim que estiver perto, avisamos de novo!`
     );

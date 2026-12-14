@@ -11,6 +11,7 @@ import { prisma } from "@/libs/prismaClient";
 import { notifyCustomerJoinedQueue } from "../notifyQueuePositionUpdates/NotifyQueuePositionUpdatesUseCase";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
 import { computeIdentityKey } from "../../utils/identityKey";
+import { isPlaceholderWhatsApp } from "../../utils/queueDuplicate";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { resolvePetSnapshot } from "@/modules/clients/utils/resolvePetSnapshot";
 
@@ -23,7 +24,7 @@ export class JoinQueueUseCase {
     private barbershopRepository: IBarbershopRepository,
     @inject("SalonClientRepository")
     private salonClients?: ISalonClientRepository
-  ) {}
+  ) { }
 
   async execute(data: IJoinQueueDTO): Promise<IQueueItemResponseDTO> {
     await assertPublicShopOperationalAccess(data.barbershopId);
@@ -108,11 +109,20 @@ export class JoinQueueUseCase {
     }
 
     try {
-      const client = await this.salonClients?.upsertFromVisit(
-        item.barbershopId,
-        item.customerName,
-        item.whatsapp
-      );
+      // Dependente sem telefone próprio fica no cadastro do responsável.
+      const responsible = data.responsibleQueueItemId
+        ? await this.queueRepository.findById(data.responsibleQueueItemId)
+        : null;
+      const sharesContact =
+        responsible?.clientId &&
+        (isPlaceholderWhatsApp(item.whatsapp) || item.whatsapp === responsible.whatsapp);
+      const client = sharesContact
+        ? { id: responsible.clientId! }
+        : await this.salonClients?.upsertFromVisit(
+          item.barbershopId,
+          item.customerName,
+          item.whatsapp
+        );
       if (client) await this.queueRepository.assignClient(item.id, client.id);
     } catch {
       // CRM não bloqueia entrada na fila

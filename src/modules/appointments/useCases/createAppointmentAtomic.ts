@@ -206,8 +206,9 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
       const salon = await upsertSalonClientRecord(
         tx,
         data.barbershopId,
-        data.customerName,
-        data.whatsapp
+        // Dependente: o cadastro é o do responsável, nunca o nome da criança.
+        data.responsibleName || data.customerName,
+        (data.responsibleName && data.responsibleWhatsapp) || data.whatsapp
       );
       clientId = salon?.id ?? null;
     }
@@ -237,6 +238,7 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
         serviceId: pricing.primaryServiceId,
         staffId: resolvedStaffId,
         customerName: data.customerName,
+        responsibleName: data.responsibleName ?? null,
         whatsapp: data.whatsapp,
         date: new Date(data.date),
         time: data.time,

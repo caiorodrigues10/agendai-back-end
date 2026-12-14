@@ -47,7 +47,7 @@ export class CompleteAppointmentUseCase {
     @inject(CompleteServiceUseCase) private completeService: CompleteServiceUseCase,
     @inject(ProductCatalogUseCase) private productCatalog: ProductCatalogUseCase,
     @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository,
-  ) {}
+  ) { }
 
   async execute(request: CompleteAppointmentRequest) {
     if (request.userRole !== "MASTER_ADMIN" && request.userRole !== "OWNER" && request.userRole !== "EMPLOYEE") {
@@ -99,7 +99,8 @@ export class CompleteAppointmentUseCase {
       paymentMethod: request.paymentMethod,
       commissionSplits: request.commissionSplits,
       expectedCommissionPercent: hasRateio ? rateioPercent : undefined,
-      customerName: appointment.customerName,
+      // Dependente conclui no cadastro do responsável (`clientId`), sem renomeá-lo.
+      customerName: appointment.responsibleName ? undefined : appointment.customerName,
       whatsapp: appointment.whatsapp,
       clientId: appointment.clientId,
       sourceType: "APPOINTMENT",

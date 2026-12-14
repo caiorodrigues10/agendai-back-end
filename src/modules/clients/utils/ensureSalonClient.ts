@@ -70,7 +70,9 @@ export async function upsertSalonClientRecord(
   whatsapp: string
 ): Promise<{ id: string } | null> {
   const key = salonClientCrmKey(whatsapp, name);
-  const displayName = salonClientDisplayName(name);
+  // "Pedro (resp. Maria)" é um dependente: o dono do telefone é o responsável.
+  const responsible = name.match(/\(resp\.\s*([^()]+)\)\s*$/i)?.[1];
+  const displayName = salonClientDisplayName(responsible ?? name);
   if (!key || !displayName) return null;
   const existing = await db.salonClient.findFirst({
     where: { barbershopId, normalizedWhatsapp: key },

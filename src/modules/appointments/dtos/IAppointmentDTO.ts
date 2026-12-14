@@ -28,6 +28,10 @@ export interface ICreateAppointmentDTO {
   clientId?: string | null;
   clientPackageId?: string | null;
   customerName: string;
+  /** Preenchido quando `customerName` é um dependente. */
+  responsibleName?: string | null;
+  /** Telefone do responsável, quando o dependente tem número próprio. */
+  responsibleWhatsapp?: string | null;
   whatsapp: string;
   /** Formato ISO: "2026-06-20" */
   date: string;
@@ -95,6 +99,7 @@ export interface IAppointmentResponseDTO {
   staffId: string | null;
   staffName: string | null;
   customerName: string;
+  responsibleName?: string | null;
   whatsapp: string;
   date: Date;
   time: string;

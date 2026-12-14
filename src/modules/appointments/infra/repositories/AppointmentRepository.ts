@@ -43,6 +43,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
 		staffId: record.staffId ?? null,
 		staffName: record.staff?.name ?? null,
 		customerName: record.customerName,
+		responsibleName: record.responsibleName ?? null,
 		whatsapp: record.whatsapp,
 		date: record.date,
 		time: record.time,
@@ -134,21 +135,22 @@ export class AppointmentRepository implements IAppointmentRepository {
 				serviceId: data.serviceId,
 				staffId: data.staffId ?? null,
 				customerName: data.customerName,
+				responsibleName: data.responsibleName ?? null,
 				whatsapp: data.whatsapp,
 				date: new Date(data.date),
 				time: data.time,
 				status: 'CONFIRMED',
-			clientId: data.clientId ?? null,
-			clientPackageId: data.clientPackageId ?? null,
-			petId: data.petId ?? null,
-			petName: data.petName ?? null,
-			caseId: data.caseId ?? null,
-			caseName: data.caseName ?? null,
-			practiceArea: data.practiceArea ?? null,
-			modality: data.modality ?? 'IN_PERSON',
-			meetingLink: data.meetingLink ?? null,
-			source: data.source ?? 'APP',
-		},
+				clientId: data.clientId ?? null,
+				clientPackageId: data.clientPackageId ?? null,
+				petId: data.petId ?? null,
+				petName: data.petName ?? null,
+				caseId: data.caseId ?? null,
+				caseName: data.caseName ?? null,
+				practiceArea: data.practiceArea ?? null,
+				modality: data.modality ?? 'IN_PERSON',
+				meetingLink: data.meetingLink ?? null,
+				source: data.source ?? 'APP',
+			},
 			include,
 		})
 		return mapToDTO(record)
@@ -232,8 +234,8 @@ export class AppointmentRepository implements IAppointmentRepository {
 				date: { gte, lt },
 				...(staffId
 					? {
-							OR: [{ staffId }, { staffId: null }],
-						}
+						OR: [{ staffId }, { staffId: null }],
+					}
 					: {}),
 			},
 			select: {

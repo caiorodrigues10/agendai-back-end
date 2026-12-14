@@ -11,6 +11,15 @@ import {
 } from "./whatsappAiMessenger";
 import { hasWhatsAppAiAccess } from "./whatsappAiSubscription";
 import { resolveAiInstanceRoute } from "./whatsappAiWebhook";
+import {
+  advanceBooking,
+  prismaBookingGateway,
+  startBooking,
+  supportsGuidedBooking,
+  type AiBooking,
+  type BookingGateway,
+  type BookingReply,
+} from "./whatsappAiBooking";
 import type {
   AiHandleOutcome,
   AiInboundMessage,
@@ -39,6 +48,7 @@ export type WhatsAppAiServiceDeps = {
   messenger?: WhatsAppAiMessenger;
   hasAccess?: (barbershopId: string) => Promise<boolean>;
   now?: () => Date;
+  booking?: BookingGateway;
 };
 
 export type AiProcessedMessage = {
@@ -72,6 +82,7 @@ export class WhatsAppAiService {
   private messenger: WhatsAppAiMessenger;
   private hasAccess: (barbershopId: string) => Promise<boolean>;
   private now: () => Date;
+  private booking: BookingGateway;
 
   constructor(deps: WhatsAppAiServiceDeps = {}) {
     this.repo = deps.repo ?? new WhatsAppAiRepository();
@@ -79,6 +90,7 @@ export class WhatsAppAiService {
     this.messenger = deps.messenger ?? new EvolutionWhatsAppAiMessenger();
     this.hasAccess = deps.hasAccess ?? hasWhatsAppAiAccess;
     this.now = deps.now ?? (() => new Date());
+    this.booking = deps.booking ?? prismaBookingGateway;
   }
 
   // ─── Entrada em tempo real (Evolution) ─────────────────────────────────────
@@ -111,6 +123,10 @@ export class WhatsAppAiService {
     }
 
     // Linha compartilhada da IA: o salão vem do número do cliente.
+    // Um agendamento em andamento já sabe o salão.
+    const ongoing = await this.store.getBooking(`${replyInstance ?? ""}:${phone}`);
+    if (ongoing) return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance);
+
     const pending = await this.store.getSelection(phone);
     const selectedIndex = parseSelectionIndex(text);
 
@@ -190,6 +206,16 @@ export class WhatsAppAiService {
       };
     }
 
+    const bookingKey = `${replyInstance ?? ""}:${phone}`;
+    const ongoing = await this.store.getBooking(bookingKey);
+    const step = await this.bookingStep(context, ongoing, phone, text);
+    if (step) {
+      await this.store.setBooking(bookingKey, step.booking);
+      const conversationId = await this.recordExchange(barbershopId, phone, text, step.reply);
+      await this.messenger.send(phone, step.reply, replyInstance);
+      return { status: "answered", conversationId, intent: "scheduling", confidence: 1, reply: step.reply };
+    }
+
     const processed = await this.processMessage(barbershopId, phone, text, context);
     await this.messenger.send(phone, processed.reply, replyInstance);
 
@@ -200,6 +226,38 @@ export class WhatsAppAiService {
       confidence: processed.confidence,
       reply: processed.reply,
     };
+  }
+
+  /** Passo do agendamento guiado, ou null para seguir o atendimento comum. */
+  private async bookingStep(
+    context: AiSalonContext,
+    ongoing: AiBooking | null,
+    phone: string,
+    text: string
+  ): Promise<BookingReply | null> {
+    if (ongoing?.barbershopId === context.id) {
+      return advanceBooking(ongoing, text, phone, this.booking, this.now());
+    }
+    if (detectAiIntent(text).intent !== "scheduling" || !supportsGuidedBooking(context.businessSegment)) {
+      return null;
+    }
+    if (!(await this.booking.isBookingEnabled(context.id))) return null;
+    return startBooking(context);
+  }
+
+  private async recordExchange(barbershopId: string, phone: string, inbound: string, outbound: string) {
+    const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
+    await this.repo.createMessage({ conversationId: conversation.id, direction: "INBOUND", content: inbound });
+    await this.repo.createMessage({
+      conversationId: conversation.id,
+      direction: "OUTBOUND",
+      content: outbound,
+      intent: "scheduling",
+      entities: {},
+      confidence: 1,
+    });
+    await this.repo.updateConversationLastMessage(conversation.id);
+    return conversation.id;
   }
 
   // ─── Processamento da mensagem ─────────────────────────────────────────────
