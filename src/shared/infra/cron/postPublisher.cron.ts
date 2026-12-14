@@ -198,12 +198,18 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
         : null;
 
       // O cron pode rodar alguns minutos depois da abertura (default: 5 min).
-      // A elegibilidade começa no horário de abertura e `autoPostLastDate`
-      // mantém o limite de um auto-post por dia.
+      // A elegibilidade começa no horário de abertura e, em expediente normal,
+      // termina no fechamento. Em expediente noturno o fechamento ocorre no
+      // dia seguinte. `autoPostLastDate` mantém o limite de um auto-post/dia.
+      const nowMinutes = timeToMinutes(now.time);
+      const openMinutes = timeToMinutes(schedule?.openTime ?? "00:00");
+      const closeMinutes = timeToMinutes(schedule?.closeTime ?? "00:00");
+      const isOvernight = closeMinutes <= openMinutes;
       if (
         !schedule ||
         !schedule.isOpen ||
-        timeToMinutes(now.time) < timeToMinutes(schedule.openTime) ||
+        nowMinutes < openMinutes ||
+        (!isOvernight && nowMinutes > closeMinutes) ||
         lastAutoPostDay === now.dateKey
       ) {
         continue;

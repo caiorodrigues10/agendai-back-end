@@ -166,7 +166,7 @@ describe("cleanOldLogs — retenção de logs", () => {
     const weatherCutoff = retentionCutoff("daily_weather_logs", now);
 
     expect(trafficCutoff).toBe("2026-09-13");
-    expect(weatherCutoff).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(weatherCutoff).toBe("2025-12-11");
   });
 
   it("interrompe entre tabelas quando o lock é perdido", async () => {

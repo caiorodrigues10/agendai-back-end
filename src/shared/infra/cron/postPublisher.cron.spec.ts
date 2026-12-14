@@ -186,6 +186,36 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     vi.useRealTimers();
   });
 
+  it("publica o auto-post de expediente noturno no primeiro tick da abertura", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "22:00",
+      closeTime: "01:00",
+    });
+    mockServiceFindMany.mockResolvedValue([]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-29T01:05:00Z")); // 22:05 BRT
+    await handler();
+
+    expect(mockFeedPostCreate).toHaveBeenCalledTimes(1);
+    expect(mockBarbershopUpdate).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("auto-post is created as PUBLISHED without broadcast", async () => {
     mockFeedPostFindMany.mockResolvedValue([]);
     mockBarbershopFindMany.mockResolvedValue([
@@ -391,6 +421,35 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     // Nenhum "R$ 0" nem "sob consulta" no conteúdo persistido.
     expect(JSON.stringify(persisted)).not.toContain("R$ 0");
     expect(JSON.stringify(persisted)).not.toContain("sob consulta");
+    vi.useRealTimers();
+  });
+
+  it("não gera auto-post depois do horário de fechamento", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:00",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([{ name: "Corte", price: 45, icon: null }]);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T23:05:00Z")); // 20:05 BRT
+    await handler();
+
+    expect(mockRenderDesign).not.toHaveBeenCalled();
+    expect(mockFeedPostCreate).not.toHaveBeenCalled();
+    expect(mockBarbershopUpdate).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 

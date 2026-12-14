@@ -40,8 +40,9 @@ interface ShopContext {
 
 /**
  * Varredura de agendamentos atrasados (L1/L2/L3), disparada pelo cron
- * `late-appointments-alert` a cada minuto. Cada mensagem usa chave de
- * deduplicação late{nível}:{appointmentId} → repetir a varredura é inócuo.
+ * `late-appointments-alert` em agenda configurável (default: 5 minutos).
+ * Cada mensagem usa chave de deduplicação late{nível}:{appointmentId} →
+ * repetir a varredura é inócuo.
  */
 export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAlertsReport> {
   const report: LateAlertsReport = { scanned: 0, sent: 0, skipped: 0, failed: 0, byLevel: { l1: 0, l2: 0, l3: 0 } };
