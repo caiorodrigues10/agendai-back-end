@@ -62,20 +62,17 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
   });
 
   it("POST em sendText com apikey e body number/text", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", { platform: true });
     expect(sent).toBe(true);
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("http://localhost:8080/message/sendText/barberqueue");
-    expect(init.method).toBe("POST");
-    expect(init.headers.apikey).toBe("evo-key-1");
-    expect(JSON.parse(init.body)).toEqual({
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("apikey")).toBe("evo-key-1");
+    expect(JSON.parse(String(init?.body))).toEqual({
       number: "5511988887777",
       text: "Olá",
     });
@@ -83,11 +80,8 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
 
   it("remove barra final da URL base", async () => {
     process.env.EVOLUTION_API_URL = "http://localhost:8080/";
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     await sendWhatsAppMessage("11988887777", "Oi", { platform: true });
     expect(fetchMock.mock.calls[0][0]).toBe(
@@ -97,20 +91,16 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
 
   it("retorna false se Evolution API não estiver configurada", async () => {
     delete process.env.EVOLUTION_API_URL;
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>();
+    globalThis.fetch = fetchMock;
     const sent = await sendWhatsAppMessage("11988887777", "Olá");
     expect(sent).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("retorna false quando a API responde com erro HTTP", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      text: async () => "unauthorized",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("unauthorized", { status: 401 }));
+    globalThis.fetch = fetchMock;
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       instanceName: "barberqueue",
     });
@@ -119,11 +109,8 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
   });
 
   it("usa instanceName da opção quando informado (não cai no fallback do env)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       instanceName: "barbearia-do-zeca",
@@ -133,15 +120,12 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
     expect(url).toBe(
       "http://localhost:8080/message/sendText/barbearia-do-zeca"
     );
-    expect(init.headers.apikey).toBe("evo-key-1");
+    expect(new Headers(init?.headers).get("apikey")).toBe("evo-key-1");
   });
 
   it("sem instanceName e sem platform não envia (não cai no fallback global)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {});
     expect(sent).toBe(false);
@@ -149,11 +133,8 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
   });
 
   it("platform: true sem instanceName usa EVOLUTION_INSTANCE_NAME", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", { platform: true });
     expect(sent).toBe(true);
@@ -162,11 +143,8 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
   });
 
   it("instanceName vazio com platform: true também usa a env", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       instanceName: "   ",
@@ -178,16 +156,13 @@ describe("sendWhatsAppMessage (Evolution API)", () => {
   });
 
   it("aceita log como segundo argumento posicional (compatibilidade legada)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
     const legacyLog = { info: vi.fn(), warn: vi.fn() };
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       instanceName: "barberqueue",
-      log: legacyLog as any,
+      log: legacyLog,
     });
     expect(sent).toBe(true);
     expect(fetchMock.mock.calls[0][0]).toBe(
@@ -217,8 +192,8 @@ describe("kill switch global de envios (outboundPaused)", () => {
     mocks.getPlatformWhatsAppSettings.mockResolvedValue(
       platformSettings({ outboundPaused: true })
     );
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>();
+    globalThis.fetch = fetchMock;
 
     const result = await sendWhatsAppMessageDetailed("11988887777", "Olá", {
       platform: true,
@@ -235,8 +210,8 @@ describe("kill switch global de envios (outboundPaused)", () => {
     mocks.getPlatformWhatsAppSettings.mockResolvedValue(
       platformSettings({ outboundPaused: true })
     );
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>();
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       platform: true,
@@ -250,11 +225,8 @@ describe("kill switch global de envios (outboundPaused)", () => {
     mocks.getPlatformWhatsAppSettings.mockResolvedValue(
       platformSettings({ outboundPaused: false })
     );
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "{}",
-    });
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
+    globalThis.fetch = fetchMock;
 
     const sent = await sendWhatsAppMessage("11988887777", "Olá", {
       platform: true,
@@ -266,8 +238,8 @@ describe("kill switch global de envios (outboundPaused)", () => {
 
   it("falha ao ler a configuração global não envia (modo seguro)", async () => {
     mocks.getPlatformWhatsAppSettings.mockRejectedValue(new Error("db down"));
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as any;
+    const fetchMock = vi.fn<typeof fetch>();
+    globalThis.fetch = fetchMock;
 
     const result = await sendWhatsAppMessageDetailed("11988887777", "Olá", {
       platform: true,

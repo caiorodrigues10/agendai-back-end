@@ -278,7 +278,7 @@ export class DemandPredictor {
     return this.trained;
   }
 
-  serialize(): object {
+  serialize() {
     return {
       seasonal: {
         trend: this.seasonal.trend,
@@ -292,7 +292,7 @@ export class DemandPredictor {
     };
   }
 
-  static deserialize(data: any): DemandPredictor {
+  static deserialize(data: ReturnType<DemandPredictor["serialize"]>): DemandPredictor {
     const p = new DemandPredictor();
     p.seasonal.trend = data.seasonal.trend;
     p.seasonal.weeklyPattern = data.seasonal.weeklyPattern;

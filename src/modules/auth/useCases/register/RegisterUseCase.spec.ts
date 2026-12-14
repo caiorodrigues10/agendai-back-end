@@ -13,7 +13,6 @@ vi.mock("@/shared/utils/logger", () => ({
 }));
 
 // --- Mock prisma ---
-const mockCreate = vi.fn();
 const mockFindUnique = vi.fn();
 const mockFindFirst = vi.fn();
 const mockTxBarbershopCreate = vi.fn();
@@ -92,11 +91,11 @@ const BASE_INPUT: IRegisterDTO = {
   lgpdConsent: true,
 };
 
-function mockTransactionSuccess(schedule?: IRegisterDTO["schedule"]) {
+function mockTransactionSuccess() {
   mockFindUnique.mockResolvedValue(null); // no existing email
   mockFindFirst.mockResolvedValue(null);  // no existing cpf/cnpj
 
-  mockTransaction.mockImplementation(async (fn: any) => {
+  mockTransaction.mockImplementation(async (fn: (tx: object) => Promise<unknown>) => {
     const tx = {
       $executeRaw: vi.fn().mockResolvedValue(0),
       barbershop: { create: mockTxBarbershopCreate },
@@ -144,8 +143,8 @@ describe("RegisterUseCase — schedule", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
-      { hash: vi.fn().mockResolvedValue("hashed") } as any,
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) } as any,
+      { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
     );
   });
 
@@ -157,7 +156,7 @@ describe("RegisterUseCase — schedule", () => {
       closeTime: "19:00",
     }));
 
-    mockTransactionSuccess(schedule);
+    mockTransactionSuccess();
 
     await useCase.execute({ ...BASE_INPUT, schedule });
 
@@ -166,12 +165,12 @@ describe("RegisterUseCase — schedule", () => {
     expect(calledData).toHaveLength(7);
 
     // Sunday closed
-    const sunday = calledData.find((s: any) => s.dayOfWeek === 0);
+    const sunday = calledData.find((s: { dayOfWeek: number }) => s.dayOfWeek === 0);
     expect(sunday.isOpen).toBe(false);
     expect(sunday.barbershopId).toBe("barbershop-1");
 
     // Monday open
-    const monday = calledData.find((s: any) => s.dayOfWeek === 1);
+    const monday = calledData.find((s: { dayOfWeek: number }) => s.dayOfWeek === 1);
     expect(monday.isOpen).toBe(true);
     expect(monday.openTime).toBe("09:00");
     expect(monday.closeTime).toBe("19:00");
@@ -187,12 +186,12 @@ describe("RegisterUseCase — schedule", () => {
     expect(calledData).toHaveLength(7);
 
     // Default: Sunday closed, Mon–Sat open 09:00–19:00
-    const sunday = calledData.find((s: any) => s.dayOfWeek === 0);
+    const sunday = calledData.find((s: { dayOfWeek: number }) => s.dayOfWeek === 0);
     expect(sunday.isOpen).toBe(false);
     expect(sunday.openTime).toBe("09:00");
     expect(sunday.closeTime).toBe("19:00");
 
-    const monday = calledData.find((s: any) => s.dayOfWeek === 1);
+    const monday = calledData.find((s: { dayOfWeek: number }) => s.dayOfWeek === 1);
     expect(monday.isOpen).toBe(true);
   });
 
@@ -226,8 +225,8 @@ describe("RegisterUseCase — indicação", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
-      { hash: vi.fn().mockResolvedValue("hashed") } as any,
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) } as any,
+      { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
     );
   });
 
@@ -254,8 +253,8 @@ describe("RegisterUseCase — unicidade de CPF", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
-      { hash: vi.fn().mockResolvedValue("hashed") } as any,
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) } as any,
+      { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
     );
   });
 
@@ -265,18 +264,16 @@ describe("RegisterUseCase — unicidade de CPF", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: "existing-cpf" });
 
-    const err: any = await useCase
-      .execute({ ...BASE_INPUT, cpf: "453.178.297-09", email: "outro@test.com" })
-      .catch((e) => e);
-
-    expect(err.message).toBe("CPF já cadastrado");
-    expect(err.statusCode).toBe(409);
+    await expect(useCase.execute({ ...BASE_INPUT, cpf: "453.178.297-09", email: "outro@test.com" })).rejects.toMatchObject({
+      message: "CPF já cadastrado",
+      statusCode: 409,
+    });
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
   it("corrida: P2002 (cpf) no create vira 409, não 500", async () => {
     mockFindFirst.mockResolvedValue(null);
-    mockTransaction.mockImplementation(async (fn: any) => {
+    mockTransaction.mockImplementation(async (fn: (tx: object) => Promise<unknown>) => {
       const tx = {
         $executeRaw: vi.fn().mockResolvedValue(0),
         barbershop: { create: vi.fn().mockResolvedValue({ id: "barbershop-1", name: "Barber Test" }) },
@@ -301,23 +298,23 @@ describe("RegisterUseCase — unicidade de CPF", () => {
       return fn(tx);
     });
 
-    const err: any = await useCase.execute(BASE_INPUT).catch((e) => e);
-
-    expect(err.message).toBe("CPF já cadastrado");
-    expect(err.statusCode).toBe(409);
+    await expect(useCase.execute(BASE_INPUT)).rejects.toMatchObject({
+      message: "CPF já cadastrado",
+      statusCode: 409,
+    });
   });
 });
 
 describe("RegisterUseCase — verificação CPF × nome", () => {
   let useCase: RegisterUseCase;
-  const verifier = { verify: vi.fn() } as any;
+  const verifier = { verify: vi.fn() };
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(cpfNameVerificationMode).mockReturnValue("off");
     verifier.verify.mockResolvedValue({ status: "unavailable" });
     useCase = new RegisterUseCase(
-      { hash: vi.fn().mockResolvedValue("hashed") } as any,
+      { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
       verifier,
     );
   });
@@ -362,11 +359,10 @@ describe("RegisterUseCase — verificação CPF × nome", () => {
     verifier.verify.mockResolvedValue({ status: "mismatch" });
     mockTransactionSuccess();
 
-    const err: any = await useCase.execute({ ...BASE_INPUT }).catch((e) => e);
-
-    expect(err.statusCode).toBe(400);
-    expect(err.message).not.toContain("45317829709");
-    expect(err.message).not.toContain("João Silva");
+    const result = useCase.execute({ ...BASE_INPUT });
+    await expect(result).rejects.toMatchObject({ statusCode: 400 });
+    await expect(result).rejects.not.toThrow("45317829709");
+    await expect(result).rejects.not.toThrow("João Silva");
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 

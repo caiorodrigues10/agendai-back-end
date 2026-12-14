@@ -1,5 +1,11 @@
 /// <reference types="vitest/globals" />
 
+import type { CashMovement, Prisma } from "@prisma/client";
+
+type Movement = Pick<CashMovement, "id" | "type" | "paymentMethod" | "occurredAt" | "sourceId" | "sourceType"> & {
+  amount: number;
+};
+
 const prismaMock = vi.hoisted(() => ({
   barbershop: { findUnique: vi.fn() },
   cashMovement: { findMany: vi.fn() },
@@ -14,18 +20,18 @@ import { DailyCloseoutUseCases } from "./dailyCloseoutUseCases";
 
 const day = new Date(2026, 9, 1); // 2026-10-01 (data de calendário local)
 
-function setup(rows: any[], fiados: any[] = [], commissions = 30) {
+function setup(rows: Movement[], fiados: { originalAmount: number }[] = [], commissions = 30) {
   prismaMock.barbershop.findUnique.mockResolvedValue({ timezone: "America/Sao_Paulo" });
   prismaMock.cashMovement.findMany.mockResolvedValue(rows);
   prismaMock.fiado.findMany.mockResolvedValue(fiados);
   prismaMock.commissionEntry.aggregate.mockResolvedValue({ _sum: { amount: commissions } });
   prismaMock.dailyCloseout.findUnique.mockResolvedValue(null);
-  prismaMock.dailyCloseout.upsert.mockImplementation((_args: any) =>
-    Promise.resolve({ id: "close-1", ...(_args as any).create }),
+  prismaMock.dailyCloseout.upsert.mockImplementation(({ create }: Prisma.DailyCloseoutUpsertArgs) =>
+    Promise.resolve({ id: "close-1", ...create }),
   );
 }
 
-const row = (over: any = {}) => ({
+const row = (over: Partial<Movement> = {}): Movement => ({
   id: "m1",
   type: "SERVICE_SALE",
   amount: 100,

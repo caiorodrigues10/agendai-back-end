@@ -1,3 +1,4 @@
+import type { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { z } from "zod";
@@ -203,7 +204,7 @@ export class ProductsController {
     const barbershopId = shopId(request);
     const ext = mimeType === "image/jpg" ? "jpg" : mimeType.split("/")[1];
     const objectName = `products/${barbershopId}/${id || "new"}_${Date.now()}.${ext}`;
-    const storage = container.resolve("ImageStorageProvider") as { generateSignedUploadUrl: Function };
+    const storage = container.resolve<IStorageProvider>("ImageStorageProvider");
     const result = await storage.generateSignedUploadUrl("products", objectName, mimeType, 600);
     reply.send({ success: true, data: { uploadUrl: result.uploadUrl, publicUrl: result.publicUrl, objectName: result.objectName } });
   }
@@ -212,7 +213,7 @@ export class ProductsController {
     const { id } = request.params as { id: string };
     const allowedMimes = new Set(Object.keys(ALLOWED_LOGO_MIME_TYPES));
 
-    const data = await (request as any).file({
+    const data = await request.file({
       limits: { files: 1, fields: 0 },
     });
     if (!data) throw new AppError("Nenhum arquivo enviado. Use o campo 'file' no form-data.", 400);

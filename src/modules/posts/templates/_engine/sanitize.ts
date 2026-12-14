@@ -14,7 +14,7 @@
 // Cobertura das fontes Montserrat/Inter: Latin básico + Latin-1 Supplement
 // (acentos pt-BR) + pontuação tipográfica comum. Todo o resto é removido.
 const KEEP =
-  // eslint-disable-next-line no-control-regex
+
   /[A-Za-zÀ-ÖØ-öø-ÿ0-9\s.,;:!?'"()\-–—/+@#%&*°ºª$R€£]/gu;
 // Nota: "R$" entra como 'R' + '$' (ambos ASCII). Emoji (U+1F300+), CJK (U+4E00+),
 // VS16 (U+FE0F) e similares ficam fora do KEEP e são descartados.

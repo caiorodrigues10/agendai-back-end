@@ -138,15 +138,13 @@ describe("expirationWhere", () => {
     const where = expirationWhere("expiring", "2026-10-01");
     expect(where.active).toBe(true);
     expect(where.trackStock).toBe(true);
-    expect((where.stockQty as any).gt).toBe(0);
+    expect(where.stockQty).toMatchObject({ gt: 0 });
     expect(where.type).toEqual({ in: ["CONSUMABLE", "BOTH"] });
-    expect((where.expirationDate as any).gte).toBeDefined();
-    expect((where.expirationDate as any).lte).toBeDefined();
+    expect(where.expirationDate).toMatchObject({ gte: expect.any(Date), lte: expect.any(Date) });
   });
 
   it("uses custom days for expiring window", () => {
     const where = expirationWhere("expiring", "2026-10-01", 7);
-    const upper = (where.expirationDate as any).lte;
-    expect(upper.toISOString().slice(0, 10)).toBe("2026-10-08");
+    expect(where.expirationDate).toMatchObject({ lte: new Date("2026-10-08") });
   });
 });

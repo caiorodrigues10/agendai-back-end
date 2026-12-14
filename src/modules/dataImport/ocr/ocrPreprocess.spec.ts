@@ -4,7 +4,7 @@
  * Sem banco, sem rede e sem imagem real: tudo sai das imagens sintéticas
  * (SVG → PNG) geradas em memória.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import sharp from "sharp";
 import {
   preprocessOcrImage,
@@ -19,18 +19,6 @@ import {
 import { gerarImagensSinteticas } from "./ocrImagensSinteticas";
 
 const [TABELA] = gerarImagensSinteticas();
-const GROUND_TRUTH = {
-  nome: TABELA.nome,
-  larguraPx: TABELA.larguraPx,
-  titulo: "Clientes",
-  cabecalhos: ["Nome", "Telefone", "Valor"],
-  colunas: [
-    { indice: 0, campo: "nome" as const },
-    { indice: 1, campo: "telefone" as const },
-    { indice: 2, campo: "valor" as const },
-  ],
-  linhas: [["Ana Souza", "11987654321", "120,00"]],
-};
 
 /** Todas as etapas desligadas. */
 const SEM_ETAPAS: PreprocessSteps = {

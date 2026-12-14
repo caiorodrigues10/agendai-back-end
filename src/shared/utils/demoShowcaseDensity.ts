@@ -29,12 +29,10 @@ import {
   saoPauloCivilDate,
   saoPauloCivilTime,
   startOfCivilMonth,
-  startOfNextCivilMonth,
   timeToMinutes,
-  type DemoShowcaseRng,
 } from "./demoShowcaseHelpers";
 
-type Tx = any;
+type Tx = Prisma.TransactionClient;
 
 /**
  * Densidade do showcase de demonstração: clientes, produtos, agenda de 60+14
@@ -1420,9 +1418,9 @@ export async function seedDemoShowcaseDensity(
   }
 
   // ── 3b. Persiste a agenda ────────────────────────────────────────────────
-  const appointmentRows: any[] = [];
-  const commissionRows: any[] = [];
-  const ledgerRows: any[] = [];
+  const appointmentRows: Prisma.AppointmentCreateManyInput[] = [];
+  const commissionRows: Prisma.CommissionEntryCreateManyInput[] = [];
+  const ledgerRows: Prisma.CashMovementCreateManyInput[] = [];
   const statusCounts: Record<string, number> = {};
   const completedByClient = new Map<string, number>();
   const totalByClient = new Map<string, number>();
@@ -1680,7 +1678,7 @@ export async function seedDemoShowcaseDensity(
     });
   }
 
-  const expenseLedgerRows: any[] = [];
+  const expenseLedgerRows: (Prisma.CashMovementCreateManyInput & { idempotencyKey: string })[] = [];
   for (const [monthIndex, month] of months.entries()) {
     const [year, monthNum] = month.split("-").map(Number);
     const isCurrentMonth = month === monthStart;
@@ -1744,7 +1742,7 @@ export async function seedDemoShowcaseDensity(
   summary.ledgerCount += expenseLedgerRows.length;
 
   // ── 5. Pacotes (venda no mês corrente pesa no faturamento) ────────────────
-  const packageLedgerRows: any[] = [];
+  const packageLedgerRows: Prisma.CashMovementCreateManyInput[] = [];
   if (services.length > 0) {
     const packageSpecs = [
       { sessions: 5, discount: 0.9, suffix: "5 sessões" },
@@ -1814,7 +1812,7 @@ export async function seedDemoShowcaseDensity(
       const remaining = index % 4 === 3 ? 0 : randomInt(rng, 1, totalSessions - 1);
       const status = remaining === 0 ? "DEPLETED" : purchaseDay < addDaysToCivilDate(monthStart, -120) ? "EXPIRED" : "ACTIVE";
       const paymentMethod = pickOne<"cash" | "pix" | "card" | "other">(rng, ["pix", "card", "cash", "pix"]);
-      const data = {
+      const data: Prisma.ClientPackageUncheckedCreateInput = {
         barbershopId: shopId,
         clientId: client.id,
         packageId: packageIds[packageIndex],
@@ -1872,7 +1870,7 @@ export async function seedDemoShowcaseDensity(
         AND id::text LIKE ${`${DEMO_FINANCIAL_NAMESPACES.reviewInvitation}-%`}
     `;
   }
-  const reviewRows: any[] = [];
+  const reviewRows: Prisma.ClientReviewCreateManyInput[] = [];
   const recentCompleted = completedPlans.filter(
     item => item.plan.completedAt && now.getTime() - item.plan.completedAt.getTime() <= 45 * 24 * 60 * 60 * 1000,
   );
@@ -2030,9 +2028,9 @@ export async function seedDemoShowcaseDensity(
   await tx.salonTrafficDaily.deleteMany({ where: { target: trafficTarget } });
   await tx.salonTrafficHourly.deleteMany({ where: { target: trafficTarget } });
   await tx.salonTrafficSectionDaily.deleteMany({ where: { target: trafficTarget } });
-  const trafficDailyRows: any[] = [];
-  const trafficHourlyRows: any[] = [];
-  const trafficSectionRows: any[] = [];
+  const trafficDailyRows: Prisma.SalonTrafficDailyCreateManyInput[] = [];
+  const trafficHourlyRows: Prisma.SalonTrafficHourlyCreateManyInput[] = [];
+  const trafficSectionRows: Prisma.SalonTrafficSectionDailyCreateManyInput[] = [];
   const hourWeights = [3, 5, 7, 9, 10, 9, 7, 6, 7, 9, 9, 7, 4]; // 08..20
   const sectionSpecs: Array<[string, number]> = [
     ["profile", 40],
@@ -2079,11 +2077,11 @@ export async function seedDemoShowcaseDensity(
   await tx.salonTrafficDaily.createMany({ data: trafficDailyRows, skipDuplicates: true });
   await tx.salonTrafficHourly.createMany({ data: trafficHourlyRows, skipDuplicates: true });
   await tx.salonTrafficSectionDaily.createMany({ data: trafficSectionRows, skipDuplicates: true });
-  summary.trafficVisits30d = trafficDailyRows.reduce((sum, row) => sum + row.visits, 0);
+  summary.trafficVisits30d = trafficDailyRows.reduce((sum, row) => sum + (row.visits ?? 0), 0);
 
   // ── 11. Registros de procedimento (segmentos de saúde) ────────────────────
   if (segment === "PHYSIOTHERAPY" || segment === "NUTRITION" || segment === "PSYCHOTHERAPY") {
-    const procedureRows: any[] = [];
+    const procedureRows: Prisma.ClientProcedureRecordCreateManyInput[] = [];
     for (const item of completedPlans) {
       const rng = demoShowcaseRng(`demo-showcase:procedure:${item.appointmentId}`);
       if (rng() >= 0.18) continue;
@@ -2097,7 +2095,7 @@ export async function seedDemoShowcaseDensity(
         details: pickOne(rng, PROCEDURE_DETAILS),
         serviceName: services.find(service => service.id === item.serviceId)?.name ?? null,
         appointmentId: item.appointmentId,
-        occurredAt: item.plan.completedAt,
+        occurredAt: item.plan.completedAt ?? undefined,
       });
     }
     for (const rows of chunk(procedureRows, 400)) {

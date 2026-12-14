@@ -10,7 +10,7 @@ const prismaMock = vi.hoisted(() => ({
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock, Prisma: {} }));
 
-const hashProvider = { hash: vi.fn().mockResolvedValue("hashed-new-password") };
+const hashProvider = { compare: vi.fn(), hash: vi.fn().mockResolvedValue("hashed-new-password") };
 const VALID_TOKEN = "a".repeat(64);
 const future = () => new Date(Date.now() + 60 * 60 * 1000);
 
@@ -46,7 +46,7 @@ describe("AcceptOwnerInviteUseCase", () => {
     prismaMock.ownerInvite.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.user.findFirst.mockResolvedValue({ id: "owner-1" });
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     const result = await useCase.execute(VALID_TOKEN, "NovaSenha123");
 
     expect(result).toEqual({ message: "Senha definida com sucesso" });
@@ -73,7 +73,7 @@ describe("AcceptOwnerInviteUseCase", () => {
   it("rejects an unknown token with the generic message (no existence leak)", async () => {
     prismaMock.ownerInvite.findUnique.mockResolvedValue(null);
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     await expect(useCase.execute(VALID_TOKEN, "NovaSenha123")).rejects.toMatchObject({
       statusCode: 400,
       message: "Link inválido ou expirado. Solicite um novo convite.",
@@ -86,7 +86,7 @@ describe("AcceptOwnerInviteUseCase", () => {
       pendingInvite({ expiresAt: new Date(Date.now() - 1000) }),
     );
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     await expect(useCase.execute(VALID_TOKEN, "NovaSenha123")).rejects.toMatchObject({
       statusCode: 400,
       message: "Link inválido ou expirado. Solicite um novo convite.",
@@ -99,7 +99,7 @@ describe("AcceptOwnerInviteUseCase", () => {
       pendingInvite({ status: "ACCEPTED", acceptedAt: new Date() }),
     );
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     await expect(useCase.execute(VALID_TOKEN, "NovaSenha123")).rejects.toMatchObject({
       statusCode: 400,
       message: "Link inválido ou expirado. Solicite um novo convite.",
@@ -111,7 +111,7 @@ describe("AcceptOwnerInviteUseCase", () => {
     prismaMock.ownerInvite.findUnique.mockResolvedValue(pendingInvite());
     prismaMock.ownerInvite.updateMany.mockResolvedValue({ count: 0 });
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     await expect(useCase.execute(VALID_TOKEN, "NovaSenha123")).rejects.toMatchObject({
       statusCode: 400,
     });
@@ -124,7 +124,7 @@ describe("AcceptOwnerInviteUseCase", () => {
     prismaMock.ownerInvite.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.user.findFirst.mockResolvedValue(null);
 
-    const useCase = new AcceptOwnerInviteUseCase(hashProvider as any);
+    const useCase = new AcceptOwnerInviteUseCase(hashProvider);
     await expect(useCase.execute(VALID_TOKEN, "NovaSenha123")).rejects.toMatchObject({
       statusCode: 400,
     });

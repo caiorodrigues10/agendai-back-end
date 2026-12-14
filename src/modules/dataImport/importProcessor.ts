@@ -36,7 +36,7 @@ import { importCaseRow } from "./processors/caseImporter";
 import { importCaseFeeRow } from "./processors/caseFeeImporter";
 import { applyCrmCountersForBatch } from "./crmCounters";
 import type { ImportRowContext, ProcessedRow } from "./processors/importRowContext";
-import { CSV_SHEET_NAME, orderPlanSheets, readPlan, sheetKey } from "./importPlan";
+import { orderPlanSheets, readPlan, sheetKey } from "./importPlan";
 import { apagarArquivosLote } from "./ocr/ocrBatchFile";
 
 const logger = getModuleLogger("data-import:worker");

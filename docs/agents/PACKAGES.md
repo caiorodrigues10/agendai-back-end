@@ -72,6 +72,7 @@
 
 | Pacote | Versão | Categoria | Finalidade | Evidência de uso |
 |---|---|---|---|---|
+| `@eslint/js` | `^9.39.5` | Lint | Regras recomendadas do ESLint | eslint.config.mjs |
 | `@testcontainers/postgresql` | `^12.1.0` | Testes | Postgres em container | test:integration:containers |
 | `@types/bcryptjs` | `^2.4.6` | Tipos | Tipagens bcryptjs | tsc |
 | `@types/busboy` | `^1.5.4` | Tipos | Tipagens busboy | tsc |
@@ -86,10 +87,14 @@
 | `@types/ws` | `^8.18.1` | Tipos | Tipagens WS | tsc |
 | `dependency-cruiser` | `^18.7.2` | Arquitetura | Regras de dependência entre módulos (Clean Architecture) | npm run architecture:check / .dependency-cruiser.cjs |
 | `dotenv-cli` | `^11.0.0` | Testes | Env em scripts de teste | test:integration* |
+| `eslint` | `^9.39.5` | Lint | Análise estática | npm run lint |
+| `eslint-config-prettier` | `^10.1.8` | Lint | Evita conflitos com o Prettier | eslint.config.mjs |
+| `prettier` | `^3.9.6` | Formatação | Formatação de TypeScript | npm run format |
 | `prisma` | `6.4.0` | Persistência | CLI Prisma 6.4.0 | migrate/generate |
 | `tsup` | `^8.3.5` | Build | Bundler produção | npm run build |
 | `tsx` | `^4.19.2` | Dev | Execução TS | npm run dev / seed |
 | `typescript` | `^5.7.2` | Core | Compilador | typecheck |
+| `typescript-eslint` | `^8.68.0` | Lint | Análise e regras de TypeScript | eslint.config.mjs |
 | `vite-tsconfig-paths` | `^6.0.5` | Testes | Aliases Vitest | vitest.config.mts |
 | `vitest` | `^4.0.18` | Testes | Runner de testes | npm test / test:unit |
 

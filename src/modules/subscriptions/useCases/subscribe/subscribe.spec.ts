@@ -1,7 +1,14 @@
 /// <reference types="vitest/globals" />
+import { MercadoPagoService } from "@/modules/payments/services/MercadoPagoService";
+import { AbacatePayService } from "@/modules/payments/services/AbacatePayService";
+import { AsaasService } from "@/modules/payments/services/AsaasService";
 import { SubscribeUseCase } from "./SubscribeUseCase";
 import { MockPaymentRepository } from "@/modules/payments/infra/repositories/mocks/MockPaymentRepository";
 import { invalidateSubscriptionCache } from "@/shared/infra/http/middlewares/subscriptionAccessCache";
+
+vi.mock("@/modules/payments/services/MercadoPagoService");
+vi.mock("@/modules/payments/services/AbacatePayService");
+vi.mock("@/modules/payments/services/AsaasService");
 
 const prismaMock = vi.hoisted(() => ({
   barbershop: { findUnique: vi.fn() },
@@ -93,12 +100,7 @@ function makeFullSubscription() {
 
 describe("SubscribeUseCase — endDate anual via cartão", () => {
   let repo: MockPaymentRepository;
-  let mpService: {
-    createCardPayment: ReturnType<typeof vi.fn>;
-    createPixPayment: ReturnType<typeof vi.fn>;
-    getPaymentById: ReturnType<typeof vi.fn>;
-    cancelPayment: ReturnType<typeof vi.fn>;
-  };
+  let mpService: import("vitest").Mocked<MercadoPagoService>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -106,12 +108,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     vi.setSystemTime(NOW);
 
     repo = new MockPaymentRepository();
-    mpService = {
-      createCardPayment: vi.fn(),
-      createPixPayment: vi.fn(),
-      getPaymentById: vi.fn(),
-      cancelPayment: vi.fn(),
-    };
+    mpService = vi.mocked(new MercadoPagoService());
 
     prismaMock.barbershop.findUnique.mockResolvedValue({
       id: "shop-1",
@@ -131,7 +128,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       status: "PENDING",
       paymentMethod: "credit_card",
     });
-    prismaMock.$transaction.mockImplementation(async (fnOrOps: any) => {
+    prismaMock.$transaction.mockImplementation(async (fnOrOps: unknown[] | ((tx: typeof prismaMock) => unknown)) => {
       if (typeof fnOrOps === "function") {
         return fnOrOps(prismaMock);
       }
@@ -149,6 +146,8 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       id: 987654321,
       status: "approved",
       status_detail: "accredited",
+      date_created: NOW.toISOString(),
+      date_last_updated: NOW.toISOString(),
       payment_type_id: "credit_card",
       payment_method_id: "visa",
       transaction_amount: 1199,
@@ -164,10 +163,10 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
 
   it("[FIX] plano YEARLY aprovado via cartão define endDate ≈ now + 365 dias", async () => {
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      {} as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      new AsaasService(),
+      repo
     );
 
     const result = await useCase.execute(
@@ -204,10 +203,10 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
   it("não inicia cobrança enquanto a conta possui cortesia ativa", async () => {
     prismaMock.adminPlanGrant.findUnique.mockResolvedValue({ revokedAt: null });
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      {} as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      new AsaasService(),
+      repo
     );
 
     await expect(
@@ -232,10 +231,10 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
 
   it("pagamento aprovado grava invoice + subscription na MESMA transação (rlsTransaction)", async () => {
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      {} as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      new AsaasService(),
+      repo
     );
 
     await useCase.execute(
@@ -267,6 +266,8 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       id: 987654321,
       status: "rejected",
       status_detail: "cc_rejected",
+      date_created: NOW.toISOString(),
+      date_last_updated: NOW.toISOString(),
       payment_type_id: "credit_card",
       payment_method_id: "visa",
       transaction_amount: 1199,
@@ -276,10 +277,10 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     });
 
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      {} as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      new AsaasService(),
+      repo
     );
 
     await useCase.execute(
@@ -317,10 +318,10 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
     });
 
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      {} as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      new AsaasService(),
+      repo
     );
 
     await useCase.execute(
@@ -345,7 +346,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
   });
 
   it("[ASAAS] PIX embutido: cria cobrança PIX, salva QR Code e mantém trial até webhook", async () => {
-    const asaasService = {
+    const asaasService = Object.assign(new AsaasService(), {
       ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
       createPayment: vi.fn().mockResolvedValue({
         id: "pay_asaas123",
@@ -360,13 +361,13 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
         },
       }),
       getPixQrCode: vi.fn(),
-    };
+    });
 
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      asaasService as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      asaasService,
+      repo
     );
 
     const result = await useCase.execute(
@@ -415,7 +416,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
   });
 
   it("[ASAAS] cartão: cobra na própria página, sem invoiceUrl e sem gravar o PAN", async () => {
-    const asaasService = {
+    const asaasService = Object.assign(new AsaasService(), {
       ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
       createPayment: vi.fn().mockResolvedValue({
         id: "pay_asaas_card",
@@ -428,13 +429,13 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
         creditCardToken: "tok_secret",
       }),
       getPixQrCode: vi.fn(),
-    };
+    });
 
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      asaasService as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      asaasService,
+      repo
     );
 
     const createSpy = vi.spyOn(repo, "create");
@@ -498,7 +499,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       status: "TRIALING",
     });
 
-    const asaasService = {
+    const asaasService = Object.assign(new AsaasService(), {
       ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
       createPayment: vi.fn().mockResolvedValue({
         id: "pay_asaas_trial",
@@ -513,13 +514,13 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
         },
       }),
       getPixQrCode: vi.fn(),
-    };
+    });
 
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      asaasService as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      asaasService,
+      repo
     );
 
     const result = await useCase.execute(
@@ -550,7 +551,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       status: "TRIALING",
     });
 
-    const asaasService = {
+    const asaasService = Object.assign(new AsaasService(), {
       ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
       createPayment: vi.fn().mockResolvedValue({
         id: "pay_asaas_trial",
@@ -565,12 +566,12 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
         },
       }),
       getPixQrCode: vi.fn(),
-    };
+    });
     const useCase = new SubscribeUseCase(
-      mpService as any,
-      {} as any,
-      asaasService as any,
-      repo as any
+      mpService,
+      new AbacatePayService(),
+      asaasService,
+      repo
     );
 
     await useCase.execute(
@@ -595,7 +596,7 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
       status: "ACTIVE",
     });
 
-    const asaasService = {
+    const asaasService = Object.assign(new AsaasService(), {
       ensureCustomer: vi.fn().mockResolvedValue("cus_1"),
       createPayment: vi.fn().mockResolvedValue({
         id: "pay_pending",
@@ -603,8 +604,8 @@ describe("SubscribeUseCase — endDate anual via cartão", () => {
         pixQrCode: { encodedImage: "base64qr", payload: "00020126", expirationDate: "2026-01-16T12:00:00.000Z" },
       }),
       getPixQrCode: vi.fn(),
-    };
-    const useCase = new SubscribeUseCase(mpService as any, {} as any, asaasService as any, repo as any);
+    });
+    const useCase = new SubscribeUseCase(mpService, new AbacatePayService(), asaasService, repo);
 
     await useCase.execute(
       {

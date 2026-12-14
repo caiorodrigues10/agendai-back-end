@@ -122,7 +122,7 @@ export class FiadoRepository implements IFiadoRepository {
     // rlsTransaction garante atomicidade; o set_config abaixo mantém o GUC
     // explícito da barbearia operada (fiados tem RLS e o SELECT ... FOR UPDATE
     // precisa enxergar o tenant correto).
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.current_barbershop_id', ${data.barbershopId}, TRUE)`;
 
       const rows = await tx.$queryRaw<

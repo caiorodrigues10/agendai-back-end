@@ -44,7 +44,6 @@ describe("perfis do assistente por segmento", () => {
   });
 
   it("advocacia tem check-in e encerramento de atendimento, sem fila", () => {
-    const profile = getOwnerBotSegmentProfile("LAW_FIRM");
     expect(ownerBotSupports("LAW_FIRM", "CHECK_IN")).toBe(true);
     expect(ownerBotSupports("LAW_FIRM", "COMPLETE")).toBe(true);
     expect(ownerBotSupports("LAW_FIRM", "WALK_IN")).toBe(false);

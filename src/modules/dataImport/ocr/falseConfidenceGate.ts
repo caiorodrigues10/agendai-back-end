@@ -11,7 +11,6 @@ import {
   normalizePhone,
   normalizeMoney,
 } from "../utils/rowNormalization";
-import { salonClientWhatsappKey } from "@/modules/clients/utils/ensureSalonClient";
 import { parseCaseStatus } from "../processors/caseImporter";
 import { parseFeeStatus } from "../processors/caseFeeImporter";
 import type { OcrCellResult } from "./ocrExtractor";

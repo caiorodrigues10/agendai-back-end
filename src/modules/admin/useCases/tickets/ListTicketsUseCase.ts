@@ -1,3 +1,4 @@
+import type { Prisma, TicketStatus, TicketPriority, TicketChannel, TicketCategory } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 
 export class ListTicketsUseCase {
@@ -5,19 +6,19 @@ export class ListTicketsUseCase {
     page?: number;
     limit?: number;
     search?: string;
-    status?: string;
-    priority?: string;
+    status?: TicketStatus;
+    priority?: TicketPriority;
     assignedToId?: string;
     barbershopId?: string;
-    channel?: string;
-    category?: string;
+    channel?: TicketChannel;
+    category?: TicketCategory;
     unassigned?: boolean;
     userId?: string;
   }) {
-    const { page = 1, limit = 25, search, userId, ...filters } = params;
+    const { page = 1, limit = 25, search, ...filters } = params;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.TicketWhereInput = {};
 
     if (search) {
       where.OR = [

@@ -16,7 +16,7 @@
 3. Validação de entrada: **Zod** nas rotas/schemas.
 4. DI: registrar no `shared/container`. Não espalhar `new PrismaClient()`.
 5. Operações de assinatura/estoque/fiado/comissão: preservar **atomicidade** (transações).
-6. **Não existe `npm run lint`** neste package — não inventar.
+6. Use `npm run lint:changed` e `npm run format:check:changed` para conferir as alterações em `src/`.
 7. DB produção: **`prisma migrate deploy`**, não `db push`.
 8. Segredos só via env (nomes em `.env.example`); nunca commitar credenciais.
 9. Graphify: [docs/agents/GRAPHIFY.md](docs/agents/GRAPHIFY.md).
@@ -57,6 +57,7 @@ npm install
 npx prisma generate
 npm run dev
 npm run typecheck
+npm run lint
 npm run test:unit
 npm run docs:check
 ```

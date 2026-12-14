@@ -6,7 +6,7 @@
  * Cliente sem telefone não entra: sem identidade o lote criaria cópias a
  * cada reimportação.
  */
-import { salonClientDisplayName, salonClientWhatsappKey } from "@/modules/clients/utils/ensureSalonClient";
+import { salonClientDisplayName } from "@/modules/clients/utils/ensureSalonClient";
 import { normalizePhone } from "../utils/rowNormalization";
 import { cellValue, type ImportRowContext, type ProcessedRow } from "./importRowContext";
 import type { AppTx } from "@/libs/prismaClient";

@@ -1,4 +1,4 @@
-import { DemandPredictor, WeatherDataPoint, WeatherForecastPoint, DemandPrediction, classifyMaturity } from './DemandPredictor';
+import { DemandPredictor, WeatherDataPoint, WeatherForecastPoint, DemandPrediction } from './DemandPredictor';
 import { prisma } from '@/libs/prismaClient';
 
 export type ConfidenceLevel = 'insufficient' | 'preliminary' | 'reliable';
@@ -29,7 +29,7 @@ export class EnhancedDemandPredictor {
 
   async predict(forecast: WeatherForecastPoint[], totalHistoryDays: number): Promise<EnhancedDemandPrediction[]> {
     const basePredictions = this.basePredictor.predict(forecast, totalHistoryDays);
-    
+
     const [
       scheduleDensity,
       dayOfWeekPatterns,
@@ -270,7 +270,7 @@ export class EnhancedDemandPredictor {
       });
 
       const clientServiceIntervals = new Map<string, number[]>();
-      
+
       appointments.forEach((apt: typeof appointments[number]) => {
         const key = `${apt.clientId}-${apt.serviceId}`;
         if (!clientServiceIntervals.has(key)) {

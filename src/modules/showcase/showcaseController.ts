@@ -51,8 +51,8 @@ export class ShowcaseController {
 
     const resolvedBarbershopId =
       user.role === "MASTER_ADMIN"
-        ? (body as any).barbershopId ?? (request.params as any).barbershopId
-        : user.barbershopId ?? (request.params as any).barbershopId;
+        ? (body as { barbershopId?: string }).barbershopId ?? (request.params as { barbershopId: string }).barbershopId
+        : user.barbershopId ?? (request.params as { barbershopId: string }).barbershopId;
 
     if (!resolvedBarbershopId) throw new AppError("barbershopId is required", 400);
 

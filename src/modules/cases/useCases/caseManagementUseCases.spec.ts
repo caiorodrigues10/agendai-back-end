@@ -41,7 +41,7 @@ function makeRepo(overrides: Partial<CaseManagementRepository> = {}) {
     updateTask: vi.fn(async () => null),
     deleteTask: vi.fn(async () => false),
     listDeadlines: vi.fn(async () => []),
-    createDeadline: vi.fn(async (_shop: string, _caseId: string | null, data: any) => ({
+    createDeadline: vi.fn(async (_shop: string, _caseId: string | null, data: Parameters<CaseManagementRepository["createDeadline"]>[2]) => ({
       id: "deadline-1",
       barbershopId: SHOP,
       caseId: _caseId,
@@ -146,7 +146,7 @@ describe("gestão de processos — use cases", () => {
   });
 
   it("calcula a data do prazo em dias úteis (pulando fim de semana)", async () => {
-    const createDeadline = vi.fn(async (_s: string, _c: string | null, data: any) => ({
+    const createDeadline = vi.fn(async (_s: string, _c: string | null, data: Parameters<CaseManagementRepository["createDeadline"]>[2]) => ({
       id: "deadline-1",
       barbershopId: SHOP,
       caseId: _c,

@@ -1,16 +1,27 @@
 /// <reference types="vitest/globals" />
 import { GetBarbershopInsightsUseCase, type InsightsPeriod } from "./GetBarbershopInsightsUseCase";
 
-vi.mock("@/libs/prismaClient", () => ({
-  prisma: {
-    queueItem: { findMany: vi.fn().mockResolvedValue([]) },
-    appointment: { findMany: vi.fn().mockResolvedValue([]) },
-    expense: { findMany: vi.fn().mockResolvedValue([]) },
-    fiado: { findMany: vi.fn().mockResolvedValue([]) },
-    user: { findMany: vi.fn().mockResolvedValue([]) },
-    service: { findMany: vi.fn().mockResolvedValue([]) },
-  },
+type CompletedVisit = {
+  id: string;
+  serviceId: string;
+  customerName: string;
+  whatsapp: string;
+  joinedAt: Date;
+  completedAt: Date;
+  completedBy: string;
+  finalPrice: number;
+  status: "COMPLETED";
+};
+
+const mockPrisma = vi.hoisted(() => ({
+  queueItem: { findMany: vi.fn<() => Promise<CompletedVisit[]>>().mockResolvedValue([]) },
+  appointment: { findMany: vi.fn().mockResolvedValue([]) },
+  expense: { findMany: vi.fn().mockResolvedValue([]) },
+  fiado: { findMany: vi.fn().mockResolvedValue([]) },
+  user: { findMany: vi.fn<() => Promise<{ id: string; name: string }[]>>().mockResolvedValue([]) },
+  service: { findMany: vi.fn<() => Promise<{ id: string; name: string; price: number }[]>>().mockResolvedValue([]) },
 }));
+vi.mock("@/libs/prismaClient", () => ({ prisma: mockPrisma }));
 
 let useCase: GetBarbershopInsightsUseCase;
 
@@ -70,13 +81,11 @@ describe("GetBarbershopInsightsUseCase", () => {
 
   it("calcula byMonth com atendimentos concluídos", async () => {
     const now = new Date();
-    const { prisma } = await import("@/libs/prismaClient");
-    const mockPrisma = vi.mocked(prisma);
 
     const twoMonthsAgo = new Date(now);
     twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
 
-    vi.mocked(mockPrisma.queueItem.findMany).mockResolvedValueOnce([
+    mockPrisma.queueItem.findMany.mockResolvedValueOnce([
       {
         id: "q1",
         serviceId: "s1",
@@ -99,9 +108,9 @@ describe("GetBarbershopInsightsUseCase", () => {
         finalPrice: 30,
         status: "COMPLETED",
       },
-    ] as any);
-    vi.mocked(mockPrisma.user.findMany).mockResolvedValueOnce([{ id: "staff1", name: "Barbeiro 1" }] as any);
-    vi.mocked(mockPrisma.service.findMany).mockResolvedValueOnce([{ id: "s1", name: "Corte", price: 40 }] as any);
+    ]);
+    mockPrisma.user.findMany.mockResolvedValueOnce([{ id: "staff1", name: "Barbeiro 1" }]);
+    mockPrisma.service.findMany.mockResolvedValueOnce([{ id: "s1", name: "Corte", price: 40 }]);
 
     const result = await useCase.execute(barbershopId, "1y");
 
@@ -112,10 +121,8 @@ describe("GetBarbershopInsightsUseCase", () => {
 
  it("gera highlights anuais (melhor mês e faturamento médio) quando há dados", async () => {
     const now = new Date();
-    const { prisma } = await import("@/libs/prismaClient");
-    const mockPrisma = vi.mocked(prisma);
 
-    const items = Array.from({ length: 5 }, (_, i) => {
+    const items = Array.from({ length: 5 }, (_, i): CompletedVisit => {
       const d = new Date(now);
       d.setMonth(d.getMonth() - i);
       return {
@@ -131,9 +138,9 @@ describe("GetBarbershopInsightsUseCase", () => {
       };
     });
 
-    vi.mocked(mockPrisma.queueItem.findMany).mockResolvedValueOnce(items as any);
-    vi.mocked(mockPrisma.user.findMany).mockResolvedValueOnce([{ id: "staff1", name: "Barbeiro" }] as any);
-    vi.mocked(mockPrisma.service.findMany).mockResolvedValueOnce([{ id: "s1", name: "Corte", price: 100 }] as any);
+    mockPrisma.queueItem.findMany.mockResolvedValueOnce(items);
+    mockPrisma.user.findMany.mockResolvedValueOnce([{ id: "staff1", name: "Barbeiro" }]);
+    mockPrisma.service.findMany.mockResolvedValueOnce([{ id: "s1", name: "Corte", price: 100 }]);
 
     const result = await useCase.execute(barbershopId, "1y");
 

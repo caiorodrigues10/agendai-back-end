@@ -1,5 +1,4 @@
-import type { AppTx } from "@/libs/prismaClient";
-import type { BusinessSegment } from "@prisma/client";
+import type { BusinessSegment, Prisma } from "@prisma/client";
 import { listNotificationPreferences } from "@/modules/notifications/services/notificationRegistry";
 import { CATALOG_TEMPLATES } from "@/modules/products/catalogTemplates";
 import type { CatalogTemplate } from "@/modules/products/catalogTemplates";
@@ -10,7 +9,43 @@ import {
   isPromotionalNotificationType,
 } from "@/shared/segments/advertising";
 
-type SeedTx = AppTx;
+type SeedBatch<T> = {
+  createMany(args: { data: T[]; skipDuplicates: true }): Promise<unknown>;
+};
+
+type SeedSettings<T> = {
+  upsert(args: {
+    where: { barbershopId: string };
+    create: T;
+    update: Record<string, never>;
+  }): Promise<unknown>;
+};
+
+type SeedCatalog<T, R> = {
+  findFirst(args: { where: { barbershopId: string; name: string } }): Promise<R | null>;
+  create(args: { data: T }): Promise<R>;
+};
+
+/** Operações usadas pelo seed, com ou sem as extensões do Prisma. */
+interface SeedTx {
+  $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
+  schedule: SeedBatch<Prisma.ScheduleCreateManyInput>;
+  productCategory: SeedBatch<Prisma.ProductCategoryCreateManyInput>;
+  notificationPreference: SeedBatch<Prisma.NotificationPreferenceCreateManyInput>;
+  serviceCategory: SeedCatalog<Prisma.ServiceCategoryUncheckedCreateInput, { id: string }>;
+  expenseCategory: SeedCatalog<Prisma.ExpenseCategoryUncheckedCreateInput, { id: string }>;
+  service: SeedCatalog<Prisma.ServiceUncheckedCreateInput, {
+    id: string;
+    categoryId?: string | null;
+    imageUrl?: string | null;
+  }> & {
+    update(args: { where: { id: string }; data: Prisma.ServiceUncheckedUpdateInput }): Promise<unknown>;
+  };
+  appointmentPolicy: SeedSettings<Prisma.AppointmentPolicyUncheckedCreateInput>;
+  barbershopEmailSettings: SeedSettings<Prisma.BarbershopEmailSettingsUncheckedCreateInput>;
+  profitSettings: SeedSettings<Prisma.ProfitSettingsUncheckedCreateInput>;
+  loyaltyProgram: SeedSettings<Prisma.LoyaltyProgramUncheckedCreateInput>;
+}
 
 /** Fallback quando o segmento não vem informado — o default do banco é
  *  BARBERSHOP, então é o que um create antigo produziria. */

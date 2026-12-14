@@ -1,5 +1,4 @@
 /// <reference types="vitest/globals" />
-import type { FastifyInstance } from "fastify";
 
 // Mocks para o service de preferências — não precisamos de banco real.
 const mockSalonEmailPreferenceFindUnique = vi.fn();

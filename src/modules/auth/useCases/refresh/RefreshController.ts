@@ -71,7 +71,7 @@ export class RefreshController {
       // Salão ativo vem do claim do refresh token e é revalidado aqui: se o
       // acesso acabou, a sessão cai para o salão original do usuário.
       const session = await resolveActiveSession(user, decoded.activeBarbershopId);
-      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as any };
+      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
       const accessToken = sign(
         {
           role: session.role,
@@ -84,7 +84,7 @@ export class RefreshController {
 
       let cookieToken = tokenRecord.token;
       if (!concurrentReuse) {
-        const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as any };
+        const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
         const keepActiveShop = Boolean(
           session.barbershopId && session.barbershopId !== user.barbershopId,
         );

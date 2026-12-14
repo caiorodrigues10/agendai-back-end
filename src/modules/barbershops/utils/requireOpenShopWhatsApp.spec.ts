@@ -27,11 +27,9 @@ describe("requireOpenShopWhatsAppInstance", () => {
   });
 
   it("409 quando a Evolution está close", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () => JSON.stringify({ instance: { state: "close" } }),
-    }) as any;
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ instance: { state: "close" } })),
+    );
 
     await expect(
       requireOpenShopWhatsAppInstance({ evolutionInstanceName: "shop-abc" })
@@ -39,11 +37,9 @@ describe("requireOpenShopWhatsAppInstance", () => {
   });
 
   it("retorna o nome se a sessão estiver open", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () => JSON.stringify({ instance: { state: "open" } }),
-    }) as any;
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ instance: { state: "open" } })),
+    );
 
     await expect(
       requireOpenShopWhatsAppInstance({ evolutionInstanceName: "shop-abc" })

@@ -485,7 +485,11 @@ export async function fetchEvolutionConnectionStateStrict(
   if (!res.ok) {
     throw new Error(`Evolution respondeu ${res.status}`);
   }
-  return extractConnectionState(res.json);
+  const root = asRecord(res.json);
+  const instance = asRecord(root?.instance);
+  const state = String(instance?.state ?? root?.state ?? "").trim().toLowerCase();
+  if (state === "open" || state === "connecting" || state === "close") return state;
+  throw new Error("Evolution retornou um estado de conexão desconhecido");
 }
 
 export async function logoutEvolutionInstance(instanceName: string): Promise<void> {

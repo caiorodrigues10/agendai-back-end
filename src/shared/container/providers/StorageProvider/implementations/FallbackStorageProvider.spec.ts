@@ -2,14 +2,16 @@
 import { FallbackStorageProvider } from "./FallbackStorageProvider";
 import type { IStorageProvider, ISignedUploadUrlResult, IUploadBufferResult } from "../IStorageProvider";
 
-function makeMockProvider(overrides: Partial<IStorageProvider> = {}): IStorageProvider {
+type TestStorage = IStorageProvider & { isAvailable?: () => boolean };
+
+function makeMockProvider(overrides: Partial<TestStorage> = {}): TestStorage {
   return {
     generateSignedUploadUrl: vi.fn(),
     uploadBuffer: vi.fn(),
     deleteObject: vi.fn(),
     extractObjectName: vi.fn().mockReturnValue(null),
     ...overrides,
-  } as IStorageProvider;
+  };
 }
 
 function makeSuccessUploadResult(): IUploadBufferResult {
@@ -37,7 +39,7 @@ describe("FallbackStorageProvider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     primary = makeMockProvider();
-    fallback = makeMockProvider({ isAvailable: vi.fn().mockReturnValue(true) } as any);
+    fallback = makeMockProvider({ isAvailable: vi.fn().mockReturnValue(true) });
     provider = new FallbackStorageProvider(primary, fallback);
   });
 
@@ -80,7 +82,7 @@ describe("FallbackStorageProvider", () => {
     it("propaga erro do GCS quando Cloudinary não está configurado", async () => {
       const fallbackNotAvailable = makeMockProvider({
         isAvailable: vi.fn().mockReturnValue(false),
-      } as any);
+      });
       const p = new FallbackStorageProvider(primary, fallbackNotAvailable);
 
       vi.mocked(primary.uploadBuffer).mockRejectedValue(new Error("GCS credentials missing"));

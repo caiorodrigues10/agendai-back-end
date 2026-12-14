@@ -55,14 +55,14 @@ export function jobCorrelationId(
  * Transforma um handler de cron/autônomo para que cada execução rode sob
  * um correlationId próprio (`cron:<nome>:<uuid>`).
  */
-export function withCronCorrelation<T extends (...argumentos: any[]) => unknown>(
+export function withCronCorrelation<Args extends unknown[], Result>(
   nome: string,
-  handler: T,
-): T {
-  return ((...argumentos: any[]) =>
+  handler: (...argumentos: Args) => Result,
+): (...argumentos: Args) => Result {
+  return (...argumentos: Args) =>
     correlationStorage.run(newCorrelationId(`cron:${nome}`), () =>
       handler(...argumentos),
-    )) as T;
+    );
 }
 
 /** Valida/normaliza um correlationId vindo de header HTTP. */

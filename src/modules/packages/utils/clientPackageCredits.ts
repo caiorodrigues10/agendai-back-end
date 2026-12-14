@@ -1,7 +1,7 @@
-import { Prisma } from "@prisma/client";
+import type { AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 
-type Tx = Prisma.TransactionClient;
+type Tx = Pick<AppTx, "clientPackage">;
 
 export async function debitClientPackageInTx(
   tx: Tx,

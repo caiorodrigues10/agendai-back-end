@@ -3,7 +3,7 @@ import {
   ICreatePaymentRecordDTO,
   IUpdatePaymentStatusDTO
 } from "../../../repositories/IPaymentRepository";
-import { IPaymentResponseDTO, PaymentStatus } from "../../../dtos/IPaymentDTO";
+import { IPaymentResponseDTO } from "../../../dtos/IPaymentDTO";
 
 export class MockPaymentRepository implements IPaymentRepository {
   private data: IPaymentResponseDTO[] = [];

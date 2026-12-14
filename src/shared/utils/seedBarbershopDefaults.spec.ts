@@ -16,8 +16,8 @@ describe("seedBarbershopDefaults", () => {
 
     // Schedule: 7 dias, domingo fechado, 09:00–19:00
     expect(db.schedule.rows).toHaveLength(7);
-    const sunday = db.schedule.rows.find((r: any) => r.dayOfWeek === 0);
-    const monday = db.schedule.rows.find((r: any) => r.dayOfWeek === 1);
+    const sunday = db.schedule.rows.find(r => r.dayOfWeek === 0)!;
+    const monday = db.schedule.rows.find(r => r.dayOfWeek === 1)!;
     expect(sunday.isOpen).toBe(false);
     expect(monday.isOpen).toBe(true);
     expect(monday.openTime).toBe("09:00");
@@ -25,20 +25,20 @@ describe("seedBarbershopDefaults", () => {
 
     // Categorias de serviço (BARBERSHOP)
     expect(db.serviceCategory.rows).toHaveLength(2);
-    const cortes = db.serviceCategory.rows.find((r: any) => r.name === "Cortes");
-    const barba = db.serviceCategory.rows.find((r: any) => r.name === "Barba");
+    const cortes = db.serviceCategory.rows.find(r => r.name === "Cortes")!;
+    const barba = db.serviceCategory.rows.find(r => r.name === "Barba")!;
     expect(cortes.icon).toBe("scissors");
     expect(barba.icon).toBe("user");
-    expect(db.serviceCategory.rows.every((r: any) => r.barbershopId === SHOP)).toBe(true);
+    expect(db.serviceCategory.rows.every(r => r.barbershopId === SHOP)).toBe(true);
 
     // Serviços vinculados às categorias — catálogo completo de barbearia
-    const serviceNames = db.service.rows.map((r: any) => r.name);
+    const serviceNames = db.service.rows.map(r => r.name);
     expect(serviceNames).toEqual(
       expect.arrayContaining(["Corte", "Barba", "Corte + barba", "Sobrancelha", "Pigmentação de barba"]),
     );
     expect(db.service.rows).toHaveLength(5);
-    const corte = db.service.rows.find((r: any) => r.name === "Corte");
-    const barbaSvc = db.service.rows.find((r: any) => r.name === "Barba");
+    const corte = db.service.rows.find(r => r.name === "Corte")!;
+    const barbaSvc = db.service.rows.find(r => r.name === "Barba")!;
     expect(corte.price).toBe(45);
     expect(corte.avgTimeMinutes).toBe(30);
     expect(barbaSvc.icon).toBe("user");
@@ -48,16 +48,16 @@ describe("seedBarbershopDefaults", () => {
     expect(barbaSvc.categoryId).toBe(barba.id);
 
     // Categorias de despesa do salão
-    const expenseNames = db.expenseCategory.rows.map((r: any) => r.name);
+    const expenseNames = db.expenseCategory.rows.map(r => r.name);
     expect(expenseNames).toEqual(
       expect.arrayContaining(["Aluguel", "Salários", "Impostos e taxas", "Marketing"]),
     );
-    expect(db.expenseCategory.rows.every((r: any) => r.barbershopId === SHOP)).toBe(true);
+    expect(db.expenseCategory.rows.every(r => r.barbershopId === SHOP)).toBe(true);
 
     // Categorias de produto
     expect(db.productCategory.rows).toHaveLength(2);
-    const finalizadores = db.productCategory.rows.find((r: any) => r.name === "Finalizadores");
-    const higiene = db.productCategory.rows.find((r: any) => r.name === "Higiene");
+    const finalizadores = db.productCategory.rows.find(r => r.name === "Finalizadores")!;
+    const higiene = db.productCategory.rows.find(r => r.name === "Higiene")!;
     expect(finalizadores.color).toBe("#0F766E");
     expect(higiene.icon).toBe("sparkles");
 
@@ -83,7 +83,7 @@ describe("seedBarbershopDefaults", () => {
     expect(db.notificationPreference.rows).toHaveLength(10);
     expect(
       db.notificationPreference.rows.every(
-        (r: any) => r.channel === "WHATSAPP" && r.enabled === true,
+        r => r.channel === "WHATSAPP" && r.enabled === true,
       ),
     ).toBe(true);
   });
@@ -94,11 +94,11 @@ describe("seedBarbershopDefaults", () => {
     await seedBarbershopDefaults(db, SHOP, "LAW_FIRM");
 
     // Catálogo de advocacia: Consultoria e Contencioso
-    const categoryNames = db.serviceCategory.rows.map((r: any) => r.name);
+    const categoryNames = db.serviceCategory.rows.map(r => r.name);
     expect(categoryNames).toEqual(expect.arrayContaining(["Consultoria", "Contencioso"]));
     expect(categoryNames).not.toContain("Cortes");
 
-    const serviceNames = db.service.rows.map((r: any) => r.name);
+    const serviceNames = db.service.rows.map(r => r.name);
     expect(serviceNames).toEqual(
       expect.arrayContaining(["Consulta inicial", "Acompanhamento de processo"]),
     );
@@ -106,11 +106,11 @@ describe("seedBarbershopDefaults", () => {
 
     // Horário do escritório: segunda a sexta (fim de semana fechado)
     expect(db.schedule.rows).toHaveLength(7);
-    const openDays = db.schedule.rows.filter((r: any) => r.isOpen).map((r: any) => r.dayOfWeek);
+    const openDays = db.schedule.rows.filter(r => r.isOpen).map(r => r.dayOfWeek);
     expect(openDays).toEqual([1, 2, 3, 4, 5]);
 
     // Sem despesa de marketing
-    const expenseNames = db.expenseCategory.rows.map((r: any) => r.name);
+    const expenseNames = db.expenseCategory.rows.map(r => r.name);
     expect(expenseNames).toEqual(expect.arrayContaining(["Aluguel", "Salários"]));
     expect(expenseNames).not.toContain("Marketing");
 
@@ -119,12 +119,12 @@ describe("seedBarbershopDefaults", () => {
 
     // Notificações promocionais desligadas
     const disabled = db.notificationPreference.rows
-      .filter((r: any) => r.enabled === false)
-      .map((r: any) => r.type);
+      .filter(r => r.enabled === false)
+      .map(r => r.type);
     expect(disabled).toContain("NPS_SURVEY");
     expect(
       db.notificationPreference.rows.filter(
-        (r: any) => r.type === "APPOINTMENT_REMINDER" && r.enabled === true,
+        r => r.type === "APPOINTMENT_REMINDER" && r.enabled === true,
       ),
     ).toHaveLength(1);
   });
@@ -174,7 +174,7 @@ describe("seedBarbershopDefaults", () => {
     await seedBarbershopDefaults(db, SHOP);
 
     expect(db.schedule.rows).toHaveLength(7);
-    const friday = db.schedule.rows.find((r: any) => r.dayOfWeek === 5);
+    const friday = db.schedule.rows.find(r => r.dayOfWeek === 5)!;
     expect(friday.openTime).toBe("10:00");
     expect(friday.closeTime).toBe("22:00");
     expect(friday.id).toBe("custom-schedule");
@@ -194,12 +194,12 @@ describe("seedBarbershopDefaults", () => {
 
     await seedBarbershopDefaults(db, SHOP);
 
-    const cortes = db.serviceCategory.rows.find((r: any) => r.name === "Cortes");
-    const corte = db.service.rows.find((r: any) => r.id === "svc-corte");
+    const cortes = db.serviceCategory.rows.find(r => r.name === "Cortes")!;
+    const corte = db.service.rows.find(r => r.id === "svc-corte")!;
     expect(corte.categoryId).toBe(cortes.id);
     expect(corte.price).toBe(99);
     // não criou um segundo "Corte"
-    expect(db.service.rows.filter((r: any) => r.name === "Corte")).toHaveLength(1);
+    expect(db.service.rows.filter(r => r.name === "Corte")).toHaveLength(1);
   });
 
   it("não sobrescreve categoryId já existente em serviço", async () => {
@@ -216,7 +216,7 @@ describe("seedBarbershopDefaults", () => {
 
     await seedBarbershopDefaults(db, SHOP);
 
-    const barba = db.service.rows.find((r: any) => r.id === "svc-barba");
+    const barba = db.service.rows.find(r => r.id === "svc-barba")!;
     expect(barba.categoryId).toBe("other-category");
   });
 
@@ -246,13 +246,16 @@ describe("seedBarbershopDefaults", () => {
 
     expect(db.loyaltyProgram.rows).toHaveLength(1);
     expect(db.loyaltyProgram.rows[0].isActive).toBe(false);
-    expect(db.loyaltyProgram.rows[0].config.visitsRequired).toBe(5);
+    expect(db.loyaltyProgram.rows[0].config).toMatchObject({
+      visitsRequired: 5,
+      rewardDescription: "Custom",
+    });
     expect(db.appointmentPolicy.rows).toHaveLength(1);
     expect(db.appointmentPolicy.rows[0].bookingNoticeMinutes).toBe(30);
     expect(db.notificationPreference.rows).toHaveLength(10);
     const pref = db.notificationPreference.rows.find(
-      (r: any) => r.type === "QUEUE_JOINED_CLIENT",
-    );
+      r => r.type === "QUEUE_JOINED_CLIENT",
+    )!;
     expect(pref.enabled).toBe(false);
   });
 
@@ -268,8 +271,8 @@ describe("seedBarbershopDefaults", () => {
     await seedBarbershopDefaults(db, SHOP, undefined, schedule);
 
     expect(db.schedule.rows).toHaveLength(7);
-    expect(db.schedule.rows.find((r: any) => r.dayOfWeek === 1).isOpen).toBe(false);
-    expect(db.schedule.rows.find((r: any) => r.dayOfWeek === 2).openTime).toBe("08:00");
+    expect(db.schedule.rows.find(r => r.dayOfWeek === 1)!.isOpen).toBe(false);
+    expect(db.schedule.rows.find(r => r.dayOfWeek === 2)!.openTime).toBe("08:00");
   });
 
   describe("catálogo por segmento", () => {
@@ -278,7 +281,7 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, "PETSHOP");
 
-      const names = db.service.rows.map((r: any) => r.name);
+      const names = db.service.rows.map(r => r.name);
       expect(names).toEqual(
         expect.arrayContaining([
           "Banho",
@@ -290,16 +293,16 @@ describe("seedBarbershopDefaults", () => {
           "Limpeza de ouvidos",
         ]),
       );
-      const categories = db.serviceCategory.rows.map((r: any) => r.name);
+      const categories = db.serviceCategory.rows.map(r => r.name);
       expect(categories).toEqual(expect.arrayContaining(["Banho", "Tosa", "Cuidados"]));
 
       // Categorias de produto do petshop, não as de barbearia
-      const productCategories = db.productCategory.rows.map((r: any) => r.name);
+      const productCategories = db.productCategory.rows.map(r => r.name);
       expect(productCategories).toEqual(expect.arrayContaining(["Higiene pet", "Tosa e cuidados"]));
       expect(productCategories).not.toContain("Finalizadores");
 
       // Petshop abre 08:00 e trabalha sábado
-      const saturday = db.schedule.rows.find((r: any) => r.dayOfWeek === 6);
+      const saturday = db.schedule.rows.find(r => r.dayOfWeek === 6)!;
       expect(saturday.isOpen).toBe(true);
       expect(saturday.openTime).toBe("08:00");
     });
@@ -309,7 +312,7 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, "HAIR_SALON");
 
-      const names = db.service.rows.map((r: any) => r.name);
+      const names = db.service.rows.map(r => r.name);
       expect(names).toEqual(
         expect.arrayContaining([
           "Corte feminino",
@@ -323,7 +326,7 @@ describe("seedBarbershopDefaults", () => {
       );
 
       // Salão de cabelo fecha domingo e sábado
-      const saturday = db.schedule.rows.find((r: any) => r.dayOfWeek === 6);
+      const saturday = db.schedule.rows.find(r => r.dayOfWeek === 6)!;
       expect(saturday.isOpen).toBe(false);
     });
 
@@ -332,7 +335,7 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, "NAIL_STUDIO");
 
-      const names = db.service.rows.map((r: any) => r.name);
+      const names = db.service.rows.map(r => r.name);
       expect(names).toEqual(
         expect.arrayContaining([
           "Manicure",
@@ -351,7 +354,7 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, "BARBERSHOP");
 
-      const names = db.service.rows.map((r: any) => r.name);
+      const names = db.service.rows.map(r => r.name);
       expect(names).toEqual(
         expect.arrayContaining(["Corte", "Barba", "Corte + barba", "Sobrancelha", "Pigmentação de barba"]),
       );
@@ -362,7 +365,7 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, null);
 
-      const names = db.service.rows.map((r: any) => r.name);
+      const names = db.service.rows.map(r => r.name);
       expect(names).toEqual(expect.arrayContaining(["Corte", "Barba"]));
     });
 
@@ -397,11 +400,11 @@ describe("seedBarbershopDefaults", () => {
 
       await seedBarbershopDefaults(db, SHOP, "PETSHOP");
 
-      const banho = db.service.rows.find((r: any) => r.name === "Banho");
+      const banho = db.service.rows.find(r => r.name === "Banho")!;
       expect(banho.price).toBe(999);
       expect(banho.avgTimeMinutes).toBe(10);
       expect(banho.icon).toBe("custom");
-      expect(db.service.rows.filter((r: any) => r.name === "Banho")).toHaveLength(1);
+      expect(db.service.rows.filter(r => r.name === "Banho")).toHaveLength(1);
     });
   });
 });

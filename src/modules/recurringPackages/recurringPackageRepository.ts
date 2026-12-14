@@ -164,7 +164,7 @@ export class RecurringPackageRepository {
     if (!plan) throw new Error("Plan not found");
 
     const now = new Date();
-    let cycleEnd = new Date(now);
+    const cycleEnd = new Date(now);
     switch (plan.billingCycle) {
       case "MONTHLY":
         cycleEnd.setMonth(cycleEnd.getMonth() + 1);

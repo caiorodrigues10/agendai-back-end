@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from "fastify";
-import { respondToReviewSchema, reputationQuerySchema } from "./reputationSchema";
+import { respondToReviewSchema } from "./reputationSchema";
 import { ReputationUseCases } from "./reputationUseCases";
 import { AppError } from "@/shared/errors/AppError";
 

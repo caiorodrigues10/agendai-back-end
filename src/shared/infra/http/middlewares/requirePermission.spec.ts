@@ -8,11 +8,12 @@ vi.mock("@/libs/prismaClient", () => ({
   prisma: { user: { findUnique: mocks.userFindUnique } },
 }));
 
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { requirePermission } from "./requirePermission";
 
-function call(perms: Parameters<typeof requirePermission>, user: unknown) {
+function call(perms: Parameters<typeof requirePermission>, user: FastifyRequest["user"]) {
   const middleware = requirePermission(...perms);
-  return middleware({ user } as any, {} as any);
+  return middleware({ user } as FastifyRequest, {} as FastifyReply);
 }
 
 describe("requirePermission", () => {

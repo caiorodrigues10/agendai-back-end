@@ -66,7 +66,7 @@ describe("exportação de planilhas — fluxo completo no banco real", () => {
   let serviceId: string;
   let staffId: string;
   let lawFirmShopId: string | undefined;
-  let generatedFiles: string[] = [];
+  const generatedFiles: string[] = [];
 
   function tokenFor(user: { id: string; role: string }, tenant: string): string {
     return sign(

@@ -1,6 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
 import { VerifyEmailUseCase } from '../useCases/verifyEmail/VerifyEmailUseCase'
-import { emailLayout } from '@/modules/email/templates/emailLayout'
 import { getFrontendUrl } from '@/shared/constants/env'
 
 export class VerifyEmailController {

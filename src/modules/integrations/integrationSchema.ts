@@ -45,7 +45,7 @@ const whatsappCloudConfig = z.object({
 
 const nfsConfig = z.object({}).partial();
 
-const configSchemas: Record<string, z.ZodObject<any>> = {
+const configSchemas: Record<string, z.AnyZodObject> = {
   GOOGLE_CALENDAR: googleCalendarConfig,
   ICALENDAR: icalConfig,
   TWILIO: twilioConfig,
@@ -57,7 +57,7 @@ const configSchemas: Record<string, z.ZodObject<any>> = {
   NFSE: nfsConfig,
 };
 
-const credentialSchemas: Record<string, z.ZodObject<any> | undefined> = {
+const credentialSchemas: Record<string, z.AnyZodObject | undefined> = {
   GOOGLE_CALENDAR: z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1) }).partial(),
   TWILIO: z.object({ accountSid: z.string().min(1), authToken: z.string().min(1) }).partial(),
   EVOLUTION_API: z.object({ apiKey: z.string().min(1) }).partial(),

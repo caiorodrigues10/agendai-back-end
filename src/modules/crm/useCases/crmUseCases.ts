@@ -105,7 +105,7 @@ export class GetCrmForecastUseCase {
       try { forecast = await this.weather.getForecast(shop.latitude, shop.longitude, Math.min(horizon, 16)); } catch { forecast = []; }
     }
     const bookedByDay = new Map<string, number>();
-    appointments.forEach((appointment: any) => { const key = appointment.date.toISOString().slice(0, 10); bookedByDay.set(key, (bookedByDay.get(key) ?? 0) + appointment.service.price); });
+    appointments.forEach((appointment) => { const key = appointment.date.toISOString().slice(0, 10); bookedByDay.set(key, (bookedByDay.get(key) ?? 0) + appointment.service.price); });
     const start = new Date(); start.setHours(12, 0, 0, 0);
     const predictions = Array.from({ length: horizon }, (_, index) => {
       const date = new Date(start); date.setDate(date.getDate() + index + 1); const key = date.toISOString().slice(0, 10); const weather = forecast.find((entry) => entry.date === key);
@@ -119,7 +119,7 @@ export class GetCrmForecastUseCase {
       const risk = rainMultiplier <= 0.8 ? "high" : rainMultiplier < 1 ? "medium" : "low";
       return { date: key, predictedVisits: Math.round(predictedVisits), predictedRevenue: Math.round(predictedRevenue * 100) / 100, confidenceLow: Math.max(0, Math.round((predictedRevenue - 1.96 * std) * 100) / 100), confidenceHigh: Math.round((predictedRevenue + 1.96 * std) * 100) / 100, weather: weather?.condition ?? null, risk: risk as "low" | "medium" | "high", productContribution: hasProductHistory ? "historical" : "unknown", factors: [booked ? `R$ ${booked.toFixed(0)} já agendado` : "Sem receita agendada", hasProductHistory ? "Produtos: média histórica do dia" : "Produtos sem histórico — contribuição nula", weather?.precipProbability && weather.precipProbability >= 45 ? `Chuva: ${weather.precipProbability}%` : "Sazonalidade por dia da semana"] };
     });
-    const backtestValues = logs.slice(-30).map((log: any) => ({ actual: log.revenue ?? 0, predicted: avg(weekdayRevenue[log.date.getDay()]) || mean })).filter((item: any) => item.actual > 0);
-    return { horizon, maturity, historicalDays, backtest: { mae: backtestValues.length ? Math.round(avg(backtestValues.map((item: any) => Math.abs(item.actual - item.predicted))) * 100) / 100 : null, mape: backtestValues.length ? Math.round(avg(backtestValues.map((item: any) => Math.abs(item.actual - item.predicted) / item.actual)) * 10000) / 100 : null }, predictions };
+    const backtestValues = logs.slice(-30).map((log) => ({ actual: log.revenue ?? 0, predicted: avg(weekdayRevenue[log.date.getDay()]) || mean })).filter((item) => item.actual > 0);
+    return { horizon, maturity, historicalDays, backtest: { mae: backtestValues.length ? Math.round(avg(backtestValues.map((item) => Math.abs(item.actual - item.predicted))) * 100) / 100 : null, mape: backtestValues.length ? Math.round(avg(backtestValues.map((item) => Math.abs(item.actual - item.predicted) / item.actual)) * 10000) / 100 : null }, predictions };
   }
 }

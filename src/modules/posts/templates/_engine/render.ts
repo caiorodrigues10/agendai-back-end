@@ -15,7 +15,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { getEngineFonts } from "./fonts";
 import { loadProcessedPhoto, previewRenderGet, previewRenderSet, PhotoError } from "./image";
 import { coverCropGeometry } from "./photoCrop";
-import type { Layer, PhotoLayer, VectorLayer, RenderSpec, RenderResult } from "./types";
+import type { PhotoLayer, VectorLayer, RenderSpec, RenderResult } from "./types";
 
 /** Teto de peso do arte final (meta ≤400 KiB — seguro p/ IG/WhatsApp). */
 export const MAX_EXPORT_BYTES = 400 * 1024;

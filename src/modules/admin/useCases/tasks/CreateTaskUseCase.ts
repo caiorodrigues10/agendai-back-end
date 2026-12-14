@@ -1,10 +1,11 @@
+import type { TicketPriority } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 
 export class CreateTaskUseCase {
   async execute(data: {
     title: string;
     description?: string;
-    priority?: string;
+    priority?: TicketPriority;
     assignedToId?: string | null;
     dueDate?: string;
     barbershopId?: string | null;
@@ -15,7 +16,7 @@ export class CreateTaskUseCase {
       data: {
         title: data.title,
         description: data.description ?? null,
-        priority: (data.priority as any) ?? "NORMAL",
+        priority: data.priority ?? "NORMAL",
         assignedToId: data.assignedToId ?? null,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
         barbershopId: data.barbershopId ?? null,

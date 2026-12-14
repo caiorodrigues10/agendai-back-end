@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Prisma } from "@prisma/client";
+import type { IReferenceImageRecord } from "../dtos/IReferenceImageDTO";
 import { AppError } from "@/shared/errors/AppError";
 import {
   assertReferenceImagesAttachable,
@@ -6,11 +8,14 @@ import {
 } from "./attachReferenceImages";
 
 const SHOP_A = "11111111-1111-1111-1111-111111111111";
-const SHOP_B = "22222222-2222-2222-2222-222222222222";
 const SESSION_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const SESSION_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
-function row(overrides: Record<string, unknown> = {}) {
+type PendingRow = Pick<IReferenceImageRecord,
+  "id" | "status" | "appointmentId" | "uploadSessionId" | "uploadPhone" | "expiresAt"
+>;
+
+function row(overrides: Partial<PendingRow> = {}): PendingRow {
   return {
     id: "img-1",
     status: "PENDING",
@@ -22,13 +27,13 @@ function row(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeTx(rows: any[]) {
+function makeTx(rows: PendingRow[]) {
   return {
     appointmentReferenceImage: {
       findMany: vi.fn(async () => rows),
-      updateMany: vi.fn(async () => ({ count: rows.length })),
+      updateMany: vi.fn(async (_args: Prisma.AppointmentReferenceImageUpdateManyArgs) => ({ count: rows.length })),
     },
-  } as any;
+  };
 }
 
 describe("assertReferenceImagesAttachable", () => {

@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
 import crypto from "node:crypto";
 import { ProcessWebhookController } from "./processWebhook/ProcessWebhookController";
 import { ProcessAbacateWebhookController } from "./processAbacateWebhook/ProcessAbacateWebhookController";
@@ -6,7 +7,7 @@ import { ProcessAsaasWebhookController } from "./processAsaasWebhook/ProcessAsaa
 
 function replyCapture() {
   const state: { statusCode?: number; body?: unknown } = {};
-  const reply = {
+  const reply: FastifyReply = {
     status: (statusCode: number) => {
       state.statusCode = statusCode;
       return reply;
@@ -15,17 +16,20 @@ function replyCapture() {
       state.body = body;
       return reply;
     },
-  };
+  } as FastifyReply;
   return { reply, state };
 }
 
 function request(headers: Record<string, string | undefined>, body: unknown) {
-  return {
+  const req: Pick<FastifyRequest, "headers" | "body" | "query"> & {
+    log: Pick<FastifyRequest["log"], "error" | "warn">;
+  } = {
     headers,
     body,
     query: {},
     log: { error: () => undefined, warn: () => undefined },
-  } as any;
+  };
+  return req as FastifyRequest;
 }
 
 describe("webhook security boundary (mock-only)", () => {
@@ -51,7 +55,7 @@ describe("webhook security boundary (mock-only)", () => {
 
     await new ProcessWebhookController().handle(
       request({ "x-signature": "ts=1,v1=not-a-valid-signature" }, { type: "payment", data: { id: "123" } }),
-      reply as any
+      reply
     );
 
     expect(state.statusCode).toBe(401);
@@ -71,7 +75,7 @@ describe("webhook security boundary (mock-only)", () => {
         { "x-signature": `ts=1,v1=${signature}`, "x-request-id": "local-request" },
         { unsupported: true }
       ),
-      reply as any
+      reply
     );
 
     expect(state.statusCode).toBe(200);
@@ -84,7 +88,7 @@ describe("webhook security boundary (mock-only)", () => {
     delete process.env.ABACATEPAY_WEBHOOK_SECRET;
     const { reply, state } = replyCapture();
 
-    await new ProcessAbacateWebhookController().handle(request({}, {}) as any, reply as any);
+    await new ProcessAbacateWebhookController().handle(request({}, {}), reply);
 
     expect(state.statusCode).toBe(401);
     expect(state.body).toEqual({ message: "Secret inválido" });
@@ -96,7 +100,7 @@ describe("webhook security boundary (mock-only)", () => {
     delete process.env.ASAAS_WEBHOOK_TOKEN;
     const { reply, state } = replyCapture();
 
-    await new ProcessAsaasWebhookController().handle(request({}, {}) as any, reply as any);
+    await new ProcessAsaasWebhookController().handle(request({}, {}), reply);
 
     expect(state.statusCode).toBe(401);
     expect(state.body).toEqual({ message: "Token inválido" });

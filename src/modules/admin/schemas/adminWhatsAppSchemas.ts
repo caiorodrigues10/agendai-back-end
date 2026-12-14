@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { adminAccountReasonSchema } from "./adminAccountsSchemas";
 
 export const whatsappPlatformSettingsPutSchema = z
   .object({

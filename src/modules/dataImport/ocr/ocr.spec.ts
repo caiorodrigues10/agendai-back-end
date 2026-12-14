@@ -12,7 +12,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   detectImageMime,
   validateAndPrepareImage,
-  cleanupImage,
 } from "./ocrSecurity";
 import {
   enqueueOcrJob,

@@ -153,7 +153,7 @@ export class RegisterUseCase {
 
     let user;
     try {
-      user = await prisma.$transaction(async (tx: any) => {
+      user = await prisma.$transaction(async (tx) => {
         // Público normalizado no backend: PETSHOP zera, o resto cai no
         // sugerido do segmento quando o usuário não escolheu.
         const targetAudience = resolveAudienceForSegment(segment, data.targetAudience);
@@ -223,7 +223,7 @@ export class RegisterUseCase {
 
     const sid = newSessionId();
 
-    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as any };
+    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
     const accessToken = sign(
       { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
       auth.secret as Secret,
@@ -231,7 +231,7 @@ export class RegisterUseCase {
     );
 
     const expiresAt = new Date(Date.now() + parseDuration(auth.refreshExpiresIn));
-    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as any };
+    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
     const refreshToken = sign(
       { sub: user.id, jti: randomUUID(), sid },
       auth.refreshSecret as Secret,

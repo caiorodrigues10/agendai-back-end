@@ -63,5 +63,5 @@ export async function authenticateClient(
     role: "CLIENT",
     identityId: matchedSession.identityId,
     sessionId: matchedSession.id,
-  } as FastifyRequest["user"];
+  };
 }

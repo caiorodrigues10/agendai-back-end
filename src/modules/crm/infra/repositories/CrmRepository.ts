@@ -100,9 +100,9 @@ export class CrmRepository implements ICrmRepository {
       if (event.kind === "SERVICE_COMPLETED") current.visits += 1;
       dayMap.set(key, current);
     }
-    const grossRevenue = events.reduce((sum: number, event: any) => sum + event.grossAmount, 0);
-    const receivedRevenue = events.reduce((sum: number, event: any) => sum + event.receivedAmount, 0);
-    const visits = events.filter((event: any) => event.kind === "SERVICE_COMPLETED").length;
+    const grossRevenue = events.reduce((sum: number, event) => sum + event.grossAmount, 0);
+    const receivedRevenue = events.reduce((sum: number, event) => sum + event.receivedAmount, 0);
+    const visits = events.filter((event) => event.kind === "SERVICE_COMPLETED").length;
     const cancellations = appointments.filter((appointment: { status: string }) => appointment.status === "CANCELLED").length;
     const noShows = appointments.filter((appointment: { status: string }) => appointment.status === "NO_SHOW").length;
     const attended = appointments.filter((appointment: { status: string }) => ["COMPLETED", "CHECKED_IN"].includes(appointment.status)).length;
@@ -117,15 +117,15 @@ export class CrmRepository implements ICrmRepository {
     let previous: CrmOverviewDTO["compare"] = null;
     if (compare) {
       const previousEvents = await prisma.crmFinancialEvent.findMany({ where: { barbershopId, occurredAt: { gte: new Date(from.getTime() - duration), lt: from } } });
-      previous = { grossRevenue: round(previousEvents.reduce((sum: number, event: any) => sum + event.grossAmount, 0)), receivedRevenue: round(previousEvents.reduce((sum: number, event: any) => sum + event.receivedAmount, 0)), customers: new Set(previousEvents.map((event: any) => event.clientId)).size };
+      previous = { grossRevenue: round(previousEvents.reduce((sum: number, event) => sum + event.grossAmount, 0)), receivedRevenue: round(previousEvents.reduce((sum: number, event) => sum + event.receivedAmount, 0)), customers: new Set(previousEvents.map((event) => event.clientId)).size };
     }
     const labels: Record<CrmSegment, string> = { all: "Todos", new: "Novos", recurring: "Recorrentes", vip: "VIP", at_risk: "Em risco", inactive_30: "Inativos 30d", inactive_60: "Inativos 60d", inactive_90: "Inativos 90d", debtors: "Devedores", package_expiring: "Pacotes", low_demand: "Dias de baixa" };
     const segmentKeys: CrmSegment[] = ["new", "recurring", "vip", "at_risk", "inactive_30", "debtors", "package_expiring"];
-    const professionalIds = [...new Set(completedServices.map((item: any) => item.completedBy).filter(Boolean))] as string[];
+    const professionalIds = [...new Set(completedServices.map((item) => item.completedBy).filter(Boolean))] as string[];
     const professionals = professionalIds.length
       ? await prisma.user.findMany({ where: { id: { in: professionalIds }, barbershopId }, select: { id: true, name: true } })
       : [];
-    const professionalNames = new Map(professionals.map((item: any) => [item.id, item.name]));
+    const professionalNames = new Map(professionals.map((item) => [item.id, item.name]));
     const aggregate = (items: Array<{ group: { id: string; name: string }; amount: number }>) => {
       const map = new Map<string, { id: string; name: string; revenue: number; visits: number }>();
       for (const item of items) {
@@ -136,9 +136,16 @@ export class CrmRepository implements ICrmRepository {
       }
       return [...map.values()].map((item) => ({ ...item, revenue: round(item.revenue) })).sort((a, b) => b.revenue - a.revenue);
     };
-    const byService = aggregate(completedServices.map((item: any) => ({ group: { id: item.service.id, name: item.service.name }, amount: item.finalPrice ?? 0 })));
-    const byCategory = aggregate(completedServices.filter((item: any) => item.service.category).map((item: any) => ({ group: { id: item.service.category.id, name: item.service.category.name }, amount: item.finalPrice ?? 0 })));
-    const byProfessional = aggregate(completedServices.filter((item: any) => item.completedBy).map((item: any) => ({ group: { id: item.completedBy, name: professionalNames.get(item.completedBy) ?? "Profissional" }, amount: item.finalPrice ?? 0 })));
+    const byService = aggregate(completedServices.map((item) => ({ group: { id: item.service.id, name: item.service.name }, amount: item.finalPrice ?? 0 })));
+    const byCategory = aggregate(completedServices.flatMap(item => {
+      const category = item.service.category;
+      return category ? [{ group: { id: category.id, name: category.name }, amount: item.finalPrice ?? 0 }] : [];
+    }));
+    const byProfessional = aggregate(completedServices.flatMap(item => {
+      const id = item.completedBy;
+      if (!id) return [];
+      return [{ group: { id, name: professionalNames.get(id) ?? "Profissional" }, amount: item.finalPrice ?? 0 }];
+    }));
     return {
       from: from.toISOString(), to: to.toISOString(), compare: previous,
       kpis: { grossRevenue: round(grossRevenue), receivedRevenue: round(receivedRevenue), outstanding: round(metrics.reduce((sum: number, metric: CrmClientMetrics) => sum + metric.outstanding, 0)), avgTicket: visits ? round(grossRevenue / visits) : 0, newCustomers: firstTime, recurringCustomers: recurring, reactivatedCustomers: reactivated, inactiveCustomers: inactive, retentionRate: metrics.length ? round((recurring / metrics.length) * 100) : 0, averageVisitIntervalDays: intervals.length ? round(intervals.reduce((sum: number, value: number) => sum + value, 0) / intervals.length) : null, packageSales: round(packages.reduce((sum: number, item: { pricePaid: number }) => sum + item.pricePaid, 0)), packageSessions: metrics.reduce((sum: number, metric: CrmClientMetrics) => sum + metric.activePackageSessions, 0), revenueAtRisk: round(atRisk.reduce((sum: number, metric: CrmClientMetrics) => sum + metric.ltv, 0)), cancellations, noShows, attendanceRate: attendanceBase ? round((attended / attendanceBase) * 100) : 0 },
@@ -203,7 +210,7 @@ export class CrmRepository implements ICrmRepository {
     if (!client) return null;
     const metric = buildClientMetrics({
       ...client,
-      queueItems: client.queueItems.map((item: any) => ({ completedAt: item.completedAt, service: item.service })),
+      queueItems: client.queueItems.map((item) => ({ completedAt: item.completedAt, service: item.service })),
     });
     return {
       ...metric,
@@ -216,7 +223,7 @@ export class CrmRepository implements ICrmRepository {
         marketingOptInAt: client.marketingOptInAt,
       },
       timeline: client.financialEvents,
-      appointments: client.appointments.map((a: any) => ({
+      appointments: client.appointments.map((a) => ({
         id: a.id,
         date: a.date,
         time: a.time,
@@ -238,7 +245,7 @@ export class CrmRepository implements ICrmRepository {
         status: sale.status,
         items: sale.lines.map((line) => ({ name: line.productName, quantity: line.quantity })),
       })) ?? [],
-      packages: client.packages.map((p: any) => ({
+      packages: client.packages.map((p) => ({
         id: p.id,
         packageId: p.packageId,
         packageName: p.package?.name ?? null,
@@ -258,7 +265,7 @@ export class CrmRepository implements ICrmRepository {
   async mergeClients(barbershopId: string, targetId: string, sourceIds: string[]): Promise<void> {
     const ids = [...new Set(sourceIds.filter((id) => id !== targetId))];
     if (!ids.length) throw new AppError("Selecione ao menos um cliente duplicado", 400);
-    await prisma.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx) => {
       const clients = await tx.salonClient.findMany({ where: { barbershopId, id: { in: [targetId, ...ids] } }, select: { id: true } });
       if (clients.length !== ids.length + 1) throw new AppError("Cliente inválido para este salão", 404);
       const sourceRecipients = await tx.crmCampaignRecipient.findMany({

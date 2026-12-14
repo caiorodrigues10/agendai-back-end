@@ -48,8 +48,8 @@ export async function cleanupDataImports(): Promise<{ expired: number; filesRemo
 
 /** Agenda o cron diário de limpeza. */
 export function scheduleDataImportCleanup(log?: {
-  info: (obj: any, msg?: string) => void;
-  error: (err: any, msg?: string) => void;
+  info: (obj: unknown, msg?: string) => void;
+  error: (err: unknown, msg?: string) => void;
 }): void {
   const sink = log ?? logger;
   try {

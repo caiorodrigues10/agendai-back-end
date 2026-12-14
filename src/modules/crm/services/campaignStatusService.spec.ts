@@ -18,7 +18,7 @@ describe("refreshCrmCampaignStatus", () => {
     { counts: [1, 0, 0, 2], expected: "QUEUED" },
   ])("finaliza campanha como $expected", async ({ counts, expected }) => {
     prismaMock.crmCampaign.findUnique.mockResolvedValue({ recipientCount: 3 });
-    counts.forEach((count, index) => prismaMock.crmCampaignRecipient.count.mockResolvedValueOnce(count));
+    counts.forEach((count) => prismaMock.crmCampaignRecipient.count.mockResolvedValueOnce(count));
     await refreshCrmCampaignStatus("campaign-1");
     expect(prismaMock.crmCampaign.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: expected }),

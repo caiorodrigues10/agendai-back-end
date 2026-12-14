@@ -1,14 +1,16 @@
 /// <reference types="vitest/globals" />
+import type { FastifyRequest } from "fastify";
 import { executeIdempotent, resetIdempotencyMemoryForTests } from "./idempotencyService";
 
 function request(key?: string, body?: unknown) {
-  return {
+  const req: Pick<FastifyRequest, "headers" | "user" | "ip" | "correlationId" | "body"> = {
     headers: key ? { "idempotency-key": key } : {},
-    user: { id: "owner-1" },
+    user: { id: "owner-1", role: "OWNER" },
     ip: "127.0.0.1",
     correlationId: "correlation-1",
     body: body ?? null,
-  } as any;
+  };
+  return req as FastifyRequest;
 }
 
 describe("idempotencyService", () => {
@@ -44,9 +46,9 @@ describe("idempotencyService", () => {
   it("different owners with same key and scope are independent", async () => {
     const op = vi.fn().mockResolvedValue({ done: true });
     const req1 = request("same-key-0000001");
-    req1.user = { id: "user-1" };
+    req1.user = { id: "user-1", role: "OWNER" };
     const req2 = request("same-key-0000001");
-    req2.user = { id: "user-2" };
+    req2.user = { id: "user-2", role: "OWNER" };
     const first = await executeIdempotent(req1, "pay", op);
     const second = await executeIdempotent(req2, "pay", op);
     expect(first.replayed).toBe(false);

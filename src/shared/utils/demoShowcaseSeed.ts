@@ -416,7 +416,7 @@ export interface DemoShowcaseVerificationReport extends DemoShowcaseBusinessCoun
   fullDate: string;
 }
 
-type Tx = any;
+type Tx = Prisma.TransactionClient;
 
 export function demoShowcaseUuid(namespace: string, key: string): string {
   if (!/^[0-9a-f]{8}$/u.test(namespace)) {
@@ -929,7 +929,7 @@ async function upsertDemoBusiness(
         id: owner,
         name: people.owner,
         email: shopOwnerEmail(business),
-        password: passwordHash,
+        password: passwordHash!,
         role: "OWNER",
         barbershopId: shopId,
         emailVerified: true,
@@ -968,7 +968,7 @@ async function upsertDemoBusiness(
           id: staffId,
           name,
           email: shopStaffEmail(business, staffIndex),
-          password: passwordHash,
+          password: passwordHash!,
           role: "EMPLOYEE",
           barbershopId: shopId,
           emailVerified: true,
@@ -1079,7 +1079,7 @@ async function upsertDemoBusiness(
       await tx.service.deleteMany({ where: { id: { in: strayServiceIds } } });
     }
 
-    await seedBarbershopDefaults(tx as any, shopId, business.segmento, undefined, {
+    await seedBarbershopDefaults(tx, shopId, business.segmento, undefined, {
       productCategories,
     });
 
@@ -3408,7 +3408,7 @@ export async function verifyDemoShowcase(
             // pública com title/priceCents coerentes. Fotos de terceiros (upload
             // pela API, `posts-media/…`) podem coexistir sem quebrar o verify —
             // linhas fixture excedentes são pegas pela contagem acima.
-            const itemsById = new Map(galleryItems.map((item: any) => [item?.id, item]));
+            const itemsById = new Map(galleryItems.map((item) => [item?.id, item]));
             for (const row of galleryRows) {
               const item = itemsById.get(row.id);
               if (!item) {

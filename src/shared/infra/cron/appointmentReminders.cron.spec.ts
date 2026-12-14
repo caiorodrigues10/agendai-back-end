@@ -1,10 +1,10 @@
 /// <reference types="vitest/globals" />
 
 // Mocka o node-cron ANTES de importar o módulo sob teste.
-vi.mock("node-cron", () => {
-  const cron = { schedule: vi.fn() };
-  return { default: cron };
-});
+const schedule = vi.hoisted(() =>
+  vi.fn<(expression: string, handler: () => Promise<void>, options: { timezone: string }) => void>(),
+);
+vi.mock("node-cron", () => ({ default: { schedule } }));
 
 // Mocka o SendAppointmentRemindersUseCase para podermos espiar/spy execute().
 vi.mock("@/modules/appointments/useCases/appointmentUseCases", () => ({
@@ -20,7 +20,6 @@ vi.mock("@/shared/infra/redis/cronLock", () => ({
   withCronLock: vi.fn(async (_redis: unknown, _options: unknown, fn: () => Promise<void>) => fn()),
 }));
 
-import cron from "node-cron";
 import { container } from "tsyringe";
 import { scheduleAppointmentReminders } from "./appointmentReminders.cron";
 
@@ -42,8 +41,8 @@ describe("scheduleAppointmentReminders", () => {
   it("registra cron.schedule com timezone America/Sao_Paulo e expressão 0 8 * * *", () => {
     scheduleAppointmentReminders(log);
 
-    expect(cron.schedule).toHaveBeenCalledTimes(1);
-    const args = (cron.schedule as any).mock.calls[0];
+    expect(schedule).toHaveBeenCalledTimes(1);
+    const args = schedule.mock.calls[0];
     expect(args[0]).toBe("0 8 * * *");
     expect(args[2]).toEqual({ timezone: "America/Sao_Paulo" });
     expect(typeof args[1]).toBe("function");
@@ -59,12 +58,12 @@ describe("scheduleAppointmentReminders", () => {
     const useCase = {
       execute: vi.fn().mockRejectedValue(new Error("boom")),
     };
-    vi.spyOn(container, "resolve").mockReturnValue(useCase as any);
+    vi.spyOn(container, "resolve").mockReturnValue(useCase);
 
     scheduleAppointmentReminders(log);
 
     // Pega a função handler passada ao cron.schedule e executa.
-    const handler = (cron.schedule as any).mock.calls[0][1];
+    const handler = schedule.mock.calls[0][1];
     // Não deve rejeitar — deve tratar internamente.
     await expect(handler()).resolves.toBeUndefined();
 
@@ -78,11 +77,11 @@ describe("scheduleAppointmentReminders", () => {
   it("em sucesso, loga o resultado sem chamar log.error", async () => {
     const result = { sent: 3, failed: 0 };
     const useCase = { execute: vi.fn().mockResolvedValue(result) };
-    vi.spyOn(container, "resolve").mockReturnValue(useCase as any);
+    vi.spyOn(container, "resolve").mockReturnValue(useCase);
 
     scheduleAppointmentReminders(log);
 
-    const handler = (cron.schedule as any).mock.calls[0][1];
+    const handler = schedule.mock.calls[0][1];
     await expect(handler()).resolves.toBeUndefined();
 
     expect(useCase.execute).toHaveBeenCalledTimes(1);

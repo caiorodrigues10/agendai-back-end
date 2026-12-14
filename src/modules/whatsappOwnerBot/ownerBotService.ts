@@ -1,4 +1,3 @@
-import type { BusinessSegment } from "@prisma/client";
 import { normalizeWhatsAppPhone, downloadEvolutionMedia } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { AppError } from "@/shared/errors/AppError";
@@ -40,7 +39,6 @@ import {
   matchOwnerBotCommand,
   buildOwnerBotSegmentCatalog,
   ownerBotCommandsForSegment,
-  OWNER_BOT_CATEGORY_LABELS,
 } from "./commands/registry";
 import {
   resolveOwnerBotPeriod,

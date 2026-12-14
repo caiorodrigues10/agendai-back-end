@@ -1,3 +1,4 @@
+import type { Prisma, BlockedEntityType } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
@@ -14,8 +15,8 @@ export class BlockedEntityAdminController {
     const skip = (page - 1) * limit;
     const take = limit;
 
-    const where: any = {};
-    if (type) where.type = type;
+    const where: Prisma.BlockedEntityWhereInput = {};
+    if (type) where.type = type as BlockedEntityType;
     if (isActive !== undefined) where.isActive = isActive === "true";
     if (search) {
       where.OR = [

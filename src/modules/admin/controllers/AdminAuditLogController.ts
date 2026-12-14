@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { Readable } from "node:stream";
 import { prisma } from "@/libs/prismaClient";
@@ -56,8 +57,8 @@ const sensitiveGroup = (action: string): string => {
   return "others";
 };
 
-const buildWhere = (query: AuditLogQuery): Record<string, any> => {
-  const where: Record<string, any> = {};
+const buildWhere = (query: AuditLogQuery): Prisma.AuditLogWhereInput => {
+  const where: Prisma.AuditLogWhereInput = {};
 
   if (query.userId) where.userId = query.userId;
   if (query.action) {
@@ -67,7 +68,7 @@ const buildWhere = (query: AuditLogQuery): Record<string, any> => {
     where.resource = { contains: query.resource, mode: "insensitive" };
   }
 
-  const orConditions: Array<Record<string, any>> = [];
+  const orConditions: Array<Prisma.AuditLogWhereInput> = [];
   // Coluna real de salão (barbershopId) — linhas antigas sem tag ficam fora
   // do filtro até serem cobertas pelo backfill (`audit:backfill-shop`).
   if (query.shopId) {
@@ -124,7 +125,7 @@ const loadShopNames = async (ids: Array<string | null>): Promise<Map<string, str
 };
 
 /** Export em lotes via cursor — sem teto de registros. */
-async function* auditCsvRows(where: Record<string, any>): AsyncGenerator<string> {
+async function* auditCsvRows(where: Prisma.AuditLogWhereInput): AsyncGenerator<string> {
   yield CSV_HEADER;
   let cursor: string | undefined;
   for (;;) {

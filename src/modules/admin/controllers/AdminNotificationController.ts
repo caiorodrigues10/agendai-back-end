@@ -1,3 +1,4 @@
+import type { Prisma, AdminNotificationType } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
@@ -6,13 +7,13 @@ export class AdminNotificationController {
   /** GET /admin/notifications */
   async list(request: FastifyRequest, reply: FastifyReply) {
     const { page = "1", limit = "20", read, type } = request.query as {
-      page?: string; limit?: string; read?: string; type?: string;
+      page?: string; limit?: string; read?: string; type?: AdminNotificationType;
     };
 
     const skip = (Number(page) - 1) * Number(limit);
     const take = Math.min(Number(limit), 100);
 
-    const where: any = {};
+    const where: Prisma.AdminNotificationWhereInput = {};
     if (read !== undefined) where.read = read === "true";
     if (type) where.type = type;
 

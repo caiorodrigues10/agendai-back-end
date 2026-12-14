@@ -19,7 +19,7 @@ export class GetPaymentStatusUseCase {
   async execute(
     id: string,
     syncWithMp = false,
-    logger?: { warn: (msg: string, ...args: any[]) => void },
+    logger?: { warn: (msg: string, ...args: unknown[]) => void },
     requestingUser?: { role: string; barbershopId?: string }
   ): Promise<IPaymentResponseDTO> {
     const payment = await this.paymentRepo.findById(id);

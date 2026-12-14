@@ -36,7 +36,7 @@ export class DepositUseCases {
       throw new AppError("Deposit has expired", 400);
     }
 
-    const confirmed = await rlsTransaction(async (tx: any) => {
+    const confirmed = await rlsTransaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM appointment_deposits WHERE id = ${deposit.id}::uuid FOR UPDATE`;
       const locked = await tx.appointmentDeposit.findUnique({ where: { id: deposit.id } });
       if (!locked || locked.status !== "PENDING") {

@@ -31,8 +31,8 @@ beforeEach(() => {
 
 describe("Appointments module", () => {
   it("cria agendamento e lista por barbearia", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const list = new ListAppointmentsUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const list = new ListAppointmentsUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -56,8 +56,8 @@ describe("Appointments module", () => {
   });
 
   it("busca agendamento por id", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const get = new GetAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const get = new GetAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -77,8 +77,8 @@ describe("Appointments module", () => {
   });
 
   it("atualiza status para COMPLETED", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const update = new UpdateAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const update = new UpdateAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -102,8 +102,8 @@ describe("Appointments module", () => {
   });
 
   it("rejeita transição direta para COMPLETED via update", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const update = new UpdateAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const update = new UpdateAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -124,9 +124,9 @@ describe("Appointments module", () => {
   });
 
   it("cancela agendamento", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const cancel = new CancelAppointmentUseCase(repo as any);
-    const get = new GetAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const cancel = new CancelAppointmentUseCase(repo);
+    const get = new GetAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -147,13 +147,13 @@ describe("Appointments module", () => {
   });
 
   it("lança 404 para id inexistente", async () => {
-    const get = new GetAppointmentUseCase(repo as any);
+    const get = new GetAppointmentUseCase(repo);
     await expect(get.execute("not-found", ADMIN)).rejects.toBeInstanceOf(AppError);
   });
 
   it("lança 403 quando OWNER tenta acessar agendamento de outra barbearia", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const get = new GetAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const get = new GetAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -174,8 +174,8 @@ describe("Appointments module", () => {
   });
 
   it("lança 409 ao tentar cancelar agendamento já cancelado", async () => {
-    const create = new CreateAppointmentUseCase(repo as any);
-    const cancel = new CancelAppointmentUseCase(repo as any);
+    const create = new CreateAppointmentUseCase(repo);
+    const cancel = new CancelAppointmentUseCase(repo);
 
     const apt = await create.execute(
       {
@@ -220,7 +220,7 @@ describe("Appointments module", () => {
       const shop = await shops.create({ name: "Barbearia Central", whatsapp: "11900000000" });
       await shops.update(shop.id, { evolutionInstanceName: "inst-shop-1" });
 
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
       const apt = await create.execute(
         {
           barbershopId: "shop-1",
@@ -239,9 +239,9 @@ describe("Appointments module", () => {
       stored.serviceName = "Corte";
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 
@@ -264,7 +264,7 @@ describe("Appointments module", () => {
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockRejectedValue(new Error("fail"));
 
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
       const apt = await create.execute(
         {
           barbershopId: "shop-1",
@@ -279,9 +279,9 @@ describe("Appointments module", () => {
       );
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 
@@ -298,7 +298,7 @@ describe("Appointments module", () => {
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
 
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
       await create.execute(
         {
           barbershopId: "shop-1",
@@ -313,9 +313,9 @@ describe("Appointments module", () => {
       );
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 
@@ -327,7 +327,7 @@ describe("Appointments module", () => {
 
     it("exceção em um agendamento não aborta o loop e contabiliza failed", async () => {
       // Cria dois agendamentos para hoje.
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
 
       const shop = await shops.create({ name: "Barbearia Central", whatsapp: "11900000000" });
       await shops.update(shop.id, { evolutionInstanceName: "inst-shop-1" });
@@ -367,9 +367,9 @@ describe("Appointments module", () => {
         });
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 
@@ -391,7 +391,7 @@ describe("Appointments module", () => {
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
 
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
       const apt = await create.execute(
         {
           barbershopId: "shop-evo",
@@ -417,9 +417,9 @@ describe("Appointments module", () => {
       await shops.update("shop-evo", { evolutionInstanceName: "minha-instancia" });
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 
@@ -437,7 +437,7 @@ describe("Appointments module", () => {
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
 
-      const create = new CreateAppointmentUseCase(repo as any);
+      const create = new CreateAppointmentUseCase(repo);
       const apt = await create.execute(
         {
           barbershopId: "shop-fallback",
@@ -461,9 +461,9 @@ describe("Appointments module", () => {
       shop.id = "shop-fallback";
 
       const useCase = new SendAppointmentRemindersUseCase(
-        repo as any,
-        new GetQueueWaitEstimateUseCase(new MockQueueRepository() as any),
-        shops as any
+        repo,
+        new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
+        shops
       );
       const result = await useCase.execute();
 

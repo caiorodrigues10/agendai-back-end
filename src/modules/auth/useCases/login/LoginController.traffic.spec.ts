@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
 
 describe("LoginController — atividade diária de tráfego", () => {
@@ -6,7 +7,7 @@ describe("LoginController — atividade diária de tráfego", () => {
 
   function replyCapture() {
     const state: { statusCode?: number; body?: unknown } = {};
-    const reply = {
+    const reply: FastifyReply = {
       status(code: number) {
         state.statusCode = code;
         return reply;
@@ -15,7 +16,7 @@ describe("LoginController — atividade diária de tráfego", () => {
         state.body = body;
         return reply;
       },
-    };
+    } as FastifyReply;
     return { reply, state };
   }
 
@@ -134,8 +135,8 @@ describe("LoginController — atividade diária de tráfego", () => {
         body: { email: "owner@example.test", password: "secret" },
         ip: "203.0.113.40",
         headers: { "user-agent": "test-browser" },
-      } as any,
-      reply as any,
+      } as FastifyRequest,
+      reply,
     );
 
     expect(state.statusCode).toBe(200);
@@ -167,8 +168,8 @@ describe("LoginController — atividade diária de tráfego", () => {
           body: { email: "owner@example.test", password: "secret" },
           ip: "203.0.113.40",
           headers: { "user-agent": "test-browser" },
-        } as any,
-        reply as any,
+        } as FastifyRequest,
+        reply,
       );
 
       expect(state.statusCode).toBe(200);
@@ -210,8 +211,8 @@ describe("LoginController — atividade diária de tráfego", () => {
           body: { email: "owner@example.test", password: "wrong" },
           ip: "203.0.113.41",
           headers: { "user-agent": "test-browser" },
-        } as any,
-        reply as any,
+        } as FastifyRequest,
+        reply,
       ),
     ).rejects.toThrow();
 

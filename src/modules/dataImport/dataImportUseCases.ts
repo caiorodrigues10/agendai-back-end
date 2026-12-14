@@ -17,15 +17,12 @@
  * processadas na ordem de dependência — serviço antes da agenda, pacote do
  * catálogo antes do saldo do cliente, cliente antes do fiado.
  */
-import { randomUUID } from "node:crypto";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { getSegmentConfig } from "@/shared/segments";
 import type { BusinessSegment } from "@prisma/client";
 import {
   DEFAULT_IMPORT_OPTIONS,
-  IMPORT_FIELDS_BY_TARGET,
   IMPORT_UNDO_WINDOW_DAYS,
   IMPORT_TARGET_LABELS,
   MAX_ACTIVE_IMPORT_BATCHES,
@@ -37,7 +34,6 @@ import type {
   ImportFieldView,
   ImportOptions,
   ImportPlan,
-  ImportRawRow,
   ImportSheetInfo,
   ImportSheetPlan,
   ImportSheetPlanView,
@@ -50,7 +46,6 @@ import { ImportRowResultRepository } from "./repositories/ImportRowResultReposit
 import { ImportCreatedEntityRepository } from "./repositories/ImportCreatedEntityRepository";
 import { validateImportFile, sanitizeFileName, type ValidatedImportFile } from "./utils/fileValidation";
 import {
-  readSpreadsheet,
   readSpreadsheetPreview,
   readSpreadsheetSheets,
 } from "./utils/spreadsheetParser";

@@ -9,7 +9,7 @@ const prismaMock = vi.hoisted(() => ({
   refund: { findFirst: vi.fn() },
   adminNotification: { create: vi.fn() },
   $executeRaw: vi.fn().mockResolvedValue(1),
-  $transaction: vi.fn((ops: any[]) => Promise.all(ops)),
+  $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
 }));
 
 const rlsHolder = vi.hoisted(() => ({ tx: undefined as unknown }));
@@ -59,10 +59,10 @@ describe("handleSubscriptionPaymentWebhook — eventos negativos", () => {
       status: "PAID",
     });
     prismaMock.subscription.findUnique.mockResolvedValue(makeSubscription());
-    prismaMock.invoice.update.mockImplementation((args: any) =>
+    prismaMock.invoice.update.mockImplementation((args: { data: Record<string, unknown> }) =>
       Promise.resolve({ id: "inv-1", ...args.data })
     );
-    prismaMock.subscription.update.mockImplementation((args: any) =>
+    prismaMock.subscription.update.mockImplementation((args: { data: Record<string, unknown> }) =>
       Promise.resolve(makeSubscription({ ...args.data }))
     );
     prismaMock.payment.findFirst.mockResolvedValue({ id: "pay-1" });

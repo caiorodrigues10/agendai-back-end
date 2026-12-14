@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { restoreClientPackageInTx } from "@/modules/packages/utils/clientPackageCredits";
 import { refundPromotionUsages } from "@/modules/pricingEngine/appointmentPricing";
@@ -32,11 +31,8 @@ export class AppointmentCancellationRepository
       });
 
       if (options.restoreClientPackageId) {
-        // O utilitário de pacotes tipa o `tx` como `Prisma.TransactionClient`
-        // (Prisma puro); o cliente estendido pela extensão de RLS é o mesmo
-        // objeto em runtime.
         await restoreClientPackageInTx(
-          tx as unknown as Prisma.TransactionClient,
+          tx,
           options.restoreClientPackageId,
           1
         );

@@ -113,7 +113,7 @@ function sampleRenewalFailed(): string {
 }
 
 function sampleDigest(apps: Array<{ time: string; clientName: string; serviceName: string; price: number; staffName: string }>, today: string): string {
-  const rows = apps.map((a: any, i: number) =>
+  const rows = apps.map((a, i: number) =>
     `<tr><td style="padding:8px 4px;border-bottom:${i < apps.length - 1 ? "1px solid #E2E8E2" : "none"};font-weight:700;white-space:nowrap;vertical-align:top;">${a.time}</td><td style="padding:8px 4px;border-bottom:${i < apps.length - 1 ? "1px solid #E2E8E2" : "none"};"><strong>${a.clientName}</strong><br/><span style="font-size:13px;color:#4D5F55;">${a.serviceName}${a.price ? " — " + new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(a.price) : ""}</span></td></tr>`
   ).join("");
 

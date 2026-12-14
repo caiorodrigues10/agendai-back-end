@@ -17,6 +17,14 @@ type Linha = {
   barbershopId: string;
 };
 
+type FiltroEstoque = {
+  barbershopId?: string;
+  active?: boolean;
+  trackStock?: boolean;
+  minStock?: { gt: number };
+  stockQty?: { lte: number | { __fieldRef: string } };
+};
+
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     appointment: {
@@ -27,7 +35,7 @@ const { prismaMock } = vi.hoisted(() => ({
     schedule: { findMany: vi.fn(async () => []) },
     salonClient: { findMany: vi.fn(async () => []) },
     product: {
-      findMany: vi.fn<(args: { where: Record<string, any> }) => Promise<Linha[]>>(async () => []),
+      findMany: vi.fn<(args: { where: FiltroEstoque }) => Promise<Linha[]>>(async () => []),
       fields: { minStock: { __fieldRef: "minStock" } },
     },
     professionalGoal: { findMany: vi.fn(async () => []) },
@@ -43,7 +51,7 @@ import { lowStockWhere } from "@/modules/products/repositories/lowStockWhere";
 const SHOP = "11111111-1111-4111-8111-111111111111";
 
 /** Aplica o `where` da Prisma sobre uma linha (como o banco faria). */
-function aplicarWhere(where: Record<string, any>, row: Linha): boolean {
+function aplicarWhere(where: FiltroEstoque, row: Linha): boolean {
   if (where.barbershopId && row.barbershopId !== where.barbershopId) return false;
   if (where.trackStock !== undefined && row.trackStock !== where.trackStock) return false;
   if (where.active !== undefined && row.active !== where.active) return false;
@@ -52,14 +60,15 @@ function aplicarWhere(where: Record<string, any>, row: Linha): boolean {
   if (limite !== undefined) {
     // A *field reference* (`prisma.product.fields.minStock`) compara a coluna
     // `stockQty` com a coluna `minStock` da própria linha.
-    const referencia = limite === prismaMock.product.fields.minStock ? row.minStock : limite;
+    if (typeof limite !== "number" && limite !== prismaMock.product.fields.minStock) return false;
+    const referencia = typeof limite === "number" ? limite : row.minStock;
     if (!(row.stockQty <= referencia)) return false;
   }
   return true;
 }
 
 function prepararFixture(linhas: Linha[]) {
-  prismaMock.product.findMany.mockImplementation(async (args: { where: Record<string, any> }) =>
+  prismaMock.product.findMany.mockImplementation(async (args: { where: FiltroEstoque }) =>
     linhas.filter((linha) => aplicarWhere(args.where, linha)),
   );
 }

@@ -233,7 +233,7 @@ export async function qualifyReferralOnPayment(
 		return
 	}
 
-	const rewarded = await prisma.$transaction(async (tx: any) => {
+	const rewarded = await prisma.$transaction(async (tx) => {
 		const updated = await tx.referral.updateMany({
 			where: { id: referral.id, status: 'PENDING' },
 			data: {
@@ -333,7 +333,7 @@ export async function revokeReferralOnCancellation(
 
 	let daysActuallyRevoked = 0
 
-	const revoked = await prisma.$transaction(async (tx: any) => {
+	const revoked = await prisma.$transaction(async (tx) => {
 		const updated = await tx.referral.updateMany({
 			where: { id: referral.id, status: 'REWARDED' },
 			data: { status: 'REJECTED' },

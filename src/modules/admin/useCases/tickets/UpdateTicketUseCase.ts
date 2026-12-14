@@ -1,3 +1,4 @@
+import type { Prisma, TicketStatus, TicketPriority, TicketCategory } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
 
@@ -13,10 +14,10 @@ export class UpdateTicketUseCase {
   async execute(data: {
     ticketId: string;
     performedById: string;
-    status?: string;
-    priority?: string;
+    status?: TicketStatus;
+    priority?: TicketPriority;
     assignedToId?: string | null;
-    category?: string;
+    category?: TicketCategory;
     cancelReason?: string;
     resolveNote?: string;
     version: number;
@@ -80,8 +81,8 @@ export class UpdateTicketUseCase {
       }
     }
 
-    const historyEntries: any[] = [];
-    const txData: any = {};
+    const historyEntries: Pick<Prisma.TicketHistoryCreateManyInput, "field" | "oldValue" | "newValue" | "reason">[] = [];
+    const txData: Prisma.TicketUncheckedUpdateManyInput = {};
 
     // Track changes
     if (updates.status && updates.status !== ticket.status) {
@@ -139,7 +140,7 @@ export class UpdateTicketUseCase {
       txData.category = updates.category;
     }
 
-    const updated = await prisma.$transaction(async (tx: any) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const write = await tx.ticket.updateMany({
         where: { id: ticketId, version },
         data: { ...txData, version: { increment: 1 } },

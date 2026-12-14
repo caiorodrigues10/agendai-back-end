@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { AppTx } from "@/libs/prismaClient";
@@ -175,7 +174,7 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
       });
       const toMinutes = (value: string) => { const [h, m] = value.split(':').map(Number); return h * 60 + m; };
       const start = toMinutes(data.time);
-      const hasConflict = (staffId: string) => confirmed.some((item: any) => {
+      const hasConflict = (staffId: string) => confirmed.some((item) => {
         if (item.staffId !== staffId && item.staffId !== null) return false;
         const otherStart = toMinutes(item.time);
         const otherDuration = item.service?.avgTimeMinutes ?? 30;
@@ -184,7 +183,7 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
       const available = eligibleStaff.filter((member: { id: string }) => !hasConflict(member.id));
       if (!available.length) throw new AppError('Horário indisponível (todos os profissionais ocupados)', 409, undefined, 'SLOT_UNAVAILABLE');
       const load = new Map<string, number>();
-      for (const member of available) load.set(member.id, confirmed.filter((item: any) => item.staffId === member.id).length);
+      for (const member of available) load.set(member.id, confirmed.filter((item) => item.staffId === member.id).length);
       resolvedStaffId = [...available].sort((a: { id: string }, b: { id: string }) => (load.get(a.id)! - load.get(b.id)!) || a.id.localeCompare(b.id))[0].id;
     }
 
@@ -194,7 +193,7 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
         throw new AppError('Pacote de cliente exige um serviço avulso', 400);
       }
       // O módulo de pacotes ainda declara o cliente sem a extensão RLS.
-      const credited = await debitClientPackageInTx(tx as unknown as Prisma.TransactionClient, {
+      const credited = await debitClientPackageInTx(tx, {
         clientPackageId: data.clientPackageId,
         barbershopId: data.barbershopId,
         serviceId: data.serviceId,

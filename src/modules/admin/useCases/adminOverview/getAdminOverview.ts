@@ -649,7 +649,7 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
 }
 
 async function countPlanChanges(from: Date, to: Date): Promise<{ upgrades: number; downgrades: number }> {
-  const rows = await rlsTransaction(async (tx: any) =>
+  const rows = await rlsTransaction(async (tx) =>
     tx.$queryRaw<Array<{ upgrades: number; downgrades: number }>>`
       WITH ranked AS (
         SELECT
@@ -688,7 +688,7 @@ async function countPlanChanges(from: Date, to: Date): Promise<{ upgrades: numbe
 }
 
 async function avgDeliveryLatency(from: Date): Promise<{ ms: number } | null> {
-  const rows = await rlsTransaction(async (tx: any) =>
+  const rows = await rlsTransaction(async (tx) =>
     tx.$queryRaw<Array<{ ms: number | null }>>`
       SELECT COALESCE(
         avg(EXTRACT(EPOCH FROM (d."sentAt" - d."queuedAt")) * 1000),
@@ -725,7 +725,7 @@ async function buildSeries(
   const formatSql = bucket === "hour" ? 'YYYY-MM-DD"T"HH24:MI' : "YYYY-MM-DD";
 
   const [mrrRows, shopsRows, revenueRows, createdRows, completedRows] = await rlsTransaction(
-    async (tx: any) => {
+    async (tx) => {
       const mrr = await tx.$queryRaw<Array<{ date: string; value: number }>>`
         WITH series AS (
           SELECT generate_series(

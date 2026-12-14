@@ -52,7 +52,7 @@ export class LoyaltyUseCases {
   }
 
   async recordVisit(barbershopId: string, clientId: string, idempotencyKey?: string | null) {
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const program = await tx.loyaltyProgram.findUnique({ where: { barbershopId } });
       if (!program || !program.isActive) {
         throw new AppError("Loyalty program not configured or inactive", 400);
@@ -88,7 +88,7 @@ export class LoyaltyUseCases {
   }
 
   async redeemReward(barbershopId: string, clientId: string, description?: string, idempotencyKey?: string | null) {
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const program = await tx.loyaltyProgram.findUnique({ where: { barbershopId } });
       if (!program || !program.isActive) {
         throw new AppError("Loyalty program not configured or inactive", 400);

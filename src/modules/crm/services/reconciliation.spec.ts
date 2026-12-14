@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 
 const savedVitest = process.env.VITEST;
-delete (process.env as any).VITEST;
+delete process.env.VITEST;
 
 const prismaMock = vi.hoisted(() => ({
   crmFinancialEvent: {
@@ -65,7 +65,7 @@ import {
 
 describe("CRM Reconciliation", () => {
   beforeEach(() => {
-    delete (process.env as any).VITEST;
+    delete process.env.VITEST;
     vi.clearAllMocks();
   });
 

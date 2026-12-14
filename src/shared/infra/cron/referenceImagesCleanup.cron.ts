@@ -35,8 +35,8 @@ export async function cleanupReferenceImages(): Promise<{
 
 /** Agenda o cron horário de limpeza. */
 export function scheduleReferenceImagesCleanup(log?: {
-  info: (obj: any, msg?: string) => void;
-  error: (err: any, msg?: string) => void;
+  info: (obj: unknown, msg?: string) => void;
+  error: (err: unknown, msg?: string) => void;
 }): void {
   const sink = log ?? logger;
   try {

@@ -13,7 +13,6 @@ import { WorkSummaryController } from "@/modules/admin/controllers/WorkSummaryCo
 import {
   listTicketsQuerySchema,
   listTasksQuerySchema,
-  adminAuditLogQuerySchema,
 } from "@/modules/admin/schemas/internalSchemas";
 
 const internalGuards = [authenticate, authorize(["MASTER_ADMIN"]), verifyInternalAdmin, setRlsContext];

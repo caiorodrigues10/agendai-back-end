@@ -69,7 +69,7 @@ export class SwitchAccountController {
       // 5. Gerar novo token de sessão (purpose: 'session') — uma NOVA sessão
       // (novo `sid`), pois é um login completo sem senha neste dispositivo.
       const sid = newSessionId();
-      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as any };
+      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
       const accessToken = sign(
         { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
         auth.secret as Secret,
@@ -77,7 +77,7 @@ export class SwitchAccountController {
       );
 
       const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
-      const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as any };
+      const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
       const newSessionToken = sign(
         { sub: user.id, jti: randomUUID(), persistent: true, purpose: "session", sid },
         auth.refreshSecret as Secret,

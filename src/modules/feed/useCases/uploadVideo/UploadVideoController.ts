@@ -15,7 +15,7 @@ const ALLOWED_MIME_SET = new Set(Object.keys(ALLOWED_VIDEO_MIME_TYPES));
 
 export class UploadVideoController {
   async upload(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const data = await (request as any).file({
+    const data = await request.file({
       limits: {
         fileSize: MAX_VIDEO_SIZE_BYTES,
         files: 1,

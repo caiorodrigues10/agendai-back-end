@@ -3,7 +3,6 @@ import { AppError } from "@/shared/errors/AppError";
 import type { z } from "zod";
 import type {
   createVisitSchema,
-  updateVisitStatusSchema,
   addItemSchema,
   recordPaymentSchema,
   closeTabSchema,

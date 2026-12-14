@@ -164,7 +164,7 @@ export class PurchasingRepository {
       throw new AppError("Apenas pedidos enviados podem ser recebidos", 400);
     }
 
-    const tx = await prisma.$transaction(async (tx: any) => {
+    const tx = await prisma.$transaction(async (tx) => {
       // Update stock for items with productId
       for (const item of order.items) {
         if (item.productId) {

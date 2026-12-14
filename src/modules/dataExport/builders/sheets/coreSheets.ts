@@ -11,7 +11,6 @@ import {
   addReportRow,
   addRow,
   addSectionRow,
-  formatCell,
   setupSheet,
   WEEKDAY_LABELS,
   type ColumnSpec,

@@ -1,4 +1,6 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { CookieSerializeOptions } from "@fastify/cookie";
 import { sign } from "jsonwebtoken";
 import auth from "@/config/auth";
 
@@ -7,32 +9,54 @@ describe("RefreshController rotation", () => {
 
   type TokenRow = { token: string; userId: string; expiresAt: Date; createdAt: Date };
 
+  type TokenFilter = {
+    token?: string;
+    userId?: string;
+    createdAt?: { gte: Date };
+    expiresAt?: { gt: Date };
+  };
+
+  function refreshRequest(token: string | undefined, ip = "127.0.0.1", agent = "test") {
+    const request: Pick<FastifyRequest, "cookies" | "ip" | "headers"> = {
+      cookies: { refresh_token: token },
+      ip,
+      headers: { "user-agent": agent },
+    };
+    return request as FastifyRequest;
+  }
+
   function replyCapture() {
-    const state: { statusCode?: number; body?: any; cookies?: Record<string, string>; cookieOptions?: Record<string, any> } = {};
+    type Body = { accessToken?: string; message?: string };
+    const state: {
+      statusCode?: number;
+      body?: Body;
+      cookies?: Record<string, string>;
+      cookieOptions?: Record<string, CookieSerializeOptions>;
+    } = {};
     const cookies: Record<string, string> = {};
-    const reply = {
+    const reply: FastifyReply = {
       status(code: number) {
         state.statusCode = code;
         return reply;
       },
-      send(body: unknown) {
+      send(body: Body) {
         state.body = body;
         return reply;
       },
-      setCookie(name: string, value: string, opts: any) {
+      setCookie(name: string, value: string, opts: CookieSerializeOptions) {
         cookies[name] = value;
         state.cookies = cookies;
         state.cookieOptions = { ...(state.cookieOptions ?? {}), [name]: opts };
         return reply;
       },
-    };
+    } as FastifyReply;
     return { reply, state };
   }
 
   function tokenStore(initial: TokenRow) {
     const store = new Map<string, TokenRow>();
     store.set(initial.token, initial);
-    const matches = (row: TokenRow, where: Record<string, any>) => {
+    const matches = (row: TokenRow, where: TokenFilter) => {
       if (where.token && row.token !== where.token) return false;
       if (where.userId && row.userId !== where.userId) return false;
       if (where.createdAt?.gte && row.createdAt < where.createdAt.gte) return false;
@@ -43,7 +67,7 @@ describe("RefreshController rotation", () => {
       store,
       prisma: {
         refreshToken: {
-          findFirst: vi.fn(async ({ where, orderBy }: { where: Record<string, any>; orderBy?: { createdAt: string } }) => {
+          findFirst: vi.fn(async ({ where, orderBy }: { where: TokenFilter; orderBy?: { createdAt: string } }) => {
             const rows = [...store.values()].filter((row) => matches(row, where));
             if (orderBy?.createdAt === "desc") {
               rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -176,8 +200,8 @@ describe("RefreshController rotation", () => {
 
     const first = replyCapture();
     await controller.handle(
-      { cookies: { refresh_token: refreshToken }, ip: "127.0.0.1", headers: { "user-agent": "test" } } as any,
-      first.reply as any
+      refreshRequest(refreshToken),
+      first.reply
     );
     expect(first.state.statusCode).toBe(200);
     expect(first.state.body?.accessToken).toBeTypeOf("string");
@@ -187,8 +211,8 @@ describe("RefreshController rotation", () => {
 
     const reuse = replyCapture();
     await controller.handle(
-      { cookies: { refresh_token: refreshToken }, ip: "127.0.0.1", headers: { "user-agent": "test" } } as any,
-      reuse.reply as any
+      refreshRequest(refreshToken),
+      reuse.reply
     );
     expect(reuse.state.statusCode).toBe(200);
     expect(reuse.state.body?.accessToken).toBeTypeOf("string");
@@ -207,7 +231,7 @@ describe("RefreshController rotation", () => {
     "mantém o refresh concluído quando a atividade falha no %s",
     async (failure) => {
       const refreshToken = sign({ sub: userId }, auth.refreshSecret, { expiresIn: "7d" });
-      const { store, prisma: prismaMock } = tokenStore({
+      const { prisma: prismaMock } = tokenStore({
         token: refreshToken,
         userId,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
@@ -220,12 +244,8 @@ describe("RefreshController rotation", () => {
       const { reply, state } = replyCapture();
 
       await controller.handle(
-        {
-          cookies: { refresh_token: refreshToken },
-          ip: "203.0.113.62",
-          headers: { "user-agent": "test-browser" },
-        } as any,
-        reply as any,
+        refreshRequest(refreshToken, "203.0.113.62", "test-browser"),
+        reply,
       );
 
       expect(state.statusCode).toBe(200);
@@ -264,12 +284,12 @@ describe("RefreshController rotation", () => {
       createdAt: new Date(Date.now() - 60_000),
     });
 
-    const { controller, recordUserActivity } = await loadRefreshController(prismaMock);
+    const { controller } = await loadRefreshController(prismaMock);
 
     const first = replyCapture();
     await controller.handle(
-      { cookies: { refresh_token: refreshToken }, ip: "127.0.0.1", headers: { "user-agent": "test" } } as any,
-      first.reply as any
+      refreshRequest(refreshToken),
+      first.reply
     );
     expect(first.state.statusCode).toBe(200);
     for (const row of store.values()) {
@@ -278,8 +298,8 @@ describe("RefreshController rotation", () => {
 
     const reuse = replyCapture();
     await controller.handle(
-      { cookies: { refresh_token: refreshToken }, ip: "127.0.0.1", headers: { "user-agent": "test" } } as any,
-      reuse.reply as any
+      refreshRequest(refreshToken),
+      reuse.reply
     );
     expect(reuse.state.statusCode).toBe(401);
     expect(reuse.state.body).toEqual({ message: "Refresh token inválido" });
@@ -297,16 +317,16 @@ describe("RefreshController rotation", () => {
       createdAt: new Date(),
     });
 
-    const { controller, recordUserActivity } = await loadRefreshController(prismaMock);
+    const { controller } = await loadRefreshController(prismaMock);
     const requestWithStartToken = () =>
-      ({ cookies: { refresh_token: startToken }, ip: "127.0.0.1", headers: { "user-agent": "test" } }) as any;
+      refreshRequest(startToken);
 
     // As duas abas disparam o refresh com o MESMO cookie: a rotação da aba A
     // ainda não foi aplicada no jar da aba B.
     const tabA = replyCapture();
-    await controller.handle(requestWithStartToken(), tabA.reply as any);
+    await controller.handle(requestWithStartToken(), tabA.reply);
     const tabB = replyCapture();
-    await controller.handle(requestWithStartToken(), tabB.reply as any);
+    await controller.handle(requestWithStartToken(), tabB.reply);
 
     expect(tabA.state.statusCode).toBe(200);
     expect(tabB.state.statusCode).toBe(200);
@@ -319,8 +339,8 @@ describe("RefreshController rotation", () => {
     // continua existindo exatamente um refresh token vivo.
     const next = replyCapture();
     await controller.handle(
-      { cookies: { refresh_token: tabA.state.cookies?.refresh_token }, ip: "127.0.0.1", headers: { "user-agent": "test" } } as any,
-      next.reply as any
+      refreshRequest(tabA.state.cookies?.refresh_token),
+      next.reply
     );
     expect(next.state.statusCode).toBe(200);
     expect(store.size).toBe(1);

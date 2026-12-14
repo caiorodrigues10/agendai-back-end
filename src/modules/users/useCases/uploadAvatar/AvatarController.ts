@@ -87,7 +87,7 @@ export class AvatarController {
   async uploadDirect(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id: userId } = request.params as { id: string };
 
-    const data = await (request as any).file({
+    const data = await request.file({
       limits: { files: 1, fields: 0 },
     });
 

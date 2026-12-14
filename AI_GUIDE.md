@@ -11,7 +11,7 @@
 - Prisma no `package.json`: **6.4.0** (não 7.x).
 - Pagamentos implementados: **Asaas**, **AbacatePay** e **Mercado Pago** (habilitação por env).
 - WhatsApp atual: **Evolution API** (Z-API substituída na implementação).
-- Não há script `npm run lint` no backend.
+- Confira o TypeScript alterado com `npm run lint:changed` e `npm run format:check:changed`.
 - `test:coverage` não configura provider de coverage no `vitest.config.mts`.
 
 ---

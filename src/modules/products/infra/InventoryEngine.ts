@@ -1,5 +1,5 @@
 import { injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+import { prisma, type AppTx } from "@/libs/prismaClient";
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { AppError } from "@/shared/errors/AppError";
 import { recordLedgerEntry } from "@/modules/financial/ledger/financialLedger";
@@ -15,7 +15,7 @@ import {
   weightedAverageCost,
 } from "../inventoryMath";
 
-type Tx = any;
+type Tx = AppTx;
 
 async function lockProduct(tx: Tx, productId: string): Promise<CatalogProductSnapshot> {
   await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId}::uuid FOR UPDATE`;
@@ -99,7 +99,7 @@ export class InventoryEngine {
       throw new AppError("Você não possui permissão para conceder descontos", 403);
     }
 
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       const locked = [];
       for (const item of input.items) locked.push(await lockProduct(tx, item.productId));
       const lines = planRetailSaleLines(locked, input.items, {
@@ -196,7 +196,7 @@ export class InventoryEngine {
         where: { id: sale.id },
         include: { lines: true, refunds: true, fiado: true },
       });
-    }).then(async (sale: any) => {
+    }).then(async (sale) => {
       if (sale.clientId) {
         const fiado = sale.paymentMethod === "fiado";
         await recordCrmFinancialEvent({
@@ -225,7 +225,7 @@ export class InventoryEngine {
     refundMethod: string;
     items: Array<{ productId: string; quantity: number }>;
   }) {
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       const sale = await tx.retailSale.findFirst({
         where: { id: input.saleId, barbershopId: input.barbershopId },
         include: { lines: true, fiado: true },
@@ -424,7 +424,7 @@ export class InventoryEngine {
       supplierName = supplier.name;
     }
 
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       const locked = [];
       for (const item of input.items) locked.push(await lockProduct(tx, item.productId));
       const lines = planPurchaseLines(locked, input.items, input.barbershopId);
@@ -507,7 +507,7 @@ export class InventoryEngine {
   }
 
   async reverseReceipt(input: { barbershopId: string; receiptId: string; createdById: string; reason: string }) {
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM inventory_receipts WHERE id = ${input.receiptId}::uuid FOR UPDATE`;
       const receipt = await tx.inventoryReceipt.findFirst({
         where: { id: input.receiptId, barbershopId: input.barbershopId },
@@ -575,7 +575,7 @@ export class InventoryEngine {
     createdById: string;
     type?: "MANUAL_ADJUSTMENT" | "INTERNAL_CONSUMPTION";
   }) {
-    return rlsTransaction(async (tx: any) => {
+    return rlsTransaction(async (tx) => {
       const product = await lockProduct(tx, input.productId);
       if (product.barbershopId !== input.barbershopId) throw new AppError("Produto não encontrado neste salão", 404);
       const type = input.quantity < 0 && input.type === "INTERNAL_CONSUMPTION" ? "INTERNAL_CONSUMPTION" : "MANUAL_ADJUSTMENT";

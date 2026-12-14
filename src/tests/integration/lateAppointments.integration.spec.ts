@@ -5,7 +5,6 @@
  * VITEST (enqueueWhatsApp retorna cedo) — o que validamos aqui é o motor
  * (seleção + nível + dedup keys construídas) contra dados reais.
  */
-import { randomUUID } from "node:crypto";
 import { startPostgresHarness, createProbePrisma, type PostgresHarness } from "../helpers/postgres";
 import { runLateAppointmentAlerts } from "@/modules/appointments/useCases/notifyLate/NotifyLateAppointmentsUseCase";
 

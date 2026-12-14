@@ -5,11 +5,21 @@ import type { z } from "zod";
 import type { respondToReviewSchema } from "./reputationSchema";
 
 type RespondInput = z.infer<typeof respondToReviewSchema>;
+export type ReputationRepositoryPort = Pick<
+  ReputationRepository,
+  | "getReputation"
+  | "upsertReputation"
+  | "getReviewsForBarbershop"
+  | "listRecentReviews"
+  | "getReviewById"
+  | "getReviewResponse"
+  | "createReviewResponse"
+>;
 
 export class ReputationUseCases {
-  private repo: ReputationRepository;
+  private repo: ReputationRepositoryPort;
 
-  constructor(repo: ReputationRepository = new ReputationRepository()) {
+  constructor(repo: ReputationRepositoryPort = new ReputationRepository()) {
     this.repo = repo;
   }
 

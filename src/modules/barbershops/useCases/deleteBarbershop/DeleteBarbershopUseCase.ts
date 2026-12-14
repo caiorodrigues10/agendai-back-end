@@ -10,7 +10,7 @@ export class DeleteBarbershopUseCase {
     private barbershopRepository: IBarbershopRepository
   ) {}
   async execute(id: string): Promise<void> {
-    await prisma.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx) => {
       await tx.refreshToken.deleteMany({
         where: { user: { barbershopId: id } },
       });

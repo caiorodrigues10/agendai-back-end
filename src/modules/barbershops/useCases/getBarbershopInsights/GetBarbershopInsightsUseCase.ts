@@ -162,8 +162,8 @@ export class GetBarbershopInsightsUseCase {
       }),
     ]);
 
-    const serviceMap = new Map<string, { id: string; name: string; price: number }>(services.map((s: any) => [s.id, s]));
-    const staffMap = new Map<string, string>(staffUsers.map((u: any) => [u.id, u.name]));
+    const serviceMap = new Map<string, { id: string; name: string; price: number }>(services.map((s) => [s.id, s]));
+    const staffMap = new Map<string, string>(staffUsers.map((u) => [u.id, u.name]));
 
     const completed = queueItems.filter(
       (q: { status: string; completedAt: Date | null; joinedAt: Date }) =>
@@ -190,7 +190,7 @@ export class GetBarbershopInsightsUseCase {
       customerName: string;
     };
     const visits: Visit[] = [
-      ...completed.map((q: any) => ({
+      ...completed.map((q) => ({
         serviceId: q.serviceId,
         price: q.finalPrice ?? serviceMap.get(q.serviceId)?.price ?? 0,
         at: q.completedAt as Date,
@@ -198,7 +198,7 @@ export class GetBarbershopInsightsUseCase {
         whatsapp: q.whatsapp ?? "",
         customerName: q.customerName ?? "",
       })),
-      ...completedAppts.map((a: any) => ({
+      ...completedAppts.map((a) => ({
         serviceId: a.serviceId,
         price: a.finalPrice ?? serviceMap.get(a.serviceId)?.price ?? 0,
         at: a.completedAt as Date,

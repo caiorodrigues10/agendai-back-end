@@ -58,7 +58,7 @@ export class WalletRepository {
 
     const amount = new Decimal(data.amount);
 
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const updated = await tx.digitalWallet.update({
         where: { id: walletId },
         data: { balance: { increment: amount } },
@@ -89,7 +89,7 @@ export class WalletRepository {
       throw new AppError("Saldo insuficiente", 400);
     }
 
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const updated = await tx.digitalWallet.update({
         where: { id: walletId },
         data: { balance: { decrement: amount } },
@@ -127,7 +127,7 @@ export class WalletRepository {
       throw new AppError("Saldo insuficiente", 400);
     }
 
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const updatedSource = await tx.digitalWallet.update({
         where: { id: sourceWalletId },
         data: { balance: { decrement: amount } },

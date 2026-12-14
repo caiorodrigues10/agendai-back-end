@@ -18,7 +18,7 @@ export class OrganizationUseCases {
     const org = await this.repo.findById(id);
     if (!org) throw new AppError("Organização não encontrada", 404);
 
-    const isMember = org.ownerId === userId || org.members.some((m: any) => m.userId === userId);
+    const isMember = org.ownerId === userId || org.members.some((m) => m.userId === userId);
     if (!isMember) throw new AppError("Sem acesso a esta organização", 403);
 
     return org;
@@ -67,7 +67,7 @@ export class OrganizationUseCases {
     const org = await this.repo.findById(orgId);
     if (!org) throw new AppError("Organização não encontrada", 404);
 
-    const isMember = org.ownerId === userId || org.members.some((m: any) => m.userId === userId);
+    const isMember = org.ownerId === userId || org.members.some((m) => m.userId === userId);
     if (!isMember) throw new AppError("Sem acesso", 403);
 
     return this.repo.listMembers(orgId);
@@ -80,7 +80,7 @@ export class OrganizationUseCases {
     }
 
     const member = await this.repo.listMembers(orgId);
-    const target = member.find((m: any) => m.id === memberId);
+    const target = member.find((m) => m.id === memberId);
     if (!target) throw new AppError("Membro não encontrado", 404);
 
     if (target.userId === userId && data.role !== "OWNER") {
@@ -97,7 +97,7 @@ export class OrganizationUseCases {
     }
 
     const members = await this.repo.listMembers(orgId);
-    const target = members.find((m: any) => m.id === memberId);
+    const target = members.find((m) => m.id === memberId);
     if (!target) throw new AppError("Membro não encontrado", 404);
 
     if (target.userId === userId) {

@@ -1,3 +1,4 @@
+import type { TicketPriority, TicketChannel, TicketCategory } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/libs/prismaClient";
 
@@ -12,9 +13,9 @@ export class CreateTicketUseCase {
     title: string;
     description: string;
     barbershopId?: string | null;
-    channel?: string;
-    category?: string;
-    priority?: string;
+    channel?: TicketChannel;
+    category?: TicketCategory;
+    priority?: TicketPriority;
     createdById: string;
   }) {
     const protocol = generateProtocol();
@@ -25,9 +26,9 @@ export class CreateTicketUseCase {
         title: data.title,
         description: data.description,
         barbershopId: data.barbershopId ?? null,
-        channel: (data.channel as any) ?? "OTHER",
-        category: (data.category as any) ?? "QUESTION",
-        priority: (data.priority as any) ?? "NORMAL",
+        channel: data.channel ?? "OTHER",
+        category: data.category ?? "QUESTION",
+        priority: data.priority ?? "NORMAL",
         status: "OPEN",
         createdById: data.createdById,
       },

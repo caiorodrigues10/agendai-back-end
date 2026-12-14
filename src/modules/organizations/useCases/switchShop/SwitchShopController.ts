@@ -102,7 +102,7 @@ export class SwitchShopController {
     // (ver comentário em activeShopSession.ts); o papel do banco não muda.
     const sessionRole = !isHomeShop && user.role === "EMPLOYEE" ? "OWNER" : user.role;
 
-    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as any };
+    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
     const accessToken = sign(
       // `sid` preserva a sessão rastreável (trocar de salão NÃO é novo login).
       { role: sessionRole, barbershopId, ...(requester.sid ? { sid: requester.sid } : {}) },
@@ -188,7 +188,7 @@ export class SwitchShopController {
     if (!record) return;
 
     const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
-    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as any };
+    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
     const nextToken = sign(
       {
         sub: userId,

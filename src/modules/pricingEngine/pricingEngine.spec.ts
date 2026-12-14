@@ -18,7 +18,6 @@ import type {
   ServiceSnapshot,
 } from './types';
 
-const SHOP = 'shop-1';
 
 function service(overrides: Partial<ServiceSnapshot> = {}): ServiceSnapshot {
   return {

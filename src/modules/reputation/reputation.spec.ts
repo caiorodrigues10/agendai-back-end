@@ -1,19 +1,14 @@
 /// <reference types="vitest/globals" />
 import { ReputationUseCases } from "./reputationUseCases";
+import type { ReputationRepositoryPort } from "./reputationUseCases";
+import type { Mocked } from "vitest";
 import { AppError } from "@/shared/errors/AppError";
 
 const OWNER_SHOP1 = { id: "u-1", role: "OWNER", barbershopId: "shop-1" };
 const OWNER_SHOP2 = { id: "u-2", role: "OWNER", barbershopId: "shop-2" };
 const MASTER = { id: "u-m", role: "MASTER_ADMIN" };
 
-let repo: {
-  getReputation: ReturnType<typeof vi.fn>;
-  upsertReputation: ReturnType<typeof vi.fn>;
-  getReviewsForBarbershop: ReturnType<typeof vi.fn>;
-  getReviewById: ReturnType<typeof vi.fn>;
-  getReviewResponse: ReturnType<typeof vi.fn>;
-  createReviewResponse: ReturnType<typeof vi.fn>;
-};
+let repo: Mocked<ReputationRepositoryPort>;
 let useCases: ReputationUseCases;
 
 beforeEach(() => {
@@ -22,10 +17,11 @@ beforeEach(() => {
     upsertReputation: vi.fn(),
     getReviewsForBarbershop: vi.fn().mockResolvedValue([]),
     getReviewById: vi.fn(),
+    listRecentReviews: vi.fn().mockResolvedValue([]),
     getReviewResponse: vi.fn(),
     createReviewResponse: vi.fn(),
   };
-  useCases = new ReputationUseCases(repo as any);
+  useCases = new ReputationUseCases(repo);
 });
 
 describe("Isolamento de tenant (IDOR) — reputação", () => {
@@ -64,23 +60,37 @@ describe("Isolamento de tenant (IDOR) — reputação", () => {
 
   it("responder review do próprio salão funciona", async () => {
     repo.getReviewById.mockResolvedValue({ id: "rev-1", barbershopId: "shop-1", rating: 5, comment: "ok" });
-    repo.createReviewResponse.mockResolvedValue({ id: "res-1", reviewId: "rev-1" });
+    repo.createReviewResponse.mockResolvedValue({
+      id: "res-1",
+      reviewId: "rev-1",
+      respondedById: "u-1",
+      content: "obrigado",
+      respondedAt: new Date(),
+      respondedBy: { id: "u-1", name: "Dono" },
+    });
     await expect(
-      useCases.respondToReview("rev-1", "u-1", { content: "obrigado" } as any, OWNER_SHOP1),
+      useCases.respondToReview("rev-1", "u-1", { content: "obrigado" }, OWNER_SHOP1),
     ).resolves.toMatchObject({ id: "res-1" });
   });
 
   it("responder review de outro salão é 403 e não grava", async () => {
     repo.getReviewById.mockResolvedValue({ id: "rev-1", barbershopId: "shop-1", rating: 5, comment: "ok" });
     await expect(
-      useCases.respondToReview("rev-1", "u-2", { content: "hack" } as any, OWNER_SHOP2),
+      useCases.respondToReview("rev-1", "u-2", { content: "hack" }, OWNER_SHOP2),
     ).rejects.toMatchObject({ statusCode: 403 });
     expect(repo.createReviewResponse).not.toHaveBeenCalled();
   });
 
   it("ler resposta de review de outro salão é 403", async () => {
     repo.getReviewById.mockResolvedValue({ id: "rev-1", barbershopId: "shop-1", rating: 5, comment: "ok" });
-    repo.getReviewResponse.mockResolvedValue({ id: "res-1", reviewId: "rev-1", content: "obrigado" });
+    repo.getReviewResponse.mockResolvedValue({
+      id: "res-1",
+      reviewId: "rev-1",
+      respondedById: "u-1",
+      content: "obrigado",
+      respondedAt: new Date(),
+      respondedBy: { id: "u-1", name: "Dono" },
+    });
     await expect(useCases.getReviewResponse("rev-1", OWNER_SHOP2)).rejects.toMatchObject({ statusCode: 403 });
     expect(repo.getReviewResponse).not.toHaveBeenCalled();
   });
@@ -88,7 +98,7 @@ describe("Isolamento de tenant (IDOR) — reputação", () => {
   it("review inexistente continua 404", async () => {
     repo.getReviewById.mockResolvedValue(null);
     await expect(
-      useCases.respondToReview("nope", "u-1", { content: "x" } as any, OWNER_SHOP1),
+      useCases.respondToReview("nope", "u-1", { content: "x" }, OWNER_SHOP1),
     ).rejects.toBeInstanceOf(AppError);
     await expect(useCases.getReviewResponse("nope", OWNER_SHOP1)).rejects.toMatchObject({ statusCode: 404 });
   });

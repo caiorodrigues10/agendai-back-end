@@ -35,7 +35,7 @@ export class WaitlistController {
 
     const resolvedBarbershopId =
       user.role === "MASTER_ADMIN"
-        ? (body as any).barbershopId ?? barbershopId
+        ? (body as { barbershopId?: string }).barbershopId ?? barbershopId
         : user.barbershopId ?? barbershopId;
 
     if (!resolvedBarbershopId) throw new AppError("barbershopId is required", 400);

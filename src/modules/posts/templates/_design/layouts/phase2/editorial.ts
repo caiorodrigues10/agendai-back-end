@@ -7,7 +7,6 @@ import {
   promoLabel,
   qr,
   servicesList,
-  servicesListHeight,
   shape,
   text,
   validUntil,

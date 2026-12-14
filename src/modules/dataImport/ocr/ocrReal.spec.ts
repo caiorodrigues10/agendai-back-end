@@ -21,7 +21,6 @@ import { verificarTessdata } from "./ocrWorker";
 import { gerarImagensSinteticas } from "./ocrImagensSinteticas";
 import {
   OCR_MIN_TABLE_WIDTH_PX_TELEFONE,
-  OCR_MIN_TABLE_WIDTH_PX_VALOR,
 } from "./ocr.constants";
 
 const imagens = gerarImagensSinteticas();

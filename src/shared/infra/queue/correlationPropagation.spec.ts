@@ -72,7 +72,16 @@ import {
 
 const CORRELACAO = "req-propagacao-001";
 
-let outboxCriado: any = null;
+type OutboxCriado = {
+  data: { outbox: { create: {
+    payloadCiphertext: string;
+    payloadIv: string;
+    payloadTag: string;
+    keyVersion: string;
+  } } };
+};
+
+let outboxCriado: OutboxCriado | null = null;
 
 function candidato(
   outbox: {
@@ -107,7 +116,7 @@ describe("B21 — correlação request → outbox → dispatcher → job", () =>
     outboxCriado = null;
     mockPrismaFindUnique.mockResolvedValue(null);
     mockPrismaSuppression.mockResolvedValue(null);
-    mockPrismaCreate.mockImplementation(async (argumentos: any) => {
+    mockPrismaCreate.mockImplementation(async (argumentos: OutboxCriado) => {
       outboxCriado = argumentos;
       return { id: "d-1" };
     });
@@ -150,7 +159,7 @@ describe("B21 — correlação request → outbox → dispatcher → job", () =>
     expect(idNoHandler).toBe(CORRELACAO);
 
     // O payload criptografado persistido no outbox guarda o correlationId.
-    expect(outboxCriado).toBeTruthy();
+    expect.assert(outboxCriado);
     const outbox = outboxCriado.data.outbox.create;
     const payload = decryptNotificationPayload<Record<string, unknown>>({
       ciphertext: outbox.payloadCiphertext,

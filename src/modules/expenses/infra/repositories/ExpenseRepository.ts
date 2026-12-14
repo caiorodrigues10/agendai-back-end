@@ -14,7 +14,7 @@ import {
   IExpenseSummary,
   ExpenseType,
 } from "../../dtos/IExpenseDTO";
-import { mapExpenseToDTO, ExpenseWithCategory } from "./expenseMapper";
+import { mapExpenseToDTO } from "./expenseMapper";
 import { deleteLedgerEntries, recordLedgerEntry } from "@/modules/financial/ledger/financialLedger";
 
 const include = {

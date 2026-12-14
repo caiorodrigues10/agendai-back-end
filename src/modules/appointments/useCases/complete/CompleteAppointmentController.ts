@@ -22,7 +22,7 @@ export class CompleteAppointmentController {
     const body = completeAppointmentSchema.parse(request.body);
 
     const barbershopId = user.role === "MASTER_ADMIN"
-      ? (body as any).barbershopId ?? user.barbershopId
+      ? (body as { barbershopId?: string }).barbershopId ?? user.barbershopId
       : user.barbershopId;
 
     if (!barbershopId) throw new AppError("barbershopId é obrigatório", 400);

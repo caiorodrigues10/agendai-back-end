@@ -1,3 +1,4 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { AdminBarbershopController } from "./AdminBarbershopController";
@@ -16,11 +17,12 @@ vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock, Prisma: {} }));
 vi.mock("@/shared/infra/queue/emailQueue", () => ({ enqueueEmail: enqueueEmailMock }));
 
 function makeRequest() {
-  return {
+  const req: Pick<FastifyRequest, "params" | "user" | "ip"> = {
     params: { id: "shop-1" },
-    user: { id: "master-user" },
+    user: { id: "master-user", role: "MASTER_ADMIN" },
     ip: "203.0.113.10",
-  } as any;
+  };
+  return req as FastifyRequest;
 }
 
 function makeReply() {
@@ -30,7 +32,8 @@ function makeReply() {
   };
   reply.status.mockReturnValue(reply);
   reply.send.mockReturnValue(reply);
-  return reply as any;
+  const response: Pick<FastifyReply, "send" | "status"> = reply;
+  return response as FastifyReply;
 }
 
 describe("AdminBarbershopController.resendInvite", () => {

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import type { BusinessSegment } from "@prisma/client";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import { distributeComboShares } from "@/modules/pricingEngine/pricingEngine";
@@ -12,7 +13,7 @@ import {
   saoPauloCivilDate,
 } from "./demoShowcaseHelpers";
 
-type Tx = any;
+type Tx = Prisma.TransactionClient;
 
 /**
  * Combos e promoções do showcase de demonstração.

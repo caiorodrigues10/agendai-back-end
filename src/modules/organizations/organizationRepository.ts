@@ -2,7 +2,7 @@ import { prisma } from "@/libs/prismaClient";
 
 export class OrganizationRepository {
   async create(ownerId: string, data: { name: string; slug: string; logoUrl?: string }) {
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const org = await tx.organization.create({
         data: { ...data, ownerId },
       });

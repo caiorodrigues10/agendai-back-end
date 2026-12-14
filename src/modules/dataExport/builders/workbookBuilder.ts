@@ -348,7 +348,7 @@ async function buildXlsx(
   });
 
   let sheetsDone = 0;
-  let rowsWritten = 0;
+  const rowsWritten = 0;
 
   for (const sheetBuilder of sheets) {
     const worksheet = workbook.addWorksheet(sheetBuilder.name, {

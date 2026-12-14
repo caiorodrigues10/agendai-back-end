@@ -9,7 +9,7 @@
  *   • `previousState` preenchido — o lote **substituiu** o valor anterior (ex.:
  *     o horário do dia, o preço do produto): o desfazer restaura o valor.
  */
-import { prisma } from "@/libs/prismaClient";
+import { prisma, type AppTx } from "@/libs/prismaClient";
 import type { ImportEntityType, Prisma } from "@prisma/client";
 
 export interface ImportCreatedEntityData {
@@ -29,7 +29,7 @@ export class ImportCreatedEntityRepository {
     batchId: string,
     barbershopId: string,
     entities: ImportCreatedEntityData[],
-    tx?: Prisma.TransactionClient,
+    tx?: AppTx,
   ) {
     if (!entities.length) return { count: 0 };
     const client = tx ?? prisma;

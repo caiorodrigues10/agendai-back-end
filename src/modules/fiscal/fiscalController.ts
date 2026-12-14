@@ -1,5 +1,4 @@
 import { FastifyRequest, FastifyReply } from "fastify";
-import { AppError } from "@/shared/errors/AppError";
 import { FiscalUseCases } from "./fiscalUseCases";
 import {
   fiscalConfigSchema,

@@ -22,7 +22,7 @@ import { salonClientDisplayName } from "@/modules/clients/utils/ensureSalonClien
 import { normalizeDate, normalizeInteger, normalizeMoney, normalizePhone } from "../utils/rowNormalization";
 import { normalizeHeaderText } from "../utils/columnMapping";
 import { cellValue, type ImportRowContext, type ProcessedRow } from "./importRowContext";
-import { lookupClientByPhone, lookupStaff } from "./lookups";
+import { lookupClientByPhone } from "./lookups";
 
 export interface CaseFeeImportResult extends ProcessedRow {
   createdClientId?: string | null;

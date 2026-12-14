@@ -1,5 +1,10 @@
 import { mean } from './StatisticsUtils';
 
+type SerializedTree = Omit<TreeNode, "left" | "right"> & {
+  left: SerializedTree | null;
+  right: SerializedTree | null;
+};
+
 interface TreeNode {
   featureIndex?: number;
   threshold?: number;
@@ -177,14 +182,14 @@ export class RandomForest {
   }
 
   /** Serialize model for Redis storage */
-  serialize(): object {
+  serialize() {
     return {
       trees: this.trees.map(t => this.serializeNode(t)),
       featureImportances: this.featureImportances,
     };
   }
 
-  private serializeNode(node: TreeNode): object {
+  private serializeNode(node: TreeNode): SerializedTree {
     return {
       featureIndex: node.featureIndex,
       threshold: node.threshold,
@@ -194,14 +199,14 @@ export class RandomForest {
     };
   }
 
-  static deserialize(data: any): RandomForest {
+  static deserialize(data: ReturnType<RandomForest["serialize"]>): RandomForest {
     const rf = new RandomForest();
-    rf.trees = data.trees.map((t: any) => rf.deserializeNode(t));
+    rf.trees = data.trees.map((t) => rf.deserializeNode(t));
     rf.featureImportances = data.featureImportances;
     return rf;
   }
 
-  private deserializeNode(data: any): TreeNode {
+  private deserializeNode(data: SerializedTree): TreeNode {
     return {
       featureIndex: data.featureIndex,
       threshold: data.threshold,

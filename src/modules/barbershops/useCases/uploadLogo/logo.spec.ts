@@ -30,8 +30,8 @@ describe("GetLogoUploadUrlUseCase", () => {
     });
 
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     const result = await useCase.execute(
@@ -50,8 +50,8 @@ describe("GetLogoUploadUrlUseCase", () => {
   it("gera signed URL para PNG", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     const result = await useCase.execute(
@@ -66,8 +66,8 @@ describe("GetLogoUploadUrlUseCase", () => {
   it("lança 400 para mimeType não permitido", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     await expect(
@@ -80,8 +80,8 @@ describe("GetLogoUploadUrlUseCase", () => {
 
   it("lança 404 para barbearia inexistente", async () => {
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     await expect(
@@ -95,8 +95,8 @@ describe("GetLogoUploadUrlUseCase", () => {
   it("lança 403 quando OWNER tenta alterar outra barbearia", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     await expect(
@@ -110,8 +110,8 @@ describe("GetLogoUploadUrlUseCase", () => {
   it("MASTER_ADMIN pode gerar URL para qualquer barbearia", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new GetLogoUploadUrlUseCase(
-      barbershopRepo as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider
     );
 
     const result = await useCase.execute(
@@ -128,9 +128,9 @@ describe("ConfirmLogoUseCase", () => {
   it("salva logoUrl válida no banco", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new ConfirmLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     const logoUrl = `https://storage.googleapis.com/mock-bucket/logos/barbershop-${shop.id}-logo.jpg`;
@@ -151,9 +151,9 @@ describe("ConfirmLogoUseCase", () => {
     await barbershopRepo.update(shop.id, { logoUrl: oldUrl });
 
     const useCase = new ConfirmLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     const newUrl = `https://storage.googleapis.com/mock-bucket/logos/barbershop-${shop.id}-new.png`;
@@ -166,9 +166,9 @@ describe("ConfirmLogoUseCase", () => {
   it("lança 400 para URL fora do bucket", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new ConfirmLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     await expect(
@@ -182,9 +182,9 @@ describe("ConfirmLogoUseCase", () => {
   it("lança 400 para URL fora da pasta logos/", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new ConfirmLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     const badUrl = `https://storage.googleapis.com/mock-bucket/other-folder/file.jpg`;
@@ -197,9 +197,9 @@ describe("ConfirmLogoUseCase", () => {
   it("lança 403 quando OWNER tenta alterar outra barbearia", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new ConfirmLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     const logoUrl = `https://storage.googleapis.com/mock-bucket/logos/logo.jpg`;
@@ -218,9 +218,9 @@ describe("DeleteLogoUseCase", () => {
     await barbershopRepo.update(shop.id, { logoUrl });
 
     const useCase = new DeleteLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     await useCase.execute(shop.id, owner(shop.id));
@@ -233,9 +233,9 @@ describe("DeleteLogoUseCase", () => {
   it("lança 404 quando barbearia não tem logo", async () => {
     const shop = await barbershopRepo.create({ name: "B", whatsapp: "55" });
     const useCase = new DeleteLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     await expect(
@@ -249,9 +249,9 @@ describe("DeleteLogoUseCase", () => {
     await barbershopRepo.update(shop.id, { logoUrl });
 
     const useCase = new DeleteLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     await expect(
@@ -261,9 +261,9 @@ describe("DeleteLogoUseCase", () => {
 
   it("lança 404 para barbearia inexistente", async () => {
     const useCase = new DeleteLogoUseCase(
-      barbershopRepo as any,
-      storageProvider as any,
-      storageProvider as any
+      barbershopRepo,
+      storageProvider,
+      storageProvider
     );
 
     await expect(

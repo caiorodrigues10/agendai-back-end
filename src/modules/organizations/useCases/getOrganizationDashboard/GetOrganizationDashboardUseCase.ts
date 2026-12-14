@@ -146,11 +146,11 @@ export class GetOrganizationDashboardUseCase {
     const org = await this.repo.findById(organizationId);
     if (!org) throw new AppError("Organização não encontrada", 404);
 
-    const isMember = org.ownerId === userId || org.members.some((m: any) => m.userId === userId);
+    const isMember = org.ownerId === userId || org.members.some((m) => m.userId === userId);
     if (!isMember) throw new AppError("Sem acesso a esta organização", 403);
 
     const now = new Date();
-    const shops = (org.barbershops as SalaoDaOrg[]).filter((s: any) => s.active);
+    const shops = org.barbershops.filter((shop) => shop.active);
     if (shops.length === 0) return [];
 
     const acessos = await this.resolveAcessos(shops, userId, role, org.members ?? []);

@@ -1,4 +1,7 @@
 /// <reference types="vitest/globals" />
+import { MercadoPagoService } from "@/modules/payments/services/MercadoPagoService";
+import { AbacatePayService } from "@/modules/payments/services/AbacatePayService";
+import { AsaasService } from "@/modules/payments/services/AsaasService";
 import { MockPaymentRepository }     from "@/modules/payments/infra/repositories/mocks/MockPaymentRepository";
 import { CreateCardPaymentUseCase }  from "./createCardPayment/CreateCardPaymentUseCase";
 import { CreatePixPaymentUseCase }   from "./createPixPayment/CreatePixPaymentUseCase";
@@ -8,33 +11,37 @@ import { CancelPaymentUseCase }      from "./cancelPayment/CancelPaymentUseCase"
 import { ProcessWebhookUseCase }     from "./processWebhook/ProcessWebhookUseCase";
 import { AppError }                  from "@/shared/errors/AppError";
 
+vi.mock("@/modules/payments/services/MercadoPagoService");
+vi.mock("@/modules/payments/services/AbacatePayService");
+vi.mock("@/modules/payments/services/AsaasService");
+
 // ── Mock do MercadoPagoService ─────────────────────────────────────────────────
 const mockMpCard   = vi.fn();
 const mockMpPix    = vi.fn();
 const mockMpGet    = vi.fn();
 const mockMpCancel = vi.fn();
 
-const mpServiceMock = {
+const mpServiceMock = Object.assign(new MercadoPagoService(), {
   createCardPayment: mockMpCard,
   createPixPayment:  mockMpPix,
   getPaymentById:    mockMpGet,
   cancelPayment:     mockMpCancel
-} as any;
+});
 
-const abacateServiceMock = {
+const abacateServiceMock = Object.assign(new AbacatePayService(), {
   cancelCheckout: vi.fn(),
   getCheckout: vi.fn(),
-} as any;
+});
 
-const asaasServiceMock = {
+const asaasServiceMock = Object.assign(new AsaasService(), {
   cancelPayment: vi.fn(),
   getPayment: vi.fn(),
   mapStatusToLocal: vi.fn().mockReturnValue("cancelled"),
-} as any;
+});
 
 function makeCancelUseCase(paymentRepo = repo) {
   return new CancelPaymentUseCase(
-    paymentRepo as any,
+    paymentRepo,
     mpServiceMock,
     abacateServiceMock,
     asaasServiceMock
@@ -88,7 +95,7 @@ beforeEach(() => {
 describe("CreateCardPaymentUseCase", () => {
   it("cria pagamento com cartão com sucesso", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const useCase = new CreateCardPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreateCardPaymentUseCase(repo, mpServiceMock);
     const result  = await useCase.execute({
       token: "card-token", transactionAmount: 50, description: "Corte",
       installments: 1, paymentMethodId: "visa",
@@ -102,7 +109,7 @@ describe("CreateCardPaymentUseCase", () => {
   });
 
   it("lança AppError quando valor menor que R$ 0,50", async () => {
-    const useCase = new CreateCardPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreateCardPaymentUseCase(repo, mpServiceMock);
     await expect(useCase.execute({
       token: "t", transactionAmount: 0.3, description: "x",
       installments: 1, paymentMethodId: "visa",
@@ -113,7 +120,7 @@ describe("CreateCardPaymentUseCase", () => {
 
   it("lança AppError quando MP rejeita o cartão", async () => {
     mockMpCard.mockRejectedValue(new Error("invalid_card_token"));
-    const useCase = new CreateCardPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreateCardPaymentUseCase(repo, mpServiceMock);
     await expect(useCase.execute({
       token: "bad", transactionAmount: 50, description: "Corte",
       installments: 1, paymentMethodId: "visa",
@@ -123,7 +130,7 @@ describe("CreateCardPaymentUseCase", () => {
   });
 
   it("[IMP-1] lança 403 quando não-admin tenta criar pagamento para outra barbearia", async () => {
-    const useCase = new CreateCardPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreateCardPaymentUseCase(repo, mpServiceMock);
     const err = await useCase.execute(
       {
         token: "t", transactionAmount: 50, description: "Corte",
@@ -139,7 +146,7 @@ describe("CreateCardPaymentUseCase", () => {
 
   it("[IMP-1] permite MASTER_ADMIN criar pagamento para qualquer barbearia", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const useCase = new CreateCardPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreateCardPaymentUseCase(repo, mpServiceMock);
     const result  = await useCase.execute(
       {
         token: "t", transactionAmount: 50, description: "Corte",
@@ -157,7 +164,7 @@ describe("CreateCardPaymentUseCase", () => {
 describe("CreatePixPaymentUseCase", () => {
   it("cria pagamento PIX com QR code", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const useCase = new CreatePixPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreatePixPaymentUseCase(repo, mpServiceMock);
     const result  = await useCase.execute({
       transactionAmount: 40, description: "Barba",
       payer: { email: "a@b.com" }, barbershopId: "shop-1"
@@ -172,7 +179,7 @@ describe("CreatePixPaymentUseCase", () => {
       ...makeMpPixResponse(),
       point_of_interaction: { transaction_data: {} }
     });
-    const useCase = new CreatePixPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreatePixPaymentUseCase(repo, mpServiceMock);
     await expect(useCase.execute({
       transactionAmount: 40, description: "Barba",
       payer: { email: "a@b.com" }, barbershopId: "shop-1"
@@ -180,7 +187,7 @@ describe("CreatePixPaymentUseCase", () => {
   });
 
   it("[IMP-1] lança 403 quando OWNER tenta criar PIX para outra barbearia", async () => {
-    const useCase = new CreatePixPaymentUseCase(repo as any, mpServiceMock);
+    const useCase = new CreatePixPaymentUseCase(repo, mpServiceMock);
     const err = await useCase.execute(
       { transactionAmount: 40, description: "Barba", payer: { email: "a@b.com" }, barbershopId: "shop-2" },
       { role: "OWNER", barbershopId: "shop-1" }
@@ -194,26 +201,26 @@ describe("CreatePixPaymentUseCase", () => {
 describe("GetPaymentStatusUseCase", () => {
   it("retorna pagamento sem sync quando status é aprovado", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const created = await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    const fetched = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any).execute(created.id);
+    const fetched = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock).execute(created.id);
     expect(fetched.id).toBe(created.id);
     expect(mockMpGet).not.toHaveBeenCalled();
   });
 
   it("sincroniza com MP quando status é pending", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpGet.mockResolvedValue({
       ...makeMpPixResponse(), status: "approved", status_detail: "accredited"
     });
-    const updated = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any).execute(created.id);
+    const updated = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock).execute(created.id);
     expect(mockMpGet).toHaveBeenCalledOnce();
     // FIX-4: getPaymentById deve receber string, não Number
     expect(mockMpGet).toHaveBeenCalledWith("789012");
@@ -222,12 +229,12 @@ describe("GetPaymentStatusUseCase", () => {
 
   it("[IMP-4] retorna cache e loga warning quando MP falha no sync", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpGet.mockRejectedValue(new Error("MP timeout"));
     const warnSpy = vi.fn();
-    const fetched = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any)
+    const fetched = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock)
       .execute(created.id, false, { warn: warnSpy });
     expect(fetched.status).toBe("pending");
     expect(warnSpy).toHaveBeenCalledOnce();
@@ -236,19 +243,19 @@ describe("GetPaymentStatusUseCase", () => {
 
   it("lança AppError para id inexistente", async () => {
     await expect(
-      new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any).execute("not-found")
+      new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock).execute("not-found")
     ).rejects.toBeInstanceOf(AppError);
   });
 
   it("[SEC] lança 403 quando EMPLOYEE tenta consultar pagamento de outra barbearia", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const created = await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    const err = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any)
+    const err = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock)
       .execute(created.id, false, undefined, { role: "EMPLOYEE", barbershopId: "shop-2" })
       .catch((e) => e);
     expect(err).toBeInstanceOf(AppError);
@@ -257,26 +264,26 @@ describe("GetPaymentStatusUseCase", () => {
 
   it("[SEC] permite EMPLOYEE consultar pagamento da própria barbearia", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const created = await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    const result = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any)
+    const result = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock)
       .execute(created.id, false, undefined, { role: "EMPLOYEE", barbershopId: "shop-1" });
     expect(result.id).toBe(created.id);
   });
 
   it("[SEC] permite MASTER_ADMIN consultar pagamento de qualquer barbearia", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const created = await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    const result = await new GetPaymentStatusUseCase(repo as any, mpServiceMock, {} as any)
+    const result = await new GetPaymentStatusUseCase(repo, mpServiceMock, asaasServiceMock)
       .execute(created.id, false, undefined, { role: "MASTER_ADMIN" });
     expect(result.id).toBe(created.id);
   });
@@ -286,13 +293,13 @@ describe("GetPaymentStatusUseCase", () => {
 describe("ListPaymentsUseCase", () => {
   it("lista pagamentos por barbearia", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    const result = await new ListPaymentsUseCase(repo as any).execute("shop-1");
+    const result = await new ListPaymentsUseCase(repo).execute("shop-1");
     expect(result.data.length).toBe(1);
     expect(result.total).toBe(1);
   });
@@ -300,17 +307,17 @@ describe("ListPaymentsUseCase", () => {
   it("[FIX-3] MASTER_ADMIN sem barbershopId lista todos os pagamentos", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse({ id: 1 }));
     mockMpPix.mockResolvedValue(makeMpPixResponse({ id: 2 }));
-    await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
       barbershopId: "shop-1"
     });
-    await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-2"
     });
     // undefined = sem filtro de barbearia (acesso global de admin)
-    const result = await new ListPaymentsUseCase(repo as any).execute(undefined);
+    const result = await new ListPaymentsUseCase(repo).execute(undefined);
     expect(result.data.length).toBe(2);
     expect(result.total).toBe(2);
   });
@@ -320,7 +327,7 @@ describe("ListPaymentsUseCase", () => {
 describe("CancelPaymentUseCase", () => {
   it("cancela pagamento pendente", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpCancel.mockResolvedValue({
@@ -334,7 +341,7 @@ describe("CancelPaymentUseCase", () => {
 
   it("[FIX-1] retorna idempotentemente quando pagamento já está cancelado", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     // Simula webhook chegando antes: atualiza status para cancelled
@@ -347,7 +354,7 @@ describe("CancelPaymentUseCase", () => {
 
   it("lança AppError ao tentar cancelar pagamento já aprovado", async () => {
     mockMpCard.mockResolvedValue(makeMpCardResponse());
-    const created = await new CreateCardPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreateCardPaymentUseCase(repo, mpServiceMock).execute({
       token: "t", transactionAmount: 50, description: "x",
       installments: 1, paymentMethodId: "visa",
       payer: { email: "a@b.com", identification: { type: "CPF", number: "12345678901" } },
@@ -366,7 +373,7 @@ describe("CancelPaymentUseCase", () => {
 
   it("[SEC] lança 403 quando EMPLOYEE tenta cancelar pagamento", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     const err = await makeCancelUseCase()
@@ -378,7 +385,7 @@ describe("CancelPaymentUseCase", () => {
 
   it("[SEC] lança 403 quando OWNER tenta cancelar pagamento de outra barbearia", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     const err = await makeCancelUseCase()
@@ -390,7 +397,7 @@ describe("CancelPaymentUseCase", () => {
 
   it("[SEC] permite OWNER cancelar pagamento da própria barbearia", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    const created = await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    const created = await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpCancel.mockResolvedValue({
@@ -413,7 +420,7 @@ describe("CancelPaymentUseCase", () => {
       barbershopId: "shop-1",
       provider: "ABACATEPAY",
       providerPaymentId: "bill_abc",
-    } as any);
+    });
     abacateServiceMock.cancelCheckout.mockResolvedValue({
       id: "bill_abc",
       status: "CANCELLED",
@@ -439,7 +446,7 @@ describe("CancelPaymentUseCase", () => {
       barbershopId: "shop-1",
       provider: "ABACATEPAY",
       providerPaymentId: "bill_fail",
-    } as any);
+    });
     abacateServiceMock.cancelCheckout.mockRejectedValue(new Error("network down"));
     await expect(makeCancelUseCase().execute(created.id)).rejects.toMatchObject({
       statusCode: 503,
@@ -451,37 +458,42 @@ describe("CancelPaymentUseCase", () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe("ProcessWebhookUseCase", () => {
+  const webhook = {
+    id: 1, live_mode: false, type: "payment", date_created: "2026-01-01T00:00:00Z",
+    application_id: 1, user_id: 2, version: 1, api_version: "v1", action: "payment.updated",
+  };
+
   it("ignora payload que não é do tipo payment", async () => {
-    await new ProcessWebhookUseCase(repo as any, mpServiceMock)
-      .execute({ type: "subscription", data: { id: "1" } } as any);
+    await new ProcessWebhookUseCase(repo, mpServiceMock)
+      .execute({ ...webhook, type: "subscription", data: { id: "1" } });
     expect(mockMpGet).not.toHaveBeenCalled();
   });
 
   it("[SEC] processa webhook com data.id numérico (sem perda de precisão)", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpGet.mockResolvedValue({
       ...makeMpPixResponse(), status: "approved", status_detail: "accredited"
     });
     // MP pode enviar data.id como número em alguns eventos
-    await new ProcessWebhookUseCase(repo as any, mpServiceMock)
-      .execute({ type: "payment", data: { id: 789012 as any } } as any);
+    await new ProcessWebhookUseCase(repo, mpServiceMock)
+      .execute({ ...webhook, data: { id: 789012 } });
     const payment = await repo.findByMpPaymentId("789012");
     expect(payment?.status).toBe("approved");
   });
 
   it("atualiza status ao receber webhook válido", async () => {
     mockMpPix.mockResolvedValue(makeMpPixResponse());
-    await new CreatePixPaymentUseCase(repo as any, mpServiceMock).execute({
+    await new CreatePixPaymentUseCase(repo, mpServiceMock).execute({
       transactionAmount: 40, description: "x", payer: { email: "a@b.com" }, barbershopId: "shop-1"
     });
     mockMpGet.mockResolvedValue({
       ...makeMpPixResponse(), status: "approved", status_detail: "accredited"
     });
-    await new ProcessWebhookUseCase(repo as any, mpServiceMock)
-      .execute({ type: "payment", data: { id: "789012" } } as any);
+    await new ProcessWebhookUseCase(repo, mpServiceMock)
+      .execute({ ...webhook, data: { id: "789012" } });
     const payment = await repo.findByMpPaymentId("789012");
     expect(payment?.status).toBe("approved");
   });

@@ -8,11 +8,11 @@ import { assertAppointmentBookable } from "../utils/assertAppointmentBookable";
 export type AppointmentAtomicDeps = {
   bookable: (
     data: ICreateAppointmentDTO,
-    tx: any,
+    tx: AppTx,
     options?: { excludeAppointmentId?: string }
   ) => Promise<{ durationMinutes: number }>;
   lock: { acquire: (lockId: number) => Promise<() => Promise<void>> };
-  tx: (fn: (tx: any) => Promise<any>) => Promise<any>;
+  tx: <T>(fn: (tx: AppTx) => Promise<T>) => Promise<T>;
 };
 
 /**

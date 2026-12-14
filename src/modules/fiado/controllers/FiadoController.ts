@@ -143,7 +143,7 @@ export class FiadoController {
 
     const barbershopId =
       user.role === "MASTER_ADMIN"
-        ? ((request.query as any).barbershopId ?? "")
+        ? ((request.query as { barbershopId?: string }).barbershopId ?? "")
         : user.barbershopId ?? "";
 
     if (!barbershopId) {

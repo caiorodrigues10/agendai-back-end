@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { MockExpenseRepository } from "./MockExpenseRepository";
 import type { IExpenseResponseDTO } from "@/modules/expenses/dtos/IExpenseDTO";
 
-const agora = new Date("2026-10-10T12:00:00.000Z");
 
 const despesa = (
   partial: Partial<IExpenseResponseDTO> & Pick<IExpenseResponseDTO, "id">

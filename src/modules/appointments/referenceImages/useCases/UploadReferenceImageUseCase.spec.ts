@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { AppError } from "@/shared/errors/AppError";
+import { MockBarbershopRepository } from "@/modules/barbershops/infra/repositories/mocks/MockBarbershopRepository";
+import { ReferenceImagesAvailabilityService } from "../services/ReferenceImagesAvailabilityService";
 import { UploadReferenceImageUseCase } from "./UploadReferenceImageUseCase";
-import type { IReferenceImageRepository } from "../repositories/IReferenceImageRepository";
+import type { IReferenceImageRepository, ICreateReferenceImageInput } from "../repositories/IReferenceImageRepository";
 import type { IPrivateImageStorage } from "@/shared/container/providers/StorageProvider/IPrivateImageStorage";
 
 const SHOP_ID = "11111111-1111-1111-1111-111111111111";
@@ -17,7 +19,7 @@ async function jpeg(): Promise<Buffer> {
 
 function makeRepository(overrides: Partial<IReferenceImageRepository> = {}) {
   return {
-    create: vi.fn(async (data: any) => ({
+    create: vi.fn(async (data: ICreateReferenceImageInput) => ({
       id: "img-1",
       appointmentId: null,
       barbershopId: data.barbershopId,
@@ -27,7 +29,7 @@ function makeRepository(overrides: Partial<IReferenceImageRepository> = {}) {
       height: data.height,
       bytes: data.bytes,
       format: data.format,
-      status: "PENDING",
+      status: "PENDING" as const,
       uploadedBy: data.uploadedBy,
       uploadSessionId: data.uploadSessionId,
       uploadPhone: data.uploadPhone,
@@ -41,6 +43,7 @@ function makeRepository(overrides: Partial<IReferenceImageRepository> = {}) {
     listByAppointment: vi.fn(async () => []),
     attach: vi.fn(async () => 0),
     markDeleted: vi.fn(async () => undefined),
+    updateCaption: vi.fn(async () => undefined),
     findSession: vi.fn(async () => null),
     findExpiredOrphans: vi.fn(async () => []),
     findRetentionDue: vi.fn(async () => []),
@@ -49,7 +52,7 @@ function makeRepository(overrides: Partial<IReferenceImageRepository> = {}) {
     countPendingByPhone: vi.fn(async () => 0),
     findByStatus: vi.fn(async () => []),
     ...overrides,
-  } as unknown as IReferenceImageRepository;
+  } satisfies IReferenceImageRepository;
 }
 
 function makeStorage(overrides: Partial<IPrivateImageStorage> = {}) {
@@ -58,23 +61,16 @@ function makeStorage(overrides: Partial<IPrivateImageStorage> = {}) {
     createSignedImageUrl: vi.fn(async () => "https://signed.example/img"),
     deletePrivateObject: vi.fn(async () => undefined),
     ...overrides,
-  } as unknown as IPrivateImageStorage;
+  } satisfies IPrivateImageStorage;
 }
 
 function makeAvailability(enabled = true) {
-  return {
-    assertEnabled: vi.fn(async () => {
-      if (!enabled) {
-        throw new AppError(
-          "Este estabelecimento não recebe imagens de referência",
-          403,
-          undefined,
-          "REFERENCE_IMAGES_NOT_AVAILABLE"
-        );
-      }
-    }),
-    getConfig: vi.fn(async () => ({ enabled } as any)),
-  } as any;
+  const shops = new MockBarbershopRepository();
+  vi.spyOn(shops, "findReferenceImagesSettings").mockResolvedValue({
+    businessSegment: "BARBERSHOP",
+    referenceImagesEnabled: enabled,
+  });
+  return new ReferenceImagesAvailabilityService(shops);
 }
 
 describe("UploadReferenceImageUseCase", () => {
@@ -120,7 +116,7 @@ describe("UploadReferenceImageUseCase", () => {
     });
 
     expect(storage.uploadPrivateBuffer).toHaveBeenCalledTimes(1);
-    const uploadArg = (storage.uploadPrivateBuffer as any).mock.calls[0][0];
+    const uploadArg = vi.mocked(storage.uploadPrivateBuffer).mock.calls[0][0];
     // Pasta do tenant + id gerado pelo backend (nunca o nome do cliente).
     expect(uploadArg.publicId).toMatch(
       new RegExp(`^agendaja/${SHOP_ID}/reference-images/[0-9a-f-]{36}$`)
@@ -128,8 +124,8 @@ describe("UploadReferenceImageUseCase", () => {
     expect(uploadArg.buffer.length).toBeGreaterThan(0);
 
     expect(repository.create).toHaveBeenCalledTimes(1);
-    const created = (repository.create as any).mock.calls[0][0];
-    expect(created.status).toBeUndefined(); // status é PENDING no repositório
+    const created = vi.mocked(repository.create).mock.calls[0][0];
+    expect(created).not.toHaveProperty("status"); // status é PENDING no repositório
     expect(created.caption).toBe("unha, natural");
     expect(created.uploadPhone).toBe("11988887777");
     expect(created.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);

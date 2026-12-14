@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isValidCpf, normalizeCpf } from "@/shared/utils/cpfUtils";
-import { ALL_PERMISSIONS, type EmployeePermission } from "@/modules/users/dtos/IUserResponseDTO";
+import { ALL_PERMISSIONS } from "@/modules/users/dtos/IUserResponseDTO";
 import {
   paginationQuerySchema as basePaginationQuerySchema,
   booleanQuerySchema,

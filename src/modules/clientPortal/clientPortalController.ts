@@ -53,8 +53,7 @@ export class ClientPortalController {
 
   // ─── Salon Links ─────────────────────────────────────────────
   async requestLink(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const body = requestLinkSchema.parse(request.body);
@@ -121,8 +120,7 @@ export class ClientPortalController {
   }
 
   async listMyLinks(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const links = await this.useCases.listMyLinks(identityId);
@@ -130,8 +128,7 @@ export class ClientPortalController {
   }
 
   async getMe(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const identity = await this.useCases.getMe(identityId);
@@ -139,8 +136,7 @@ export class ClientPortalController {
   }
 
   async logout(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const sessionId = user.sessionId;
+    const sessionId = request.user?.sessionId;
     if (!sessionId) throw new AppError("Sessão não encontrada", 400);
 
     await this.useCases.logout(sessionId);
@@ -148,8 +144,7 @@ export class ClientPortalController {
   }
 
   async logoutAll(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     await this.useCases.logoutAll(identityId);
@@ -157,8 +152,7 @@ export class ClientPortalController {
   }
 
   async revokeOwnLink(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const { linkId } = linkIdParamsSchema.parse(request.params);
@@ -230,15 +224,14 @@ export class ClientPortalController {
     const barbershopId = user.barbershopId;
     if (!barbershopId) throw new AppError("barbershopId required", 400);
 
-    const query = clientPortalQuerySchema.parse(request.query);
+    clientPortalQuerySchema.parse(request.query);
     const instructions = await this.useCases.listCareInstructions(barbershopId);
 
     reply.send({ success: true, data: instructions });
   }
 
   async markCareInstructionRead(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const { id } = request.params as { id: string };
@@ -247,11 +240,10 @@ export class ClientPortalController {
   }
 
   async listMyCareInstructions(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
-    const barbershopId = (request.query as any)?.barbershopId;
+    const barbershopId = (request.query as { barbershopId?: string })?.barbershopId;
     const instructions = await this.useCases.listMyCareInstructions(
       identityId,
       barbershopId
@@ -262,8 +254,7 @@ export class ClientPortalController {
 
   // ─── Portal Dashboard ────────────────────────────────────────
   async getMyPortalDashboard(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const query = barbershopIdQuerySchema.parse(request.query);
@@ -276,15 +267,15 @@ export class ClientPortalController {
   }
 
   async getMyPortalHistory(request: FastifyRequest, reply: FastifyReply) {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const { barbershopId } = request.query as { barbershopId?: string };
     if (!barbershopId) throw new AppError("barbershopId é obrigatório", 400);
 
-    const page = Math.max(1, parseInt((request.query as any)?.page ?? "1", 10));
-    const limit = Math.min(50, Math.max(1, parseInt((request.query as any)?.limit ?? "20", 10)));
+    const query = request.query as { page?: string; limit?: string };
+    const page = Math.max(1, parseInt(query?.page ?? "1", 10));
+    const limit = Math.min(50, Math.max(1, parseInt(query?.limit ?? "20", 10)));
 
     const history = await this.useCases.getPortalHistory(barbershopId, identityId, page, limit);
     reply.send({ success: true, data: history });

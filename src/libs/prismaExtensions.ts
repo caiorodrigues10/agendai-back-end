@@ -1,3 +1,4 @@
+import type { AppTx } from "./prismaClient";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Prisma } from "@prisma/client";
 import { requestContext } from "@/shared/infra/http/requestContext";
@@ -129,7 +130,7 @@ export const rlsExtension = Prisma.defineExtension({
  * qualquer uso do `prisma` global dentro do callback escapa da transação.
  */
 export async function rlsTransaction<T>(
-  fn: (tx: any) => Promise<T>,
+  fn: (tx: AppTx) => Promise<T>,
   options?: RlsTransactionOptions,
 ): Promise<T> {
   const barbershopId = requestContext.getStore()?.barbershopId ?? "";
@@ -137,7 +138,7 @@ export async function rlsTransaction<T>(
 
   return insideRlsTx.run(true, () =>
     prisma.$transaction(
-      async (tx: any) => {
+      async (tx) => {
         await tx.$executeRaw`
           SELECT set_config('app.current_barbershop_id', ${barbershopId}, TRUE)
         `;
@@ -181,9 +182,9 @@ export function aplicarGuardAtomico<T extends object>(cliente: T): T {
       return opts === undefined ? original(arg) : original(arg, opts);
     }
     if (insideRlsTx.getStore()) {
-      return original(arg as (tx: any) => Promise<unknown>);
+      return original(arg);
     }
-    return rlsTransaction(arg as (tx: any) => Promise<unknown>);
+    return rlsTransaction(arg as (tx: AppTx) => Promise<unknown>);
   };
 
   return cliente;

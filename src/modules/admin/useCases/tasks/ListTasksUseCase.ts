@@ -1,3 +1,4 @@
+import type { Prisma, TaskStatus, TicketPriority } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 
 export class ListTasksUseCase {
@@ -5,8 +6,8 @@ export class ListTasksUseCase {
     page?: number;
     limit?: number;
     search?: string;
-    status?: string;
-    priority?: string;
+    status?: TaskStatus;
+    priority?: TicketPriority;
     assignedToId?: string;
     barbershopId?: string;
     ticketId?: string;
@@ -16,7 +17,7 @@ export class ListTasksUseCase {
     const { page = 1, limit = 25, search, ...filters } = params;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.TaskWhereInput = {};
 
     if (search) {
       where.OR = [

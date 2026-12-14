@@ -6,8 +6,8 @@
  * novo. O `sheetName` entrou na chave porque uma planilha pode ter várias
  * abas — cada aba tem a sua própria contagem de linhas.
  */
-import { prisma } from "@/libs/prismaClient";
-import type { ImportEntityType, ImportRowStatus, Prisma } from "@prisma/client";
+import { prisma, type AppTx } from "@/libs/prismaClient";
+import type { ImportEntityType, ImportRowStatus } from "@prisma/client";
 
 export interface ImportRowResultData {
   batchId: string;
@@ -27,7 +27,7 @@ export class ImportRowResultRepository {
    * sem ele o `prisma` global abriria outra conexão do pool (fora da
    * transação e sem o GUC de RLS), quebrando a atomicidade do lote.
    */
-  async createMany(rows: ImportRowResultData[], tx?: Prisma.TransactionClient) {
+  async createMany(rows: ImportRowResultData[], tx?: AppTx) {
     if (!rows.length) return { count: 0 };
     const client = tx ?? prisma;
     return client.importRowResult.createMany({

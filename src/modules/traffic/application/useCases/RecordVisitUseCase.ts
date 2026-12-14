@@ -11,7 +11,7 @@ import type { ITrafficCounter } from "../ports/ITrafficCounter";
 export const TRAFFIC_COUNTER = "TrafficCounter";
 
 /** Everything the controller extracts from the incoming beacon request. */
-export interface RecordVisitRequest extends BeaconRequestMetadata {}
+export type RecordVisitRequest = BeaconRequestMetadata;
 
 export type RecordVisitResult =
   | { counted: true; area: TrafficArea }

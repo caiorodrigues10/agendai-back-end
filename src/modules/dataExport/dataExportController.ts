@@ -6,7 +6,6 @@
  */
 import { FastifyRequest, FastifyReply } from "fastify";
 import { createReadStream } from "node:fs";
-import { AppError } from "@/shared/errors/AppError";
 import { dataExportUseCases } from "./dataExportUseCases";
 import { createExportSchema, exportJobParamsSchema } from "./dataExportSchema";
 import { enqueueDataExport } from "@/shared/infra/queue/dataExportQueue";

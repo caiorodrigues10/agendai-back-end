@@ -1,3 +1,4 @@
+import type { OwnerBotJobData } from "./ownerBotQueue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -6,12 +7,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * "nua" (sem download porque não há remoteJid) ou nem chega.
  */
 
-const handleIncoming = vi.fn(async () => undefined);
-let capturedProcessor: ((job: any) => Promise<unknown>) | null = null;
+const handleIncoming = vi.fn(async (_data: OwnerBotJobData) => undefined);
+type JobProcessor = (job: { id: string; data: OwnerBotJobData }) => Promise<unknown>;
+let capturedProcessor: JobProcessor | null = null;
 
 vi.mock("bullmq", () => ({
   Worker: class {
-    constructor(_name: string, processor: (job: any) => Promise<unknown>) {
+    constructor(_name: string, processor: JobProcessor) {
       capturedProcessor = processor;
     }
     on() {
@@ -86,7 +88,7 @@ describe("ownerBotWorker — repasse de media e remoteJid", () => {
       data: { messageId: "msg-2", phone: "551199999999", text: "olá" },
     });
 
-    const payload = (handleIncoming.mock.calls[0] as unknown as Record<string, unknown>[])[0];
+    const payload = handleIncoming.mock.calls[0][0];
     expect(payload.remoteJid).toBeUndefined();
     expect(payload.media).toBeUndefined();
   });

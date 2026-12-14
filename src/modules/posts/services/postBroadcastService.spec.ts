@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 function setupBarbershop(overrides: Record<string, unknown> = {}) {
-  mockFindUnique.mockImplementation((args: any) => {
+  mockFindUnique.mockImplementation((args: { where?: { id?: string } }) => {
     if (args?.where?.id === BARBERSHOP_ID) {
       return {
         id: BARBERSHOP_ID,
@@ -88,7 +88,7 @@ describe("broadcastPostToClients", () => {
   it("queues the typed caption as text when the publication has no photo", async () => {
     setupBarbershop();
     // Override post lookup to return null imageUrl
-    mockFindUnique.mockImplementation((args: any) => {
+    mockFindUnique.mockImplementation((args: { where?: { id?: string } }) => {
       if (args?.where?.id === BARBERSHOP_ID) {
         return {
           id: BARBERSHOP_ID,

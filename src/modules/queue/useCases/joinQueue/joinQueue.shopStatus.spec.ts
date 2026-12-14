@@ -2,7 +2,7 @@
 import { JoinQueueUseCase } from "./JoinQueueUseCase";
 import { MockQueueRepository } from "@/modules/queue/infra/repositories/mocks/MockQueueRepository";
 import { getShopOpenState } from "@/modules/barbershops/utils/getShopOpenState";
-import { prisma } from "@/libs/prismaClient";
+import { MockBarbershopRepository } from "@/modules/barbershops/infra/repositories/mocks/MockBarbershopRepository";
 
 vi.mock("@/shared/utils/assertPublicShopOperationalAccess", () => ({
   assertPublicShopOperationalAccess: vi.fn().mockResolvedValue(undefined),
@@ -16,12 +16,11 @@ vi.mock("@/modules/barbershops/utils/getShopOpenState", () => ({
   getShopOpenState: vi.fn(),
 }));
 
-vi.mock("@/libs/prismaClient", () => ({
-  prisma: {
-    service: { findFirst: vi.fn() },
-    queueItem: { findFirst: vi.fn() },
-  },
+const prisma = vi.hoisted(() => ({
+  service: { findFirst: vi.fn<() => Promise<{ id: string } | null>>() },
+  queueItem: { findFirst: vi.fn<() => Promise<null>>() },
 }));
+vi.mock("@/libs/prismaClient", () => ({ prisma }));
 
 const payload = {
   barbershopId: "shop-1",
@@ -37,10 +36,10 @@ describe("JoinQueueUseCase — status do salão", () => {
 
   beforeEach(() => {
     queues = new MockQueueRepository();
-    join = new JoinQueueUseCase(queues as any, { findById: vi.fn() } as any);
+    join = new JoinQueueUseCase(queues, new MockBarbershopRepository());
     vi.mocked(getShopOpenState).mockReset();
-    vi.mocked(prisma.service.findFirst).mockResolvedValue({ id: "svc-1" } as any);
-    vi.mocked(prisma.queueItem.findFirst).mockResolvedValue(null as any);
+    prisma.service.findFirst.mockResolvedValue({ id: "svc-1" });
+    prisma.queueItem.findFirst.mockResolvedValue(null);
   });
 
   it("recusa entrada pública com o salão fechado", async () => {

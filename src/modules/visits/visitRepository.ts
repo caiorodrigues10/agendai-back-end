@@ -3,7 +3,6 @@ import { AppError } from "@/shared/errors/AppError";
 import type { z } from "zod";
 import type {
   createVisitSchema,
-  updateVisitStatusSchema,
   addItemSchema,
   recordPaymentSchema,
   closeTabSchema,
@@ -270,9 +269,9 @@ export class VisitRepository {
       select: { amount: true },
     });
 
-    const subtotal = items.reduce((sum: number, i: any) => sum + Number(i.total), 0);
-    const totalDiscount = items.reduce((sum: number, i: any) => sum + Number(i.discountAmount), 0);
-    const totalReceived = payments.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+    const subtotal = items.reduce((sum: number, i) => sum + Number(i.total), 0);
+    const totalDiscount = items.reduce((sum: number, i) => sum + Number(i.discountAmount), 0);
+    const totalReceived = payments.reduce((sum: number, p) => sum + Number(p.amount), 0);
     const totalPending = Math.max(0, subtotal - totalDiscount - totalReceived);
 
     await prisma.visitTab.update({

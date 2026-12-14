@@ -141,7 +141,7 @@ export async function validateAndPrepareImage(
       width = meta2.width ?? width;
       height = meta2.height ?? height;
     }
-  } catch (err) {
+  } catch {
     // Se falhar a leitura/redimensionamento, remove o temp e avisa.
     await deleteTempFile(filePath);
     if (ocrPath !== filePath) await deleteTempFile(ocrPath);

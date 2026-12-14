@@ -26,7 +26,6 @@ const CASE_ID = "case-1";
 const CLIENT_ID = "client-1";
 
 const owner = { id: "user-1", role: "OWNER", barbershopId: SHOP };
-const outsider = { id: "user-2", role: "OWNER", barbershopId: OTHER_SHOP };
 const client = { id: "client-1", role: "CLIENT" as const };
 
 function makeRepo(overrides: Partial<CaseBacklogRepository> = {}) {
@@ -36,7 +35,7 @@ function makeRepo(overrides: Partial<CaseBacklogRepository> = {}) {
       clientId: CLIENT_ID,
       nickname: "Ação de cobrança",
     })),
-    createContract: vi.fn(async (data: any) => ({
+    createContract: vi.fn(async (data: Parameters<CaseBacklogRepository["createContract"]>[0]) => ({
       id: "contract-1",
       barbershopId: SHOP,
       caseId: CASE_ID,
@@ -82,7 +81,7 @@ function makeRepo(overrides: Partial<CaseBacklogRepository> = {}) {
       unbilledAmount: 0,
       entryCount: 0,
     })),
-    createSuccessFee: vi.fn(async (data: any) => ({
+    createSuccessFee: vi.fn(async (data: Parameters<CaseBacklogRepository["createSuccessFee"]>[0]) => ({
       id: "fee-1",
       barbershopId: SHOP,
       caseId: CASE_ID,
@@ -102,7 +101,7 @@ function makeRepo(overrides: Partial<CaseBacklogRepository> = {}) {
     findSuccessFee: vi.fn(async () => null),
     updateSuccessFee: vi.fn(async () => null),
     recalculateSuccessFee: vi.fn(async () => null),
-    createIntimation: vi.fn(async (data: any) => ({
+    createIntimation: vi.fn(async (data: Parameters<CaseBacklogRepository["createIntimation"]>[0]) => ({
       id: "intimation-1",
       barbershopId: SHOP,
       caseId: null,
@@ -123,7 +122,7 @@ function makeRepo(overrides: Partial<CaseBacklogRepository> = {}) {
     findIntimation: vi.fn(async () => null),
     updateIntimation: vi.fn(async () => null),
     findCaseByNumber: vi.fn(async () => null),
-    createFeeInvoice: vi.fn(async (data: any) => ({
+    createFeeInvoice: vi.fn(async (data: Parameters<CaseBacklogRepository["createFeeInvoice"]>[0]) => ({
       id: "invoice-1",
       barbershopId: SHOP,
       caseId: null,

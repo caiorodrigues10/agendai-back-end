@@ -105,7 +105,7 @@ export function resolveExportPeriod(
 
   // ── Presets que terminam hoje ──────────────────────────────────────────────
   let fromKey: string;
-  let toKey = todayKey;
+  const toKey = todayKey;
 
   switch (preset) {
     case "TODAY": {

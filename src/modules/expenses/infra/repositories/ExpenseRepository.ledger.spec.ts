@@ -39,7 +39,7 @@ function setup() {
   const tx = {
     expense: {
       create: vi.fn().mockResolvedValue(expenseRow),
-      update: vi.fn().mockImplementation((args: any) =>
+      update: vi.fn().mockImplementation((args: { data: Partial<typeof expenseRow> }) =>
         Promise.resolve({ ...expenseRow, ...args.data }),
       ),
       delete: vi.fn().mockResolvedValue(expenseRow),

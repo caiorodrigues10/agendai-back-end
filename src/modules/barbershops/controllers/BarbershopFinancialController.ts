@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
 import { prisma, Prisma } from "@/libs/prismaClient";
+import type { FiadoStatus } from "@prisma/client";
 import {
   GetBarbershopInsightsUseCase,
   type InsightsPeriod,
@@ -325,13 +326,13 @@ export class BarbershopFinancialController {
     const barbershopId = await this.resolveBarbershopId(request);
 
     const { page = "1", limit = "20", status } = request.query as {
-      page?: string; limit?: string; status?: string; barbershopId?: string;
+      page?: string; limit?: string; status?: FiadoStatus; barbershopId?: string;
     };
 
     const skip = (Number(page) - 1) * Number(limit);
     const take = Math.min(Number(limit), 100);
 
-    const where: any = {
+    const where: Prisma.FiadoWhereInput = {
       barbershopId,
       status: status ? status : { in: ["PENDING", "PARTIAL"] },
     };

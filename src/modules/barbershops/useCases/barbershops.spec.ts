@@ -43,13 +43,13 @@ let updateSchedule: UpdateScheduleUseCase;
 
 beforeEach(() => {
   repo = new MockBarbershopRepository();
-  create = new CreateBarbershopUseCase(repo as any);
-  list = new ListBarbershopsUseCase(repo as any);
-  get = new GetBarbershopUseCase(repo as any);
-  update = new UpdateBarbershopUseCase(repo as any);
-  del = new DeleteBarbershopUseCase(repo as any);
-  getSchedule = new GetScheduleUseCase(repo as any);
-  updateSchedule = new UpdateScheduleUseCase(repo as any);
+  create = new CreateBarbershopUseCase(repo);
+  list = new ListBarbershopsUseCase(repo);
+  get = new GetBarbershopUseCase(repo);
+  update = new UpdateBarbershopUseCase(repo);
+  del = new DeleteBarbershopUseCase(repo);
+  getSchedule = new GetScheduleUseCase(repo);
+  updateSchedule = new UpdateScheduleUseCase(repo);
 });
 
 describe("Barbershops module", () => {
@@ -83,7 +83,7 @@ describe("Barbershops module", () => {
   });
 
   it("equipe pública: 404 se o salão não existe", async () => {
-    const listStaff = new ListPublicStaffUseCase(repo as any);
+    const listStaff = new ListPublicStaffUseCase(repo);
     await expect(listStaff.execute("not-found")).rejects.toBeInstanceOf(AppError);
   });
 

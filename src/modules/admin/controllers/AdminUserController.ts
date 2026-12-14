@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
@@ -40,7 +41,7 @@ export class AdminUserController {
     const skip = (page - 1) * limit;
     const take = limit;
 
-    const where: any = {};
+    const where: Prisma.UserWhereInput = {};
     if (role) where.role = role;
     if (active !== undefined) where.active = active === 'true';
     if (barbershopId) where.barbershopId = barbershopId;

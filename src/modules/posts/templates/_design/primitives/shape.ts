@@ -4,7 +4,7 @@
  * `background` aceita cor sólida ou `linear-gradient(...)` (satori já
  * suporta; o resolve cuida de montar o CSS a partir do override).
  */
-import { h, type VNode } from "../../_shared/h";
+import { type VNode } from "../../_shared/h";
 import { isHidden, wrapElement, type DesignCtx } from "./shared";
 
 export type ShapeOptions = {

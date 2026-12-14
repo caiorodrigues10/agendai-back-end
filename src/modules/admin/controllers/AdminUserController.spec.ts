@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { AdminUserController } from "./AdminUserController";
 
@@ -12,18 +13,23 @@ vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock }));
 const controller = new AdminUserController();
 
 function makeReply() {
-  return { status: vi.fn().mockReturnThis(), send: vi.fn().mockReturnThis() } as any;
+  const reply: Pick<FastifyReply, "status" | "send"> = {
+    status: vi.fn().mockReturnThis(),
+    send: vi.fn().mockReturnThis(),
+  };
+  return reply as FastifyReply;
 }
 
-function makeRequest(overrides: Record<string, unknown> = {}) {
-  return {
+function makeRequest(overrides: Partial<FastifyRequest> = {}) {
+  const request: Pick<FastifyRequest, "params" | "query" | "body" | "ip" | "user"> = {
     params: {},
     query: {},
     body: {},
     ip: "1.2.3.4",
     user: { id: "master-1", role: "MASTER_ADMIN" },
     ...overrides,
-  } as never;
+  };
+  return request as FastifyRequest;
 }
 
 const MASTER_ID = "8ab76d63-ea2d-4f64-8340-75a47dd51311";
@@ -185,7 +191,7 @@ describe("AdminUserController.list", () => {
     await controller.list(makeRequest({ query: { page: "1", limit: "20" } }), reply);
 
     expect(reply.status).toHaveBeenCalledWith(200);
-    const payload = (reply.send as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
+    const payload = vi.mocked(reply.send).mock.calls[0][0] as {
       meta: { total: number };
     };
     expect(payload.meta.total).toBe(0);

@@ -40,7 +40,6 @@ import {
 import {
   addContractSignerSchema,
   createCaseContractSchema,
-  createDeadlineAlertSchema,
   createFeeInvoiceSchema,
   createIntimationSchema,
   createSuccessFeeSchema,

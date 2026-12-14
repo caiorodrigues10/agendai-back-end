@@ -4,7 +4,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { AppError } from "@/shared/errors/AppError";
 import { isPostsEnabled } from "@/config/env";
-import type { RenderSpec, RenderResult } from "@/modules/posts/templates/_engine/types";
+import type { RenderSpec } from "@/modules/posts/templates/_engine/types";
 import type {
   PostRenderJob,
   PostRenderReply,

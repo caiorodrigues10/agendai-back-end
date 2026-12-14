@@ -122,7 +122,7 @@ describe("overviewCache", () => {
     overviewCache.__setRedisClient(redis);
 
     const load = vi.fn(async () => ({ fromRedis: false }));
-    const value = await readThrough<{}>(KEY, load);
+    const value = await readThrough(KEY, load);
 
     expect(value).toEqual({ fromRedis: true });
     expect(load).not.toHaveBeenCalled();

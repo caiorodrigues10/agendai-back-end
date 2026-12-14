@@ -48,7 +48,7 @@ export class DailyCloseoutController {
 
     const resolvedBarbershopId =
       user.role === "MASTER_ADMIN"
-        ? (request.query as any).barbershopId ?? barbershopId
+        ? (request.query as { barbershopId?: string }).barbershopId ?? barbershopId
         : user.barbershopId ?? barbershopId;
 
     if (!resolvedBarbershopId) {

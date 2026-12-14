@@ -191,7 +191,7 @@ export class ProductReservationRepository implements IProductReservationReposito
    * motivo (a extensão não roda nesta conexão).
    */
   async createReserved(input: CreateReservedInput) {
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const guc = requestContext.getStore()?.barbershopId ?? "";
       await tx.$executeRaw`SELECT set_config('app.current_barbershop_id', ${guc}, TRUE)`;
 

@@ -54,7 +54,7 @@ import {
 } from "@/shared/infra/queue/workers";
 import { cleanupTimers as cleanupBruteForceTimers } from "@/shared/services/bruteForceProtection";
 import { initSentry } from "@/shared/utils/sentry";
-import { logger, getModuleLogger, withCorrelationLogs } from "@/shared/utils/logger";
+import { getModuleLogger, withCorrelationLogs } from "@/shared/utils/logger";
 import { shouldRunCrons, shouldRunWorkers, shouldRunApi } from "@/shared/config/processRole";
 import { startProcessHeartbeats, stopProcessHeartbeats } from "@/shared/infra/queue/processHeartbeat";
 

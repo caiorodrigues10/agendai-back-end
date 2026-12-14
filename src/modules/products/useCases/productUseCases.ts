@@ -339,7 +339,7 @@ export class ProductCatalogUseCase {
         ? requestedQty
         : 0;
     try {
-      return await prisma.$transaction(async (tx: any) => {
+      return await prisma.$transaction(async (tx) => {
         const product = await tx.product.create({
           data: {
             ...rest,

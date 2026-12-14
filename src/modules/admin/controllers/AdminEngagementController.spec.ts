@@ -81,7 +81,6 @@ function mockAll(
     shops: Array<{ id: string; name: string; createdAt: Date }>;
   }> = {},
 ) {
-  const old = new Date(Date.now() - 90 * 86_400_000);
   const recent = new Date(Date.now() - 5 * 86_400_000);
 
   prismaMock.barbershop.count

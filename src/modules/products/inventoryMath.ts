@@ -142,8 +142,8 @@ export function planPurchaseLines(
     merged.set(item.productId, { quantity: qty, totalCost, totalQty: qty });
   }
 
-  let lastStockAfter = new Map<string, number>();
-  let lastAvgCost = new Map<string, number>();
+  const lastStockAfter = new Map<string, number>();
+  const lastAvgCost = new Map<string, number>();
 
   return [...merged.entries()].map(([productId, entry]) => {
     const product = byId.get(productId);

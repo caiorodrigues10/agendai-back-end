@@ -260,14 +260,14 @@ export async function buildApp() {
     try {
       await prisma.auditLog.create({
         data: {
-          userId: (request.user as any).id,
+          userId: request.user!.id,
           // As colunas do audit_log são VarChar(100)/(50): caminhos longos
           // (rotas com vários uuids) estourariam o limite e a auditoria
           // seria perdida silenciosamente.
           action: `${request.method} ${request.url.split("?")[0]}`.slice(0, 100),
           resource: (request.url.split("/")[2] || "API").slice(0, 100),
-          resourceId: (request.params as any)?.id
-            ? String((request.params as any).id).slice(0, 100)
+          resourceId: (request.params as { id?: unknown })?.id
+            ? String((request.params as { id: string }).id).slice(0, 100)
             : null,
           details: buildSafeAuditDetails(request.body),
           ipAddress: request.ip?.slice(0, 50),
@@ -275,7 +275,7 @@ export async function buildApp() {
         },
       });
     } catch (err) {
-      request.log.error(err as any, "Failed to create audit log");
+      request.log.error(err, "Failed to create audit log");
     }
   });
 
@@ -305,7 +305,7 @@ async function handleAppError(error: FastifyError, request: FastifyRequest, repl
       try {
         void prisma.errorLog?.create?.({
           data: {
-            userId: (request.user as any)?.id ?? null,
+            userId: request.user?.id ?? null,
             statusCode,
             code: (error as { code?: string }).code ?? null,
             message: sanitizeSensitiveText(error.message ?? "Unknown error", 2000) ?? "Unknown error",

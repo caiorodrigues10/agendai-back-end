@@ -21,7 +21,7 @@ export class ServiceCategoryController {
     const user = request.user!;
     const barbershopId =
       user.role === "MASTER_ADMIN"
-        ? (request.query as any).barbershopId
+        ? (request.query as { barbershopId?: string }).barbershopId
         : user.barbershopId;
 
     const data = await serviceCatRepo.list(barbershopId, true);
@@ -86,7 +86,7 @@ export class ExpenseCategoryController {
     const user = request.user!;
     const barbershopId =
       user.role === "MASTER_ADMIN"
-        ? (request.query as any).barbershopId
+        ? (request.query as { barbershopId?: string }).barbershopId
         : user.barbershopId;
 
     const data = await expenseCatRepo.list(barbershopId, true);

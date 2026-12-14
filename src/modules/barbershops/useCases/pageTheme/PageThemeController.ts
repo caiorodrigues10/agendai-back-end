@@ -59,7 +59,7 @@ export class PageThemeController {
   async uploadCover(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = pageThemeIdParamsSchema.parse(request.params);
 
-    const data = await (request as any).file({
+    const data = await request.file({
       limits: { fileSize: MAX_UPLOAD_SIZE_BYTES, files: 1, fields: 0 },
     });
     if (!data) {

@@ -104,7 +104,7 @@ export class QualityRepository {
 
     const checklist = (protocol.checklistItems as any[]) ?? [];
     const passedCount = data.results.filter((r) => r.passed).length;
-    const totalRequired = checklist.filter((c: any) => c.required !== false).length;
+    const totalRequired = checklist.filter((c) => c.required !== false).length;
     const score = totalRequired > 0 ? (passedCount / totalRequired) * 100 : null;
 
     return prisma.qualityAudit.create({
@@ -151,7 +151,7 @@ export class QualityRepository {
       }),
     ]);
 
-    const scores = audits.filter((a: any) => a.score !== null).map((a: any) => a.score as number);
+    const scores = audits.filter((a) => a.score !== null).map((a) => a.score as number);
     const avgScore = scores.length > 0 ? scores.reduce((s: number, v: number) => s + v, 0) / scores.length : null;
 
     return {

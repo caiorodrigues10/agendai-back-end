@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { Prisma } from "@prisma/client";
 import { commissionAmount, totalCommissionAmount } from "./commissionMath";
 import { normalizePaymentMethod } from "./paymentMethod";
 import {
@@ -49,7 +50,7 @@ describe("normalizePaymentMethod", () => {
 });
 
 function fakeClient(existingId?: string) {
-  const create = vi.fn().mockImplementation(async ({ data }: any) => ({ id: "ledger-1", ...data }));
+  const create = vi.fn(async ({ data }: Prisma.CashMovementCreateArgs) => ({ id: "ledger-1", ...data }));
   const findFirst = vi.fn().mockResolvedValue(existingId ? { id: existingId } : null);
   const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
   return { client: { cashMovement: { findFirst, create, deleteMany } }, create, findFirst, deleteMany };

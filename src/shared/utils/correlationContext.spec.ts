@@ -140,8 +140,9 @@ describe("withCorrelationLogs", () => {
   function novoLogger() {
     const info = vi.fn();
     const erro = vi.fn();
-    const filho: any = { info, error: erro, child: vi.fn(() => filho) };
-    const raiz: any = { info, error: erro, child: vi.fn(() => filho) };
+    type Logger = { info: typeof info; error: typeof erro; child: (fields: object) => Logger };
+    const filho: Logger = { info, error: erro, child: vi.fn(() => filho) };
+    const raiz = { info, error: erro, child: vi.fn((_fields: object) => filho) };
     return { raiz, filho, info, erro };
   }
 

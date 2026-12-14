@@ -11,6 +11,8 @@ declare module "fastify" {
     user?: {
       id: string;
       role: string;
+      identityId?: string;
+      sessionId?: string;
       barbershopId?: string;
       cpf?: string;
       permissions?: string[];

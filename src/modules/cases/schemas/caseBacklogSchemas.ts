@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { caseNumberSchema, casePrioritySchema } from "./caseManagementSchemas";
+import { caseNumberSchema } from "./caseManagementSchemas";
 
 /**
  * Schemas de entrada do backlog de gestão de processos:

@@ -112,9 +112,9 @@ export class CrmController {
     ]);
     if (!barbershop?.evolutionInstanceName?.trim()) throw new AppError("Conecte o WhatsApp do salão antes de confirmar a campanha", 409);
     if (!clients.length) throw new AppError("Nenhum cliente elegível para esta campanha", 409);
-    const campaign = await prisma.crmCampaign.create({ data: { barbershopId: shop, createdById: request.user!.id, name: body.name, segment: body.segment, message: body.message, status: "QUEUED", recipientCount: clients.length, confirmedAt: new Date(), recipients: { create: clients.map((client: any) => ({ clientId: client.id })) } }, include: { recipients: true } });
+    const campaign = await prisma.crmCampaign.create({ data: { barbershopId: shop, createdById: request.user!.id, name: body.name, segment: body.segment, message: body.message, status: "QUEUED", recipientCount: clients.length, confirmedAt: new Date(), recipients: { create: clients.map((client) => ({ clientId: client.id })) } }, include: { recipients: true } });
     const phoneByClient = new Map<string, string>(clients.map((client: { id: string; whatsapp: string }) => [client.id, client.whatsapp]));
-    const queued = await Promise.allSettled(campaign.recipients.map((recipient: any) => enqueueWhatsApp({
+    const queued = await Promise.allSettled(campaign.recipients.map((recipient) => enqueueWhatsApp({
       phone: phoneByClient.get(recipient.clientId)!,
       message: body.message,
       instanceName: barbershop.evolutionInstanceName!,

@@ -1,4 +1,4 @@
-import { prisma } from "@/libs/prismaClient";
+import { prisma, type AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import type { z } from "zod";
 import type {
@@ -318,7 +318,7 @@ export class CatalogRepository {
    * modo percentual é ele que deve ser gravado em `comboPrice`.
    */
   private async repriceComboItems(
-    tx: any,
+    tx: AppTx,
     combo: { id: string; barbershopId: string; comboPrice: number; discountPercent: number | null }
   ): Promise<number | null> {
     const items = await tx.comboItem.findMany({
@@ -330,7 +330,7 @@ export class CatalogRepository {
 
     const computed = await this.computeComboItems(
       combo.barbershopId,
-      items.map((item: any) => ({
+      items.map((item) => ({
         serviceId: item.serviceId,
         variationId: item.variationId,
         sortOrder: item.sortOrder,
@@ -419,7 +419,7 @@ export class CatalogRepository {
     /** Preço considerado no rateio: o do corpo (modo fixo), senão o atual. */
     const nextComboPrice = data.comboPrice ?? existing.comboPrice;
 
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       /** Preço do servidor em reais (só no modo percentual). */
       let serverComboPrice: number | undefined;
       let computedItems:
@@ -565,7 +565,7 @@ export class CatalogRepository {
     });
     if (!combo) throw new AppError("Combo não encontrado", 404);
 
-    return prisma.$transaction(async (tx: any) => {
+    return prisma.$transaction(async (tx) => {
       const created = await tx.comboItem.create({
         data: {
           comboId,
@@ -613,7 +613,7 @@ export class CatalogRepository {
       throw new AppError("Acesso negado", 403);
     }
 
-    await prisma.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx) => {
       await tx.comboItem.delete({ where: { id } });
       // O rateio dos itens restantes muda (o total de tabela muda).
       await this.repriceComboItems(tx, combo);

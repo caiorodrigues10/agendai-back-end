@@ -11,7 +11,7 @@ import { IPaymentResponseDTO } from "@/modules/payments/dtos/IPaymentDTO";
 import { ISubscribeDTO, ISubscriptionResponseDTO } from "../../dtos/ISubscriptionDTO";
 import { buildSubscriptionResponse } from "../../utils/subscriptionMapper";
 import { TRIAL_DAYS, billingPeriodDays } from "@/shared/constants/subscription";
-import { applyTransition } from "@/shared/services/paymentStateMachine";
+import { applyTransition, type SubscriptionStatus } from "@/shared/services/paymentStateMachine";
 import { Prisma } from "@prisma/client";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { assertPaymentProviderEnabled } from "@/config/paymentProviders";
@@ -95,7 +95,7 @@ export class SubscribeUseCase {
     }
 
     const result = await prisma.$transaction(
-      async (tx: any) => {
+      async (tx) => {
         const lockedBarbershop = await tx.barbershop.findUnique({
           where: { id: data.barbershopId },
           select: { id: true, active: true, createdAt: true },
@@ -137,7 +137,7 @@ export class SubscribeUseCase {
         trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
         const isInCalendarTrial = new Date() <= trialEnd;
 
-        let initialStatus: string;
+        let initialStatus: SubscriptionStatus;
         if (keepAccessUntilPaid) {
           initialStatus = existing!.status;
         } else if (isInCalendarTrial) {

@@ -11,7 +11,6 @@ import {
   addRow,
   APPOINTMENT_SOURCE_LABELS,
   APPOINTMENT_STATUS_LABELS,
-  formatCell,
   MODALITY_LABELS,
   paginate,
   setupSheet,
@@ -21,7 +20,7 @@ import {
   type SheetTarget,
   type SheetContext,
 } from "../sheetHelpers";
-import { anonymizeEmail, anonymizeName, anonymizePhone } from "../../utils/cellSafety";
+import { anonymizeName, anonymizePhone } from "../../utils/cellSafety";
 import { MAX_ROWS_PER_SHEET } from "../../dataExport.constants";
 
 /** ── Agendamentos ─────────────────────────────────────────────────────────── */

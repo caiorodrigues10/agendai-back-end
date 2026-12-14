@@ -1,4 +1,4 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@/libs/prismaClient';
 import { AppError } from '@/shared/errors/AppError';
@@ -26,8 +26,8 @@ const blockSchema = z.object({
   recurrenceUntil: z.string().datetime().nullable().optional(),
 });
 
-function shopId(request: any, rawId: string) {
-  if (request.user.role !== 'MASTER_ADMIN' && request.user.barbershopId !== rawId) throw new AppError('Acesso negado', 403);
+function shopId(request: FastifyRequest, rawId: string) {
+  if (!request.user || (request.user.role !== 'MASTER_ADMIN' && request.user.barbershopId !== rawId)) throw new AppError('Acesso negado', 403);
   return rawId;
 }
 
@@ -36,27 +36,27 @@ export async function calendarRoutes(app: FastifyInstance) {
   const ownerGuard = [authenticate, authorize(['MASTER_ADMIN', 'OWNER']), checkSubscription, setRlsContext];
 
   app.get('/barbershops/:id/appointment-policy', { preHandler: ownerGuard }, async (request, reply) => {
-    const barbershopId = shopId(request, (request.params as any).id);
+    const barbershopId = shopId(request, (request.params as { id: string }).id);
     const policy = await prisma.appointmentPolicy.upsert({ where: { barbershopId }, create: { barbershopId }, update: {} });
     reply.send({ success: true, data: policy });
   });
 
   app.patch('/barbershops/:id/appointment-policy', { preHandler: ownerGuard }, async (request, reply) => {
-    const barbershopId = shopId(request, (request.params as any).id);
+    const barbershopId = shopId(request, (request.params as { id: string }).id);
     const data = policySchema.parse(request.body);
     const policy = await prisma.appointmentPolicy.upsert({ where: { barbershopId }, create: { barbershopId, ...data }, update: data });
     reply.send({ success: true, data: policy });
   });
 
   app.get('/barbershops/:id/calendar-blocks', { preHandler: guard }, async (request, reply) => {
-    const barbershopId = shopId(request, (request.params as any).id);
+    const barbershopId = shopId(request, (request.params as { id: string }).id);
     const query = request.query as { from?: string; to?: string; staffId?: string };
     const blocks = await prisma.calendarBlock.findMany({ where: { barbershopId, ...(query.staffId ? { staffId: query.staffId } : {}), ...(query.from || query.to ? { startAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lte: new Date(query.to) } : {}) } } : {}) }, orderBy: { startAt: 'asc' } });
     reply.send({ success: true, data: blocks });
   });
 
   app.post('/barbershops/:id/calendar-blocks', { preHandler: guard }, async (request, reply) => {
-    const barbershopId = shopId(request, (request.params as any).id);
+    const barbershopId = shopId(request, (request.params as { id: string }).id);
     const data = blockSchema.parse(request.body);
     const startAt = new Date(data.startAt); const endAt = new Date(data.endAt);
     if (endAt <= startAt) throw new AppError('O fim do bloqueio deve ser posterior ao início', 400);
@@ -69,8 +69,8 @@ export async function calendarRoutes(app: FastifyInstance) {
   });
 
   app.delete('/barbershops/:id/calendar-blocks/:blockId', { preHandler: guard }, async (request, reply) => {
-    const barbershopId = shopId(request, (request.params as any).id);
-    const block = await prisma.calendarBlock.findFirst({ where: { id: (request.params as any).blockId, barbershopId }, select: { id: true } });
+    const barbershopId = shopId(request, (request.params as { id: string }).id);
+    const block = await prisma.calendarBlock.findFirst({ where: { id: (request.params as { blockId: string }).blockId, barbershopId }, select: { id: true } });
     if (!block) throw new AppError('Bloqueio não encontrado', 404);
     await prisma.calendarBlock.delete({ where: { id: block.id } });
     reply.status(204).send();

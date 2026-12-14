@@ -176,7 +176,7 @@ export async function backfillCrmLedger(barbershopId: string): Promise<{ linked:
     where: { barbershopId, normalizedWhatsapp: { not: null } },
     select: { id: true, normalizedWhatsapp: true },
   });
-  const byPhone = new Map(clients.map((client: any) => [client.normalizedWhatsapp!, client.id]));
+  const byPhone = new Map(clients.map((client) => [client.normalizedWhatsapp!, client.id]));
   const queues = await prisma.queueItem.findMany({
     where: { barbershopId, clientId: null },
     select: { id: true, whatsapp: true },
@@ -194,14 +194,14 @@ export async function backfillCrmLedger(barbershopId: string): Promise<{ linked:
   const batchSize = 50;
   for (let i = 0; i < queues.length; i += batchSize) {
     const batch = queues.slice(i, i + batchSize);
-    await Promise.all(batch.map(async (row: any) => {
+    await Promise.all(batch.map(async (row) => {
       const clientId = byPhone.get(normalize(row.whatsapp) ?? "");
       if (clientId) { await prisma.queueItem.update({ where: { id: row.id }, data: { clientId } }); linked += 1; }
     }));
   }
   for (let i = 0; i < fiados.length; i += batchSize) {
     const batch = fiados.slice(i, i + batchSize);
-    await Promise.all(batch.map(async (row: any) => {
+    await Promise.all(batch.map(async (row) => {
       const clientId = byPhone.get(normalize(row.whatsapp) ?? "");
       if (clientId) { await prisma.fiado.update({ where: { id: row.id }, data: { clientId } }); linked += 1; }
     }));
@@ -213,16 +213,16 @@ export async function backfillCrmLedger(barbershopId: string): Promise<{ linked:
     prisma.fiadoPayment.findMany({ where: { fiado: { barbershopId } }, select: { id: true } }),
   ]);
   for (let i = 0; i < completed.length; i += batchSize) {
-    await Promise.all(completed.slice(i, i + batchSize).map((item: any) => recordQueueCompletion(item.id)));
+    await Promise.all(completed.slice(i, i + batchSize).map((item) => recordQueueCompletion(item.id)));
   }
   for (let i = 0; i < packageSales.length; i += batchSize) {
-    await Promise.all(packageSales.slice(i, i + batchSize).map((sale: any) => recordPackageSale(sale.id)));
+    await Promise.all(packageSales.slice(i, i + batchSize).map((sale) => recordPackageSale(sale.id)));
   }
   for (let i = 0; i < fiadosWithClient.length; i += batchSize) {
-    await Promise.all(fiadosWithClient.slice(i, i + batchSize).map((fiado: any) => recordFiadoCreated(fiado.id)));
+    await Promise.all(fiadosWithClient.slice(i, i + batchSize).map((fiado) => recordFiadoCreated(fiado.id)));
   }
   for (let i = 0; i < payments.length; i += batchSize) {
-    await Promise.all(payments.slice(i, i + batchSize).map((payment: any) => recordFiadoPayment(payment.id)));
+    await Promise.all(payments.slice(i, i + batchSize).map((payment) => recordFiadoPayment(payment.id)));
   }
   const events = await prisma.crmFinancialEvent.count({ where: { barbershopId } });
   return { linked, events, createdEvents: events - eventsBefore };

@@ -32,7 +32,7 @@ export async function getMonitoringDashboard(
   request: FastifyRequest,
   reply: FastifyReply,
 ) {
-  const barbershopId = (request.user as any).barbershopId;
+  const barbershopId = request.user!.barbershopId;
 
   const [pendingPayments, pendingFiados, deadJobs, recentErrors] =
     await Promise.all([

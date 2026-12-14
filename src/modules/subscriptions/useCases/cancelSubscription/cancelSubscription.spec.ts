@@ -1,9 +1,11 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { CancelSubscriptionController } from "./CancelSubscriptionController";
 
 const prismaMock = vi.hoisted(() => ({
   subscription: { findUnique: vi.fn(), update: vi.fn() },
   auditLog: { create: vi.fn() },
+  user: { findFirst: vi.fn().mockResolvedValue(null) },
 }));
 
 vi.mock("@/libs/prismaClient", () => ({
@@ -43,18 +45,28 @@ function makeSubscription(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function cancelRequest(body: unknown): FastifyRequest {
+  const request: Pick<FastifyRequest, "user" | "body" | "ip"> = {
+    user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
+    body,
+    ip: "127.0.0.1",
+  };
+  return request as FastifyRequest;
+}
+
 describe("CancelSubscriptionController — cancelReason", () => {
   let controller: CancelSubscriptionController;
-  let reply: { send: ReturnType<typeof vi.fn> };
+  let reply: FastifyReply;
 
   beforeEach(() => {
     vi.clearAllMocks();
     controller = new CancelSubscriptionController();
-    reply = { send: vi.fn() };
+    const response: Pick<FastifyReply, "send"> = { send: vi.fn() };
+    reply = response as FastifyReply;
     prismaMock.subscription.findUnique.mockResolvedValue(
       makeSubscription()
     );
-    prismaMock.subscription.update.mockImplementation((args: any) =>
+    prismaMock.subscription.update.mockImplementation((args: { data: Partial<ReturnType<typeof makeSubscription>> }) =>
       Promise.resolve(
         makeSubscription({
           status: "CANCELED",
@@ -67,13 +79,9 @@ describe("CancelSubscriptionController — cancelReason", () => {
   });
 
   it("grava cancelReason no update quando body informa motivo", async () => {
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: { cancelReason: "price" },
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({ cancelReason: "price" });
 
-    await controller.handle(request, reply as any);
+    await controller.handle(request, reply);
 
     const subUpdateCall = prismaMock.subscription.update.mock.calls.find(
       (c) => c[0].where?.id === "sub-1"
@@ -92,13 +100,9 @@ describe("CancelSubscriptionController — cancelReason", () => {
   });
 
   it("funciona sem body (DELETE sem payload)", async () => {
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: undefined,
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest(undefined);
 
-    await controller.handle(request, reply as any);
+    await controller.handle(request, reply);
 
     const subUpdateCall = prismaMock.subscription.update.mock.calls.find(
       (c) => c[0].where?.id === "sub-1"
@@ -108,14 +112,10 @@ describe("CancelSubscriptionController — cancelReason", () => {
   });
 
   it("rejeita cancelReason inválido", async () => {
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: { cancelReason: "not_a_reason" },
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({ cancelReason: "not_a_reason" });
 
     await expect(
-      controller.handle(request, reply as any)
+      controller.handle(request, reply)
     ).rejects.toThrow();
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
   });
@@ -125,14 +125,10 @@ describe("CancelSubscriptionController — cancelReason", () => {
       makeSubscription({ status: "CANCELED", cancelDate: new Date() })
     );
 
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: {},
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({});
 
     await expect(
-      controller.handle(request, reply as any)
+      controller.handle(request, reply)
     ).rejects.toThrow("já está cancelada");
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
   });
@@ -140,29 +136,21 @@ describe("CancelSubscriptionController — cancelReason", () => {
   it("mantém 404 quando não existe assinatura", async () => {
     prismaMock.subscription.findUnique.mockResolvedValue(null);
 
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: {},
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({});
 
     await expect(
-      controller.handle(request, reply as any)
+      controller.handle(request, reply)
     ).rejects.toThrow("Nenhuma assinatura");
   });
 
   it("repassa pixKey/pixKeyType para o reembolso proporcional automático", async () => {
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: {
-        cancelReason: "price",
-        pixKey: "cliente@email.com",
-        pixKeyType: "EMAIL",
-      },
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({
+      cancelReason: "price",
+      pixKey: "cliente@email.com",
+      pixKeyType: "EMAIL",
+    });
 
-    await controller.handle(request, reply as any);
+    await controller.handle(request, reply);
 
     expect(issueProratedRefundMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -182,13 +170,9 @@ describe("CancelSubscriptionController — cancelReason", () => {
       reason: "Reembolso proporcional automático (price)",
     });
 
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: { cancelReason: "price", pixKey: "x", pixKeyType: "CPF" },
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({ cancelReason: "price", pixKey: "x", pixKeyType: "CPF" });
 
-    await controller.handle(request, reply as any);
+    await controller.handle(request, reply);
 
     expect(reply.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -200,14 +184,10 @@ describe("CancelSubscriptionController — cancelReason", () => {
   });
 
   it("rejeita pixKeyType inválido", async () => {
-    const request = {
-      user: { id: "user-1", role: "OWNER", barbershopId: "shop-1" },
-      body: { pixKeyType: "NAO_EXISTE" },
-      ip: "127.0.0.1",
-    } as any;
+    const request = cancelRequest({ pixKeyType: "NAO_EXISTE" });
 
     await expect(
-      controller.handle(request, reply as any)
+      controller.handle(request, reply)
     ).rejects.toThrow();
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
   });

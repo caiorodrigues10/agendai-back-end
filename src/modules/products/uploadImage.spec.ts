@@ -1,19 +1,22 @@
 /// <reference types="vitest/globals" />
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
+import { InventoryEngine } from "./infra/InventoryEngine";
 import { AppError } from "@/shared/errors/AppError";
 
-vi.mock("@/libs/prismaClient", () => ({
-  prisma: {
-    product: {
-      findFirst: vi.fn(),
-      update: vi.fn(),
-    },
-    productCategory: {
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      create: vi.fn(),
-    },
+const mockedPrisma = vi.hoisted(() => ({
+  product: {
+    findFirst: vi.fn<() => Promise<{ id: string; barbershopId: string } | null>>(),
+    update: vi.fn(),
   },
+  productCategory: {
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+  },
+}));
+
+vi.mock("@/libs/prismaClient", () => ({
+  prisma: mockedPrisma,
   Prisma: { ProductUncheckedUpdateInput: {} },
 }));
 
@@ -70,13 +73,10 @@ function makeUseCase() {
     deleteObject: mockDeleteObject,
     extractObjectName: mockExtractObjectName,
     generateSignedUploadUrl: vi.fn(),
-  } as any;
-  const engineMock = {} as any;
-  return { useCase: new ProductCatalogUseCase(engineMock, storageMock), storageMock };
+  };
+  const engine = new InventoryEngine();
+  return { useCase: new ProductCatalogUseCase(engine, storageMock), storageMock };
 }
-
-import { prisma } from "@/libs/prismaClient";
-const mockedPrisma = vi.mocked(prisma);
 
 describe("ProductCatalogUseCase.uploadImage", () => {
   beforeEach(() => {
@@ -88,13 +88,13 @@ describe("ProductCatalogUseCase.uploadImage", () => {
   const user = { id: "user-1", role: "OWNER", barbershopId };
 
   it("faz upload e salva imageUrl no produto", async () => {
-    vi.mocked(mockedPrisma.product.findFirst).mockResolvedValue({ id: productId, barbershopId } as any);
+    mockedPrisma.product.findFirst.mockResolvedValue({ id: productId, barbershopId });
     mockUploadBuffer.mockResolvedValue({
       publicUrl: "https://storage.googleapis.com/agendai-assets/products/prod-1-123.jpg",
       objectName: "products/prod-1-123.jpg",
       size: 1024,
     });
-    vi.mocked(mockedPrisma.product.update).mockResolvedValue({} as any);
+    mockedPrisma.product.update.mockResolvedValue({});
 
     const { useCase } = makeUseCase();
     const buffer = Buffer.from("fake-image-data");
@@ -118,7 +118,7 @@ describe("ProductCatalogUseCase.uploadImage", () => {
   });
 
   it("lança 404 se produto não existe", async () => {
-    vi.mocked(mockedPrisma.product.findFirst).mockResolvedValue(null);
+    mockedPrisma.product.findFirst.mockResolvedValue(null);
     const { useCase } = makeUseCase();
 
     await expect(
@@ -130,7 +130,7 @@ describe("ProductCatalogUseCase.uploadImage", () => {
   });
 
   it("lança erro se uploadBuffer falha", async () => {
-    vi.mocked(mockedPrisma.product.findFirst).mockResolvedValue({ id: productId, barbershopId } as any);
+    mockedPrisma.product.findFirst.mockResolvedValue({ id: productId, barbershopId });
     mockUploadBuffer.mockRejectedValue(new Error("GCS connection refused"));
 
     const { useCase } = makeUseCase();
@@ -145,13 +145,13 @@ describe("ProductCatalogUseCase.uploadImage", () => {
   });
 
   it("normaliza mimeType image/jpg para extensão jpg", async () => {
-    vi.mocked(mockedPrisma.product.findFirst).mockResolvedValue({ id: productId, barbershopId } as any);
+    mockedPrisma.product.findFirst.mockResolvedValue({ id: productId, barbershopId });
     mockUploadBuffer.mockResolvedValue({
       publicUrl: "https://storage.googleapis.com/agendai-assets/products/prod-1.jpg",
       objectName: "products/prod-1.jpg",
       size: 512,
     });
-    vi.mocked(mockedPrisma.product.update).mockResolvedValue({} as any);
+    mockedPrisma.product.update.mockResolvedValue({});
 
     const { useCase } = makeUseCase();
     await useCase.uploadImage(productId, barbershopId, user, {

@@ -254,7 +254,7 @@ export class BookClientPackageUseCase {
       return created;
     }
 
-    const booked = await prisma.$transaction(async (tx: any) => {
+    const booked = await prisma.$transaction(async (tx) => {
       await debitClientPackageInTx(tx, {
         clientPackageId: pkg.id,
         barbershopId: pkg.barbershopId,
@@ -337,7 +337,7 @@ export class ConsumeClientPackageUseCase {
       return this.packages.debitSessions(pkg.id, 1);
     }
 
-    await prisma.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx) => {
       await debitClientPackageInTx(tx, {
         clientPackageId: pkg.id,
         barbershopId: pkg.barbershopId,

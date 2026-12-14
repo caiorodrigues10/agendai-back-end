@@ -7,6 +7,9 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 > Diretório de execução: raiz do repositório **`agendai-back-end/`**.
 > Atualize este arquivo no mesmo PR que alterar `package.json#scripts`.
 
+> Os comandos `:changed` consideram arquivos de `src/` modificados desde `HEAD`, inclusive os preparados para commit e os novos que o Git não ignora. Trabalham no conteúdo atual em disco, sem alterar o índice do Git. Os comandos de escrita podem reformatar o arquivo inteiro.
+> No VS Code ou Cursor, abra a pasta do projeto e habilite as extensões recomendadas. Ao salvar TypeScript, o Prettier formata os trechos modificados quando disponíveis e o ESLint aplica as correções automáticas no salvamento explícito.
+
 | Script | Comando (resumo) | Tipo | Pré-requisitos | Efeito |
 |---|---|---|---|---|
 | `dev` | `tsx watch --env-file=.env …/server.ts` | leitura/dev | `.env`, Postgres | API em watch |
@@ -15,6 +18,14 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 | `start` | `node dist/.../server.js` | runtime | build | Sobe API compilada |
 | `start:prod` | `prisma migrate deploy && node …` | **altera banco** + runtime | build, `DATABASE_URL` | Migra e sobe |
 | `typecheck` | `tsc --noEmit` | leitura | `npm install` | TypeScript |
+| `lint` | `eslint src --cache …` | leitura | `npm install` | Verifica o TypeScript de `src/`, inclusive testes. O CI bloqueia erros |
+| `lint:fix` | `npm run lint -- --fix` | geração | `npm install` | Aplica as correções automáticas do ESLint |
+| `lint:changed` | `node scripts/quality-changed.mjs eslint` | leitura | Git e dependências | Executa o ESLint só no TypeScript alterado |
+| `lint:fix:changed` | `node scripts/quality-changed.mjs eslint --fix` | geração | Git e dependências | Corrige problemas de lint nos arquivos alterados |
+| `format` | `prettier --write …` | geração | `npm install` | Formata todos os arquivos `.ts` de `src/` |
+| `format:check` | `prettier --check …` | leitura | `npm install` | Verifica a formatação dos arquivos `.ts` de `src/` |
+| `format:changed` | `node scripts/quality-changed.mjs prettier --write` | geração | Git e dependências | Formata os arquivos alterados |
+| `format:check:changed` | `node scripts/quality-changed.mjs prettier --check` | leitura | Git e dependências | Verifica a formatação dos arquivos alterados |
 | `typecheck:design` | `tsc --noEmit -p tsconfig.scripts.json` | leitura | `npm install` | TypeScript dos scripts de design (`scripts/posts/**`) e de `src/` — cobre QA, catálogo e miniaturas, que ficam fora do `tsconfig.json` de produção |
 | `test` | `NODE_OPTIONS=--max-old-space-size=2048 vitest run --exclude "src/tests/integration/**" --maxWorkers=2` | testes | `npm install` | Unitários (sem integration; 2 workers). Suíte completa só no CI |
 | `test:unit` | `vitest run --exclude "src/tests/integration/**" --maxWorkers=2` | testes | — | Unitários (exclui integration; aspas obrigatórias — sem elas o shell expande o glob e a suíte inteira não roda) |
@@ -65,7 +76,6 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 
 ## Observações críticas
 
-- **Não existe script `lint`** neste `package.json`. Não recomendar `npm run lint` no backend.
 - **`spikes/**` está fora do vitest** (`vitest.config.mts` → `exclude`). O spike `spikes/ocr-benchmark` roda com runner próprio (`node:test` via `tsx`, script `test` do `package.json` do spike). Se alguém remover o exclude, a suíte volta a falhar com "No test suite found in file" nos `.test.ts` do spike.
 - Prisma no código: **6.4.0** (`@prisma/client`, `prisma`). Não documentar como 7.x.
 - Produção: preferir `prisma migrate deploy` (`start:prod` / `prisma:migrate:prod`). `db:push` não é caminho de produção.

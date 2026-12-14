@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+graphify-out/
+tmp/
+.env*
+package-lock.json
+gcs-key.json
+prisma/migrations/
+src/tests/contract/**/*.golden.json
+src/modules/posts/templates/assets/

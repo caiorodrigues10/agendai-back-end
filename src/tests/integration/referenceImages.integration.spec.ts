@@ -18,7 +18,7 @@
  *  · RLS com papel `NOBYPASSRLS` (o papel de dev é superusuário e ignora RLS).
  */
 import { randomUUID } from "node:crypto";
-import { Client, type PoolClient } from "pg";
+import { Client } from "pg";
 import sharp from "sharp";
 import { container } from "tsyringe";
 import "@/shared/container";

@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { sign, verify, Secret } from "jsonwebtoken";
 import auth from "@/config/auth";
 import { logAccess } from "@/shared/services/accessLogService";
@@ -67,15 +68,27 @@ function sessionRefreshToken() {
 }
 
 function replyCapture() {
-  const state: { statusCode?: number; body?: any; cookies?: Record<string, string> } = {};
+  type SessionBody = {
+    accessToken: string;
+    user: { barbershopId: string; role: string };
+  };
+  let payload: SessionBody | undefined;
+  const state = {
+    statusCode: undefined as number | undefined,
+    cookies: undefined as Record<string, string> | undefined,
+    get body() {
+      if (!payload) throw new Error("A resposta da sessão não foi enviada");
+      return payload;
+    },
+  };
   const cookies: Record<string, string> = {};
-  const reply = {
+  const reply: FastifyReply = {
     status(code: number) {
       state.statusCode = code;
       return reply;
     },
-    send(body: unknown) {
-      state.body = body;
+    send(body: SessionBody) {
+      payload = body;
       return reply;
     },
     setCookie(name: string, value: string) {
@@ -83,12 +96,12 @@ function replyCapture() {
       state.cookies = cookies;
       return reply;
     },
-  };
+  } as FastifyReply;
   return { reply, state };
 }
 
-function makeRequest(overrides: Record<string, unknown> = {}) {
-  return {
+function makeRequest(overrides: Pick<Partial<FastifyRequest>, "params" | "body"> = {}) {
+  const request: Pick<FastifyRequest, "user" | "params" | "body" | "cookies" | "ip" | "headers"> = {
     user: { id: USER_ID, role: "OWNER", barbershopId: HOME_SHOP },
     params: { id: ORG_ID },
     body: { barbershopId: TARGET_SHOP },
@@ -96,7 +109,8 @@ function makeRequest(overrides: Record<string, unknown> = {}) {
     ip: "127.0.0.1",
     headers: { "user-agent": "vitest" },
     ...overrides,
-  } as any;
+  };
+  return request as FastifyRequest;
 }
 
 function givenUser(overrides: Record<string, unknown> = {}) {
@@ -115,7 +129,7 @@ function givenUser(overrides: Record<string, unknown> = {}) {
 
 /** Salão do alvo dentro da organização (chamado pelo controller e pelo resolveOrgAccess). */
 function givenShopInOrg(organizationId: string | null = ORG_ID) {
-  mocks.barbershopFindUnique.mockImplementation(async ({ where }: any) =>
+  mocks.barbershopFindUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
     where.id === FOREIGN_SHOP ? { organizationId: OTHER_ORG_ID } : { organizationId },
   );
 }
@@ -135,7 +149,7 @@ function givenRefreshRecord(token: string) {
     expiresAt: new Date(Date.now() + 7 * 86_400_000),
     createdAt: new Date(),
   });
-  mocks.refreshCreate.mockImplementation(async ({ data }: any) => data);
+  mocks.refreshCreate.mockImplementation(async ({ data }: { data: { token: string } }) => data);
   mocks.refreshDeleteMany.mockResolvedValue({ count: 1 });
 }
 
@@ -152,7 +166,7 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(sessionRefreshToken());
 
     const { reply, state } = replyCapture();
-    await new SwitchShopController().handle(makeRequest(), reply as any);
+    await new SwitchShopController().handle(makeRequest(), reply);
 
     expect(state.statusCode).toBe(200);
     expect(state.body.user.barbershopId).toBe(TARGET_SHOP);
@@ -191,7 +205,7 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(original);
 
     const { reply, state } = replyCapture();
-    await new SwitchShopController().handle(makeRequest(), reply as any);
+    await new SwitchShopController().handle(makeRequest(), reply);
 
     expect(mocks.refreshDeleteMany).toHaveBeenCalledWith({
       where: { token: original, purpose: "session" },
@@ -213,7 +227,7 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(sessionRefreshToken());
 
     const { reply, state } = replyCapture();
-    await new SwitchShopController().handle(makeRequest(), reply as any);
+    await new SwitchShopController().handle(makeRequest(), reply);
 
     const access = verify(state.body.accessToken, auth.secret as Secret) as SessionToken;
     expect(access.role).toBe("OWNER");
@@ -229,7 +243,7 @@ describe("SwitchShopController", () => {
 
     const { reply } = replyCapture();
     await expect(
-      new SwitchShopController().handle(makeRequest(), reply as any),
+      new SwitchShopController().handle(makeRequest(), reply),
     ).rejects.toMatchObject({ statusCode: 403, message: "Você não tem acesso a este salão" });
     expect(mocks.refreshCreate).not.toHaveBeenCalled();
     expect(logAccess).not.toHaveBeenCalled();
@@ -243,7 +257,7 @@ describe("SwitchShopController", () => {
 
     const { reply } = replyCapture();
     await expect(
-      new SwitchShopController().handle(makeRequest(), reply as any),
+      new SwitchShopController().handle(makeRequest(), reply),
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
@@ -254,7 +268,7 @@ describe("SwitchShopController", () => {
 
     const { reply } = replyCapture();
     await expect(
-      new SwitchShopController().handle(makeRequest(), reply as any),
+      new SwitchShopController().handle(makeRequest(), reply),
     ).rejects.toMatchObject({ statusCode: 403, message: "Salão não pertence a esta organização" });
     // Nem chegou a resolver acesso.
     expect(mocks.userFindFirst).not.toHaveBeenCalled();
@@ -267,7 +281,7 @@ describe("SwitchShopController", () => {
 
     const { reply } = replyCapture();
     await expect(
-      new SwitchShopController().handle(makeRequest(), reply as any),
+      new SwitchShopController().handle(makeRequest(), reply),
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
@@ -278,7 +292,7 @@ describe("SwitchShopController", () => {
     const { reply, state } = replyCapture();
     await new SwitchShopController().handle(
       makeRequest({ body: { barbershopId: HOME_SHOP } }),
-      reply as any,
+      reply,
     );
 
     expect(state.statusCode).toBe(200);
@@ -295,22 +309,23 @@ describe("SwitchShopController", () => {
     await expect(
       new SwitchShopController().handle(
         makeRequest({ body: { barbershopId: "não-é-uuid" } }),
-        reply as any,
+        reply,
       ),
     ).rejects.toThrow();
     await expect(
-      new SwitchShopController().handle(makeRequest({ params: { id: "org-invalida" } }), reply as any),
+      new SwitchShopController().handle(makeRequest({ params: { id: "org-invalida" } }), reply),
     ).rejects.toThrow();
   });
 });
 
 describe("RefreshController mantém o salão trocado", () => {
   function refreshRequest(token: string) {
-    return {
+    const request: Pick<FastifyRequest, "cookies" | "ip" | "headers"> = {
       cookies: { refresh_token: token },
       ip: "127.0.0.1",
       headers: { "user-agent": "vitest" },
-    } as any;
+    };
+    return request as FastifyRequest;
   }
 
   function givenSwitchedSession(access: string | null = "ADMIN") {
@@ -343,7 +358,7 @@ describe("RefreshController mantém o salão trocado", () => {
     givenRefreshRecord(token);
 
     const { reply, state } = replyCapture();
-    await new RefreshController().handle(refreshRequest(token), reply as any);
+    await new RefreshController().handle(refreshRequest(token), reply);
 
     expect(state.statusCode).toBe(200);
     expect(state.body.user.barbershopId).toBe(TARGET_SHOP);
@@ -374,7 +389,7 @@ describe("RefreshController mantém o salão trocado", () => {
     givenRefreshRecord(token);
 
     const { reply, state } = replyCapture();
-    await new RefreshController().handle(refreshRequest(token), reply as any);
+    await new RefreshController().handle(refreshRequest(token), reply);
 
     expect(state.statusCode).toBe(200);
     expect(state.body.user.barbershopId).toBe(HOME_SHOP);
@@ -388,7 +403,7 @@ describe("RefreshController mantém o salão trocado", () => {
     givenRefreshRecord(token);
 
     const { reply, state } = replyCapture();
-    await new RefreshController().handle(refreshRequest(token), reply as any);
+    await new RefreshController().handle(refreshRequest(token), reply);
 
     expect(state.body.user.barbershopId).toBe(HOME_SHOP);
     const rotated = verify(

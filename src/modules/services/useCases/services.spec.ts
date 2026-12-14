@@ -7,7 +7,13 @@ import { UpdateServiceUseCase } from "./updateService/UpdateServiceUseCase";
 import { DeleteServiceUseCase } from "./deleteService/DeleteServiceUseCase";
 import { AppError } from "@/shared/errors/AppError";
 
-const categoryRepo = { findById: vi.fn() };
+const categoryRepo = {
+  create: vi.fn(),
+  findById: vi.fn(),
+  list: vi.fn(),
+  update: vi.fn(),
+  delete: vi.fn(),
+};
 let repo: MockServiceRepository;
 let create: CreateServiceUseCase;
 let list: ListServicesUseCase;
@@ -21,17 +27,17 @@ const MASTER = { id: "u-m", role: "MASTER_ADMIN" };
 
 beforeEach(() => {
   repo = new MockServiceRepository();
-  create = new CreateServiceUseCase(repo as any, categoryRepo as any);
-  list = new ListServicesUseCase(repo as any);
-  get = new GetServiceUseCase(repo as any);
-  update = new UpdateServiceUseCase(repo as any, categoryRepo as any);
-  del = new DeleteServiceUseCase(repo as any);
+  create = new CreateServiceUseCase(repo, categoryRepo);
+  list = new ListServicesUseCase(repo);
+  get = new GetServiceUseCase(repo);
+  update = new UpdateServiceUseCase(repo, categoryRepo);
+  del = new DeleteServiceUseCase(repo);
 });
 
 describe("Services module", () => {
   it("cria e lista serviços por barbearia", async () => {
     const s1 = await create.execute({ barbershopId: "shop-1", name: "Corte", price: 50, avgTimeMinutes: 30, icon: "scissors" }, OWNER_SHOP1);
-    const s2 = await create.execute({ barbershopId: "shop-2", name: "Barba", price: 40, avgTimeMinutes: 20, icon: "beard" }, OWNER_SHOP2);
+    await create.execute({ barbershopId: "shop-2", name: "Barba", price: 40, avgTimeMinutes: 20, icon: "beard" }, OWNER_SHOP2);
     const listAll = await list.execute();
     expect(listAll.length).toBe(0);
     const listShop1 = await list.execute("shop-1");

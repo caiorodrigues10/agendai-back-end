@@ -26,8 +26,6 @@ import {
   schedulePauseWarning,
 } from "../processors/scheduleImporter";
 import { resolveTimeOffStatus } from "../processors/timeOffImporter";
-import { resolveUnit, resolveProductType } from "../processors/productImporter";
-import { resolvePackagePaymentMethod } from "../processors/packageImporter";
 import {
   caseNumberWarning,
   findExistingCase,

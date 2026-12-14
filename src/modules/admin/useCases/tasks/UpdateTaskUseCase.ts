@@ -1,3 +1,4 @@
+import type { Prisma, TaskStatus, TicketPriority } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
 
@@ -13,8 +14,8 @@ export class UpdateTaskUseCase {
   async execute(data: {
     taskId: string;
     performedById: string;
-    status?: string;
-    priority?: string;
+    status?: TaskStatus;
+    priority?: TicketPriority;
     assignedToId?: string | null;
     title?: string;
     description?: string | null;
@@ -80,8 +81,8 @@ export class UpdateTaskUseCase {
       }
     }
 
-    const historyEntries: any[] = [];
-    const txData: any = {};
+    const historyEntries: Pick<Prisma.TaskHistoryCreateManyInput, "field" | "oldValue" | "newValue" | "reason">[] = [];
+    const txData: Prisma.TaskUncheckedUpdateManyInput = {};
 
     if (updates.status && updates.status !== task.status) {
       historyEntries.push({
@@ -140,7 +141,7 @@ export class UpdateTaskUseCase {
       }
     }
 
-    const updated = await prisma.$transaction(async (tx: any) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const write = await tx.task.updateMany({
         where: { id: taskId, version },
         data: { ...txData, version: { increment: 1 } },

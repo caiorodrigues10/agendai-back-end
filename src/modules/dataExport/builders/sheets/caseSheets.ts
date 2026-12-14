@@ -26,9 +26,7 @@
  */
 import { prisma } from "@/libs/prismaClient";
 import {
-  addBlankRow,
   addRow,
-  addSectionRow,
   setupSheet,
   type ColumnSpec,
   type SheetBuilder,

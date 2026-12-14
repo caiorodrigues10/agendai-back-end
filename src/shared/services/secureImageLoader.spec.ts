@@ -138,7 +138,7 @@ describe("loadSecureExternalImage — controles de rede e conteúdo", () => {
   it("resolve, fixa o IP validado e devolve imagem decodificada", async () => {
     const bytes = await jpegBytes();
     const resolveHost = resolver();
-    const requester: SecureRequester = vi.fn(async (url, pinned) =>
+    const requester: SecureRequester = vi.fn(async () =>
       response(bytes, { "content-type": "image/jpeg", "content-length": String(bytes.length) }),
     );
 

@@ -2,7 +2,6 @@
 import { MockQueueRepository } from "@/modules/queue/infra/repositories/mocks/MockQueueRepository";
 import { MockAppointmentRepository } from "@/modules/appointments/infra/repositories/mocks/MockAppointmentRepository";
 import { MockBarbershopRepository } from "@/modules/barbershops/infra/repositories/mocks/MockBarbershopRepository";
-import { JoinQueueUseCase } from "./joinQueue/JoinQueueUseCase";
 import { ListQueueUseCase } from "./listQueue/ListQueueUseCase";
 import { UpdateQueueItemUseCase } from "./updateQueueItem/UpdateQueueItemUseCase";
 import { DeleteQueueItemUseCase } from "./deleteQueueItem/DeleteQueueItemUseCase";
@@ -35,12 +34,10 @@ vi.mock("@/shared/utils/assertOperationEnabled", () => ({
  * o FiadoRepository — nasce na mesma transação (ver queues.createdFiados).
  */
 let queues: MockQueueRepository;
-let join: JoinQueueUseCase;
 let list: ListQueueUseCase;
 let update: UpdateQueueItemUseCase;
 let del: DeleteQueueItemUseCase;
 let notifyPosition: NotifyQueuePositionUpdatesUseCase;
-let notifySpy: ReturnType<typeof vi.fn>;
 
 const staffShop1 = { id: "u1", role: "OWNER", barbershopId: "shop-1" };
 const staffShop2 = { id: "u2", role: "OWNER", barbershopId: "shop-2" };
@@ -48,19 +45,18 @@ const masterAdmin = { id: "admin", role: "MASTER_ADMIN" };
 
 beforeEach(() => {
   queues = new MockQueueRepository();
-  notifySpy = vi.fn().mockResolvedValue({ notified: 0, failed: 0 });
-  notifyPosition = { execute: notifySpy } as any;
-  const shopsStub = {
+  const shopsStub = Object.assign(new MockBarbershopRepository(), {
     findById: vi.fn().mockResolvedValue({
       id: "shop-1",
       name: "Barbearia Central",
       evolutionInstanceName: "inst-shop-1",
     }),
-  };
-  join = new JoinQueueUseCase(queues as any, shopsStub as any);
-  list = new ListQueueUseCase(queues as any);
-  update = new UpdateQueueItemUseCase(queues as any, notifyPosition, shopsStub as any);
-  del = new DeleteQueueItemUseCase(queues as any, notifyPosition);
+  });
+  notifyPosition = new NotifyQueuePositionUpdatesUseCase(queues, shopsStub);
+  vi.spyOn(notifyPosition, "execute").mockResolvedValue({ notified: 0, failed: 0 });
+  list = new ListQueueUseCase(queues);
+  update = new UpdateQueueItemUseCase(queues, notifyPosition, shopsStub);
+  del = new DeleteQueueItemUseCase(queues, notifyPosition);
 });
 
 describe("Queue module", () => {
@@ -75,7 +71,7 @@ describe("Queue module", () => {
       serviceId: "svc-1",
       customerId: "cust-1",
     });
-    const q2 = await queues.create({
+    await queues.create({
       barbershopId: "shop-2",
       customerName: "Maria",
       whatsapp: "5598",
@@ -237,13 +233,13 @@ describe("Queue module", () => {
 
   it("entrada na fila avisa o cliente (posição 2) e grava lastNotifiedPosition", async () => {
     const sendSpy = vi.spyOn(queueModule, "enqueueWhatsApp").mockResolvedValue(undefined);
-    const shopsForJoin = {
+    const shopsForJoin = Object.assign(new MockBarbershopRepository(), {
       findById: vi.fn().mockResolvedValue({
         id: "shop-1",
         name: "Barbearia Central",
         evolutionInstanceName: "inst-shop-1",
       }),
-    };
+    });
     const first = await queues.create({
       barbershopId: "shop-1",
       customerName: "Frente",
@@ -259,7 +255,7 @@ describe("Queue module", () => {
       serviceId: "svc-1",
       customerId: "cust-join",
     });
-    await notifyCustomerJoinedQueue(joiner, queues as any, shopsForJoin as any);
+    await notifyCustomerJoinedQueue(joiner, queues, shopsForJoin);
     expect(sendSpy).toHaveBeenCalledTimes(1);
     expect(sendSpy.mock.calls[0][0]).toMatchObject({
       phone: "11988887777",
@@ -406,7 +402,7 @@ describe("GetQueueWaitEstimateUseCase", () => {
 
   beforeEach(() => {
     queues2 = new MockQueueRepository();
-    estimateUseCase = new GetQueueWaitEstimateUseCase(queues2 as any);
+    estimateUseCase = new GetQueueWaitEstimateUseCase(queues2);
   });
 
   it("fila vazia retorna peopleAhead: 0 e estimatedWaitMinutes: 0", async () => {
@@ -488,7 +484,7 @@ describe("buildReminderMessage — mensagem principal sem fila", () => {
   };
 
   it("mensagem principal não menciona fila nem 'Sem fila'", () => {
-    const msg = buildReminderMessage(apptBase as any, {
+    const msg = buildReminderMessage(apptBase, {
       peopleAhead: 0,
       estimatedWaitMinutes: 0,
       items: [],
@@ -502,12 +498,12 @@ describe("buildReminderMessage — mensagem principal sem fila", () => {
   });
 
   it("mensagem principal é a mesma independentemente de haver fila", () => {
-    const msgSemFila = buildReminderMessage(apptBase as any, {
+    const msgSemFila = buildReminderMessage(apptBase, {
       peopleAhead: 0,
       estimatedWaitMinutes: 0,
       items: [],
     });
-    const msgComFila = buildReminderMessage(apptBase as any, {
+    const msgComFila = buildReminderMessage(apptBase, {
       peopleAhead: 3,
       estimatedWaitMinutes: 60,
       items: [],
@@ -554,7 +550,7 @@ describe("buildQueueUpdateMessage — estimativa de fila + fuso São Paulo", () 
   it("fila adiantada: horário estimado == horário agendado (agora+fila < agendado)", () => {
     // Agendado 15:30 SP. Agora 10:00 SP, fila 60 min → estimativa 11:00 < 15:30 → 15:30.
     const now = spInstant(10, 0);
-    const msg = buildQueueUpdateMessage(apptBase as any, {
+    const msg = buildQueueUpdateMessage(apptBase, {
       peopleAhead: 3,
       estimatedWaitMinutes: 60,
       items: [],
@@ -567,7 +563,7 @@ describe("buildQueueUpdateMessage — estimativa de fila + fuso São Paulo", () 
   it("fila atrasada: horário estimado > horário agendado (agora+fila > agendado)", () => {
     // Agendado 15:30 SP. Agora 15:00 SP, fila 90 min → estimativa 16:30 > 15:30 → 16:30.
     const now = spInstant(15, 0);
-    const msg = buildQueueUpdateMessage(apptBase as any, {
+    const msg = buildQueueUpdateMessage(apptBase, {
       peopleAhead: 2,
       estimatedWaitMinutes: 90,
       items: [],
@@ -579,7 +575,7 @@ describe("buildQueueUpdateMessage — estimativa de fila + fuso São Paulo", () 
     // Agendado 23:30 SP. Agora 23:00 SP, fila 75 min → estimativa 00:15 > 23:30 → 00:15.
     const apptLate = { ...apptBase, time: "23:30" };
     const now = spInstant(23, 0);
-    const msg = buildQueueUpdateMessage(apptLate as any, {
+    const msg = buildQueueUpdateMessage(apptLate, {
       peopleAhead: 1,
       estimatedWaitMinutes: 75,
       items: [],
@@ -602,13 +598,13 @@ describe("SendAppointmentRemindersUseCase + getQueueWaitEstimate", () => {
     shops2 = new MockBarbershopRepository();
     const shop = await shops2.create({ name: "Barbearia Central", whatsapp: "11900000000" });
     await shops2.update(shop.id, { evolutionInstanceName: "inst-shop-1" });
-    getEstimate = new GetQueueWaitEstimateUseCase(queueRepo as any);
-    reminders = new SendAppointmentRemindersUseCase(apptRepo as any, getEstimate, shops2 as any);
+    getEstimate = new GetQueueWaitEstimateUseCase(queueRepo);
+    reminders = new SendAppointmentRemindersUseCase(apptRepo, getEstimate, shops2);
   });
 
   it("fila vazia: só a mensagem principal (sem segunda de fila)", async () => {
     const sendSpy = vi.spyOn(queueModule, "enqueueWhatsApp").mockResolvedValue(undefined);
-    const create = new CreateAppointmentUseCase(apptRepo as any);
+    const create = new CreateAppointmentUseCase(apptRepo);
     const apt = await create.execute({
       barbershopId: "shop-1", serviceId: "svc-1",
       customerName: "Solo", whatsapp: "11912345678",
@@ -628,7 +624,7 @@ describe("SendAppointmentRemindersUseCase + getQueueWaitEstimate", () => {
 
   it("fila com pessoas: mensagem principal + segunda mensagem de fila", async () => {
     const sendSpy = vi.spyOn(queueModule, "enqueueWhatsApp").mockResolvedValue(undefined);
-    const create = new CreateAppointmentUseCase(apptRepo as any);
+    const create = new CreateAppointmentUseCase(apptRepo);
     const apt = await create.execute({
       barbershopId: "shop-1", serviceId: "svc-1",
       customerName: "Cliente", whatsapp: "11912345678",
@@ -665,7 +661,7 @@ describe("SendAppointmentRemindersUseCase + getQueueWaitEstimate", () => {
       .spyOn(queueModule, "enqueueWhatsApp")
       .mockRejectedValueOnce(new Error("boom"))
       .mockResolvedValue(undefined);
-    const create = new CreateAppointmentUseCase(apptRepo as any);
+    const create = new CreateAppointmentUseCase(apptRepo);
     await create.execute({
       barbershopId: "shop-1", serviceId: "svc-1",
       customerName: "Ruim", whatsapp: "11987654321",
@@ -689,17 +685,17 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
   let queues3: MockQueueRepository;
   let shops: MockBarbershopRepository;
   let notifyUseCase: NotifyQueuePositionUpdatesUseCase;
-  let sendSpy: ReturnType<typeof vi.spyOn>;
+  let sendSpy: import("vitest").MockInstance<typeof queueModule.enqueueWhatsApp>;
 
   beforeEach(() => {
     queues3 = new MockQueueRepository();
-    shops = new MockBarbershopRepository() as any;
+    shops = new MockBarbershopRepository();
     shops.findById = vi.fn().mockResolvedValue({
       id: "shop-1",
       name: "Barbearia Central",
       evolutionInstanceName: "inst-shop-1",
-    }) as any;
-    notifyUseCase = new NotifyQueuePositionUpdatesUseCase(queues3 as any, shops as any);
+    });
+    notifyUseCase = new NotifyQueuePositionUpdatesUseCase(queues3, shops);
     sendSpy = vi.spyOn(queueModule, "enqueueWhatsApp").mockResolvedValue(undefined);
   });
 
@@ -724,25 +720,25 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
     queues3.data.find((q) => q.id === b.id)!.serviceAvgTimeMinutes = 30;
     queues3.data.find((q) => q.id === c.id)!.serviceAvgTimeMinutes = 30;
 
-    const update = new UpdateQueueItemUseCase(queues3 as any, notifyUseCase, shops);
+    const update = new UpdateQueueItemUseCase(queues3, notifyUseCase, shops);
     await update.execute(a.id, "in_chair", staffShop1);
     await update.execute(a.id, "completed", staffShop1);
 
     // Chamado (Primeiro) + 2 restantes (Segundo e Terceiro).
     expect(sendSpy).toHaveBeenCalledTimes(3);
 
-    const callA = sendSpy.mock.calls.find((m: any) => m[0].deduplicationKey === `call:${a.id}`)!;
+    const callA = sendSpy.mock.calls.find(([message]) => message.deduplicationKey === `call:${a.id}`)!;
     expect(callA[0].phone).toBe("5511111111111");
     expect(callA[0].message).toContain("Chegou sua vez, Primeiro");
 
     // Segundo vira posição 1 → mensagem "Chegou sua vez".
-    const callB = sendSpy.mock.calls.find((m: any) => m[0].phone === "5522222222222")!;
+    const callB = sendSpy.mock.calls.find(([message]) => message.phone === "5522222222222")!;
     expect(callB[0].message).toContain("Chegou sua vez, Segundo");
     expect(callB[0].message).toContain("Barbearia Central");
     expect(queues3.data.find((q) => q.id === b.id)!.lastNotifiedPosition).toBe(1);
 
     // Terceiro vira posição 2 → mensagem de atualização.
-    const callC = sendSpy.mock.calls.find((m: any) => m[0].phone === "5533333333333")!;
+    const callC = sendSpy.mock.calls.find(([message]) => message.phone === "5533333333333")!;
     expect(callC[0].message).toContain("Atualização de fila, Terceiro");
     expect(callC[0].message).toContain("posição *2ª*");
     expect(callC[0].message).toContain("30 min");
@@ -760,7 +756,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
       barbershopId: "shop-1", serviceId: "svc", customerId: "c2",
       customerName: "Segundo", whatsapp: "5522222222222",
     });
-    const update = new UpdateQueueItemUseCase(queues3 as any, notifyUseCase, shops);
+    const update = new UpdateQueueItemUseCase(queues3, notifyUseCase, shops);
     // waiting → completed é ilegal; usar waiting → in_chair → completed
     await update.execute(a.id, "in_chair", staffShop1);
     await update.execute(a.id, "completed", staffShop1);
@@ -782,7 +778,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
       barbershopId: "shop-1", serviceId: "svc", customerId: "c2",
       customerName: "Segundo", whatsapp: "5522222222222",
     });
-    const delUseCase = new DeleteQueueItemUseCase(queues3 as any, notifyUseCase);
+    const delUseCase = new DeleteQueueItemUseCase(queues3, notifyUseCase);
     await delUseCase.execute(a.id, staffShop1);
     expect(sendSpy).toHaveBeenCalledTimes(1);
     expect(sendSpy.mock.calls[0][0].phone).toBe("5522222222222");
@@ -798,17 +794,17 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
       barbershopId: "shop-1", serviceId: "svc", customerId: "c2",
       customerName: "Segundo", whatsapp: "5522222222222",
     });
-    const updateUc = new UpdateQueueItemUseCase(queues3 as any, notifyUseCase, shops);
+    const updateUc = new UpdateQueueItemUseCase(queues3, notifyUseCase, shops);
     await updateUc.execute(a.id, "cancelled", staffShop1);
 
     expect(sendSpy).toHaveBeenCalledTimes(2);
     const cancelCall = sendSpy.mock.calls.find(
-      (m: any) => m[0].deduplicationKey === `cancel:${a.id}`
+      ([message]) => message.deduplicationKey === `cancel:${a.id}`
     );
     expect(cancelCall?.[0].phone).toBe("5511111111111");
     expect(cancelCall?.[0].message).toContain("foi cancelado");
 
-    const nextCall = sendSpy.mock.calls.find((m: any) => m[0].phone === "5522222222222");
+    const nextCall = sendSpy.mock.calls.find(([message]) => message.phone === "5522222222222");
     expect(nextCall?.[0].message).toContain("Chegou sua vez, Segundo");
     expect(queues3.data.find((q) => q.id === b.id)!.lastNotifiedPosition).toBe(1);
   });
@@ -835,7 +831,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
     sendSpy.mockClear();
 
     // Deleta o "Segundo" (meio da fila). "Terceiro" cai de pos 3 → 2: deve ser notificado.
-    const delUseCase = new DeleteQueueItemUseCase(queues3 as any, notifyUseCase);
+    const delUseCase = new DeleteQueueItemUseCase(queues3, notifyUseCase);
     await delUseCase.execute(b.id, staffShop1);
 
     // Só "Terceiro" mudou de posição (3→2), "Primeiro" continua em 1.
@@ -846,7 +842,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
   });
 
   it("único cliente: Chamar envia WhatsApp; completar não notifica waiting vazio", async () => {
-    const update = new UpdateQueueItemUseCase(queues3 as any, notifyUseCase, shops);
+    const update = new UpdateQueueItemUseCase(queues3, notifyUseCase, shops);
     const a = await queues3.create({
       barbershopId: "shop-1", serviceId: "svc", customerId: "c1",
       customerName: "Unico", whatsapp: "5511111111111",
@@ -862,7 +858,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
   it("usa evolutionInstanceName da barbearia quando configurado", async () => {
     shops.findById = vi
       .fn()
-      .mockResolvedValue({ id: "shop-evo", name: "Evo Shop", evolutionInstanceName: "instancia-zeca" }) as any;
+      .mockResolvedValue({ id: "shop-evo", name: "Evo Shop", evolutionInstanceName: "instancia-zeca" });
 
     await queues3.create({
       barbershopId: "shop-evo", serviceId: "svc", customerId: "c1",
@@ -880,7 +876,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
   it("sem evolutionInstanceName na barbearia, não enfileira WhatsApp", async () => {
     shops.findById = vi
       .fn()
-      .mockResolvedValue({ id: "shop-1", name: "Barbearia Central", evolutionInstanceName: null }) as any;
+      .mockResolvedValue({ id: "shop-1", name: "Barbearia Central", evolutionInstanceName: null });
 
     await queues3.create({
       barbershopId: "shop-1", serviceId: "svc", customerId: "c1",

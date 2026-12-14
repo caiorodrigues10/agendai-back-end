@@ -4,7 +4,6 @@ import {
   createShowcaseEntrySchema,
   updateShowcaseEntrySchema,
   showcaseModeMap,
-  showcaseStatusMap,
   imageAuthorizationMap,
 } from "./showcaseSchema";
 import type { z } from "zod";
@@ -224,7 +223,7 @@ export class ShowcaseRepository {
       totalViews,
       totalClicks,
       clickRate: totalViews > 0 ? (totalClicks / totalViews) * 100 : 0,
-      byType: events.reduce((acc: Record<string, number>, e: any) => {
+      byType: events.reduce((acc: Record<string, number>, e) => {
         acc[e.eventType] = e._count._all;
         return acc;
       }, {} as Record<string, number>),

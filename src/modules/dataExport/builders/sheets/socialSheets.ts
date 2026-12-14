@@ -6,7 +6,6 @@ import { prisma } from "@/libs/prismaClient";
 import {
   addRow,
   setupSheet,
-  WEEKDAY_LABELS,
   type ColumnSpec,
   type SheetBuilder,
   type SheetTarget,

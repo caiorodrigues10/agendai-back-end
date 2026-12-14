@@ -1,5 +1,7 @@
 /// <reference types="vitest/globals" />
 
+import type { FastifyReply, FastifyRequest } from "fastify";
+
 const USER_ID = "55555555-5555-4555-8555-555555555555";
 
 type ActivityFailure =
@@ -83,7 +85,7 @@ async function loadController(failure: ActivityFailure) {
 
 function replyCapture() {
   const state: { statusCode?: number; body?: unknown } = {};
-  const reply = {
+  const reply: FastifyReply = {
     status(code: number) {
       state.statusCode = code;
       return reply;
@@ -92,7 +94,7 @@ function replyCapture() {
       state.body = body;
       return reply;
     },
-  };
+  } as FastifyReply;
   return { reply, state };
 }
 
@@ -107,15 +109,15 @@ describe("GoogleLoginController — resiliência da atividade diária", () => {
       const { controller, activity } = await loadController(failure);
       const { reply, state } = replyCapture();
 
-      await controller.handle(
-        {
-          body: { idToken: "google-id-token" },
-          ip: "203.0.113.51",
-          headers: { "user-agent": "test-browser" },
-          log: { error: vi.fn(), warn: vi.fn() },
-        } as any,
-        reply as any,
-      );
+      const request: Pick<FastifyRequest, "body" | "ip" | "headers"> & {
+        log: Pick<FastifyRequest["log"], "error" | "warn">;
+      } = {
+        body: { idToken: "google-id-token" },
+        ip: "203.0.113.51",
+        headers: { "user-agent": "test-browser" },
+        log: { error: vi.fn(), warn: vi.fn() },
+      };
+      await controller.handle(request as FastifyRequest, reply);
 
       expect(state.statusCode).toBe(200);
       expect(state.body).toMatchObject({ accessToken: "google-access-token" });

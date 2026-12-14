@@ -125,6 +125,6 @@ export interface IMercadoPagoWebhookDTO {
   api_version: string;
   action: string;
   data: {
-    id: string;
+    id: string | number;
   };
 }

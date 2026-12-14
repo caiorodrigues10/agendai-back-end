@@ -40,7 +40,7 @@ export class QueueRepository implements IQueueRepository {
       include: { service: true },
     });
 
-    const duplicate = items.find((i: any) =>
+    const duplicate = items.find((i) =>
       isActiveQueueDuplicate(i, { customerId, whatsappDigits, customerName })
     );
 
@@ -85,7 +85,7 @@ export class QueueRepository implements IQueueRepository {
       take: LIST_LIMIT,
       include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } }
     });
-    return items.reverse().map((i: any) => this.mapToDTO(i));
+    return items.reverse().map((i) => this.mapToDTO(i));
   }
 
   async findById(id: string): Promise<IQueueItemResponseDTO | null> {
@@ -305,7 +305,7 @@ export class QueueRepository implements IQueueRepository {
       orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
       include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } },
     });
-    return items.map((i: any) => this.mapToDTO(i));
+    return items.map((i) => this.mapToDTO(i));
   }
 
   async findWaitingByBarbershop(barbershopId: string): Promise<IQueueItemResponseDTO[]> {
@@ -314,7 +314,7 @@ export class QueueRepository implements IQueueRepository {
       orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
       include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } },
     });
-    return items.map((i: any) => this.mapToDTO(i));
+    return items.map((i) => this.mapToDTO(i));
   }
 
   async markNotifiedPosition(id: string, position: number): Promise<void> {

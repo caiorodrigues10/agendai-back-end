@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
+import { prisma } from "@/libs/prismaClient";
 import {
   type AppointmentAtomicDeps,
   CancelAppointmentUseCase,
@@ -9,6 +10,15 @@ import {
 } from "./appointmentUseCases";
 
 const events = vi.hoisted(() => ({ realtime: vi.fn(), push: vi.fn() }));
+vi.mock("@/libs/prismaClient", () => ({
+  prisma: {
+    appointment: {
+      create: async () => record,
+      findUniqueOrThrow: async () => record,
+      update: async ({ data }: { data: Partial<typeof record> }) => ({ ...record, ...data }),
+    },
+  },
+}));
 vi.mock("@/shared/services/realtimeService", () => ({ publishRealtime: events.realtime }));
 vi.mock("@/modules/notifications/services/pushNotificationService", () => ({
   sendPushToBarbershop: events.push,
@@ -49,13 +59,7 @@ function atomicDeps(rollback = false): AppointmentAtomicDeps {
     bookable: async () => ({ durationMinutes: 30 }),
     lock: { acquire: async () => async () => {} },
     tx: async (execute) => {
-      const result = await execute({
-        appointment: {
-          create: async () => record,
-          findUniqueOrThrow: async () => record,
-          update: async ({ data }: { data: Partial<typeof record> }) => ({ ...record, ...data }),
-        },
-      });
+      const result = await execute(prisma);
       expect(events.realtime).not.toHaveBeenCalled();
       expect(events.push).not.toHaveBeenCalled();
       if (rollback) throw new Error("rollback");

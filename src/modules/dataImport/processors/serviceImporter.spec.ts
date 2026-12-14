@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppTx } from "@/libs/prismaClient";
 import { importServiceRow } from "./serviceImporter";
 import type { ImportRowContext } from "./importRowContext";
 import { txDeTeste } from "./testUtils";

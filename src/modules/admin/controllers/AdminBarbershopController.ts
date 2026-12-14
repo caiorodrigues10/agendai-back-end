@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/libs/prismaClient";
@@ -20,7 +21,7 @@ export class AdminBarbershopController {
     const skip = (page - 1) * limit;
     const take = limit;
 
-    const where: any = {};
+    const where: Prisma.BarbershopWhereInput = {};
     if (status === 'active') where.active = true;
     if (status === 'inactive') where.active = false;
     if (search) {

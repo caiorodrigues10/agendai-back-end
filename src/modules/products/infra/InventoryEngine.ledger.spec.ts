@@ -1,6 +1,9 @@
 /// <reference types="vitest/globals" />
 
-const state = vi.hoisted(() => ({ tx: null as any }));
+import type { Prisma } from "@prisma/client";
+
+type TestTransaction = ReturnType<typeof mockTransaction>;
+let tx: TestTransaction;
 
 const prismaMock = vi.hoisted(() => ({
   retailSale: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
@@ -11,7 +14,7 @@ const prismaMock = vi.hoisted(() => ({
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock }));
 vi.mock("@/libs/prismaExtensions", () => ({
-  rlsTransaction: (fn: (tx: any) => Promise<any>) => fn(state.tx),
+  rlsTransaction: <T>(fn: (client: TestTransaction) => Promise<T>) => fn(tx),
 }));
 vi.mock("@/modules/crm/services/crmLedger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/crm/services/crmLedger")>()),
@@ -19,38 +22,6 @@ vi.mock("@/modules/crm/services/crmLedger", async (importOriginal) => ({
 }));
 
 import { InventoryEngine } from "./InventoryEngine";
-
-function autoMock(overrides: Record<string, Record<string, any>>): any {
-  const cache: Record<string, any> = {};
-  const fallbackFn = () => vi.fn().mockResolvedValue(undefined);
-  return new Proxy(
-    {},
-    {
-      get(target, prop: string | symbol) {
-        if (typeof prop !== "string") return undefined;
-        if (prop in overrides) return overrides[prop];
-        if (prop in (target as Record<string, any>)) {
-          return (target as Record<string, any>)[prop];
-        }
-        if (prop.startsWith("$")) {
-          if (!cache[prop]) cache[prop] = fallbackFn();
-          return cache[prop];
-        }
-        if (!cache[prop]) {
-          const methods: Record<string, any> = {};
-          cache[prop] = new Proxy(methods, {
-            get(_m, name: string | symbol) {
-              if (typeof name !== "string") return undefined;
-              if (!methods[name]) methods[name] = fallbackFn();
-              return methods[name];
-            },
-          });
-        }
-        return cache[prop];
-      },
-    },
-  );
-}
 
 const product = {
   id: "p1",
@@ -64,8 +35,8 @@ const product = {
   averageCost: 10,
 };
 
-function setup() {
-  const sale = {
+function makeSale() {
+  return {
     id: "sale-1",
     barbershopId: "shop-1",
     clientId: null,
@@ -76,22 +47,40 @@ function setup() {
     soldAt: new Date("2026-10-01T15:00:00Z"),
     status: "COMPLETED",
   };
-  state.tx = autoMock({
+}
+
+function mockTransaction(sale: ReturnType<typeof makeSale>) {
+  return {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    stockMovement: { create: vi.fn() },
+    salonClient: { findUnique: vi.fn().mockResolvedValue(null) },
+    fiado: { create: vi.fn(), update: vi.fn() },
+    fiadoAdjustment: { create: vi.fn() },
+    retailSaleRefund: { create: vi.fn() },
+    retailSaleLine: { update: vi.fn(), findMany: vi.fn() },
     product: {
       findUnique: vi.fn().mockResolvedValue(product),
       update: vi.fn().mockResolvedValue(undefined),
     },
     retailSale: {
+      findFirst: vi.fn(),
       create: vi.fn().mockResolvedValue(sale),
       findUniqueOrThrow: vi.fn().mockResolvedValue(sale),
       update: vi.fn().mockResolvedValue(undefined),
     },
     cashMovement: {
       findFirst: vi.fn().mockResolvedValue(null),
-      create: vi.fn().mockResolvedValue({ id: "led-1" }),
+      create: vi.fn<(args: Prisma.CashMovementCreateArgs) => Promise<{ id: string }>>()
+        .mockResolvedValue({ id: "led-1" }),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
-  });
+  };
+}
+
+function setup() {
+  const sale = makeSale();
+  tx = mockTransaction(sale);
   prismaMock.retailSale.findUnique.mockResolvedValue(null);
   prismaMock.retailSale.findUniqueOrThrow.mockResolvedValue(sale);
   prismaMock.salonClient.findFirst.mockResolvedValue({ id: "client-1", name: "Ana", whatsapp: "5511999990000" });
@@ -117,8 +106,8 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
       allowPriceOverride: false,
     });
 
-    expect(state.tx.cashMovement.create).toHaveBeenCalledTimes(1);
-    const data = state.tx.cashMovement.create.mock.calls[0][0].data;
+    expect(tx.cashMovement.create).toHaveBeenCalledTimes(1);
+    const data = tx.cashMovement.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
       barbershopId: "shop-1",
       type: "PRODUCT_SALE",
@@ -146,25 +135,25 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
       allowPriceOverride: false,
     });
 
-    const data = state.tx.cashMovement.create.mock.calls[0][0].data;
+    const data = tx.cashMovement.create.mock.calls[0][0].data;
     expect(data.type).toBe("PRODUCT_SALE");
     expect(data.paymentMethod).toBe("FIADO");
-    expect(state.tx.fiado.create).toHaveBeenCalledTimes(1);
+    expect(tx.fiado.create).toHaveBeenCalledTimes(1);
   });
 
   it("estorno grava REFUND pelo valor devolvido em dinheiro", async () => {
     const { sale } = setup();
-    state.tx.retailSale.findFirst = vi.fn().mockResolvedValue({
+    tx.retailSale.findFirst = vi.fn().mockResolvedValue({
       ...sale,
       lines: [
         { id: "line-1", productId: "p1", productName: "Pomada", quantity: 1, unitPrice: 40, unitCost: 10, refundedQty: 0 },
       ],
       fiado: null,
     });
-    state.tx.retailSaleRefund = {
+    tx.retailSaleRefund = {
       create: vi.fn().mockResolvedValue({ id: "refund-1" }),
     };
-    state.tx.retailSaleLine = {
+    tx.retailSaleLine = {
       update: vi.fn().mockResolvedValue(undefined),
       findMany: vi
         .fn()
@@ -185,8 +174,8 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
     });
 
     void result;
-    expect(state.tx.cashMovement.create).toHaveBeenCalledTimes(1);
-    const data = state.tx.cashMovement.create.mock.calls[0][0].data;
+    expect(tx.cashMovement.create).toHaveBeenCalledTimes(1);
+    const data = tx.cashMovement.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
       type: "REFUND",
       paymentMethod: "PIX",
@@ -205,7 +194,7 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
       paidAmount: 0,
       creditAdjustedAmount: 0,
     };
-    state.tx.retailSale.findFirst = vi.fn().mockResolvedValue({
+    tx.retailSale.findFirst = vi.fn().mockResolvedValue({
       ...sale,
       paymentMethod: "fiado",
       lines: [
@@ -213,10 +202,10 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
       ],
       fiado,
     });
-    state.tx.retailSaleRefund = {
+    tx.retailSaleRefund = {
       create: vi.fn().mockResolvedValue({ id: "refund-1" }),
     };
-    state.tx.retailSaleLine = {
+    tx.retailSaleLine = {
       update: vi.fn().mockResolvedValue(undefined),
       findMany: vi
         .fn()
@@ -237,7 +226,7 @@ describe("InventoryEngine — ledger de venda/estorno de produto", () => {
     });
 
     void result;
-    const calls = state.tx.cashMovement.create.mock.calls.map((c: any) => c[0].data);
+    const calls = tx.cashMovement.create.mock.calls.map(([args]) => args.data);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ type: "REFUND", sourceType: "RETAIL_REFUND_CREDIT" });
     expect(calls[0].paymentMethod).toBe("FIADO"); // não movimenta caixa

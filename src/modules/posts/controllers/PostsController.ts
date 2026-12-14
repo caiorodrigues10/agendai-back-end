@@ -35,7 +35,7 @@ import {
   findDesignIdentity,
   defaultDesignForSegment,
 } from "../templates/_design/catalog";
-import { buildDesignSpec, renderDesign } from "../templates/_design/renderDesign";
+import { renderDesign } from "../templates/_design/renderDesign";
 import {
   designDataSchema,
   designRenderDataSchema,

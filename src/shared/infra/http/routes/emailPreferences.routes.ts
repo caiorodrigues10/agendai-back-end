@@ -7,15 +7,11 @@ import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
 import type { EmailDeliveryStatus } from "@prisma/client";
 import {
-  canReceiveEmail,
   getBarbershopEmailSettings,
-  getEmailRecipients,
   setEmailPreference,
   updateBarbershopEmailSettings,
   verifyUnsubscribeToken,
-  signUnsubscribeToken,
   emailCategoryLabel,
-  categoryForTemplate,
   type EmailCategoryValue,
 } from "@/modules/email/services/emailPreferenceService";
 

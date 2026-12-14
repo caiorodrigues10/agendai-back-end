@@ -10,7 +10,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 async function topProductRows(): Promise<
   Array<{ productId: string; name: string; units: number; revenue: number }>
 > {
-  return rlsTransaction(async (tx: any) =>
+  return rlsTransaction(async (tx) =>
     tx.$queryRaw<Array<{ productId: string; name: string; units: number; revenue: number }>>`
       SELECT l."productId"::text AS "productId",
              p.name AS name,
@@ -30,7 +30,7 @@ async function topProductRows(): Promise<
 async function salesLast30d(
   since: Date,
 ): Promise<{ units: number; revenue: number }> {
-  const rows = await rlsTransaction(async (tx: any) =>
+  const rows = await rlsTransaction(async (tx) =>
     tx.$queryRaw<Array<{ units: number; revenue: number }>>`
       SELECT COALESCE(SUM(l.quantity), 0)::float AS units,
              COALESCE(SUM(l.quantity * l."unitPrice"), 0)::float AS revenue

@@ -1,5 +1,8 @@
 node_modules
 dist
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
 .env
 .env.*
 !.env.example

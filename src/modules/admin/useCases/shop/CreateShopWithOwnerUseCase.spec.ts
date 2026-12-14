@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { CreateShopWithOwnerUseCase } from "./CreateShopWithOwnerUseCase";
+import { CreateShopWithOwnerUseCase, type CreateShopWithOwnerInput } from "./CreateShopWithOwnerUseCase";
 
 const prismaMock = vi.hoisted(() => ({
   user: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -26,11 +26,11 @@ vi.mock("@/shared/utils/seedBarbershopDefaults", () => ({
   seedBarbershopDefaults: seedDefaultsMock,
 }));
 
-const hashProvider = { hash: vi.fn().mockResolvedValue("hashed-placeholder") };
+const hashProvider = { compare: vi.fn(), hash: vi.fn().mockResolvedValue("hashed-placeholder") };
 const actor = { id: "master-user", ip: "203.0.113.10" };
 const PLAN_ID = "00000000-0000-4000-8000-000000000001";
 
-function baseInput(overrides: Record<string, unknown> = {}) {
+function baseInput(overrides: Partial<CreateShopWithOwnerInput> = {}): CreateShopWithOwnerInput {
   return {
     name: "Barbearia Teste",
     whatsapp: "11999990000",
@@ -40,7 +40,7 @@ function baseInput(overrides: Record<string, unknown> = {}) {
     planId: PLAN_ID,
     trialDays: 45,
     ...overrides,
-  } as any;
+  };
 }
 
 describe("CreateShopWithOwnerUseCase", () => {
@@ -70,7 +70,7 @@ describe("CreateShopWithOwnerUseCase", () => {
   });
 
   it("creates shop, owner, invite and trial in one transaction and enqueues invite after commit", async () => {
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     const result = await useCase.execute(actor, baseInput());
 
     expect(prismaMock.barbershop.create).toHaveBeenCalledWith({
@@ -111,11 +111,11 @@ describe("CreateShopWithOwnerUseCase", () => {
 
     // Nenhum campo de auditoria contém o token bruto.
     const auditDetails = prismaMock.auditLog.create.mock.calls
-      .map((c: any[]) => JSON.stringify(c[0].data.details ?? ""))
+      .map(c => JSON.stringify(c[0].data.details ?? ""))
       .join("");
     expect(auditDetails).not.toContain(rawToken);
 
-    const actions = prismaMock.auditLog.create.mock.calls.map((c: any[]) => c[0].data.action);
+    const actions = prismaMock.auditLog.create.mock.calls.map(c => c[0].data.action);
     expect(actions).toEqual([
       "CREATE_BARBERSHOP",
       "CREATE_SHOP_OWNER",
@@ -128,7 +128,8 @@ describe("CreateShopWithOwnerUseCase", () => {
     expect(result.subscription).toMatchObject({ planId: PLAN_ID, status: "TRIALING" });
 
     // trialDays = 45 → endDate ~ agora + 45 dias (não o padrão de 30).
-    const trialEnd = (result.subscription as any).trialEnd as Date;
+    assert.isDefined(result.subscription);
+    const { trialEnd } = result.subscription;
     const expected = Date.now() + 45 * 24 * 60 * 60 * 1000;
     expect(Math.abs(trialEnd.getTime() - expected)).toBeLessThan(5_000);
   });
@@ -136,13 +137,13 @@ describe("CreateShopWithOwnerUseCase", () => {
   it("returns inviteSent=false when enqueueEmail fails, without undoing the creation", async () => {
     enqueueEmailMock.mockRejectedValueOnce(new Error("redis down"));
 
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     const result = await useCase.execute(actor, baseInput());
 
     expect(result.inviteSent).toBe(false);
     expect(result.owner).toBeDefined();
     expect(prismaMock.barbershop.create).toHaveBeenCalledTimes(1);
-    const actions = prismaMock.auditLog.create.mock.calls.map((c: any[]) => c[0].data.action);
+    const actions = prismaMock.auditLog.create.mock.calls.map(c => c[0].data.action);
     expect(actions).not.toContain("OWNER_INVITE_SEND");
     expect(prismaMock.adminNotification.create).toHaveBeenCalled();
   });
@@ -150,7 +151,7 @@ describe("CreateShopWithOwnerUseCase", () => {
   it("rejects with 409 when the owner e-mail already exists", async () => {
     prismaMock.user.findFirst.mockResolvedValue({ id: "existing-user" });
 
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     await expect(useCase.execute(actor, baseInput())).rejects.toMatchObject({
       statusCode: 409,
     });
@@ -160,7 +161,7 @@ describe("CreateShopWithOwnerUseCase", () => {
   it("rejects with 400 when the plan does not exist or is inactive", async () => {
     prismaMock.plan.findFirst.mockResolvedValue(null);
 
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     await expect(useCase.execute(actor, baseInput())).rejects.toMatchObject({
       statusCode: 400,
     });
@@ -168,7 +169,7 @@ describe("CreateShopWithOwnerUseCase", () => {
   });
 
   it("creates shop without owner or subscription when optional fields are absent", async () => {
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     const result = await useCase.execute(actor, baseInput({ owner: undefined, planId: undefined, trialDays: undefined }));
 
     expect(result.owner).toBeUndefined();
@@ -182,7 +183,7 @@ describe("CreateShopWithOwnerUseCase", () => {
   });
 
   it("checks cnpj access before opening the transaction", async () => {
-    const useCase = new CreateShopWithOwnerUseCase(hashProvider as any);
+    const useCase = new CreateShopWithOwnerUseCase(hashProvider);
     await useCase.execute(actor, baseInput({ cnpj: "11222333000181" }));
 
     expect(checkCnpjAccessMock).toHaveBeenCalledWith("11222333000181");

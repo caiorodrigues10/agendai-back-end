@@ -1,6 +1,13 @@
 /// <reference types="vitest/globals" />
+import { MercadoPagoService } from "@/modules/payments/services/MercadoPagoService";
+import { AbacatePayService } from "@/modules/payments/services/AbacatePayService";
+import { AsaasService } from "@/modules/payments/services/AsaasService";
 import { RefundPaymentUseCase } from "./RefundPaymentUseCase";
 import { AppError } from "@/shared/errors/AppError";
+
+vi.mock("@/modules/payments/services/MercadoPagoService");
+vi.mock("@/modules/payments/services/AbacatePayService");
+vi.mock("@/modules/payments/services/AsaasService");
 
 const prismaMock = vi.hoisted(() => ({
   payment: { findUnique: vi.fn(), update: vi.fn() },
@@ -61,13 +68,13 @@ function makePayment(overrides: Record<string, unknown> = {}) {
 
 describe("RefundPaymentUseCase", () => {
   const admin = { id: "admin-1", role: "MASTER_ADMIN" };
-  let abacateMock: { refundCheckout: ReturnType<typeof vi.fn> };
-  let mpMock: { refundPayment: ReturnType<typeof vi.fn> };
-  let asaasMock: { refundPayment: ReturnType<typeof vi.fn> };
+  let abacateMock: import("vitest").Mocked<AbacatePayService>;
+  let mpMock: import("vitest").Mocked<MercadoPagoService>;
+  let asaasMock: import("vitest").Mocked<AsaasService>;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prismaMock.$transaction.mockImplementation((ops: any[]) =>
+    prismaMock.$transaction.mockImplementation((ops: unknown[]) =>
       Promise.all(ops)
     );
     prismaMock.adminNotification.create.mockResolvedValue({});
@@ -80,24 +87,23 @@ describe("RefundPaymentUseCase", () => {
     prismaMock.invoice.update.mockResolvedValue({});
     rlsHolder.tx = prismaMock;
     rlsMock.mockClear();
-    abacateMock = {
-      refundCheckout: vi
-        .fn()
-        .mockResolvedValue({ refundId: "tran_refund789", status: "REFUNDED" }),
-    };
-    mpMock = {
-      refundPayment: vi.fn().mockResolvedValue({
-        id: 123456789,
-        status: "refunded",
-        status_detail: "refunded_by_admin",
-      }),
-    };
-    asaasMock = {
-      refundPayment: vi.fn().mockResolvedValue({
-        id: "asaas-refund-1",
-        status: "REFUNDED",
-      }),
-    };
+    abacateMock = vi.mocked(new AbacatePayService());
+    abacateMock.refundCheckout.mockResolvedValue({ refundId: "tran_refund789", status: "REFUNDED" });
+    mpMock = vi.mocked(new MercadoPagoService());
+    mpMock.refundPayment.mockResolvedValue({
+      id: 123456789,
+      status: "refunded",
+      status_detail: "refunded_by_admin",
+      payment_method_id: "visa",
+      payment_type_id: "credit_card",
+      transaction_amount: 99,
+      currency_id: "BRL",
+      description: "Assinatura Agenda Já — Pro",
+      date_created: "2026-01-01T00:00:00.000Z",
+      date_last_updated: "2026-01-02T00:00:00.000Z",
+    });
+    asaasMock = vi.mocked(new AsaasService());
+    asaasMock.refundPayment.mockResolvedValue({ id: "asaas-refund-1", status: "REFUNDED", value: 99 });
   });
 
   it("retorna 400 se já existe refund SUCCEEDED (idempotente)", async () => {
@@ -107,7 +113,7 @@ describe("RefundPaymentUseCase", () => {
       status: "SUCCEEDED",
     });
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);
@@ -123,7 +129,7 @@ describe("RefundPaymentUseCase", () => {
       makePayment({ status: "pending" })
     );
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);
@@ -136,7 +142,7 @@ describe("RefundPaymentUseCase", () => {
   it("retorna 403 para role que não é MASTER_ADMIN", async () => {
     prismaMock.payment.findUnique.mockResolvedValue(makePayment());
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", { id: "owner-1", role: "OWNER" })
       .catch((e) => e);
@@ -148,7 +154,7 @@ describe("RefundPaymentUseCase", () => {
   it("retorna 404 para pagamento inexistente", async () => {
     prismaMock.payment.findUnique.mockResolvedValue(null);
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);
@@ -162,7 +168,7 @@ describe("RefundPaymentUseCase", () => {
       makePayment({ provider: "ABACATEPAY", providerPaymentId: null })
     );
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);
@@ -203,7 +209,7 @@ describe("RefundPaymentUseCase", () => {
       completedAt: new Date(),
     });
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const result = await useCase.execute("pay-1", "Motivo válido", admin);
 
     expect(result.status).toBe("SUCCEEDED");
@@ -271,7 +277,7 @@ describe("RefundPaymentUseCase", () => {
       providerRefundId: "123456789",
     });
 
-    const useCase = new RefundPaymentUseCase(mpMock as any, {} as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const result = await useCase.execute("pay-1", "Motivo válido", admin);
 
     expect(result.status).toBe("SUCCEEDED");
@@ -303,11 +309,7 @@ describe("RefundPaymentUseCase", () => {
       providerRefundId: "asaas-refund-1",
     });
 
-    const useCase = new RefundPaymentUseCase(
-      {} as any,
-      {} as any,
-      asaasMock as any
-    );
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const result = await useCase.execute("pay-1", "Motivo válido", admin);
 
     expect(result.status).toBe("SUCCEEDED");
@@ -331,7 +333,7 @@ describe("RefundPaymentUseCase", () => {
       new AppError("Saldo insuficiente na loja para realizar o reembolso", 422)
     );
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);
@@ -357,7 +359,7 @@ describe("RefundPaymentUseCase", () => {
       new Error("AbacatePay API error 400: TRANSACTION_NOT_REFUNDABLE")
     );
 
-    const useCase = new RefundPaymentUseCase({} as any, abacateMock as any, {} as any);
+    const useCase = new RefundPaymentUseCase(mpMock, abacateMock, asaasMock);
     const err = await useCase
       .execute("pay-1", "Motivo válido", admin)
       .catch((e) => e);

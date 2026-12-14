@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Dirent } from "node:fs";
@@ -472,8 +473,8 @@ export async function findDemoReferenceImageFile(folder: string): Promise<string
 
 /** Cliente mínimo (Prisma real ou fake nos specs). */
 export type DemoReferenceImagesClient = {
-  barbershop: { findUnique(args: any): Promise<{ referenceImagesEnabled: boolean | null } | null> };
-  appointment: { findMany(args: any): Promise<DemoReferenceAppointmentCandidate[]> };
+  barbershop: { findUnique(args: Prisma.BarbershopFindUniqueArgs): Promise<{ referenceImagesEnabled: boolean | null } | null> };
+  appointment: { findMany(args: Prisma.AppointmentFindManyArgs): Promise<DemoReferenceAppointmentCandidate[]> };
   appointmentReferenceImage: {
     findMany(args: any): Promise<Array<{ id: string; publicId?: string; deletedAt?: Date | null; status?: string }>>;
     upsert(args: any): Promise<unknown>;

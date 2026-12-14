@@ -10,7 +10,6 @@ import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
 import {
   getCachedAccess,
   setCachedAccess,
-  invalidateSubscriptionCache,
 } from "./subscriptionAccessCache";
 import { TRIAL_DAYS } from "@/shared/constants/subscription";
 import { getAvailablePlans } from "@/shared/utils/planUtils";

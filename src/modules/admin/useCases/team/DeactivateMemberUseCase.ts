@@ -31,7 +31,7 @@ export class DeactivateMemberUseCase {
       throw new AppError("Não é possível desativar o último administrador ativo", 409);
     }
 
-    await prisma.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: targetId },
         data: { active: false },

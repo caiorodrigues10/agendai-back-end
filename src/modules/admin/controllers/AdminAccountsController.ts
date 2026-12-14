@@ -1,3 +1,4 @@
+import type { Prisma, BusinessSegment } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
@@ -24,9 +25,9 @@ function accountWhere(query: {
   search?: string;
   status?: "active" | "inactive";
   approval?: "PENDING" | "APPROVED" | "REJECTED";
-  segment?: string;
-}): any {
-  const where: any = {};
+  segment?: BusinessSegment;
+}): Prisma.BarbershopWhereInput {
+  const where: Prisma.BarbershopWhereInput = {};
   if (query.status === "active") where.active = true;
   if (query.status === "inactive") where.active = false;
   if (query.approval) where.approvalStatus = query.approval;

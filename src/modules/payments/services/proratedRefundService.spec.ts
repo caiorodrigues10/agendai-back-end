@@ -1,12 +1,19 @@
 /// <reference types="vitest/globals" />
+import { MercadoPagoService } from "@/modules/payments/services/MercadoPagoService";
+import { AbacatePayService } from "@/modules/payments/services/AbacatePayService";
+import { AsaasService } from "@/modules/payments/services/AsaasService";
 import { issueProratedRefund } from "./proratedRefundService";
+
+vi.mock("@/modules/payments/services/MercadoPagoService");
+vi.mock("@/modules/payments/services/AbacatePayService");
+vi.mock("@/modules/payments/services/AsaasService");
 
 const prismaMock = vi.hoisted(() => ({
   payment: { findFirst: vi.fn(), update: vi.fn() },
   refund: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   invoice: { findFirst: vi.fn() },
   adminNotification: { create: vi.fn() },
-  $transaction: vi.fn((ops: any[]) => Promise.all(ops)),
+  $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
 }));
 
 const rlsHolder = vi.hoisted(() => ({ tx: undefined as unknown }));
@@ -21,9 +28,9 @@ vi.mock("@/shared/infra/http/middlewares/subscriptionAccessCache", () => ({
   invalidateSubscriptionCache: vi.fn(),
 }));
 
-const mpMock = { refundPayment: vi.fn() };
-const abacateMock = { sendPix: vi.fn() };
-const asaasMock = { refundPayment: vi.fn() };
+const mpMock = vi.mocked(new MercadoPagoService());
+const abacateMock = vi.mocked(new AbacatePayService());
+const asaasMock = vi.mocked(new AsaasService());
 
 function makePayment(overrides: Record<string, unknown> = {}) {
   return {
@@ -46,7 +53,7 @@ function makeSubscription(overrides: Record<string, unknown> = {}) {
     endDate: new Date("2026-12-31T00:00:00.000Z"),
     plan: { billingCycle: "MONTHLY" as const },
     ...overrides,
-  } as any;
+  };
 }
 
 describe("issueProratedRefund", () => {
@@ -54,18 +61,33 @@ describe("issueProratedRefund", () => {
     vi.clearAllMocks();
     prismaMock.payment.findFirst.mockResolvedValue(makePayment());
     prismaMock.refund.findFirst.mockResolvedValue(null);
-    prismaMock.refund.create.mockImplementation((args: any) =>
-      Promise.resolve({ id: "refund-1", ...args.data })
+    prismaMock.refund.create.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+      Promise.resolve({ id: "refund-1", ...data })
     );
-    prismaMock.refund.update.mockImplementation((args: any) =>
-      Promise.resolve({ id: "refund-1", ...args.data })
+    prismaMock.refund.update.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+      Promise.resolve({ id: "refund-1", ...data })
     );
     prismaMock.payment.update.mockResolvedValue({});
     prismaMock.invoice.findFirst.mockResolvedValue({ paidAt: new Date("2026-01-01T00:00:00.000Z") });
     prismaMock.adminNotification.create.mockResolvedValue({});
-    mpMock.refundPayment.mockResolvedValue({ id: "mp-refund-1", status: "approved" });
+    mpMock.refundPayment.mockImplementation(async (_paymentId, amount) => ({
+      id: 123456789,
+      status: "approved",
+      status_detail: "refunded",
+      payment_method_id: "visa",
+      payment_type_id: "credit_card",
+      transaction_amount: amount ?? 0,
+      currency_id: "BRL",
+      description: "Estorno proporcional",
+      date_created: "2026-01-21T00:00:00.000Z",
+      date_last_updated: "2026-01-21T00:00:00.000Z",
+    }));
     abacateMock.sendPix.mockResolvedValue({ id: "pix-txn-1", status: "COMPLETE" });
-    asaasMock.refundPayment.mockResolvedValue({ id: "asaas-refund-1", status: "REFUND_REQUESTED" });
+    asaasMock.refundPayment.mockImplementation(async (_paymentId, value) => ({
+      id: "asaas-refund-1",
+      status: "REFUND_REQUESTED",
+      value: value ?? 0,
+    }));
     rlsHolder.tx = prismaMock;
     rlsMock.mockClear();
   });
@@ -76,7 +98,7 @@ describe("issueProratedRefund", () => {
       barbershopId: "shop-1",
       subscription: makeSubscription(),
       cancelReason: "price",
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, now },
     });
 
     expect(result?.status).toBe("SUCCEEDED");
@@ -107,7 +129,7 @@ describe("issueProratedRefund", () => {
         plan: { billingCycle: "YEARLY" },
         startDate: new Date("2026-01-01T00:00:00.000Z"),
       }),
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, now },
     });
 
     expect(result?.status).toBe("SUCCEEDED");
@@ -129,7 +151,7 @@ describe("issueProratedRefund", () => {
       cancelReason: "price",
       pixKey: "cliente@email.com",
       pixKeyType: "EMAIL",
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, now },
     });
 
     expect(abacateMock.sendPix).toHaveBeenCalledWith(
@@ -165,7 +187,7 @@ describe("issueProratedRefund", () => {
         startDate: new Date("2026-01-01T00:00:00.000Z"),
       }),
       cancelReason: "price",
-      deps: { mp: mpMock as any, abacate: abacateMock as any, asaas: asaasMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, asaas: asaasMock, now },
     });
 
     expect(result?.status).toBe("SUCCEEDED");
@@ -197,7 +219,7 @@ describe("issueProratedRefund", () => {
         plan: { billingCycle: "YEARLY" },
         startDate: new Date("2026-01-01T00:00:00.000Z"),
       }),
-      deps: { mp: mpMock as any, abacate: abacateMock as any, asaas: asaasMock as any, now: new Date("2026-03-02T00:00:00.000Z") },
+      deps: { mp: mpMock, abacate: abacateMock, asaas: asaasMock, now: new Date("2026-03-02T00:00:00.000Z") },
     });
 
     expect(result?.status).toBe("FAILED");
@@ -212,7 +234,7 @@ describe("issueProratedRefund", () => {
     const result = await issueProratedRefund({
       barbershopId: "shop-1",
       subscription: makeSubscription(),
-      deps: { mp: mpMock as any, abacate: abacateMock as any },
+      deps: { mp: mpMock, abacate: abacateMock },
     });
     expect(result).toBeNull();
     expect(prismaMock.refund.create).not.toHaveBeenCalled();
@@ -223,7 +245,7 @@ describe("issueProratedRefund", () => {
     const result = await issueProratedRefund({
       barbershopId: "shop-1",
       subscription: makeSubscription(),
-      deps: { mp: mpMock as any, abacate: abacateMock as any },
+      deps: { mp: mpMock, abacate: abacateMock },
     });
     expect(result).toBeNull();
     expect(prismaMock.refund.create).not.toHaveBeenCalled();
@@ -237,7 +259,7 @@ describe("issueProratedRefund", () => {
         plan: { billingCycle: "MONTHLY" },
         startDate: new Date("2026-01-01T00:00:00.000Z"),
       }),
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, now },
     });
     expect(result).toBeNull();
   });
@@ -252,7 +274,7 @@ describe("issueProratedRefund", () => {
         plan: { billingCycle: "YEARLY" },
         startDate: new Date("2026-01-01T00:00:00.000Z"),
       }),
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now: new Date("2026-03-02T00:00:00.000Z") },
+      deps: { mp: mpMock, abacate: abacateMock, now: new Date("2026-03-02T00:00:00.000Z") },
     });
 
     expect(result?.status).toBe("FAILED");
@@ -272,8 +294,8 @@ describe("issueProratedRefund", () => {
       barbershopId: "shop-1",
       subscription: makeSubscription(),
       deps: {
-        mp: mpMock as any,
-        abacate: abacateMock as any,
+        mp: mpMock,
+        abacate: abacateMock,
         now: new Date("2026-01-11T00:00:00.000Z"),
       },
     });
@@ -297,7 +319,7 @@ describe("issueProratedRefund", () => {
         plan: { billingCycle: "MONTHLY" },
         startDate: new Date("2025-01-01T00:00:00.000Z"),
       }),
-      deps: { mp: mpMock as any, abacate: abacateMock as any, now },
+      deps: { mp: mpMock, abacate: abacateMock, now },
     });
 
     // 10/30 usados → 20/30 de volta de 100 → 67 → multa 20% → 54

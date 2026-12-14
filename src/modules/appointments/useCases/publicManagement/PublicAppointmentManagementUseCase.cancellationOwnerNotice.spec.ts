@@ -124,8 +124,12 @@ beforeEach(() => {
     mocks.callOrder.push("appointment.update");
     return { ...appointmentFixture, status: "CANCELLED" };
   });
-  mocks.transaction.mockImplementation(async (fn: (tx: any) => Promise<unknown>) =>
-    fn({ $executeRaw: mocks.acquireDayLock, appointment: { update: mocks.appointmentUpdate } }),
+  const transaction = {
+    $executeRaw: mocks.acquireDayLock,
+    appointment: { update: mocks.appointmentUpdate },
+  };
+  mocks.transaction.mockImplementation(async (fn: (tx: typeof transaction) => Promise<unknown>) =>
+    fn(transaction),
   );
   mocks.refundPromotionUsages.mockResolvedValue(undefined);
   mocks.publishRealtime.mockReturnValue(undefined);

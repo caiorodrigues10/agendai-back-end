@@ -1,4 +1,6 @@
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
+type StoredRow = Row & { id: string };
+type Query = { where?: Row };
 
 function whereMatches(row: Row, where?: Row | null): boolean {
   if (!where) return true;
@@ -8,7 +10,7 @@ function whereMatches(row: Row, where?: Row | null): boolean {
     if (cond === null) return value === null || value === undefined;
     if (typeof cond === "object" && !Array.isArray(cond)) {
       const c = cond as Row;
-      if ("in" in c) return (c.in as any[]).includes(value);
+      if ("in" in c) return Array.isArray(c.in) && c.in.includes(value);
       if ("equals" in c) return value === c.equals;
       return false;
     }
@@ -16,38 +18,36 @@ function whereMatches(row: Row, where?: Row | null): boolean {
   });
 }
 
-export function createFakeDelegate(uniqueBy: string[] = [], seedRows: Row[] = []) {
-  const rows: Row[] = [...seedRows];
+export function createFakeDelegate(uniqueBy: string[] = [], seedRows: StoredRow[] = []) {
+  const rows: StoredRow[] = [...seedRows];
   let seq = 0;
   const nextId = () => `fake-${++seq}`;
   return {
     rows,
-    async findFirst(args?: Row) {
+    async findFirst(args?: Query) {
       return rows.find(r => whereMatches(r, args?.where)) ?? null;
     },
-    async findMany(args?: Row) {
+    async findMany(args?: Query) {
       return rows.filter(r => whereMatches(r, args?.where));
     },
-    async findUnique(args?: Row) {
+    async findUnique(args?: Query) {
       return rows.find(r => whereMatches(r, args?.where)) ?? null;
     },
-    async findUniqueOrThrow(args?: Row) {
+    async findUniqueOrThrow(args?: Query) {
       const row = rows.find(r => whereMatches(r, args?.where));
       if (!row) {
-        const error: any = new Error("Record not found");
-        error.code = "P2025";
-        throw error;
+        throw Object.assign(new Error("Record not found"), { code: "P2025" });
       }
       return row;
     },
-    async create(args: Row) {
-      const row: Row = { id: nextId(), ...args.data };
+    async create(args: { data: Row }) {
+      const row = { id: nextId(), ...args.data };
       rows.push(row);
       return row;
     },
-    async createMany(args: Row) {
+    async createMany(args: { data: Row[]; skipDuplicates?: boolean }) {
       let count = 0;
-      for (const data of args.data as Row[]) {
+      for (const data of args.data) {
         if (args.skipDuplicates && uniqueBy.length > 0) {
           if (rows.some(r => uniqueBy.every(k => r[k] === data[k]))) continue;
         }
@@ -56,17 +56,15 @@ export function createFakeDelegate(uniqueBy: string[] = [], seedRows: Row[] = []
       }
       return { count };
     },
-    async update(args: Row) {
+    async update(args: Query & { data: Row }) {
       const row = rows.find(r => whereMatches(r, args.where));
       if (!row) {
-        const error: any = new Error("Record not found");
-        error.code = "P2025";
-        throw error;
+        throw Object.assign(new Error("Record not found"), { code: "P2025" });
       }
       Object.assign(row, args.data);
       return row;
     },
-    async updateMany(args: Row) {
+    async updateMany(args: Query & { data: Row }) {
       let count = 0;
       for (const row of rows) {
         if (whereMatches(row, args.where)) {
@@ -76,25 +74,23 @@ export function createFakeDelegate(uniqueBy: string[] = [], seedRows: Row[] = []
       }
       return { count };
     },
-    async upsert(args: Row) {
+    async upsert(args: Query & { create: Row; update: Row }) {
       const row = rows.find(r => whereMatches(r, args.where));
       if (row) {
         Object.assign(row, args.update ?? {});
         return row;
       }
-      const created: Row = { id: nextId(), ...args.create };
+      const created = { id: nextId(), ...args.create };
       rows.push(created);
       return created;
     },
-    async count(args?: Row) {
+    async count(args?: Query) {
       return rows.filter(r => whereMatches(r, args?.where)).length;
     },
-    async delete(args: Row) {
+    async delete(args: Query) {
       const index = rows.findIndex(r => whereMatches(r, args.where));
       if (index === -1) {
-        const error: any = new Error("Record not found");
-        error.code = "P2025";
-        throw error;
+        throw Object.assign(new Error("Record not found"), { code: "P2025" });
       }
       return rows.splice(index, 1)[0];
     },
@@ -106,8 +102,8 @@ export function createFakeDelegate(uniqueBy: string[] = [], seedRows: Row[] = []
  * delegates/ops usados por seedBarbershopDefaults e prisma/seed.ts.
  */
 export function createFakeSeedDb() {
-  const rawValues: any[][] = [];
-  const db: any = {
+  const rawValues: unknown[][] = [];
+  const db = {
     user: createFakeDelegate(),
     plan: createFakeDelegate(),
     serviceCategory: createFakeDelegate(),
@@ -124,11 +120,16 @@ export function createFakeSeedDb() {
     barbershop: createFakeDelegate(),
     subscription: createFakeDelegate(),
     salonClient: createFakeDelegate(),
-    $executeRaw: (...args: any[]) => {
+    $executeRaw: (...args: unknown[]) => {
       rawValues.push(args.slice(1));
       return Promise.resolve(0);
     },
-    $transaction: async (fn: (tx: any) => any) => fn(db),
   };
-  return { db, rawValues };
+  return {
+    db: {
+      ...db,
+      $transaction: async <T>(fn: (tx: typeof db) => Promise<T>): Promise<T> => fn(db),
+    },
+    rawValues,
+  };
 }

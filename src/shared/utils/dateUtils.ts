@@ -166,7 +166,7 @@ function civilStartOfDay(
   const firstOffset = civilOffsetMs(new Date(localAsUtc), timeZone);
   if (firstOffset === null) return null;
 
-  let candidate = new Date(localAsUtc - firstOffset);
+  const candidate = new Date(localAsUtc - firstOffset);
 
   const wall = civilWallClock(candidate, timeZone);
   if (!wall) return null;

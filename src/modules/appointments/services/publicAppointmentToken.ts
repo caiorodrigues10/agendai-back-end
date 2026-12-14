@@ -1,4 +1,4 @@
-import { sign, verify, type Secret } from "jsonwebtoken";
+import { sign, verify, type Secret, type SignOptions } from "jsonwebtoken";
 import auth from "@/config/auth";
 import { AppError } from "@/shared/errors/AppError";
 
@@ -16,12 +16,12 @@ export function createPublicAppointmentToken(
   barbershopId: string,
   version: number,
   purpose: PublicPurpose = "manage",
-  expiresIn: string = purpose === "manage" ? "14d" : "15m",
+  expiresIn: SignOptions["expiresIn"] = purpose === "manage" ? "14d" : "15m",
 ): string {
   return sign(
     { sub: appointmentId, barbershopId, version, purpose },
     auth.secret as Secret,
-    { expiresIn: expiresIn as any, audience: "public-appointment" },
+    { expiresIn, audience: "public-appointment" },
   );
 }
 

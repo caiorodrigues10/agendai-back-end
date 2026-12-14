@@ -56,7 +56,7 @@ export async function issueAuthSession(
 ) {
   const sid = newSessionId();
 
-  const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as any };
+  const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
   const accessToken = sign(
     { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
     auth.secret as Secret,
@@ -65,7 +65,7 @@ export async function issueAuthSession(
 
   const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
   const expiresAt = new Date(Date.now() + refreshExpiresMs);
-  const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as any };
+  const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
 
   // --- Token de sessão (purpose: 'session') ---
   const sessionToken = sign(

@@ -36,7 +36,7 @@ vi.mock("@/shared/services/accessLogService", () => ({
 
 import { ResetPasswordUseCase } from "./ResetPasswordUseCase";
 
-const hashProvider = { hash: vi.fn(async () => "hash-novo") } as any;
+const hashProvider = { hash: vi.fn(async () => "hash-novo"), compare: vi.fn() };
 
 const validTokenRow = {
   id: "prt-1",

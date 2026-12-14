@@ -19,7 +19,7 @@ export class GoogleLoginController {
         userAgent: request.headers["user-agent"],
       });
       logAccess({
-        userId: (result as any)?.user?.id,
+        userId: result?.user?.id,
         action: "GOOGLE_LOGIN",
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],

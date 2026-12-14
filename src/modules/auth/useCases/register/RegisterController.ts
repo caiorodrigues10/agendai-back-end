@@ -10,13 +10,14 @@ export const validateRegister = validateSchema(registerSchema);
 export class RegisterController {
   async handle(request: FastifyRequest, reply: FastifyReply) {
     const useCase = container.resolve(RegisterUseCase);
-    const result = await useCase.execute(request.body as any, reply, {
+    const body = request.body as Parameters<typeof useCase.execute>[0];
+    const result = await useCase.execute(body, reply, {
       ip: request.ip,
       userAgent: request.headers["user-agent"],
     });
     logAccess({
       userId: result.user?.id,
-      email: (request.body as any).email,
+      email: body.email,
       action: "REGISTER",
       ipAddress: request.ip,
       userAgent: request.headers["user-agent"],

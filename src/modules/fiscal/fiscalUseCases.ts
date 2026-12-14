@@ -1,4 +1,3 @@
-import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { FiscalRepository } from "./fiscalRepository";
 import type { FiscalConfigInput, IssueNfeInput } from "./fiscalSchema";

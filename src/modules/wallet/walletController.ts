@@ -7,8 +7,7 @@ export class WalletController {
   private useCases = new WalletUseCases();
 
   async getBalance(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const wallet = await this.useCases.getBalance(identityId);
@@ -23,8 +22,7 @@ export class WalletController {
   }
 
   async debit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const body = debitWalletSchema.parse(request.body);
@@ -33,8 +31,7 @@ export class WalletController {
   }
 
   async listEntries(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const query = walletEntriesQuerySchema.parse(request.query);
@@ -43,8 +40,7 @@ export class WalletController {
   }
 
   async transfer(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const user = request.user as any;
-    const identityId = user.identityId;
+    const identityId = request.user?.identityId;
     if (!identityId) throw new AppError("identityId required", 400);
 
     const body = transferWalletSchema.parse(request.body);

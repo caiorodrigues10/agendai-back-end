@@ -34,7 +34,6 @@ import type {
   ComboSnapshot,
   PricedComponent,
   PricedLine,
-  PricingChannel,
   PricingError,
   PricingRequest,
   PricingResult,

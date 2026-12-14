@@ -5,11 +5,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { shopEvolutionInstanceName } from "../../utils/shopEvolutionInstance";
 
 function jsonRes(status: number, body: unknown) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    text: async () => JSON.stringify(body),
-  };
+  return Response.json(body, { status });
 }
 
 describe("WhatsAppConnectionUseCase", () => {
@@ -21,7 +17,7 @@ describe("WhatsAppConnectionUseCase", () => {
     process.env.EVOLUTION_API_URL = "http://evo.test";
     process.env.EVOLUTION_API_KEY = "key";
     repo = new MockBarbershopRepository();
-    useCase = new WhatsAppConnectionUseCase(repo as any);
+    useCase = new WhatsAppConnectionUseCase(repo);
   });
 
   afterEach(() => {
@@ -38,16 +34,16 @@ describe("WhatsAppConnectionUseCase", () => {
     globalThis.fetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
       if (url.includes("/instance/create")) {
-        return jsonRes(201, { qrcode: { base64: "abcQR" } }) as any;
+        return jsonRes(201, { qrcode: { base64: "abcQR" } });
       }
       if (url.includes("/instance/connectionState")) {
-        return jsonRes(200, { instance: { state: "connecting" } }) as any;
+        return jsonRes(200, { instance: { state: "connecting" } });
       }
       if (url.includes("/instance/connect")) {
-        return jsonRes(200, { base64: "abcQR" }) as any;
+        return jsonRes(200, { base64: "abcQR" });
       }
-      return jsonRes(200, {}) as any;
-    }) as any;
+      return jsonRes(200, {});
+    });
 
     const result = await useCase.connect(shop.id, { role: "OWNER", barbershopId: shop.id }, { method: "qr" });
 
@@ -64,7 +60,7 @@ describe("WhatsAppConnectionUseCase", () => {
     const shop = await repo.create({ name: "Salon", whatsapp: "11999999999" });
     await repo.update(shop.id, { evolutionInstanceName: shopEvolutionInstanceName(shop.id) });
 
-    globalThis.fetch = vi.fn().mockResolvedValue(jsonRes(200, {})) as any;
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(jsonRes(200, {}));
 
     const result = await useCase.disconnect(shop.id, { role: "OWNER", barbershopId: shop.id });
 
@@ -102,19 +98,19 @@ describe("WhatsAppConnectionUseCase", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     globalThis.fetch = vi.fn(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = String(input);
-      if (url.includes("/instance/delete")) return jsonRes(200, {}) as any;
+      if (url.includes("/instance/delete")) return jsonRes(200, {});
       if (url.includes("/instance/create")) {
         const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
         expect(body.qrcode).toBe(false);
         expect(body.number).toBe("5511999999999");
-        return jsonRes(201, {}) as any;
+        return jsonRes(201, {});
       }
-      if (url.includes("/instance/connectionState")) return jsonRes(200, { instance: { state: "close" } }) as any;
+      if (url.includes("/instance/connectionState")) return jsonRes(200, { instance: { state: "close" } });
       if (url.includes("/instance/connect") && url.includes("number=5511999999999")) {
-        return jsonRes(200, { pairingCode: "ABCD1234" }) as any;
+        return jsonRes(200, { pairingCode: "ABCD1234" });
       }
-      return jsonRes(200, {}) as any;
-    }) as any;
+      return jsonRes(200, {});
+    });
 
     const resultPromise = useCase.connect(
       shop.id,
@@ -131,7 +127,7 @@ describe("WhatsAppConnectionUseCase", () => {
       qrcodeBase64: null,
     });
     expect(
-      (globalThis.fetch as any).mock.calls.some((call: any[]) =>
+      vi.mocked(globalThis.fetch).mock.calls.some(call =>
         String(call[0]).includes("number=5511999999999")
       )
     ).toBe(true);
@@ -143,10 +139,10 @@ describe("WhatsAppConnectionUseCase", () => {
     await repo.update(shop.id, { evolutionInstanceName: shopEvolutionInstanceName(shop.id) });
     globalThis.fetch = vi.fn(async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
-      if (url.includes("connectionState")) return jsonRes(200, { instance: { state: "connecting" } }) as any;
-      return jsonRes(200, {}) as any;
-    }) as any;
+      if (url.includes("connectionState")) return jsonRes(200, { instance: { state: "connecting" } });
+      return jsonRes(200, {});
+    });
     await useCase.status(shop.id, { role: "OWNER", barbershopId: shop.id });
-    expect((globalThis.fetch as any).mock.calls.some((call: any[]) => String(call[0]).includes("/instance/connect/"))).toBe(false);
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(call => String(call[0]).includes("/instance/connect/"))).toBe(false);
   });
 });

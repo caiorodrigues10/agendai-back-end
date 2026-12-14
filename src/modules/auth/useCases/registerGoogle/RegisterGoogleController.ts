@@ -10,7 +10,8 @@ export const validateRegisterWithGoogle = validateSchema(registerWithGoogleSchem
 export class RegisterGoogleController {
   async handle(request: FastifyRequest, reply: FastifyReply) {
     const useCase = container.resolve(RegisterGoogleUseCase);
-    const result = await useCase.execute(request.body as any, reply, {
+    const body = request.body as Parameters<typeof useCase.execute>[0];
+    const result = await useCase.execute(body, reply, {
       ip: request.ip,
       userAgent: request.headers["user-agent"],
     });

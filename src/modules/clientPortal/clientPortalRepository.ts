@@ -1,3 +1,4 @@
+import type { Prisma, SalonLinkStatus } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 
 export class ClientPortalRepository {
@@ -177,8 +178,8 @@ export class ClientPortalRepository {
     });
   }
 
-  async listLinksByBarbershop(barbershopId: string, status?: string) {
-    const where: any = { barbershopId };
+  async listLinksByBarbershop(barbershopId: string, status?: SalonLinkStatus) {
+    const where: Prisma.ClientSalonLinkWhereInput = { barbershopId };
     if (status) where.status = status;
     return prisma.clientSalonLink.findMany({
       where,
@@ -248,7 +249,7 @@ export class ClientPortalRepository {
   }
 
   async listCareInstructions(barbershopId: string, identityId?: string) {
-    const where: any = { barbershopId };
+    const where: Prisma.ClientCareInstructionWhereInput = { barbershopId };
     if (identityId) where.identityId = identityId;
     return prisma.clientCareInstruction.findMany({
       where,
@@ -265,7 +266,7 @@ export class ClientPortalRepository {
   }
 
   async listCareInstructionsByIdentity(identityId: string, barbershopId?: string) {
-    const where: any = { identityId };
+    const where: Prisma.ClientCareInstructionWhereInput = { identityId };
     if (barbershopId) where.barbershopId = barbershopId;
     return prisma.clientCareInstruction.findMany({
       where,

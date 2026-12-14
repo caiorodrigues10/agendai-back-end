@@ -75,7 +75,7 @@ export function parseOwnerBotDate(
     return todayIso;
   }
 
-  const numeric = text.match(/(\d{1,2})[\/\-. ](\d{1,2})(?:[\/\-. ](\d{2,4}))?/);
+  const numeric = text.match(/(\d{1,2})[/\-. ](\d{1,2})(?:[/\-. ](\d{2,4}))?/);
   if (numeric) {
     const day = Number(numeric[1]);
     const month = Number(numeric[2]);
@@ -159,7 +159,7 @@ export function parseOwnerBotDateTime(
   raw: string,
   todayIso: string = todayInSaoPaulo()
 ): { date: string | null; time: string | null } {
-  const datePart = raw.match(/(\d{1,2}[\/\-. ]\d{1,2}(?:[\/\-. ]\d{2,4})?)|hoje|amanha|depois de amanha|[a-z]+feira|domingo|sabado/i);
+  const datePart = raw.match(/(\d{1,2}[/\-. ]\d{1,2}(?:[/\-. ]\d{2,4})?)|hoje|amanha|depois de amanha|[a-z]+feira|domingo|sabado/i);
   const timePart = raw.match(/\d{1,2}(?::|h)\d{0,2}/);
   return {
     date: datePart ? parseOwnerBotDate(datePart[0], todayIso) : null,

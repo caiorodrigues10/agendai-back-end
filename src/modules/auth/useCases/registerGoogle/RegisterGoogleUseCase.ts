@@ -148,7 +148,7 @@ export class RegisterGoogleUseCase {
 
     let user;
     try {
-      user = await prisma.$transaction(async (tx: any) => {
+      user = await prisma.$transaction(async (tx) => {
         const targetAudience = resolveAudienceForSegment(segment, data.targetAudience);
         const segmentOther = normalizeSegmentOther(data.businessSegment, data.businessSegmentOther);
 
