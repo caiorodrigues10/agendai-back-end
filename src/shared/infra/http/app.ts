@@ -1,7 +1,8 @@
 import fastify, { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
-import helmet from "@fastify/helmet";
+import helmet, { type FastifyHelmetOptions } from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import { registerFileProcessingLimit } from "../fileProcessing";
 import multipart from "@fastify/multipart";
 import websocket from "@fastify/websocket";
 import { registerRoutes } from "./routes";
@@ -18,11 +19,7 @@ import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { RedisRateLimitStore } from "./redisRateLimitStore";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/shared/config/upload";
-import {
-  globalRateLimitKey,
-  globalRateLimitMax,
-  globalRateLimitWindowMs,
-} from "./authRateLimit";
+import { globalRateLimitKey, globalRateLimitMax, globalRateLimitWindowMs } from "./authRateLimit";
 import { buildSafeAuditDetails, sanitizeSensitiveText } from "@/shared/utils/securitySanitization";
 import { formatZodIssues, isZodError } from "@/shared/utils/zodValidation";
 import { isPrismaInvalidUuidError } from "@/shared/utils/prismaErrors";
@@ -126,8 +123,7 @@ export async function buildApp() {
     // reqId == correlationId: os logs nativos do Fastify ("incoming
     // request", "request completed") saem já correlacionados (B21).
     requestIdHeader: false,
-    genReqId: (req) =>
-      resolveCorrelationId(req.headers["x-correlation-id"]),
+    genReqId: (req) => resolveCorrelationId(req.headers["x-correlation-id"]),
   });
 
   // Fastify snapshots context.errorHandler when routes are registered.
@@ -146,26 +142,28 @@ export async function buildApp() {
 
   // Headers de segurança via Helmet
   const isProd = process.env.NODE_ENV === "production";
-  await app.register(helmet, {
-    contentSecurityPolicy: isProd ? {
-      directives: {
-        defaultSrc: ["'self'"],
-        // S6: script-src sem 'unsafe-inline' — o backend serve só JSON (o HTML
-        // do front é estático na Render e não passa por aqui); nenhum script
-        // inline precisa da permissão. Se um dia o backend servir páginas com
-        // scripts inline, usar nonce/hash em vez de reabrir unsafe-inline.
-        scriptSrc: ["'self'", "https://www.google.com", "https://www.gstatic.com"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        fontSrc: ["'self'", "https://fonts.gstatic.com"],
-        imgSrc: ["'self'", "data:", "https:", "blob:"],
-        connectSrc: ["'self'", "https://www.google.com"],
-        frameSrc: ["https://www.google.com"],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        formAction: ["'self'"],
-        upgradeInsecureRequests: [],
-      },
-    } : false,
+  const helmetOptions: FastifyHelmetOptions & { permissionsPolicy: Record<string, string[]> } = {
+    contentSecurityPolicy: isProd
+      ? {
+          directives: {
+            defaultSrc: ["'self'"],
+            // S6: script-src sem 'unsafe-inline' — o backend serve só JSON (o HTML
+            // do front é estático na Render e não passa por aqui); nenhum script
+            // inline precisa da permissão. Se um dia o backend servir páginas com
+            // scripts inline, usar nonce/hash em vez de reabrir unsafe-inline.
+            scriptSrc: ["'self'", "https://www.google.com", "https://www.gstatic.com"],
+            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+            fontSrc: ["'self'", "https://fonts.gstatic.com"],
+            imgSrc: ["'self'", "data:", "https:", "blob:"],
+            connectSrc: ["'self'", "https://www.google.com"],
+            frameSrc: ["https://www.google.com"],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            upgradeInsecureRequests: [],
+          },
+        }
+      : false,
     hsts: isProd ? { maxAge: 31536000, includeSubDomains: true, preload: true } : false,
     referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     crossOriginEmbedderPolicy: false,
@@ -177,7 +175,8 @@ export async function buildApp() {
       geolocation: [],
       payment: ["'self'"],
     },
-  } as any);
+  };
+  await app.register(helmet, helmetOptions);
 
   // Rate-limit global — Redis store em produção, in-memory em testes
   const rateLimitWindowMs = globalRateLimitWindowMs();
@@ -190,9 +189,7 @@ export async function buildApp() {
       RATE_LIMIT_ALLOWED_PATHS.has((req.url ?? "").split("?")[0]),
     errorResponseBuilder: (_req: unknown, context: { ttl?: number }) => {
       const retryAfter =
-        typeof context?.ttl === "number" && context.ttl > 0
-          ? Math.ceil(context.ttl / 1000)
-          : null;
+        typeof context?.ttl === "number" && context.ttl > 0 ? Math.ceil(context.ttl / 1000) : null;
       return {
         statusCode: 429,
         success: false,
@@ -231,6 +228,7 @@ export async function buildApp() {
   await registerRoutes(app);
   // Páginas públicas fora do prefixo /api (o crawler lê HTML): /s/salon/:id
   await app.register(shareRoutes);
+  registerFileProcessingLimit(app);
   await app.register(apiRoutes, { prefix: "/api" });
   // Beacon fora do child scope de CORS: uma origem não permitida deve ser
   // descartada silenciosamente pela própria rota (204), nunca virar 403/500.
@@ -250,10 +248,7 @@ export async function buildApp() {
   // Em "preHandler" global, request.user é undefined porque os
   // middlewares de roda (authenticate) ainda não rodaram.
   app.addHook("onResponse", async (request, reply) => {
-    if (
-      !["POST", "PUT", "PATCH", "DELETE"].includes(request.method) ||
-      !request.user
-    ) return;
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method) || !request.user) return;
     if (request.url.includes("/api/admin/audit-logs")) return;
     if (reply.statusCode >= 400) return;
 
@@ -286,7 +281,9 @@ export async function buildApp() {
   app.addHook("onReady", async () => {
     const ok = await warmupApiRedis();
     if (!ok && !process.env.VITEST) {
-      app.log.warn("Redis api não ficou pronto no boot — auth permanece fail-closed até reconectar");
+      app.log.warn(
+        "Redis api não ficou pronto no boot — auth permanece fail-closed até reconectar"
+      );
     }
   });
 
@@ -294,139 +291,152 @@ export async function buildApp() {
 }
 
 async function handleAppError(error: FastifyError, request: FastifyRequest, reply: FastifyReply) {
-    try {
-      const isZod = isZodError(error);
-      const isInvalidUuid = isPrismaInvalidUuidError(error) || isPrismaInvalidUuidError((error as { cause?: unknown }).cause);
-      const statusCode = isZod || isInvalidUuid
+  try {
+    const isZod = isZodError(error);
+    const isInvalidUuid =
+      isPrismaInvalidUuidError(error) ||
+      isPrismaInvalidUuidError((error as { cause?: unknown }).cause);
+    const statusCode =
+      isZod || isInvalidUuid
         ? 400
         : (error.statusCode ?? (error instanceof AppError ? error.statusCode : 500));
 
-      // Log to error_logs table (async, non-blocking). Never let logging fail the client response.
-      try {
-        void prisma.errorLog?.create?.({
+    // Log to error_logs table (async, non-blocking). Never let logging fail the client response.
+    try {
+      void prisma.errorLog
+        ?.create?.({
           data: {
             userId: request.user?.id ?? null,
             statusCode,
             code: (error as { code?: string }).code ?? null,
-            message: sanitizeSensitiveText(error.message ?? "Unknown error", 2000) ?? "Unknown error",
+            message:
+              sanitizeSensitiveText(error.message ?? "Unknown error", 2000) ?? "Unknown error",
             stack: sanitizeSensitiveText(error.stack, 5000),
             path: request.url.split("?")[0],
             method: request.method,
             ipAddress: request.ip ?? null,
           },
-        })?.catch?.(() => {});
-      } catch {
-        // ignore persistence failures
-      }
+        })
+        ?.catch?.(() => {});
+    } catch {
+      // ignore persistence failures
+    }
 
-      if (isZod) {
-        reply.status(400).send({
-          success: false,
-          message: "Dados inválidos",
-          errors: formatZodIssues(error),
-          correlationId: request.correlationId,
-        });
-        return;
-      }
+    if (isZod) {
+      reply.status(400).send({
+        success: false,
+        message: "Dados inválidos",
+        errors: formatZodIssues(error),
+        correlationId: request.correlationId,
+      });
+      return;
+    }
 
-      if (isInvalidUuid) {
-        reply.status(400).send({
-          success: false,
-          message: "Identificador inválido",
-          correlationId: request.correlationId,
-        });
-        return;
-      }
+    if (isInvalidUuid) {
+      reply.status(400).send({
+        success: false,
+        message: "Identificador inválido",
+        correlationId: request.correlationId,
+      });
+      return;
+    }
 
-      // Erros de validação de schema do Fastify (FST_ERR_VALIDATION) — erro do cliente, nunca 500
-      const fastifyValidation = (error as {
-        validation?: Array<{ instancePath?: string; message?: string; params?: Record<string, unknown> }>;
-      }).validation;
-      if (Array.isArray(fastifyValidation)) {
-        reply.status(400).send({
-          success: false,
-          message: "Dados inválidos",
-          errors: fastifyValidation.map(issue => {
-            const missing = issue.params?.missingProperty;
-            const field =
-              issue.instancePath?.replace(/^\//, "") ||
-              (typeof missing === "string" ? missing : "body");
-            return { field, message: issue.message ?? "Valor inválido" };
-          }),
-          correlationId: request.correlationId,
-        });
-        return;
+    // Erros de validação de schema do Fastify (FST_ERR_VALIDATION) — erro do cliente, nunca 500
+    const fastifyValidation = (
+      error as {
+        validation?: Array<{
+          instancePath?: string;
+          message?: string;
+          params?: Record<string, unknown>;
+        }>;
       }
+    ).validation;
+    if (Array.isArray(fastifyValidation)) {
+      reply.status(400).send({
+        success: false,
+        message: "Dados inválidos",
+        errors: fastifyValidation.map((issue) => {
+          const missing = issue.params?.missingProperty;
+          const field =
+            issue.instancePath?.replace(/^\//, "") ||
+            (typeof missing === "string" ? missing : "body");
+          return { field, message: issue.message ?? "Valor inválido" };
+        }),
+        correlationId: request.correlationId,
+      });
+      return;
+    }
 
-      // Outros erros 4xx do Fastify (content-type inválido, body vazio, URL malformada…)
-      const fastifyCode = (error as { code?: string }).code;
-      if (
-        typeof fastifyCode === "string" &&
-        fastifyCode.startsWith("FST_") &&
-        typeof error.statusCode === "number" &&
-        error.statusCode >= 400 &&
-        error.statusCode < 500
-      ) {
-        reply.status(error.statusCode).send({
-          success: false,
-          message: "Requisição inválida",
-          correlationId: request.correlationId,
-        });
-        return;
-      }
+    // Outros erros 4xx do Fastify (content-type inválido, body vazio, URL malformada…)
+    const fastifyCode = (error as { code?: string }).code;
+    if (
+      typeof fastifyCode === "string" &&
+      fastifyCode.startsWith("FST_") &&
+      typeof error.statusCode === "number" &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+    ) {
+      reply.status(error.statusCode).send({
+        success: false,
+        message: "Requisição inválida",
+        correlationId: request.correlationId,
+      });
+      return;
+    }
 
-      if (error instanceof AppError) {
-        let extras: Record<string, unknown> | null = null;
-        try {
-          const parsed = JSON.parse(error.message);
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            extras = parsed as Record<string, unknown>;
-          }
-        } catch {
-          // message é uma string comum — segue o fluxo padrão
+    if (error instanceof AppError) {
+      let extras: Record<string, unknown> | null = null;
+      try {
+        const parsed = JSON.parse(error.message);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          extras = parsed as Record<string, unknown>;
         }
-
-        reply.status(error.statusCode).send({
-          success: false,
-          ...(extras ?? {}),
-          ...(error.code ? { code: error.code } : {}),
-          message:
-            extras && typeof extras.message === "string"
-              ? extras.message
-              : error.message,
-          errors: error.errors,
-          correlationId: request.correlationId,
-        });
-        return;
+      } catch {
+        // message é uma string comum — segue o fluxo padrão
       }
-      // Rate limit errors do @fastify/rate-limit
-      if ((error as any).statusCode === 429) {
-        const retryAfter =
-          (error as any).retryAfter ?? (error as any).headers?.["retry-after"];
-        const retrySeconds = retryAfter != null ? Math.ceil(Number(retryAfter)) : null;
-        reply.status(429).send({
-          success: false,
-          message: Number.isFinite(retrySeconds) && retrySeconds
+
+      reply.status(error.statusCode).send({
+        success: false,
+        ...(extras ?? {}),
+        ...(error.code ? { code: error.code } : {}),
+        message: extras && typeof extras.message === "string" ? extras.message : error.message,
+        errors: error.errors,
+        correlationId: request.correlationId,
+      });
+      return;
+    }
+    // Rate limit errors do @fastify/rate-limit
+    if (error.statusCode === 429) {
+      const limitError = error as FastifyError & {
+        retryAfter?: unknown;
+        headers?: Record<string, unknown>;
+      };
+      const retryAfter = limitError.retryAfter ?? limitError.headers?.["retry-after"];
+      const retrySeconds = retryAfter != null ? Math.ceil(Number(retryAfter)) : null;
+      reply.status(429).send({
+        success: false,
+        message:
+          Number.isFinite(retrySeconds) && retrySeconds
             ? `Muitas requisições. Tente novamente em ${retrySeconds} segundos.`
             : "Muitas requisições. Tente novamente em alguns instantes.",
-          retryAfter: Number.isFinite(retrySeconds) && retrySeconds ? retrySeconds : null,
-          correlationId: request.correlationId,
-        });
-        return;
-      }
-      request.log?.error?.(error);
+        retryAfter: Number.isFinite(retrySeconds) && retrySeconds ? retrySeconds : null,
+        correlationId: request.correlationId,
+      });
+      return;
+    }
+    request.log?.error?.(error);
+    reply.status(500).send({
+      success: false,
+      message: "Erro interno do servidor",
+      correlationId: request.correlationId,
+    });
+  } catch {
+    if (!reply.sent) {
       reply.status(500).send({
         success: false,
         message: "Erro interno do servidor",
         correlationId: request.correlationId,
       });
-    } catch {
-      if (!reply.sent) {
-        reply.status(500).send({
-          success: false,
-          message: "Erro interno do servidor",
-          correlationId: request.correlationId,
-        });
-      }
     }
+  }
 }

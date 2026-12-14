@@ -6,6 +6,7 @@
  */
 import { Worker, Job } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
+import { runFileJob } from "../fileProcessing";
 import { DataExportJobData } from "./dataExportQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
@@ -34,22 +35,24 @@ function createWorker(): Worker<DataExportJobData> {
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);
-          const result = await processExportJob(job.data.exportId, job.data.barbershopId);
+          const result = await runFileJob(() =>
+            processExportJob(job.data.exportId, job.data.barbershopId)
+          );
           resetIdleTimer();
           return result;
-        },
+        }
       ),
     {
       connection: getRedisConnection(),
       concurrency: 1,
       limiter: { max: 1, duration: 5000 },
-    },
+    }
   );
 
   worker.on("failed", (job, err) => {
     logger.error(
       { err, jobId: job?.id, exportId: job?.data?.exportId },
-      "Job de exportação falhou",
+      "Job de exportação falhou"
     );
     resetIdleTimer();
   });

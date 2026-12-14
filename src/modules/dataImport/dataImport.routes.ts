@@ -29,71 +29,71 @@ export async function dataImportRoutes(app: FastifyInstance) {
   app.post(
     "/barbershops/:barbershopId/imports",
     { preHandler: ownerGuard },
-    dataImportController.upload.bind(dataImportController),
+    dataImportController.upload.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports",
     { preHandler: ownerGuard },
-    dataImportController.list.bind(dataImportController),
+    dataImportController.list.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports/active",
     { preHandler: ownerGuard },
-    dataImportController.active.bind(dataImportController),
+    dataImportController.active.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports/template",
-    { preHandler: ownerGuard },
-    dataImportController.template.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.template.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports/:batchId",
     { preHandler: ownerGuard },
-    dataImportController.get.bind(dataImportController),
+    dataImportController.get.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports/:batchId/preview",
-    { preHandler: ownerGuard },
-    dataImportController.preview.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.preview.bind(dataImportController)
   );
   app.get(
     "/barbershops/:barbershopId/imports/:batchId/errors.csv",
-    { preHandler: ownerGuard },
-    dataImportController.errorsCsv.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.errorsCsv.bind(dataImportController)
   );
   app.patch(
     "/barbershops/:barbershopId/imports/:batchId/target",
-    { preHandler: ownerGuard },
-    dataImportController.configureTarget.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.configureTarget.bind(dataImportController)
   );
   app.patch(
     "/barbershops/:barbershopId/imports/:batchId/mapping",
     { preHandler: ownerGuard },
-    dataImportController.saveMapping.bind(dataImportController),
+    dataImportController.saveMapping.bind(dataImportController)
   );
   app.post(
     "/barbershops/:barbershopId/imports/:batchId/validate",
-    { preHandler: ownerGuard },
-    dataImportController.validate.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.validate.bind(dataImportController)
   );
   app.patch(
     "/barbershops/:barbershopId/imports/:batchId/review",
     { preHandler: ownerGuard },
-    dataImportController.review.bind(dataImportController),
+    dataImportController.review.bind(dataImportController)
   );
   app.post(
     "/barbershops/:barbershopId/imports/:batchId/confirm",
-    { preHandler: ownerGuard },
-    dataImportController.confirm.bind(dataImportController),
+    { preHandler: ownerGuard, config: { processesSpreadsheet: true } },
+    dataImportController.confirm.bind(dataImportController)
   );
   app.post(
     "/barbershops/:barbershopId/imports/:batchId/undo",
     { preHandler: ownerGuard },
-    dataImportController.undo.bind(dataImportController),
+    dataImportController.undo.bind(dataImportController)
   );
   app.post(
     "/barbershops/:barbershopId/imports/:batchId/cancel",
     { preHandler: ownerGuard },
-    dataImportController.cancel.bind(dataImportController),
+    dataImportController.cancel.bind(dataImportController)
   );
 }

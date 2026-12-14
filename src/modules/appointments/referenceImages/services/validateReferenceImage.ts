@@ -67,11 +67,7 @@ export async function validateReferenceImage(params: {
 
   const mimeType = declaredMimeType.toLowerCase().trim();
 
-  if (
-    !(
-      REFERENCE_IMAGE_ALLOWED_MIME_TYPES as readonly string[]
-    ).includes(mimeType)
-  ) {
+  if (!(REFERENCE_IMAGE_ALLOWED_MIME_TYPES as readonly string[]).includes(mimeType)) {
     // HEIC/HEIF têm mensagem própria (o cliente provavelmente veio do iPhone).
     if (mimeType === "image/heic" || mimeType === "image/heif") {
       throw new AppError(
@@ -106,17 +102,18 @@ export async function validateReferenceImage(params: {
     buffer,
     declaredMimeType: mimeType,
     spec: REFERENCE_IMAGE_SPEC,
+    checkDimensions(width, height) {
+      const max = REFERENCE_IMAGES_LIMITS.maxDimension;
+      if (width > max || height > max) {
+        throw new AppError(
+          `Sua imagem tem ${width}×${height}. O máximo permitido é ${max}×${max}.`,
+          400,
+          undefined,
+          "REFERENCE_IMAGE_DIMENSIONS_TOO_LARGE"
+        );
+      }
+    },
   });
-
-  const maxDimension = REFERENCE_IMAGES_LIMITS.maxDimension;
-  if (validated.width > maxDimension || validated.height > maxDimension) {
-    throw new AppError(
-      `Sua imagem tem ${validated.width}×${validated.height}. O máximo permitido é ${maxDimension}×${maxDimension}.`,
-      400,
-      undefined,
-      "REFERENCE_IMAGE_DIMENSIONS_TOO_LARGE"
-    );
-  }
 
   return {
     buffer: validated.buffer,

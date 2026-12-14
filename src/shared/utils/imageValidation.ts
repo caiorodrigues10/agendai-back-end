@@ -40,6 +40,7 @@ export async function validateAndNormalizeImage(params: {
   buffer: Buffer;
   declaredMimeType?: string;
   spec: ImageSpec;
+  checkDimensions?: (width: number, height: number) => void;
 }): Promise<ValidatedImage> {
   const { buffer, declaredMimeType, spec } = params;
 
@@ -60,7 +61,7 @@ export async function validateAndNormalizeImage(params: {
   } catch {
     throw new AppError(
       "Arquivo corrompido ou não é uma imagem válida. Aceitos: JPEG, PNG, WebP",
-      400,
+      400
     );
   }
 
@@ -68,8 +69,18 @@ export async function validateAndNormalizeImage(params: {
   if (!format || !spec.allowedFormats.includes(format as "jpeg" | "png" | "webp")) {
     throw new AppError(
       `Tipo de arquivo não permitido${declaredMimeType ? `: "${declaredMimeType}"` : ""}. Aceitos: JPEG, PNG, WebP`,
-      400,
+      400
     );
+  }
+
+  if (decoded.width && decoded.height) {
+    const rotated = (decoded.orientation ?? 1) >= 5;
+    const width = rotated ? decoded.height : decoded.width;
+    const height = rotated ? decoded.width : decoded.height;
+    params.checkDimensions?.(width, height);
+    if (spec.key === "logo" && (width > spec.maxWidth || height > spec.maxHeight)) {
+      throw new AppError(maxDimensionMessage(spec, width, height), 400);
+    }
   }
 
   let normalized: { data: Buffer; info: OutputInfo };
@@ -83,6 +94,7 @@ export async function validateAndNormalizeImage(params: {
   }
 
   const { width, height } = normalized.info;
+  params.checkDimensions?.(width, height);
   if (spec.key === "logo") {
     if (width < spec.minWidth || height < spec.minHeight) {
       throw new AppError(describeImageDimensionError(spec, width, height), 400);

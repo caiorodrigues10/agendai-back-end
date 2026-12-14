@@ -5,8 +5,8 @@
  * é carregada inteira em memória: as linhas são lidas por cursor, em lotes.
  */
 import ExcelJS from "exceljs";
-import { createWriteStream } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { createWriteStream, writeFileSync } from "node:fs";
+import { mkdir, rm, open } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import archiver from "archiver";
@@ -15,11 +15,7 @@ import { prisma } from "@/libs/prismaClient";
 import { isModuleEnabled } from "@/shared/segments/segmentGate";
 import { hasSegmentFeature } from "@/shared/segments";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
-import {
-  exportFileName,
-  MAX_EXPORT_FILE_SIZE_BYTES,
-  MODULE_LABELS,
-} from "../dataExport.constants";
+import { exportFileName, MAX_EXPORT_FILE_SIZE_BYTES, MODULE_LABELS } from "../dataExport.constants";
 import { exportTempDirectory, newExportFilePath } from "../utils/exportTempFiles";
 import type { ExportModuleKey, ExportProgress } from "../dataExport.types";
 import type { SheetBuilder, SheetContext } from "./sheetHelpers";
@@ -52,10 +48,7 @@ import {
   salesSheet,
   stockSheet,
 } from "./sheets/commerceSheets";
-import {
-  caseFeesSheet,
-  casesSheet,
-} from "./sheets/caseSheets";
+import { caseFeesSheet, casesSheet } from "./sheets/caseSheets";
 import {
   loyaltySheet,
   postsSheet,
@@ -226,12 +219,17 @@ async function buildContext(opts: BuildExportOptions): Promise<SheetContext> {
       if (!isModuleEnabled(segment, "products")) continue;
     }
     if (module === "commissions" && !isModuleEnabled(segment, "commissions")) continue;
-    if ((module === "reviews" || module === "loyalty") && isAdvertisingRestricted(segment)) continue;
+    if ((module === "reviews" || module === "loyalty") && isAdvertisingRestricted(segment))
+      continue;
     // Casos e honorários só para segmento jurídico.
     // cases exige includeCase explícito (senão nenhum dado de caso/processo
     // sai da planilha). caseFees entra sem includeCase, mas sem número/apelido
     // do processo nem observações internas.
-    if ((module === "cases" || module === "caseFees") && !hasSegmentFeature(segment, "caseManagement")) continue;
+    if (
+      (module === "cases" || module === "caseFees") &&
+      !hasSegmentFeature(segment, "caseManagement")
+    )
+      continue;
     if (module === "cases" && opts.options.includeCase !== true) continue;
     available.add(module);
   }
@@ -286,7 +284,7 @@ export async function buildExportFile(opts: BuildExportOptions): Promise<BuildEx
     ctx.shop.name,
     opts.period.preset as never,
     opts.generatedAt,
-    extension,
+    extension
   );
 
   // A pasta de temporários precisa existir antes de abrir o arquivo: sem ela o
@@ -308,7 +306,7 @@ export async function buildExportFile(opts: BuildExportOptions): Promise<BuildEx
     const { deleteExportFile } = await import("../utils/exportTempFiles");
     await deleteExportFile(filePath);
     throw new Error(
-      "O arquivo ficou maior que o limite permitido. Reduza o período ou desmarque alguns módulos.",
+      "O arquivo ficou maior que o limite permitido. Reduza o período ou desmarque alguns módulos."
     );
   }
 
@@ -326,7 +324,7 @@ async function buildXlsx(
   opts: BuildExportOptions,
   ctx: SheetContext,
   sheets: SheetBuilder[],
-  filePath: string,
+  filePath: string
 ): Promise<void> {
   const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
     filename: filePath,
@@ -375,7 +373,7 @@ async function buildCsvZip(
   opts: BuildExportOptions,
   ctx: SheetContext,
   sheets: SheetBuilder[],
-  filePath: string,
+  filePath: string
 ): Promise<void> {
   const workDir = join(exportTempDirectory(), `csv-${randomUUID()}`);
   await mkdir(workDir, { recursive: true, mode: 0o700 });
@@ -383,21 +381,21 @@ async function buildCsvZip(
   try {
     let sheetsDone = 0;
     for (const sheetBuilder of sheets) {
-      const target = new CsvSheetTarget();
-      await sheetBuilder.build(ctx, target);
-      const csv = target.rows.map((row) => row.join(";")).join("\r\n");
-      // BOM no começo: o Excel pt-BR abre UTF-8 sem mojibake.
-      await writeFile(join(workDir, `${sheetBuilder.name}.csv`), `﻿${csv}\r\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-      });
+      const file = await open(join(workDir, `${sheetBuilder.name}.csv`), "wx", 0o600);
+      const target = new CsvSheetTarget((chunk) => writeFileSync(file.fd, chunk));
+      try {
+        await sheetBuilder.build(ctx, target);
+        target.flush();
+      } finally {
+        await file.close();
+      }
 
       sheetsDone += 1;
       await opts.onProgress({
         currentSheet: sheetBuilder.name,
         sheetsDone,
         sheetsTotal: sheets.length,
-        rowsWritten: target.rows.length,
+        rowsWritten: target.rowCount,
         skippedSheets: [],
       });
     }
@@ -429,13 +427,15 @@ async function buildPdf(
   opts: BuildExportOptions,
   ctx: SheetContext,
   sheets: SheetBuilder[],
-  filePath: string,
+  filePath: string
 ): Promise<void> {
   // Coleta os dados de cada aba (mesmo builder, destino em memória).
   const collected: Array<{ name: string; rows: unknown[][] }> = [];
+  let remainingRows = 5_000;
   for (const sheetBuilder of sheets) {
-    const target = new PdfSheetTarget();
+    const target = new PdfSheetTarget(remainingRows);
     await sheetBuilder.build(ctx, target);
+    remainingRows -= target.rows.length;
     collected.push({ name: sheetBuilder.name, rows: target.rows });
   }
 
@@ -497,7 +497,7 @@ function computeColumnWidths(
   header: unknown[],
   dataRows: unknown[][],
   pageWidth: number,
-  numCols: number,
+  numCols: number
 ): number[] {
   const sample = dataRows.slice(0, 50);
   const widths = new Array(numCols).fill(0);
@@ -522,7 +522,7 @@ function renderTable(
   header: unknown[],
   dataRows: unknown[][],
   colWidths: number[],
-  pageWidth: number,
+  pageWidth: number
 ): void {
   const rowHeight = 12;
   const headerFill = "#1F2937";

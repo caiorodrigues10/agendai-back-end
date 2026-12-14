@@ -14,14 +14,7 @@ import { safeBool, safeNumber, safeText } from "../utils/cellSafety";
 import type { ExportModuleKey } from "../dataExport.types";
 
 export type ColumnType =
-  | "text"
-  | "currency"
-  | "date"
-  | "datetime"
-  | "time"
-  | "int"
-  | "decimal"
-  | "bool";
+  "text" | "currency" | "date" | "datetime" | "time" | "int" | "decimal" | "bool";
 
 export interface ColumnSpec {
   header: string;
@@ -101,7 +94,7 @@ export interface SheetBuilder {
 /** NumFmt por tipo de coluna. */
 const NUM_FMT: Record<ColumnType, string | null> = {
   text: null,
-  currency: 'R$ #,##0.00',
+  currency: "R$ #,##0.00",
   date: "dd/mm/yyyy",
   datetime: "dd/mm/yyyy hh:mm",
   time: null,
@@ -171,7 +164,7 @@ export function addReportRow(
   sheet: SheetTarget,
   label: string,
   value: unknown,
-  type: ColumnType = "text",
+  type: ColumnType = "text"
 ): void {
   const row = sheet.addRow([label, formatCell(type, value)]);
   const fmt = NUM_FMT[type];
@@ -196,7 +189,7 @@ export function addBlankRow(sheet: SheetTarget): void {
  */
 export async function* paginate<T extends { id: string }>(
   fetchPage: (cursor: string | null) => Promise<T[]>,
-  batchSize = 500,
+  batchSize = 500
 ): AsyncGenerator<T> {
   let cursor: string | null = null;
   for (;;) {
@@ -280,9 +273,17 @@ export class XlsxSheetTarget implements SheetTarget {
   }
 }
 
-/** Escreve em memória as linhas de um CSV (uma aba por arquivo). */
+/** Grava blocos limitados sem reter a aba inteira ou acumular escritas pendentes. */
 export class CsvSheetTarget implements SheetTarget {
-  readonly rows: string[][] = [];
+  rowCount = 0;
+  private chunk = "\uFEFF";
+
+  constructor(private readonly writeChunk: (chunk: string) => void) {}
+
+  flush(): void {
+    if (this.chunk) this.writeChunk(this.chunk);
+    this.chunk = "";
+  }
 
   setViews(): void {
     // CSV não tem visão congelada
@@ -297,7 +298,9 @@ export class CsvSheetTarget implements SheetTarget {
   }
 
   addRow(values: unknown[]): SheetRow {
-    this.rows.push(values.map(csvValue));
+    this.chunk += values.map(csvValue).join(";") + "\r\n";
+    this.rowCount++;
+    if (this.chunk.length >= 32_768) this.flush();
     return {
       getCell: () => ({}),
     };
@@ -329,6 +332,7 @@ export function csvValue(value: unknown): string {
 
 /** Coleta as linhas de uma aba para renderização em PDF. */
 export class PdfSheetTarget implements SheetTarget {
+  constructor(private readonly remainingRows: number) {}
   readonly rows: unknown[][] = [];
   readonly columnCount: { value: number } = { value: 0 };
 
@@ -340,6 +344,11 @@ export class PdfSheetTarget implements SheetTarget {
   }
 
   addRow(values: unknown[]): SheetRow {
+    if (this.rows.length >= this.remainingRows) {
+      throw new Error(
+        "O relatório excede o limite de linhas do PDF. Reduza o período ou use XLSX."
+      );
+    }
     this.rows.push([...values]);
     if (values.length > this.columnCount.value) this.columnCount.value = values.length;
     return { getCell: () => ({}) };
