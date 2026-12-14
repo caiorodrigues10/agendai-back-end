@@ -30,19 +30,16 @@ dayjs.extend(timezone);
 const logger = getModuleLogger("owner-bot:push");
 
 /**
- * O cron roda a cada poucos minutos, então o push vale numa janela após a
- * hora configurada (e não só no minuto exato). A deduplicação por dia
- * (lastBriefingAt/lastSummaryAt) garante um único envio.
+ * O cron roda a cada poucos minutos. O push fica elegível a partir da hora
+ * configurada (não precisa coincidir com o minuto exato); a deduplicação
+ * diária (`lastBriefingAt`/`lastSummaryAt`) garante um único envio.
  */
-const PUSH_WINDOW_MINUTES = 30;
-
-function isWithinPushWindow(scheduled: string, nowHHmm: string): boolean {
+function isScheduledTimeReached(scheduled: string, nowHHmm: string): boolean {
   const toMinutes = (value: string) => {
     const [h, m] = value.split(":").map(Number);
     return h * 60 + m;
   };
-  const diff = toMinutes(nowHHmm) - toMinutes(scheduled);
-  return diff >= 0 && diff < PUSH_WINDOW_MINUTES;
+  return toMinutes(nowHHmm) >= toMinutes(scheduled);
 }
 
 export type OwnerBotPushDeps = {
@@ -103,9 +100,13 @@ export class OwnerBotPushService {
         const localDay = local.format("YYYY-MM-DD");
 
         const briefingDue =
-          row.briefingEnabled && isWithinPushWindow(row.briefingTime, hour) && !this.sentToday(row.lastBriefingAt, localDay);
+          row.briefingEnabled &&
+          isScheduledTimeReached(row.briefingTime, hour) &&
+          !this.sentToday(row.lastBriefingAt, localDay, timezone);
         const summaryDue =
-          row.summaryEnabled && isWithinPushWindow(row.summaryTime, hour) && !this.sentToday(row.lastSummaryAt, localDay);
+          row.summaryEnabled &&
+          isScheduledTimeReached(row.summaryTime, hour) &&
+          !this.sentToday(row.lastSummaryAt, localDay, timezone);
 
         if (!briefingDue && !summaryDue) {
           skipped += 1;

@@ -3,22 +3,8 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import { getRedisConnection } from "./redisConnection";
 
 const logger = getModuleLogger("operations:heartbeat");
-/**
- * Intervalo do heartbeat (padrão 60s). Cada batida é 1 comando no Redis; em
- * plano gratuito do Upstash isso conta no limite mensal. Configurável por
- * HEARTBEAT_INTERVAL_MS (entre 5s e 5min).
- */
-function resolveIntervalMs(): number {
-  const parsed = Number(process.env.HEARTBEAT_INTERVAL_MS);
-  if (Number.isInteger(parsed) && parsed >= 5_000 && parsed <= 300_000) return parsed;
-  return 60_000;
-}
-
-const HEARTBEAT_INTERVAL_MS = resolveIntervalMs();
-/** A chave expira depois de 3 batidas perdidas. */
-const HEARTBEAT_TTL_SECONDS = Math.ceil((HEARTBEAT_INTERVAL_MS * 3) / 1000);
-/** Acima disso o painel de operações considera o heartbeat "STALE" (2,5 batidas). */
-export const HEARTBEAT_STALE_AFTER_MS = Math.round(HEARTBEAT_INTERVAL_MS * 2.5);
+const HEARTBEAT_INTERVAL_MS = 15_000;
+const HEARTBEAT_TTL_SECONDS = 45;
 const timers = new Map<string, ReturnType<typeof setInterval>>();
 
 export function processHeartbeatKey(role: "worker" | "scheduler"): string {

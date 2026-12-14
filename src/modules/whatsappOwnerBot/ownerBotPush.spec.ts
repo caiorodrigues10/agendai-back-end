@@ -130,9 +130,36 @@ describe("OwnerBotPushService", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("não envia briefing quando a hora não bate", async () => {
+  it("deduplica pelo dia do fuso do salão, não pelo dia UTC", async () => {
     const { service, sent } = buildService({
-      now: new Date("2026-10-27T12:00:00Z"), // ~09:00 SP
+      prefs: [
+        prefRow({
+          // 23:00 em São Paulo ainda é 27/10; em UTC seria 28/10.
+          lastBriefingAt: new Date("2026-10-28T02:00:00Z"),
+        }),
+      ],
+    });
+
+    const report = await service.runDuePushes();
+
+    expect(report.briefing).toBe(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("envia o briefing no primeiro tick depois da hora configurada", async () => {
+    const { service, sent } = buildService({
+      now: new Date("2026-10-27T10:35:00Z"), // 07:35 SP
+    });
+
+    const report = await service.runDuePushes();
+
+    expect(report.briefing).toBe(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("não envia briefing antes da hora configurada", async () => {
+    const { service, sent } = buildService({
+      now: new Date("2026-10-27T10:29:00Z"), // 07:29 SP
     });
 
     const report = await service.runDuePushes();

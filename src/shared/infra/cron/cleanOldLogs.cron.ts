@@ -2,20 +2,25 @@ import cron from "node-cron";
 import { env } from "@/config/env";
 import { prisma } from "@/libs/prismaClient";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
-import { spDateKey, withCronLock } from "@/shared/infra/redis/cronLock";
+import {
+  spDateKey,
+  withCronLock,
+  type CronLockContext,
+} from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 
 const RETENTION_MONTHS = 6;
 const BATCH_SIZE = 1000;
 const MS_PER_DAY = 86_400_000;
+const SAO_PAULO_TZ = "America/Sao_Paulo";
 
 /**
  * Retenção dos logs que só crescem.
  *
  * Dois grupos:
  *  1. **LGPD (fixa, em meses)** — `audit_logs`, `access_logs` e `error_logs`
- *     mantêm os 6 meses de sempre; não são configuráveis e não devem ser
- *     reduzidos.
+ *     mantêm os 6 meses calendáricos de sempre; não são configuráveis e não
+ *     devem ser reduzidos.
  *  2. **Retenção em dias (configurável por env)** — as demais tabelas da
  *     allowlist. Os defaults preservam as janelas de leitura conhecidas.
  *
@@ -57,7 +62,7 @@ export type CleanupTable = keyof typeof LOG_COLUMNS;
 const AI_CONVERSATION_STATUSES = "('CLOSED', 'EXPIRED')";
 
 /** Tabelas com retenção LGPD em meses (fixa — fora do controle por env). */
-const MONTH_RETENTION_TABLES = new Set<string>([
+const MONTH_RETENTION_TABLES = new Set<CleanupTable>([
   "audit_logs",
   "access_logs",
   "error_logs",
@@ -74,24 +79,8 @@ const ROW_KEYS: Partial<Record<CleanupTable, string>> = {
   salon_traffic_hourly: "ctid",
 };
 
-/** Retenção em dias por tabela, lida da configuração validada no boot. */
-const RETENTION_DAYS_READERS: Record<CleanupTable, () => number> = {
-  audit_logs: () => 0,
-  access_logs: () => 0,
-  error_logs: () => 0,
-  ai_intent_logs: () => env.logRetentionDays.aiIntentLogs,
-  email_delivery_logs: () => env.logRetentionDays.emailDeliveryLogs,
-  notification_provider_events: () => env.logRetentionDays.notificationProviderEvents,
-  daily_weather_logs: () => env.logRetentionDays.dailyWeatherLogs,
-  owner_bot_action_logs: () => env.logRetentionDays.ownerBotActionLogs,
-  showcase_events: () => env.logRetentionDays.showcaseEvents,
-  site_traffic_hourly: () => env.logRetentionDays.trafficHourly,
-  salon_traffic_hourly: () => env.logRetentionDays.trafficHourly,
-  ai_conversations: () => env.logRetentionDays.aiConversations,
-};
-
 /** Allowlist: só o que está em `LOG_COLUMNS` pode ser apagado por aqui. */
-const ALLOWED_TABLES = new Set<string>(Object.keys(LOG_COLUMNS));
+const ALLOWED_TABLES = new Set<CleanupTable>(Object.keys(LOG_COLUMNS) as CleanupTable[]);
 
 /**
  * Ordem de execução dentro do lock. Auditoria primeiro (a que mais pesa em
@@ -115,29 +104,100 @@ export const CLEANUP_ORDER: CleanupTable[] = [
 
 export type RetentionCutoff = Date | string;
 
+/** Dias configuráveis; `null` significa retenção fixa em meses calendáricos. */
+export function retentionDaysFor(tableName: CleanupTable): number | null {
+  switch (tableName) {
+    case "audit_logs":
+    case "access_logs":
+    case "error_logs":
+      return null;
+    case "ai_intent_logs":
+      return env.logRetentionDays.aiIntentLogs;
+    case "email_delivery_logs":
+      return env.logRetentionDays.emailDeliveryLogs;
+    case "notification_provider_events":
+      return env.logRetentionDays.notificationProviderEvents;
+    case "daily_weather_logs":
+      return env.logRetentionDays.dailyWeatherLogs;
+    case "owner_bot_action_logs":
+      return env.logRetentionDays.ownerBotActionLogs;
+    case "showcase_events":
+      return env.logRetentionDays.showcaseEvents;
+    case "site_traffic_hourly":
+    case "salon_traffic_hourly":
+      return env.logRetentionDays.trafficHourly;
+    case "ai_conversations":
+      return env.logRetentionDays.aiConversations;
+  }
+}
+
+/** Subtrai meses calendáricos, preservando a hora e clampando o último dia. */
+function subtractCalendarMonths(now: Date, months: number): Date {
+  const targetMonth = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1),
+  );
+  const lastDay = new Date(
+    Date.UTC(targetMonth.getUTCFullYear(), targetMonth.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+
+  return new Date(
+    Date.UTC(
+      targetMonth.getUTCFullYear(),
+      targetMonth.getUTCMonth(),
+      Math.min(now.getUTCDate(), lastDay),
+      now.getUTCHours(),
+      now.getUTCMinutes(),
+      now.getUTCSeconds(),
+      now.getUTCMilliseconds(),
+    ),
+  );
+}
+
+/** Chave civil YYYY-MM-DD no fuso usado pelas séries de tráfego. */
+function saoPauloDayKey(now: Date): string {
+  const parts: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-CA", {
+    timeZone: SAO_PAULO_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now)) {
+    if (part.type !== "literal") parts[part.type] = part.value;
+  }
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/** Corte civil de uma série `@db.Date`, sem dependência do timezone do banco. */
+function trafficDayCutoff(now: Date, days: number): string {
+  const today = saoPauloDayKey(now);
+  const [year, month, day] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - days)).toISOString().slice(0, 10);
+}
+
 /**
- * Corte de uma tabela: 6 meses para os logs LGPD (comportamento histórico,
- * calculado com `setMonth`) e N dias para as demais.
- *
- * Para a coluna `day` (`@db.Date`) o corte é uma data civil `YYYY-MM-DD`, sem
- * dependência do timezone da sessão do Postgres.
+ * Corte de uma tabela: 6 meses calendáricos para os logs LGPD e N dias para
+ * as demais. Para a coluna `day` (`@db.Date`), o corte é uma data civil
+ * `YYYY-MM-DD`, sem dependência do timezone da sessão do Postgres.
  */
-export function retentionCutoff(tableName: CleanupTable): RetentionCutoff {
+export function retentionCutoff(
+  tableName: CleanupTable,
+  now: Date = new Date(),
+): RetentionCutoff {
   if (!ALLOWED_TABLES.has(tableName)) {
     throw new Error(`Tabela não permitida: ${tableName}`);
   }
   if (MONTH_RETENTION_TABLES.has(tableName)) {
-    const cutoff = new Date();
-    cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);
-    return cutoff;
+    return subtractCalendarMonths(now, RETENTION_MONTHS);
   }
 
-  const days = RETENTION_DAYS_READERS[tableName]();
-  const cutoff = new Date(Date.now() - days * MS_PER_DAY);
-  if (LOG_COLUMNS[tableName] === '"day"') {
-    return cutoff.toISOString().slice(0, 10);
+  const days = retentionDaysFor(tableName);
+  if (days === null) {
+    throw new Error(`Tabela sem retenção em dias: ${tableName}`);
   }
-  return cutoff;
+  if (LOG_COLUMNS[tableName] === '"day"') {
+    return trafficDayCutoff(now, days);
+  }
+  return new Date(now.getTime() - days * MS_PER_DAY);
 }
 
 export function buildCleanTableSql(tableName: CleanupTable): string {
@@ -151,12 +211,15 @@ export function buildCleanTableSql(tableName: CleanupTable): string {
   return `DELETE FROM ${tableName} WHERE ${rowKey} IN (SELECT ${rowKey} FROM ${tableName} WHERE ${datePredicate} LIMIT ${BATCH_SIZE})`;
 }
 
-export async function cleanTable(tableName: string): Promise<number> {
-  if (!ALLOWED_TABLES.has(tableName)) {
+export async function cleanTable(
+  tableName: string,
+  now: Date = new Date(),
+): Promise<number> {
+  if (!ALLOWED_TABLES.has(tableName as CleanupTable)) {
     throw new Error(`Tabela não permitida: ${tableName}`);
   }
   const table = tableName as CleanupTable;
-  const cutoff = retentionCutoff(table);
+  const cutoff = retentionCutoff(table, now);
 
   let totalDeleted = 0;
   let deleted = BATCH_SIZE;
@@ -170,10 +233,45 @@ export async function cleanTable(tableName: string): Promise<number> {
   return totalDeleted;
 }
 
+export interface CleanOldLogsResult {
+  removed: Record<string, number>;
+  notificationPayloads: number;
+  lockLost: boolean;
+}
+
+/** Executa a limpeza sob um lock já adquirido. */
+export async function runCleanOldLogs(
+  ctx: CronLockContext,
+  now: Date = new Date(),
+): Promise<CleanOldLogsResult> {
+  const removed: Record<string, number> = {};
+
+  for (const table of CLEANUP_ORDER) {
+    if (!ctx.isLockHeld()) {
+      return { removed, notificationPayloads: 0, lockLost: true };
+    }
+    removed[table] = await cleanTable(table, now);
+  }
+
+  if (!ctx.isLockHeld()) {
+    return { removed, notificationPayloads: 0, lockLost: true };
+  }
+
+  const notificationPayloads = await prisma.notificationOutbox.deleteMany({
+    where: { purgeAfter: { lte: now } },
+  });
+
+  return {
+    removed,
+    notificationPayloads: notificationPayloads.count,
+    lockLost: false,
+  };
+}
+
 type CleanOldLogsLog = {
-  info: (msg: any) => void;
-  error: (err: any, msg: string) => void;
-  warn?: (msg: any) => void;
+  info: (msg: unknown) => void;
+  error: (err: unknown, msg: string) => void;
+  warn?: (msg: unknown) => void;
 };
 
 export function scheduleCleanOldLogs(log?: CleanOldLogsLog) {
@@ -187,45 +285,39 @@ export function scheduleCleanOldLogs(log?: CleanOldLogsLog) {
           { jobName: "clean-old-logs", scheduledKey },
           async (ctx) => {
             const sink = log ?? console;
-            const removed: Record<string, number> = {};
+            const result = await runCleanOldLogs(ctx);
 
-            for (const table of CLEANUP_ORDER) {
-              if (!ctx.isLockHeld()) {
-                sink.warn?.("[CleanOldLogs] Lock de cron perdido — limpeza interrompida");
-                return;
-              }
-              removed[table] = await cleanTable(table);
-            }
-
-            if (!ctx.isLockHeld()) {
+            if (result.lockLost) {
               sink.warn?.("[CleanOldLogs] Lock de cron perdido — limpeza interrompida");
               return;
             }
-            const notificationPayloads = await prisma.notificationOutbox.deleteMany({
-              where: { purgeAfter: { lte: new Date() } },
-            });
 
-            const total = Object.values(removed).reduce((sum, count) => sum + count, 0);
+            const total = Object.values(result.removed).reduce(
+              (sum, count) => sum + count,
+              0,
+            );
             if (total > 0) {
               sink.info(
-                `[CleanOldLogs] Removed ${total} old log records (${Object.entries(removed)
+                `[CleanOldLogs] Removed ${total} old log records (${Object.entries(
+                  result.removed,
+                )
                   .filter(([, count]) => count > 0)
                   .map(([table, count]) => `${table}=${count}`)
-                  .join(", ")})`
+                  .join(", ")})`,
               );
             }
-            if (notificationPayloads.count > 0) {
+            if (result.notificationPayloads > 0) {
               sink.info(
-                `[CleanOldLogs] Removed ${notificationPayloads.count} expired encrypted notification payloads`
+                `[CleanOldLogs] Removed ${result.notificationPayloads} expired encrypted notification payloads`,
               );
             }
-          }
+          },
         );
       } catch (err) {
         (log ?? console).error(err, "[CleanOldLogs] Failed to clean old logs");
       }
     }),
-    { timezone: "America/Sao_Paulo" }
+    { timezone: SAO_PAULO_TZ },
   );
   (log ?? console).info("[CleanOldLogs] Cron de limpeza de logs (LGPD) agendado");
 }

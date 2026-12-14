@@ -72,11 +72,12 @@ export interface Env {
    * Retenção (dias) das tabelas limpas pelo cron `clean-old-logs`.
    *
    * Os três logs de auditoria (audit/access/error) NÃO estão aqui: a
-   * retenção deles é fixa em 6 meses (LGPD) e não é configurável.
+   * retenção deles é fixa em 6 meses calendáricos (LGPD) e não é
+   * configurável.
    *
-   * Os mínimos do schema já travam as janelas de leitura conhecidas:
-   * `dailyWeatherLogs >= 366` (3 telas leem 365 dias) e
-   * `trafficHourly >= 395` (contrato de 13 meses / `period=year`).
+   * A janela meteorológica tem piso de 366 dias porque três telas leem os
+   * últimos 365 dias. As séries horárias de tráfego usam 90 dias; os
+   * agregados diários do tráfego mantêm a retenção preexistente de 13 meses.
    */
   logRetentionDays: {
     aiIntentLogs: number;
@@ -234,33 +235,32 @@ const envSchema = z
     /** Validade da URL assinada de leitura. */
     REFERENCE_IMAGES_SIGNED_URL_TTL_SECONDS: intVar(30, 3600, 300),
     // ─── Retenção de logs (cron clean-old-logs) ────────────────────────────
-    /** Intenções da IA (`ai_intent_logs.loggedAt`). Janela lida: sem filtro. */
-    RETENTION_AI_INTENT_LOGS_DAYS: intVar(1, 3650, 365),
+    /** Intenções da IA (`ai_intent_logs.loggedAt`). */
+    RETENTION_AI_INTENT_LOGS_DAYS: intVar(1, 3650, 60),
     /** Histórico de e-mails do dono (`email_delivery_logs.createdAt`). */
-    RETENTION_EMAIL_DELIVERY_LOGS_DAYS: intVar(1, 3650, 365),
+    RETENTION_EMAIL_DELIVERY_LOGS_DAYS: intVar(1, 3650, 60),
     /** Webhooks de provedor (`notification_provider_events.createdAt`). */
     RETENTION_NOTIFICATION_PROVIDER_EVENTS_DAYS: intVar(1, 3650, 60),
     /**
      * Meteorologia (`daily_weather_logs.createdAt`). Mínimo 366: três telas
      * leem 365 dias (demanda, insights e relatório de atendimento).
      */
-    RETENTION_DAILY_WEATHER_LOGS_DAYS: intVar(366, 3650, 400),
+    RETENTION_DAILY_WEATHER_LOGS_DAYS: intVar(366, 3650, 366),
     /** Ações do assistente (`owner_bot_action_logs.createdAt`). */
     RETENTION_OWNER_BOT_ACTION_LOGS_DAYS: intVar(1, 3650, 90),
     /** Eventos do showcase (`showcase_events.createdAt`). */
-    RETENTION_SHOWCASE_EVENTS_DAYS: intVar(1, 3650, 365),
+    RETENTION_SHOWCASE_EVENTS_DAYS: intVar(1, 3650, 60),
     /**
-     * Séries horárias de tráfego (`*_traffic_hourly.day`). Mínimo 395 = os
-     * 13 meses do contrato (o purge de `trafficConsolidation.cron.ts` já
-     * apaga salão nessa idade; `period=year` lê 12 meses).
+     * Séries horárias de tráfego (`*_traffic_hourly.day`). Os agregados
+     * diários não entram aqui e mantêm a retenção preexistente de 13 meses.
      */
-    RETENTION_TRAFFIC_HOURLY_DAYS: intVar(395, 3650, 395),
+    RETENTION_TRAFFIC_HOURLY_DAYS: intVar(1, 3650, 90),
     /** Conversas encerradas da IA (`ai_conversations.lastMessageAt`). */
-    RETENTION_AI_CONVERSATIONS_DAYS: intVar(1, 3650, 365),
+    RETENTION_AI_CONVERSATIONS_DAYS: intVar(1, 3650, 180),
     // ─── Agendas dos crons a cada minuto (economia Neon/Upstash) ───────────
     /** Expiração de sinal de agenda. */
     CRON_DEPOSIT_EXPIRATION_SCHEDULE: cronScheduleVar("*/5 * * * *"),
-    /** Briefing/resumo do assistente (janela de 30 min após a hora do salão). */
+    /** Briefing/resumo do assistente (após a hora configurada no salão). */
     CRON_OWNER_BOT_PUSH_SCHEDULE: cronScheduleVar("*/5 * * * *"),
     /** Alertas de atraso L1/L2/L3. */
     CRON_LATE_APPOINTMENTS_ALERT_SCHEDULE: cronScheduleVar("*/5 * * * *"),

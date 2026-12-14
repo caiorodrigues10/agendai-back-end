@@ -1,17 +1,24 @@
 /// <reference types="vitest/globals" />
 
-vi.mock("node-cron", () => {
-  const cron = { schedule: vi.fn() };
-  return { default: cron };
-});
+const cronScheduleMock = vi.hoisted(() => vi.fn());
+
+vi.mock("node-cron", () => ({
+  default: { schedule: cronScheduleMock },
+}));
 
 vi.mock("@/shared/infra/queue/redisConnection", () => ({
   getRedisConnection: vi.fn(() => ({})),
 }));
 
 vi.mock("@/shared/infra/redis/cronLock", () => ({
-  spDateKey: vi.fn(() => "2026-10-09"),
-  withCronLock: vi.fn(async (_redis: unknown, _options: unknown, fn: () => Promise<void>) => fn()),
+  spDateKey: vi.fn(() => "2026-12-13"),
+  withCronLock: vi.fn(
+    async (
+      _redis: unknown,
+      _options: unknown,
+      fn: (ctx: { isLockHeld: () => boolean }) => Promise<void>,
+    ) => fn({ isLockHeld: () => true }),
+  ),
 }));
 
 vi.mock("@/shared/utils/correlationContext", () => ({
@@ -25,13 +32,40 @@ const prismaMock = vi.hoisted(() => ({
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock }));
 
-import { buildCleanTableSql, cleanTable, retentionDaysFor } from "./cleanOldLogs.cron";
+vi.mock("@/config/env", () => ({
+  env: {
+    logRetentionDays: {
+      aiIntentLogs: 60,
+      emailDeliveryLogs: 60,
+      notificationProviderEvents: 60,
+      dailyWeatherLogs: 366,
+      ownerBotActionLogs: 90,
+      showcaseEvents: 60,
+      trafficHourly: 90,
+      aiConversations: 180,
+    },
+  },
+}));
 
-describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
-  beforeEach(() => vi.clearAllMocks());
+import {
+  buildCleanTableSql,
+  cleanTable,
+  CLEANUP_ORDER,
+  retentionCutoff,
+  retentionDaysFor,
+  runCleanOldLogs,
+  scheduleCleanOldLogs,
+} from "./cleanOldLogs.cron";
+
+describe("cleanOldLogs — retenção de logs", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prismaMock.$executeRawUnsafe.mockResolvedValue(0);
+    prismaMock.notificationOutbox.deleteMany.mockResolvedValue({ count: 0 });
+  });
 
   it.each(["audit_logs", "access_logs", "error_logs"] as const)(
-    "usa a coluna real \"createdAt\" (citada) em %s",
+    'usa a coluna real "createdAt" (citada) em %s',
     (table) => {
       const sql = buildCleanTableSql(table);
 
@@ -46,15 +80,24 @@ describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
 
   it.each([
     ["ai_intent_logs", '"loggedAt"'],
-    ["ai_conversations", '"lastMessageAt"'],
     ["email_delivery_logs", '"createdAt"'],
-    ["showcase_events", '"createdAt"'],
     ["notification_provider_events", '"createdAt"'],
+    ["daily_weather_logs", '"createdAt"'],
     ["owner_bot_action_logs", '"createdAt"'],
+    ["showcase_events", '"createdAt"'],
   ] as const)("usa a coluna certa em %s", (table, column) => {
     const sql = buildCleanTableSql(table);
     expect(sql).toContain(`FROM ${table} WHERE ${column} < $1`);
     expect(sql).toContain("WHERE id IN (SELECT id FROM");
+  });
+
+  it("apaga apenas conversas da IA encerradas", () => {
+    const sql = buildCleanTableSql("ai_conversations");
+
+    expect(sql).toContain(
+      `status IN ('CLOSED', 'EXPIRED') AND "lastMessageAt" < $1`,
+    );
+    expect(sql).toContain("WHERE id IN (SELECT id FROM ai_conversations");
   });
 
   it.each(["site_traffic_hourly", "salon_traffic_hourly"] as const)(
@@ -93,27 +136,69 @@ describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
     expect(prismaMock.$executeRawUnsafe).not.toHaveBeenCalled();
   });
 
-  describe("retenção configurável", () => {
-    afterEach(() => {
-      delete process.env.RETENTION_DAYS_AI_INTENT_LOGS;
-    });
+  it("usa seis meses calendáricos para os logs LGPD", () => {
+    const cutoff = retentionCutoff(
+      "audit_logs",
+      new Date("2026-08-31T12:34:56.000Z"),
+    );
 
-    it("usa o padrão quando a env não existe", () => {
-      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
-      expect(retentionDaysFor("owner_bot_action_logs")).toBe(90);
-      expect(retentionDaysFor("notification_provider_events")).toBe(60);
-    });
+    expect(cutoff).toEqual(new Date("2026-02-28T12:34:56.000Z"));
+    expect(retentionDaysFor("audit_logs")).toBeNull();
+    expect(retentionDaysFor("access_logs")).toBeNull();
+    expect(retentionDaysFor("error_logs")).toBeNull();
+  });
 
-    it("aceita override válido por env", () => {
-      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "30";
-      expect(retentionDaysFor("ai_intent_logs")).toBe(30);
-    });
+  it("usa os defaults configuráveis por tabela", () => {
+    expect(retentionDaysFor("ai_intent_logs")).toBe(60);
+    expect(retentionDaysFor("email_delivery_logs")).toBe(60);
+    expect(retentionDaysFor("notification_provider_events")).toBe(60);
+    expect(retentionDaysFor("daily_weather_logs")).toBe(366);
+    expect(retentionDaysFor("owner_bot_action_logs")).toBe(90);
+    expect(retentionDaysFor("showcase_events")).toBe(60);
+    expect(retentionDaysFor("site_traffic_hourly")).toBe(90);
+    expect(retentionDaysFor("salon_traffic_hourly")).toBe(90);
+    expect(retentionDaysFor("ai_conversations")).toBe(180);
+  });
 
-    it("ignora valor inválido e volta ao padrão", () => {
-      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "0";
-      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
-      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "abc";
-      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
-    });
+  it("usa data civil no fuso do salão para o tráfego horário", () => {
+    const cutoff = retentionCutoff(
+      "site_traffic_hourly",
+      new Date("2026-12-13T01:00:00.000Z"),
+    );
+
+    expect(cutoff).toBe("2026-09-13");
+  });
+
+  it("interrompe entre tabelas quando o lock é perdido", async () => {
+    let checks = 0;
+    const ctx = {
+      isLockHeld: () => {
+        checks += 1;
+        return checks === 1;
+      },
+    };
+
+    const result = await runCleanOldLogs(ctx);
+
+    expect(result.lockLost).toBe(true);
+    expect(Object.keys(result.removed)).toEqual(["audit_logs"]);
+    expect(prismaMock.$executeRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(prismaMock.notificationOutbox.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("limpa todas as tabelas e os payloads vencidos com o lock mantido", async () => {
+    const result = await runCleanOldLogs({ isLockHeld: () => true });
+
+    expect(result.lockLost).toBe(false);
+    expect(Object.keys(result.removed)).toEqual(CLEANUP_ORDER);
+    expect(prismaMock.$executeRawUnsafe).toHaveBeenCalledTimes(CLEANUP_ORDER.length);
+    expect(prismaMock.notificationOutbox.deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("mantém o cron diário de limpeza", () => {
+    scheduleCleanOldLogs();
+
+    expect(cronScheduleMock).toHaveBeenCalledTimes(1);
+    expect(cronScheduleMock.mock.calls[0]?.[0]).toBe("0 3 * * *");
   });
 });

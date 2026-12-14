@@ -156,6 +156,36 @@ describe("runPostPublisherTick (via schedulePostPublisher)", () => {
     );
   });
 
+  it("publica o auto-post no primeiro tick depois de uma abertura fora do múltiplo de 5", async () => {
+    mockFeedPostFindMany.mockResolvedValue([]);
+    mockBarbershopFindMany.mockResolvedValue([
+      {
+        id: BARBERSHOP_ID,
+        name: "Barber Shop",
+        logoUrl: null,
+        whatsapp: null,
+        businessSegment: "BARBERSHOP",
+        autoPostLastDate: null,
+      },
+    ]);
+    mockScheduleFindFirst.mockResolvedValue({
+      isOpen: true,
+      openTime: "09:02",
+      closeTime: "19:00",
+    });
+    mockServiceFindMany.mockResolvedValue([]);
+    mockFeedPostCreate.mockResolvedValue({ id: "00000000-0000-0000-0000-000000000099" });
+    mockBarbershopUpdate.mockResolvedValue({});
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-28T12:05:00Z")); // 09:05 BRT
+    await handler();
+
+    expect(mockFeedPostCreate).toHaveBeenCalledTimes(1);
+    expect(mockBarbershopUpdate).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("auto-post is created as PUBLISHED without broadcast", async () => {
     mockFeedPostFindMany.mockResolvedValue([]);
     mockBarbershopFindMany.mockResolvedValue([
@@ -584,6 +614,7 @@ describe("schedulePostPublisher — flag POSTS_ENABLED", () => {
 
   afterEach(() => {
     process.env.POSTS_ENABLED = "true";
+    delete process.env.CRON_POST_PUBLISHER_SCHEDULE;
     vi.doUnmock("node-cron");
   });
 
@@ -617,6 +648,21 @@ describe("schedulePostPublisher — flag POSTS_ENABLED", () => {
     mod.schedulePostPublisher(log);
 
     expect(mockCronSchedule).toHaveBeenCalledTimes(1);
-    expect(mockCronSchedule.mock.calls[0]?.[0]).toBe("*/1 * * * *");
+    expect(mockCronSchedule.mock.calls[0]?.[0]).toBe("*/5 * * * *");
+  });
+
+  it("usa a agenda configurada por env", async () => {
+    process.env.POSTS_ENABLED = "true";
+    process.env.CRON_POST_PUBLISHER_SCHEDULE = "*/7 * * * *";
+    vi.resetModules();
+    vi.doMock("node-cron", () => ({
+      default: { schedule: (...args: unknown[]) => mockCronSchedule(...args) },
+    }));
+
+    const mod = await import("./postPublisher.cron");
+    mod.schedulePostPublisher(log);
+
+    expect(mockCronSchedule.mock.calls[0]?.[0]).toBe("*/7 * * * *");
+    delete process.env.CRON_POST_PUBLISHER_SCHEDULE;
   });
 });

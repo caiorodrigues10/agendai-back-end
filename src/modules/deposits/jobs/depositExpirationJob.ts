@@ -1,8 +1,7 @@
 import cron from "node-cron";
 import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
-import { withCronLock } from "@/shared/infra/redis/cronLock";
-import { resolveCronSchedule } from "@/shared/infra/cron/cronSchedule";
+import { spMinuteKey, withCronLock } from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { DepositUseCases } from "../depositUseCases";
 
@@ -13,13 +12,13 @@ type CronLogger = {
 
 export function scheduleDepositExpiration(log: CronLogger): void {
   try {
-    const schedule = resolveCronSchedule("CRON_DEPOSIT_EXPIRATION", "*/5 * * * *");
+    const schedule = env.cronSchedules.depositExpiration;
     cron.schedule(
       schedule,
       withCronCorrelation("deposit-expiration", async () => {
         try {
           const now = new Date();
-          const scheduledKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}-${String(now.getMinutes()).padStart(2, "0")}`;
+          const scheduledKey = spMinuteKey(now);
 
           await withCronLock(
             getRedisConnection(),

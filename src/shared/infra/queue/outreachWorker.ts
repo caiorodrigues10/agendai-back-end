@@ -45,11 +45,6 @@ function createWorker(): Worker<OutreachJobData> {
       connection: getRedisConnection(),
       concurrency: 1,
       lockDuration: 60_000,
-      // Fila ociosa: espera até 30s por job novo (job novo acorda o worker na hora)
-      // em vez dos 5s padrão, e verifica jobs travados a cada 2 min em vez de 30s.
-      // Menos comandos no Redis (Upstash) sem atrasar campanhas.
-      drainDelay: 30,
-      stalledInterval: 120_000,
     }
   );
 

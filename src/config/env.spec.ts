@@ -24,6 +24,22 @@ describe("parseEnv", () => {
     expect(env.shutdownDrainTimeoutMs).toBe(20_000);
     // Módulo de Posts: default DESLIGADO.
     expect(env.postsEnabled).toBe(false);
+    expect(env.logRetentionDays).toEqual({
+      aiIntentLogs: 60,
+      emailDeliveryLogs: 60,
+      notificationProviderEvents: 60,
+      dailyWeatherLogs: 366,
+      ownerBotActionLogs: 90,
+      showcaseEvents: 60,
+      trafficHourly: 90,
+      aiConversations: 180,
+    });
+    expect(env.cronSchedules).toEqual({
+      depositExpiration: "*/5 * * * *",
+      ownerBotPush: "*/5 * * * *",
+      lateAppointmentsAlert: "*/5 * * * *",
+      postPublisher: "*/5 * * * *",
+    });
   });
 
   it("coage PORT para inteiro dentro da faixa", () => {
@@ -173,6 +189,48 @@ describe("parseEnv", () => {
       CLOUDINARY_CLOUD_NAME: "cloud",
       GCS_BUCKET_NAME: "bucket",
       GCS_CREDENTIALS_JSON: "credential-json",
+    });
+  });
+
+  describe("retenção e agendas dos crons", () => {
+    it("aceita overrides válidos de retenção e agenda", () => {
+      const parsed = parseEnv({
+        RETENTION_AI_INTENT_LOGS_DAYS: "30",
+        RETENTION_OWNER_BOT_ACTION_LOGS_DAYS: "120",
+        RETENTION_TRAFFIC_HOURLY_DAYS: "60",
+        RETENTION_AI_CONVERSATIONS_DAYS: "90",
+        CRON_DEPOSIT_EXPIRATION_SCHEDULE: "*/2 * * * *",
+        CRON_OWNER_BOT_PUSH_SCHEDULE: "0 * * * *",
+        CRON_LATE_APPOINTMENTS_ALERT_SCHEDULE: "*/10 * * * *",
+        CRON_POST_PUBLISHER_SCHEDULE: "*/5 * * * *",
+      });
+
+      expect(parsed.logRetentionDays.aiIntentLogs).toBe(30);
+      expect(parsed.logRetentionDays.ownerBotActionLogs).toBe(120);
+      expect(parsed.logRetentionDays.trafficHourly).toBe(60);
+      expect(parsed.logRetentionDays.aiConversations).toBe(90);
+      expect(parsed.cronSchedules.depositExpiration).toBe("*/2 * * * *");
+      expect(parsed.cronSchedules.ownerBotPush).toBe("0 * * * *");
+      expect(parsed.cronSchedules.lateAppointmentsAlert).toBe("*/10 * * * *");
+    });
+
+    it("mantém a janela meteorológica de 365 dias", () => {
+      expect(() => parseEnv({ RETENTION_DAILY_WEATHER_LOGS_DAYS: "365" })).toThrow(
+        /RETENTION_DAILY_WEATHER_LOGS_DAYS/,
+      );
+      expect(
+        parseEnv({ RETENTION_DAILY_WEATHER_LOGS_DAYS: "366" }).logRetentionDays
+          .dailyWeatherLogs,
+      ).toBe(366);
+    });
+
+    it("rejeita retenção e agenda inválidas", () => {
+      expect(() => parseEnv({ RETENTION_AI_INTENT_LOGS_DAYS: "0" })).toThrow(
+        /RETENTION_AI_INTENT_LOGS_DAYS/,
+      );
+      expect(() =>
+        parseEnv({ CRON_DEPOSIT_EXPIRATION_SCHEDULE: "a cada cinco minutos" }),
+      ).toThrow(/CRON_DEPOSIT_EXPIRATION_SCHEDULE/);
     });
   });
 

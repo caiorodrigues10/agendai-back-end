@@ -1,8 +1,7 @@
 import cron from "node-cron";
 import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
-import { withCronLock } from "@/shared/infra/redis/cronLock";
-import { resolveCronSchedule } from "./cronSchedule";
+import { spMinuteKey, withCronLock } from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { runLateAppointmentAlerts } from "@/modules/appointments/useCases/notifyLate/NotifyLateAppointmentsUseCase";
 
@@ -14,18 +13,19 @@ type CronLogger = {
 
 /**
  * Alerta de clientes atrasados (L1/L2/L3) — cliente + dono via WhatsApp.
- * Sobe a cada poucos minutos (agenda configurável por env); a cadência real por agendamento vem do nível e da chave
- * de deduplicação (varredura repetida é inócua).
+ * Sobe a cada poucos minutos (agenda configurável por env); a cadência real por
+ * agendamento vem do nível e da chave de deduplicação (varredura repetida é
+ * inócua).
  */
 export function scheduleLateAppointmentsAlert(log: CronLogger): void {
   try {
-    const schedule = resolveCronSchedule("CRON_LATE_APPOINTMENTS_ALERT", "*/3 * * * *");
+    const schedule = env.cronSchedules.lateAppointmentsAlert;
     cron.schedule(
       schedule,
       withCronCorrelation("late-appointments-alert", async () => {
         try {
           const now = new Date();
-          const scheduledKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}-${String(now.getMinutes()).padStart(2, "0")}`;
+          const scheduledKey = spMinuteKey(now);
 
           await withCronLock(
             getRedisConnection(),

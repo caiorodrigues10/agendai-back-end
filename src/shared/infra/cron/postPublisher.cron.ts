@@ -1,6 +1,6 @@
 import cron from "node-cron";
 import { prisma } from "@/libs/prismaClient";
-import { isPostsEnabled } from "@/config/env";
+import { env, isPostsEnabled } from "@/config/env";
 import {
   persistPostImage,
   deletePostImage,
@@ -69,6 +69,12 @@ function dateKeyInSaoPaulo(date: Date): string {
     if (part.type !== "literal") parts[part.type] = part.value;
   }
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/** Converte "HH:MM" em minutos desde a meia-noite. */
+function timeToMinutes(value: string): number {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
 }
 
 /** Máximo de serviços no `designContent` — mesmo teto do schema do motor. */
@@ -191,10 +197,13 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
         ? dateKeyInSaoPaulo(shop.autoPostLastDate)
         : null;
 
+      // O cron pode rodar alguns minutos depois da abertura (default: 5 min).
+      // A elegibilidade começa no horário de abertura e `autoPostLastDate`
+      // mantém o limite de um auto-post por dia.
       if (
         !schedule ||
         !schedule.isOpen ||
-        schedule.openTime !== now.time ||
+        timeToMinutes(now.time) < timeToMinutes(schedule.openTime) ||
         lastAutoPostDay === now.dateKey
       ) {
         continue;
@@ -299,7 +308,7 @@ async function runPostPublisherTick(log: CronLogger, ctx: CronLockContext) {
 }
 
 /**
- * Agenda a publicação automática de posts a cada minuto (America/Sao_Paulo).
+ * Agenda a publicação automática de posts (America/Sao_Paulo).
  * - Publica posts SCHEDULED com scheduledFor vencido;
  * - Gera auto-post no horário de abertura do salão (1x por dia);
  * - Lock Redis evita auto-post duplicado entre réplicas;
@@ -318,8 +327,9 @@ export function schedulePostPublisher(log: CronLogger): void {
     return;
   }
   try {
+    const schedule = env.cronSchedules.postPublisher;
     cron.schedule(
-      "*/1 * * * *",
+      schedule,
       withCronCorrelation("post-publisher", async () => {
         try {
           const scheduledKey = spMinuteKey();
@@ -337,7 +347,7 @@ export function schedulePostPublisher(log: CronLogger): void {
       { timezone: SAO_PAULO_TZ }
     );
     log.info(
-      { schedule: "*/1 * * * *", timezone: SAO_PAULO_TZ },
+      { schedule, timezone: SAO_PAULO_TZ },
       "Cron de publicação de posts agendado"
     );
   } catch (err) {
