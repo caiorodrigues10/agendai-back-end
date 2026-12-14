@@ -1,6 +1,8 @@
 import cron from "node-cron";
+import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { withCronLock } from "@/shared/infra/redis/cronLock";
+import { resolveCronSchedule } from "@/shared/infra/cron/cronSchedule";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { DepositUseCases } from "../depositUseCases";
 
@@ -11,8 +13,9 @@ type CronLogger = {
 
 export function scheduleDepositExpiration(log: CronLogger): void {
   try {
+    const schedule = resolveCronSchedule("CRON_DEPOSIT_EXPIRATION", "*/5 * * * *");
     cron.schedule(
-      "* * * * *",
+      schedule,
       withCronCorrelation("deposit-expiration", async () => {
         try {
           const now = new Date();
@@ -35,7 +38,7 @@ export function scheduleDepositExpiration(log: CronLogger): void {
       }),
       { timezone: "America/Sao_Paulo" }
     );
-    log.info("Deposit expiration cron scheduled (every minute)");
+    log.info({ schedule }, "Deposit expiration cron scheduled");
   } catch (err) {
     log.error?.({ err }, "Failed to schedule deposit expiration cron");
   }

@@ -1,6 +1,8 @@
 import cron from "node-cron";
+import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { withCronLock } from "@/shared/infra/redis/cronLock";
+import { resolveCronSchedule } from "./cronSchedule";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { runLateAppointmentAlerts } from "@/modules/appointments/useCases/notifyLate/NotifyLateAppointmentsUseCase";
 
@@ -12,13 +14,14 @@ type CronLogger = {
 
 /**
  * Alerta de clientes atrasados (L1/L2/L3) — cliente + dono via WhatsApp.
- * Sobe a cada minuto; a cadência real por agendamento vem do nível e da chave
+ * Sobe a cada poucos minutos (agenda configurável por env); a cadência real por agendamento vem do nível e da chave
  * de deduplicação (varredura repetida é inócua).
  */
 export function scheduleLateAppointmentsAlert(log: CronLogger): void {
   try {
+    const schedule = resolveCronSchedule("CRON_LATE_APPOINTMENTS_ALERT", "*/3 * * * *");
     cron.schedule(
-      "* * * * *",
+      schedule,
       withCronCorrelation("late-appointments-alert", async () => {
         try {
           const now = new Date();
@@ -40,7 +43,7 @@ export function scheduleLateAppointmentsAlert(log: CronLogger): void {
       }),
       { timezone: "America/Sao_Paulo" }
     );
-    log.info({ schedule: "* * * * *" }, "Cron de alertas de atraso agendado (a cada minuto)");
+    log.info({ schedule }, "Cron de alertas de atraso agendado");
   } catch (err) {
     log.error?.({ err }, "Não foi possível agendar cron de alertas de atraso");
   }

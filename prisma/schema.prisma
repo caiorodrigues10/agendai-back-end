@@ -2985,6 +2985,8 @@ model EmailDeliveryLog {
   @@index([category])
   @@index([status])
   @@index([providerId])
+  // Retenção do cron clean-old-logs (filtro só em createdAt).
+  @@index([createdAt])
   @@map("email_delivery_logs")
 }
 
@@ -3143,6 +3145,9 @@ model NotificationProviderEvent {
   @@unique([provider, eventId])
   @@index([provider, providerObjectId])
   @@index([status, createdAt])
+  // Retenção do cron clean-old-logs (o índice acima não serve: status vem
+  // primeiro e o filtro é só em createdAt).
+  @@index([createdAt])
   @@map("notification_provider_events")
 }
 
@@ -3305,6 +3310,8 @@ model DailyWeatherLog {
 
   @@unique([barbershopId, date])
   @@index([barbershopId, date])
+  // Retenção do cron clean-old-logs (filtro só em createdAt).
+  @@index([createdAt])
   @@map("daily_weather_logs")
 }
 
@@ -4158,6 +4165,8 @@ model ShowcaseEvent {
 
   @@index([entryId, createdAt])
   @@index([barbershopId, createdAt])
+  // Retenção do cron clean-old-logs (filtro só em createdAt).
+  @@index([createdAt])
   @@map("showcase_events")
 }
 
@@ -5367,6 +5376,8 @@ model AiConversation {
   messages   AiMessage[]
 
   @@index([barbershopId, normalizedPhone])
+  // Varredura de retenção do cron clean-old-logs (status + última mensagem).
+  @@index([status, lastMessageAt])
   @@map("ai_conversations")
 }
 
@@ -5401,6 +5412,9 @@ model AiIntentLog {
   barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
 
   @@index([barbershopId, loggedAt])
+  // Retenção do cron clean-old-logs: filtro só em loggedAt (o índice
+  // composto acima não serve porque loggedAt não é a coluna à esquerda).
+  @@index([loggedAt])
   @@map("ai_intent_logs")
 }
 
@@ -5944,6 +5958,8 @@ model OwnerBotActionLog {
   @@index([barbershopId, createdAt])
   @@index([userId, createdAt])
   @@index([barbershopId, commandId])
+  // Retenção do cron clean-old-logs (filtro só em createdAt).
+  @@index([createdAt])
   @@map("owner_bot_action_logs")
 }
 

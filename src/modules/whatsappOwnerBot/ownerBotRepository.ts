@@ -332,6 +332,8 @@ export class OwnerBotRepository {
         alertsEnabled: true,
         alertTypes: true,
         tone: true,
+        lastBriefingAt: true,
+        lastSummaryAt: true,
       },
     });
   }

@@ -25,7 +25,7 @@ const prismaMock = vi.hoisted(() => ({
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: prismaMock }));
 
-import { buildCleanTableSql, cleanTable } from "./cleanOldLogs.cron";
+import { buildCleanTableSql, cleanTable, retentionDaysFor } from "./cleanOldLogs.cron";
 
 describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -41,6 +41,28 @@ describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
       expect(sql).not.toMatch(/WHERE\s+createdAt\s*</);
       expect(sql).not.toContain("created_at");
       expect(sql).toContain("LIMIT 1000");
+    },
+  );
+
+  it.each([
+    ["ai_intent_logs", '"loggedAt"'],
+    ["ai_conversations", '"lastMessageAt"'],
+    ["email_delivery_logs", '"createdAt"'],
+    ["showcase_events", '"createdAt"'],
+    ["notification_provider_events", '"createdAt"'],
+    ["owner_bot_action_logs", '"createdAt"'],
+  ] as const)("usa a coluna certa em %s", (table, column) => {
+    const sql = buildCleanTableSql(table);
+    expect(sql).toContain(`FROM ${table} WHERE ${column} < $1`);
+    expect(sql).toContain("WHERE id IN (SELECT id FROM");
+  });
+
+  it.each(["site_traffic_hourly", "salon_traffic_hourly"] as const)(
+    "%s não tem coluna id e apaga por ctid",
+    (table) => {
+      const sql = buildCleanTableSql(table);
+      expect(sql).toContain("WHERE ctid IN (SELECT ctid FROM");
+      expect(sql).toContain('"day" < $1');
     },
   );
 
@@ -69,5 +91,29 @@ describe("cleanOldLogs — limpeza de logs (LGPD)", () => {
   it("recusa tabela fora da allowlist antes de tocar no banco", async () => {
     await expect(cleanTable("users")).rejects.toThrow("Tabela não permitida: users");
     expect(prismaMock.$executeRawUnsafe).not.toHaveBeenCalled();
+  });
+
+  describe("retenção configurável", () => {
+    afterEach(() => {
+      delete process.env.RETENTION_DAYS_AI_INTENT_LOGS;
+    });
+
+    it("usa o padrão quando a env não existe", () => {
+      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
+      expect(retentionDaysFor("owner_bot_action_logs")).toBe(90);
+      expect(retentionDaysFor("notification_provider_events")).toBe(60);
+    });
+
+    it("aceita override válido por env", () => {
+      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "30";
+      expect(retentionDaysFor("ai_intent_logs")).toBe(30);
+    });
+
+    it("ignora valor inválido e volta ao padrão", () => {
+      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "0";
+      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
+      process.env.RETENTION_DAYS_AI_INTENT_LOGS = "abc";
+      expect(retentionDaysFor("ai_intent_logs")).toBe(365);
+    });
   });
 });

@@ -68,6 +68,36 @@ export interface Env {
     timeoutMs: number;
     warm: boolean;
   };
+  /**
+   * Retenção (dias) das tabelas limpas pelo cron `clean-old-logs`.
+   *
+   * Os três logs de auditoria (audit/access/error) NÃO estão aqui: a
+   * retenção deles é fixa em 6 meses (LGPD) e não é configurável.
+   *
+   * Os mínimos do schema já travam as janelas de leitura conhecidas:
+   * `dailyWeatherLogs >= 366` (3 telas leem 365 dias) e
+   * `trafficHourly >= 395` (contrato de 13 meses / `period=year`).
+   */
+  logRetentionDays: {
+    aiIntentLogs: number;
+    emailDeliveryLogs: number;
+    notificationProviderEvents: number;
+    dailyWeatherLogs: number;
+    ownerBotActionLogs: number;
+    showcaseEvents: number;
+    trafficHourly: number;
+    aiConversations: number;
+  };
+  /**
+   * Expressões dos crons que hoje rodam a cada minuto (e acordam o banco/
+   * gastam comandos de Redis). Default de cinco minutos em todos.
+   */
+  cronSchedules: {
+    depositExpiration: string;
+    ownerBotPush: string;
+    lateAppointmentsAlert: string;
+    postPublisher: string;
+  };
   storage: {
     cloudinary: {
       cloudName?: string;
@@ -94,6 +124,26 @@ const intVar = (min: number, max: number, defaultValue: number) =>
   );
 
 const optionalStringVar = z.preprocess(emptyToUndefined, z.string().optional());
+
+/**
+ * Expressão cron de 5 campos, validada no boot (fail fast): uma env inválida
+ * derrubava o `cron.schedule` em runtime e o cron simplesmente não rodava.
+ *
+ * Só aceita campos numéricos com `*`, `,`, `-` e `/` (ex.: cinco minutos) —
+ * nomes de mês/dia da semana (`MON`, `JAN`) não são aceitos de propósito.
+ */
+const cronScheduleVar = (defaultValue: string) =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(
+        /^[\d*,/-]+(?:\s+[\d*,/-]+){4}$/,
+        'deve ser uma expressão cron de 5 campos (ex.: "*/5 * * * *")'
+      )
+      .default(defaultValue)
+  );
 
 const defaultPostRenderWorkers = Math.max(1, Math.min(4, os.cpus().length));
 
@@ -183,6 +233,39 @@ const envSchema = z
     REFERENCE_IMAGES_ORPHAN_TTL_HOURS: intVar(1, 720, 24),
     /** Validade da URL assinada de leitura. */
     REFERENCE_IMAGES_SIGNED_URL_TTL_SECONDS: intVar(30, 3600, 300),
+    // ─── Retenção de logs (cron clean-old-logs) ────────────────────────────
+    /** Intenções da IA (`ai_intent_logs.loggedAt`). Janela lida: sem filtro. */
+    RETENTION_AI_INTENT_LOGS_DAYS: intVar(1, 3650, 365),
+    /** Histórico de e-mails do dono (`email_delivery_logs.createdAt`). */
+    RETENTION_EMAIL_DELIVERY_LOGS_DAYS: intVar(1, 3650, 365),
+    /** Webhooks de provedor (`notification_provider_events.createdAt`). */
+    RETENTION_NOTIFICATION_PROVIDER_EVENTS_DAYS: intVar(1, 3650, 60),
+    /**
+     * Meteorologia (`daily_weather_logs.createdAt`). Mínimo 366: três telas
+     * leem 365 dias (demanda, insights e relatório de atendimento).
+     */
+    RETENTION_DAILY_WEATHER_LOGS_DAYS: intVar(366, 3650, 400),
+    /** Ações do assistente (`owner_bot_action_logs.createdAt`). */
+    RETENTION_OWNER_BOT_ACTION_LOGS_DAYS: intVar(1, 3650, 90),
+    /** Eventos do showcase (`showcase_events.createdAt`). */
+    RETENTION_SHOWCASE_EVENTS_DAYS: intVar(1, 3650, 365),
+    /**
+     * Séries horárias de tráfego (`*_traffic_hourly.day`). Mínimo 395 = os
+     * 13 meses do contrato (o purge de `trafficConsolidation.cron.ts` já
+     * apaga salão nessa idade; `period=year` lê 12 meses).
+     */
+    RETENTION_TRAFFIC_HOURLY_DAYS: intVar(395, 3650, 395),
+    /** Conversas encerradas da IA (`ai_conversations.lastMessageAt`). */
+    RETENTION_AI_CONVERSATIONS_DAYS: intVar(1, 3650, 365),
+    // ─── Agendas dos crons a cada minuto (economia Neon/Upstash) ───────────
+    /** Expiração de sinal de agenda. */
+    CRON_DEPOSIT_EXPIRATION_SCHEDULE: cronScheduleVar("*/5 * * * *"),
+    /** Briefing/resumo do assistente (janela de 30 min após a hora do salão). */
+    CRON_OWNER_BOT_PUSH_SCHEDULE: cronScheduleVar("*/5 * * * *"),
+    /** Alertas de atraso L1/L2/L3. */
+    CRON_LATE_APPOINTMENTS_ALERT_SCHEDULE: cronScheduleVar("*/5 * * * *"),
+    /** Publicação de posts agendados + auto-post de abertura. */
+    CRON_POST_PUBLISHER_SCHEDULE: cronScheduleVar("*/5 * * * *"),
   })
   .merge(postRenderEnvSchema)
   .merge(storageEnvSchema);
@@ -305,6 +388,22 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
       retentionDays: data.REFERENCE_IMAGES_RETENTION_DAYS,
       orphanTtlHours: data.REFERENCE_IMAGES_ORPHAN_TTL_HOURS,
       signedUrlTtlSeconds: data.REFERENCE_IMAGES_SIGNED_URL_TTL_SECONDS,
+    },
+    logRetentionDays: {
+      aiIntentLogs: data.RETENTION_AI_INTENT_LOGS_DAYS,
+      emailDeliveryLogs: data.RETENTION_EMAIL_DELIVERY_LOGS_DAYS,
+      notificationProviderEvents: data.RETENTION_NOTIFICATION_PROVIDER_EVENTS_DAYS,
+      dailyWeatherLogs: data.RETENTION_DAILY_WEATHER_LOGS_DAYS,
+      ownerBotActionLogs: data.RETENTION_OWNER_BOT_ACTION_LOGS_DAYS,
+      showcaseEvents: data.RETENTION_SHOWCASE_EVENTS_DAYS,
+      trafficHourly: data.RETENTION_TRAFFIC_HOURLY_DAYS,
+      aiConversations: data.RETENTION_AI_CONVERSATIONS_DAYS,
+    },
+    cronSchedules: {
+      depositExpiration: data.CRON_DEPOSIT_EXPIRATION_SCHEDULE,
+      ownerBotPush: data.CRON_OWNER_BOT_PUSH_SCHEDULE,
+      lateAppointmentsAlert: data.CRON_LATE_APPOINTMENTS_ALERT_SCHEDULE,
+      postPublisher: data.CRON_POST_PUBLISHER_SCHEDULE,
     },
     postRender: {
       workers: data.POST_RENDER_WORKERS,

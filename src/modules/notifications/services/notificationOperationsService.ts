@@ -1,9 +1,9 @@
 import { prisma } from "@/libs/prismaClient";
 import { getNotificationQueue } from "@/shared/infra/queue/notificationQueue";
-import { processHeartbeatKey } from "@/shared/infra/queue/processHeartbeat";
+import { HEARTBEAT_STALE_AFTER_MS, processHeartbeatKey } from "@/shared/infra/queue/processHeartbeat";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
-const STALE_AFTER_MS = 45_000;
+const STALE_AFTER_MS = HEARTBEAT_STALE_AFTER_MS;
 const OUTBOX_WARNING_MS = 5 * 60_000;
 
 function heartbeatStatus(value: string | null, now: Date) {
@@ -74,4 +74,3 @@ export async function getNotificationOperationsHealth() {
     checkedAt: now.toISOString(),
   };
 }
-

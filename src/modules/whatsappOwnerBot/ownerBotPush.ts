@@ -29,6 +29,22 @@ dayjs.extend(timezone);
 
 const logger = getModuleLogger("owner-bot:push");
 
+/**
+ * O cron roda a cada poucos minutos, então o push vale numa janela após a
+ * hora configurada (e não só no minuto exato). A deduplicação por dia
+ * (lastBriefingAt/lastSummaryAt) garante um único envio.
+ */
+const PUSH_WINDOW_MINUTES = 30;
+
+function isWithinPushWindow(scheduled: string, nowHHmm: string): boolean {
+  const toMinutes = (value: string) => {
+    const [h, m] = value.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const diff = toMinutes(nowHHmm) - toMinutes(scheduled);
+  return diff >= 0 && diff < PUSH_WINDOW_MINUTES;
+}
+
 export type OwnerBotPushDeps = {
   repo?: OwnerBotRepository;
   messenger?: OwnerBotMessenger;
@@ -87,9 +103,9 @@ export class OwnerBotPushService {
         const localDay = local.format("YYYY-MM-DD");
 
         const briefingDue =
-          row.briefingEnabled && row.briefingTime === hour && !this.sentToday(row.lastBriefingAt, localDay);
+          row.briefingEnabled && isWithinPushWindow(row.briefingTime, hour) && !this.sentToday(row.lastBriefingAt, localDay);
         const summaryDue =
-          row.summaryEnabled && row.summaryTime === hour && !this.sentToday(row.lastSummaryAt, localDay);
+          row.summaryEnabled && isWithinPushWindow(row.summaryTime, hour) && !this.sentToday(row.lastSummaryAt, localDay);
 
         if (!briefingDue && !summaryDue) {
           skipped += 1;
@@ -130,9 +146,13 @@ export class OwnerBotPushService {
     }
   }
 
-  private sentToday(lastAt: Date | null | undefined, localDay: string): boolean {
+  private sentToday(
+    lastAt: Date | null | undefined,
+    localDay: string,
+    timezone: string
+  ): boolean {
     if (!lastAt) return false;
-    return dayjs(lastAt).format("YYYY-MM-DD") === localDay;
+    return dayjs(lastAt).tz(timezone).format("YYYY-MM-DD") === localDay;
   }
 
   private async sendBriefing(barbershopId: string, timezone: string): Promise<boolean> {

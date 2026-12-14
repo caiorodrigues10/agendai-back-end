@@ -1,6 +1,8 @@
 import cron from "node-cron";
+import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { withCronLock } from "@/shared/infra/redis/cronLock";
+import { resolveCronSchedule } from "./cronSchedule";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { runOwnerBotPushes } from "@/modules/whatsappOwnerBot/ownerBotPush";
 
@@ -12,13 +14,14 @@ type CronLogger = {
 
 /**
  * Push proativo do assistente (briefing de manhã, resumo de noite).
- * Sobe a cada minuto; a hora real é a do fuso do salão e a deduplicação
+ * Sobe a cada poucos minutos (agenda configurável por env); a hora real é a do fuso do salão e a deduplicação
  * por dia (lastBriefingAt/lastSummaryAt) torna a varredura inócua.
  */
 export function scheduleOwnerBotPush(log: CronLogger): void {
   try {
+    const schedule = resolveCronSchedule("CRON_OWNER_BOT_PUSH", "*/5 * * * *");
     cron.schedule(
-      "* * * * *",
+      schedule,
       withCronCorrelation("owner-bot-push", async () => {
         try {
           const now = new Date();
@@ -40,7 +43,7 @@ export function scheduleOwnerBotPush(log: CronLogger): void {
       }),
       { timezone: "America/Sao_Paulo" }
     );
-    log.info({ schedule: "* * * * *" }, "Cron de push do assistente agendado (a cada minuto)");
+    log.info({ schedule }, "Cron de push do assistente agendado");
   } catch (err) {
     log.error?.({ err }, "Não foi possível agendar cron de push do assistente");
   }
