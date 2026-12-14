@@ -1,6 +1,6 @@
 import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
-import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
+import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
 import { getFrontendUrl } from "@/shared/constants/env";
 import { createPublicAppointmentToken } from "../../services/publicAppointmentToken";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -45,7 +45,13 @@ interface ShopContext {
  * repetir a varredura é inócuo.
  */
 export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAlertsReport> {
-  const report: LateAlertsReport = { scanned: 0, sent: 0, skipped: 0, failed: 0, byLevel: { l1: 0, l2: 0, l3: 0 } };
+  const report: LateAlertsReport = {
+    scanned: 0,
+    sent: 0,
+    skipped: 0,
+    failed: 0,
+    byLevel: { l1: 0, l2: 0, l3: 0 },
+  };
 
   // Janela larga cobre viradas de fuso; o filtro fino acontece por salão
   // (cada qual com SUA data civil de hoje).
@@ -105,7 +111,10 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
         continue;
       }
 
-      const lateMinutes = Math.max(1, Math.round((now.getTime() - appointmentAt.getTime()) / 60_000));
+      const lateMinutes = Math.max(
+        1,
+        Math.round((now.getTime() - appointmentAt.getTime()) / 60_000)
+      );
       const impatient =
         ctx.closeAt !== null &&
         now.getTime() < ctx.closeAt.getTime() &&
@@ -164,7 +173,7 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
       }
 
       report.sent++;
-      report.byLevel[(`l${level}`) as "l1" | "l2" | "l3"]++;
+      report.byLevel[`l${level}` as "l1" | "l2" | "l3"]++;
     } catch (err) {
       // Um agendamento com problema não aborta o lote (mesma convenção dos lembretes).
       logger.warn({ err, appointmentId: appt.id }, "Falha ao processar alerta de atraso");
@@ -175,7 +184,9 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
   return report;
 }
 
-function notificationTypeFor(level: LateAlertLevel): "APPOINTMENT_LATE_ALERT" | "APPOINTMENT_LATE_FINAL" | "APPOINTMENT_LATE_CLOSE" {
+function notificationTypeFor(
+  level: LateAlertLevel
+): "APPOINTMENT_LATE_ALERT" | "APPOINTMENT_LATE_FINAL" | "APPOINTMENT_LATE_CLOSE" {
   if (level === 1) return "APPOINTMENT_LATE_ALERT";
   if (level === 2) return "APPOINTMENT_LATE_FINAL";
   return "APPOINTMENT_LATE_CLOSE";
@@ -184,7 +195,11 @@ function notificationTypeFor(level: LateAlertLevel): "APPOINTMENT_LATE_ALERT" | 
 type ShopContextWithDay = ShopContext;
 
 /** Carrega fuso, policy, schedule do dia e dados de contato do salão (cacheado por varredura). */
-async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, now: Date): Promise<ShopContextWithDay | null> {
+async function loadShopContext(
+  barbershopId: string,
+  anyAppointmentDate: Date,
+  now: Date
+): Promise<ShopContextWithDay | null> {
   const shop = await prisma.barbershop.findUnique({
     where: { id: barbershopId },
     select: {
@@ -192,11 +207,12 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
       whatsapp: true,
       queueAlertPhone: true,
       evolutionInstanceName: true,
+      timezone: true,
     },
   });
   if (!shop) return null;
 
-  const timezone = await getShopTimezone(barbershopId);
+  const timezone = shop.timezone || DEFAULT_SHOP_TIMEZONE;
 
   // "Hoje" do salão: data civil do agora no fuso dele.
   const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
@@ -204,8 +220,14 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
   const dayOfWeek = civilDayOfWeek(y, mo, d);
 
   const [schedule, policy] = await Promise.all([
-    prisma.schedule.findFirst({ where: { barbershopId, dayOfWeek }, select: { isOpen: true, openTime: true, closeTime: true } }),
-    prisma.appointmentPolicy.findUnique({ where: { barbershopId }, select: { lateToleranceMinutes: true } }),
+    prisma.schedule.findFirst({
+      where: { barbershopId, dayOfWeek },
+      select: { isOpen: true, openTime: true, closeTime: true },
+    }),
+    prisma.appointmentPolicy.findUnique({
+      where: { barbershopId },
+      select: { lateToleranceMinutes: true },
+    }),
   ]);
 
   const closeTime = schedule?.isOpen ? schedule.closeTime : null;
@@ -213,7 +235,8 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
   if (closeTime) {
     const [ch, cm] = closeTime.split(":").map(Number);
     // Expediente que passa da meia-noite (ex.: 09:00–01:00): o fechamento é no dia seguinte.
-    const closesNextDay = Boolean(schedule?.openTime) && isOvernightHours({ openTime: schedule!.openTime, closeTime });
+    const closesNextDay =
+      Boolean(schedule?.openTime) && isOvernightHours({ openTime: schedule!.openTime, closeTime });
     closeAt = civilInstantInTimezone(y, mo, closesNextDay ? d + 1 : d, ch || 0, cm || 0, timezone);
   }
 
@@ -223,7 +246,7 @@ async function loadShopContext(barbershopId: string, anyAppointmentDate: Date, n
     closeTime,
     closeAt,
     shopName: shop.name,
-    ownerPhone: (shop.queueAlertPhone?.trim() || shop.whatsapp?.trim()) || null,
+    ownerPhone: shop.queueAlertPhone?.trim() || shop.whatsapp?.trim() || null,
     instanceName: shop.evolutionInstanceName?.trim() || null,
     todayKey,
   };

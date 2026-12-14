@@ -194,6 +194,7 @@ export interface IAvailabilitySlotDTO {
 }
 
 export interface IListAppointmentsQuery {
+  includeTotal?: boolean;
   page: number;
   limit: number;
   /** Filtrar por data específica (ISO "2026-06-20") */

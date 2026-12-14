@@ -57,7 +57,7 @@ export class AppointmentController {
 
     const barbershopId = resolveBarbershopId(
       user,
-      (request.query as { barbershopId?: string }).barbershopId ?? null,
+      (request.query as { barbershopId?: string }).barbershopId ?? null
     );
 
     const useCase = container.resolve(ListAppointmentsUseCase);
@@ -66,7 +66,11 @@ export class AppointmentController {
     reply.send({
       success: true,
       data: result.data,
-      meta: buildPaginationMeta(result.total, query.page, query.limit),
+      ...(query.includeTotal === false
+        ? {}
+        : {
+            meta: buildPaginationMeta(result.total, query.page, query.limit),
+          }),
     });
   }
 
@@ -87,17 +91,13 @@ export class AppointmentController {
       if (error instanceof ZodError) {
         throw appErrorFromZod(
           error,
-          "Parâmetros inválidos: informe barbershopId e date (YYYY-MM-DD)",
+          "Parâmetros inválidos: informe barbershopId e date (YYYY-MM-DD)"
         );
       }
       throw error;
     }
     const useCase = container.resolve(GetAvailabilityUseCase);
-    const slots = await useCase.execute(
-      query.barbershopId,
-      query.date,
-      query.staffId
-    );
+    const slots = await useCase.execute(query.barbershopId, query.date, query.staffId);
     reply.send(slots);
   }
 
@@ -109,12 +109,17 @@ export class AppointmentController {
       if (error instanceof ZodError) {
         throw appErrorFromZod(
           error,
-          "Parâmetros inválidos: informe barbershopId, serviceId e date (YYYY-MM-DD)",
+          "Parâmetros inválidos: informe barbershopId, serviceId e date (YYYY-MM-DD)"
         );
       }
       throw error;
     }
-    const slots = await new GetAvailableSlotsUseCase().execute(query.barbershopId, query.serviceId, query.date, query.staffId);
+    const slots = await new GetAvailableSlotsUseCase().execute(
+      query.barbershopId,
+      query.serviceId,
+      query.date,
+      query.staffId
+    );
     reply.send({ success: true, data: slots });
   }
 
@@ -148,7 +153,12 @@ export class AppointmentController {
       barbershopId: body.barbershopId,
     });
     // Dados de caso/processo são internos: nunca voltam para o cliente.
-    const { caseId: _caseId, caseName: _caseName, practiceArea: _practiceArea, ...publicAppointment } = appointment;
+    const {
+      caseId: _caseId,
+      caseName: _caseName,
+      practiceArea: _practiceArea,
+      ...publicAppointment
+    } = appointment;
     reply.status(201).send({
       success: true,
       data: {
@@ -160,21 +170,29 @@ export class AppointmentController {
 
   async publicSession(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { token } = request.body as { token?: string };
-    if (!token || token.length > 4096) throw new AppError("Link de agendamento inválido ou expirado", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    if (!token || token.length > 4096)
+      throw new AppError(
+        "Link de agendamento inválido ou expirado",
+        401,
+        undefined,
+        "INVALID_APPOINTMENT_TOKEN"
+      );
     const result = await new PublicAppointmentManagementUseCase().exchange(token);
     reply.send({ success: true, data: result });
   }
 
   async publicManage(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const session = request.headers.authorization?.replace(/^Bearer\s+/i, "");
-    if (!session) throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    if (!session)
+      throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
     const appointment = await new PublicAppointmentManagementUseCase().get(session);
     reply.send({ success: true, data: appointment });
   }
 
   async publicCancel(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const session = request.headers.authorization?.replace(/^Bearer\s+/i, "");
-    if (!session) throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    if (!session)
+      throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
     const body = (request.body ?? {}) as { reason?: string };
     const appointment = await new PublicAppointmentManagementUseCase().cancel(session, body.reason);
     reply.send({ success: true, data: appointment });
@@ -182,10 +200,15 @@ export class AppointmentController {
 
   async publicReschedule(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const session = request.headers.authorization?.replace(/^Bearer\s+/i, "");
-    if (!session) throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    if (!session)
+      throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
     const body = request.body as { date?: string; time?: string };
     if (!body?.date || !body?.time) throw new AppError("Informe a nova data e horário", 400);
-    const result = await new PublicAppointmentManagementUseCase().reschedule(session, body.date, body.time);
+    const result = await new PublicAppointmentManagementUseCase().reschedule(
+      session,
+      body.date,
+      body.time
+    );
     reply.send({ success: true, data: result });
   }
 }

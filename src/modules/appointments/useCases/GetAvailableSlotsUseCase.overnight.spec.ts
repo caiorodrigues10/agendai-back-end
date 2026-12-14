@@ -10,7 +10,7 @@ vi.mock("@/libs/prismaClient", () => ({
     barbershop: { findUnique: vi.fn() },
     appointment: { findMany: vi.fn() },
     calendarBlock: { findMany: vi.fn() },
-    appointmentPolicy: { upsert: vi.fn() },
+    appointmentPolicy: { findUnique: vi.fn() },
     schedule: { findMany: vi.fn() },
   },
 }));
@@ -20,7 +20,9 @@ vi.mock("@/shared/utils/assertOperationEnabled", () => ({
 }));
 
 vi.mock("@/modules/barbershops/utils/getShopOpenState", () => ({
-  getShopOpenState: vi.fn().mockResolvedValue({ open: true, reason: "SCHEDULE", queueClosed: false }),
+  getShopOpenState: vi
+    .fn()
+    .mockResolvedValue({ open: true, reason: "SCHEDULE", queueClosed: false }),
   utcDateFromYmd: (ymd: string) => new Date(`${ymd}T00:00:00.000Z`),
 }));
 
@@ -35,25 +37,47 @@ const weekly = [
 
 describe("GetAvailableSlotsUseCase — expediente que passa da meia-noite", () => {
   beforeEach(() => {
-    vi.mocked(prisma.service.findFirst).mockResolvedValue({ avgTimeMinutes: 30, publicBookable: true } as never);
+    vi.mocked(prisma.service.findFirst).mockResolvedValue({
+      avgTimeMinutes: 30,
+      publicBookable: true,
+    } as never);
     vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: "staff-1" }] as never);
-    vi.mocked(prisma.barbershop.findUnique).mockResolvedValue({ timezone: "America/Sao_Paulo" } as never);
+    vi.mocked(prisma.barbershop.findUnique).mockResolvedValue({
+      timezone: "America/Sao_Paulo",
+    } as never);
     vi.mocked(prisma.appointment.findMany).mockResolvedValue([] as never);
     vi.mocked(prisma.calendarBlock.findMany).mockResolvedValue([] as never);
-    vi.mocked(prisma.appointmentPolicy.upsert).mockResolvedValue({ bookingNoticeMinutes: 0 } as never);
+    vi.mocked(prisma.appointmentPolicy.findUnique).mockResolvedValue({
+      bookingNoticeMinutes: 0,
+    } as never);
     vi.mocked(prisma.schedule.findMany).mockResolvedValue(weekly as never);
   });
 
   it("quinta: do início do expediente até 23:30", async () => {
     const slots = await new GetAvailableSlotsUseCase().execute("shop-1", "svc-1", THURSDAY);
     expect(slots.map((slot: { time: string }) => slot.time)).toEqual([
-      "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30",
+      "20:00",
+      "20:30",
+      "21:00",
+      "21:30",
+      "22:00",
+      "22:30",
+      "23:00",
+      "23:30",
     ]);
+    expect(prisma.barbershop.findUnique).toHaveBeenCalledTimes(1);
+    expect(prisma.schedule.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.appointmentPolicy.findUnique).toHaveBeenCalledOnce();
   });
 
   it("sexta: madrugada herdada de quinta (00:00 e 00:30) + expediente de sexta", async () => {
     const slots = await new GetAvailableSlotsUseCase().execute("shop-1", "svc-1", FRIDAY);
-    expect(slots.map((slot: { time: string }) => slot.time)).toEqual(["00:00", "00:30", "09:00", "09:30"]);
+    expect(slots.map((slot: { time: string }) => slot.time)).toEqual([
+      "00:00",
+      "00:30",
+      "09:00",
+      "09:30",
+    ]);
   });
 
   it("sábado fechado, mas sem madrugada herdada, devolve vazio", async () => {

@@ -54,6 +54,7 @@ export type OwnerBotPushDeps = {
 };
 
 type PushPreferenceRow = {
+  barbershop?: { timezone: string | null };
   barbershopId: string;
   briefingEnabled: boolean;
   briefingTime: string;
@@ -94,7 +95,7 @@ export class OwnerBotPushService {
 
     for (const row of prefs) {
       try {
-        const timezone = await this.getTimezone(row.barbershopId);
+        const timezone = row.barbershop?.timezone || (await this.getTimezone(row.barbershopId));
         const local = dayjs(this.now()).tz(timezone);
         const hour = local.format("HH:mm");
         const localDay = local.format("YYYY-MM-DD");
@@ -147,11 +148,7 @@ export class OwnerBotPushService {
     }
   }
 
-  private sentToday(
-    lastAt: Date | null | undefined,
-    localDay: string,
-    timezone: string
-  ): boolean {
+  private sentToday(lastAt: Date | null | undefined, localDay: string, timezone: string): boolean {
     if (!lastAt) return false;
     return dayjs(lastAt).tz(timezone).format("YYYY-MM-DD") === localDay;
   }
@@ -231,7 +228,11 @@ export class OwnerBotPushService {
 }
 
 /** Roda uma vez (usado pelo cron). */
-export async function runOwnerBotPushes(): Promise<{ briefing: number; summary: number; skipped: number }> {
+export async function runOwnerBotPushes(): Promise<{
+  briefing: number;
+  summary: number;
+  skipped: number;
+}> {
   const service = new OwnerBotPushService();
   return service.runDuePushes();
 }

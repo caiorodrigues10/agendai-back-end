@@ -103,7 +103,8 @@ export function buildQueueUpdateMessage(
   now: Date = new Date()
 ): string {
   const [hh, mm] = (appt.time || "00:00").split(":").map((n) => Number(n) || 0);
-  void hh; void mm;
+  void hh;
+  void mm;
 
   const scheduledAt = scheduledInstant(appt, now);
   const estimatedAt = new Date(now.getTime() + estimate.estimatedWaitMinutes * 60_000);
@@ -146,10 +147,18 @@ export class SendAppointmentRemindersUseCase {
     // Cache simples de barbearia por barbershopId dentro do batch — evita
     // repetir a query para o segundo envio (mensagem de fila) do mesmo agendamento.
     const shopCache = new Map<string, { evolutionInstanceName?: string | null }>();
+    const estimates = new Map<
+      string,
+      Awaited<ReturnType<GetQueueWaitEstimateUseCase["execute"]>>
+    >();
 
     for (const appt of appointments) {
       try {
-        const estimate = await this.getQueueWaitEstimate.execute(appt.barbershopId);
+        let estimate = estimates.get(appt.barbershopId);
+        if (!estimate) {
+          estimate = await this.getQueueWaitEstimate.execute(appt.barbershopId);
+          estimates.set(appt.barbershopId, estimate);
+        }
         const mainMessage = buildReminderMessage(appt, estimate, now);
 
         let shop = shopCache.get(appt.barbershopId);

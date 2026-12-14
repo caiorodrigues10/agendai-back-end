@@ -51,6 +51,12 @@ describe("AppointmentRepository.list", () => {
     expect(countArgs.where).toEqual(listArgs.where);
   });
 
+  it("dispensa contagem nas páginas seguintes quando solicitada", async () => {
+    await repo.list("shop-1", { page: 2, limit: 100, includeTotal: false });
+    expect(findMany).toHaveBeenCalledOnce();
+    expect(count).not.toHaveBeenCalled();
+  });
+
   it("filtra por intervalo civil from/to em UTC (inclusive nas pontas)", async () => {
     await repo.list("shop-1", { page: 1, limit: 100, from: "2026-10-01", to: "2026-10-31" });
 
@@ -62,7 +68,13 @@ describe("AppointmentRepository.list", () => {
   });
 
   it("`date` específica tem precedência sobre from/to", async () => {
-    await repo.list("shop-1", { page: 1, limit: 100, date: "2026-10-05", from: "2026-10-01", to: "2026-10-31" });
+    await repo.list("shop-1", {
+      page: 1,
+      limit: 100,
+      date: "2026-10-05",
+      from: "2026-10-01",
+      to: "2026-10-31",
+    });
 
     const listArgs = findMany.mock.calls[0][0] as {
       where: { AND: Array<{ date: { gte: Date; lt: Date } }> };

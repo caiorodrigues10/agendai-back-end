@@ -10,7 +10,10 @@ export class ListQueueUseCase {
   ) {}
   async execute(
     barbershopId?: string,
-    options?: { statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[] }
+    options?: {
+      statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[];
+      historyPage?: number;
+    }
   ): Promise<IQueueItemResponseDTO[]> {
     return this.queueRepository.list(barbershopId, options);
   }

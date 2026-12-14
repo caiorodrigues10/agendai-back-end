@@ -12,7 +12,10 @@ export interface IQueueRepository {
   ): Promise<IQueueItemResponseDTO | null>;
   list(
     barbershopId?: string,
-    options?: { statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[] }
+    options?: {
+      statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[];
+      historyPage?: number;
+    }
   ): Promise<IQueueItemResponseDTO[]>;
   findById(id: string): Promise<IQueueItemResponseDTO | null>;
   updateStatus(
@@ -43,7 +46,7 @@ export interface IQueueRepository {
         description: string;
         createdById: string;
       } | null;
-    },
+    }
   ): Promise<{ item: IQueueItemResponseDTO; createdFiadoId: string | null }>;
   /**
    * Arquivamento lógico ("remover da visualização"): o item sai das listas

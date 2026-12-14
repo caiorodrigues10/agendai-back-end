@@ -97,7 +97,19 @@ export class GetAvailabilityUseCase {
 @injectable()
 export class GetAvailableSlotsUseCase {
   async execute(barbershopId: string, serviceId: string, date: string, staffId?: string) {
-    await assertOperationEnabled(barbershopId, "appointments");
+    const shop = await prisma.barbershop.findUnique({
+      where: { id: barbershopId },
+      select: {
+        timezone: true,
+        active: true,
+        operationMode: true,
+        manualStatus: true,
+        manualStatusSetAt: true,
+        openingMode: true,
+        queueClosedAt: true,
+      },
+    });
+    await assertOperationEnabled(barbershopId, "appointments", shop);
     const day = new Date(`${date}T00:00:00Z`);
     const next = new Date(day);
     next.setUTCDate(next.getUTCDate() + 1);
@@ -118,7 +130,15 @@ export class GetAvailableSlotsUseCase {
     }
     const dateYmd = date.slice(0, 10);
     const { getShopOpenState } = await import("@/modules/barbershops/utils/getShopOpenState");
-    const dayState = await getShopOpenState(barbershopId, { dateYmd, forDateOnly: true });
+    const dayOfWeek = day.getUTCDay();
+    const scheduleRows = await prisma.schedule.findMany({
+      where: { barbershopId, dayOfWeek: { in: [dayOfWeek, previousWeekday(dayOfWeek)] } },
+    });
+    const dayState = await getShopOpenState(
+      barbershopId,
+      { dateYmd, forDateOnly: true },
+      shop ? { shop, schedules: scheduleRows } : undefined
+    );
     if (!dayState.open) return [];
     const staff = await prisma.user.findMany({
       where: {
@@ -132,8 +152,7 @@ export class GetAvailableSlotsUseCase {
     });
     if (!staff.length)
       throw new AppError("Nenhum profissional disponível neste estabelecimento", 409);
-    const [shop, appointments, blocks, policy] = await Promise.all([
-      prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { timezone: true } }),
+    const [appointments, blocks, policy] = await Promise.all([
       prisma.appointment.findMany({
         where: {
           barbershopId,
@@ -152,17 +171,12 @@ export class GetAvailableSlotsUseCase {
         },
         select: { staffId: true, startAt: true, endAt: true },
       }),
-      prisma.appointmentPolicy.upsert({
+      prisma.appointmentPolicy.findUnique({
         where: { barbershopId },
-        create: { barbershopId },
-        update: {},
+        select: { bookingNoticeMinutes: true },
       }),
     ]);
     // Hoje + ontem: expediente que passa da meia-noite (ex.: 09:00–01:00) continua na madrugada do dia seguinte.
-    const dayOfWeek = day.getUTCDay();
-    const scheduleRows = await prisma.schedule.findMany({
-      where: { barbershopId, dayOfWeek: { in: [dayOfWeek, previousWeekday(dayOfWeek)] } },
-    });
     const schedule = scheduleRows.find((row: { dayOfWeek: number }) => row.dayOfWeek === dayOfWeek);
     const prevSchedule = scheduleRows.find(
       (row: { dayOfWeek: number }) => row.dayOfWeek === previousWeekday(dayOfWeek)
@@ -208,7 +222,7 @@ export class GetAvailableSlotsUseCase {
           });
         })()
       : [];
-    const now = Date.now() + policy.bookingNoticeMinutes * 60_000;
+    const now = Date.now() + (policy?.bookingNoticeMinutes ?? 60) * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
     const seenMinutes = new Set<number>();
     const candidateMinutes: number[] = [];

@@ -43,6 +43,24 @@ describe("QueueRepository.list", () => {
     repo = new QueueRepository();
   });
 
+  it("pagina o histórico com projeção mínima mantendo o salão", async () => {
+    findMany.mockResolvedValue([]);
+    await repo.list("shop-1", { statuses: ["COMPLETED", "CANCELLED"], historyPage: 3 });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 200,
+        take: 100,
+        where: expect.objectContaining({
+          barbershopId: "shop-1",
+          status: { in: ["COMPLETED", "CANCELLED"] },
+        }),
+        include: expect.objectContaining({
+          service: { select: { name: true, avgTimeMinutes: true } },
+        }),
+      })
+    );
+  });
+
   it("limita a busca aos itens mais recentes e devolve em ordem asc por joinedAt", async () => {
     findMany.mockResolvedValue([
       makeItem("c", 3000, "COMPLETED"),
@@ -72,7 +90,9 @@ describe("QueueRepository.list", () => {
 
     await repo.list("shop-1");
 
-    const args = findMany.mock.calls[0][0] as { where: { status: { in: string[] }; barbershopId: string } };
+    const args = findMany.mock.calls[0][0] as {
+      where: { status: { in: string[] }; barbershopId: string };
+    };
     expect(args.where.status.in).toEqual(["WAITING", "IN_CHAIR"]);
     expect(args.where.barbershopId).toBe("shop-1");
   });

@@ -102,6 +102,16 @@ function buildService(options: {
 }
 
 describe("OwnerBotPushService", () => {
+  it("reutiliza o fuso das preferências sem uma leitura adicional do salão", async () => {
+    const getTimezone = vi.fn(async () => "America/Sao_Paulo");
+    const service = new OwnerBotPushService({
+      repo: makeRepo([prefRow({ barbershop: { timezone: "America/Manaus" } })]) as never,
+      getTimezone,
+      now: () => new Date("2026-10-27T10:30:00Z"),
+    });
+    await service.runDuePushes();
+    expect(getTimezone).not.toHaveBeenCalled();
+  });
   it("envia briefing quando a hora bate e grava lastBriefingAt", async () => {
     const { service, sent, repo } = buildService({});
 
@@ -112,11 +122,7 @@ describe("OwnerBotPushService", () => {
     expect(sent[0].phone).toBe(OWNER);
     expect(sent[0].text).toContain("Hoje você tem 1 atendimento");
     expect(sent[0].text).toContain("Joana");
-    expect(repo.markPushSent).toHaveBeenCalledWith(
-      SHOP,
-      "briefing",
-      expect.any(Date)
-    );
+    expect(repo.markPushSent).toHaveBeenCalledWith(SHOP, "briefing", expect.any(Date));
   });
 
   it("não envia briefing de novo no mesmo dia", async () => {

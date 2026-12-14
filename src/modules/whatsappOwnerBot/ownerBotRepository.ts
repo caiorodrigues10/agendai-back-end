@@ -141,11 +141,7 @@ export class OwnerBotRepository {
     });
   }
 
-  async createLink(data: {
-    userId: string;
-    barbershopId: string;
-    normalizedPhone: string;
-  }) {
+  async createLink(data: { userId: string; barbershopId: string; normalizedPhone: string }) {
     return prisma.ownerBotLink.create({
       data: data,
       select: { id: true, userId: true, barbershopId: true, normalizedPhone: true },
@@ -324,6 +320,7 @@ export class OwnerBotRepository {
     return prisma.ownerBotPreference.findMany({
       where: { enabled: true, blocked: false },
       select: {
+        barbershop: { select: { timezone: true } },
         barbershopId: true,
         briefingEnabled: true,
         briefingTime: true,

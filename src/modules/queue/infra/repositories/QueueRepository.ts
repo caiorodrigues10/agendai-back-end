@@ -51,27 +51,33 @@ export class QueueRepository implements IQueueRepository {
     const item = await prisma.queueItem.create({
       data: {
         barbershopId: data.barbershopId,
-        serviceId:    data.serviceId,
-        customerId:   data.customerId,
+        serviceId: data.serviceId,
+        customerId: data.customerId,
         customerName: data.customerName,
-        whatsapp:     data.whatsapp,
+        whatsapp: data.whatsapp,
         addedByStaff: data.addedByStaff ?? false,
         responsibleQueueItemId: data.responsibleQueueItemId ?? null,
         activeIdentityKey: data.activeIdentityKey ?? null,
         petId: data.petId ?? null,
         petName: data.petName ?? null,
-        status:       "WAITING"
+        status: "WAITING",
       },
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } }
+      include: {
+        service: true,
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return this.mapToDTO(item);
   }
 
   async list(
     barbershopId?: string,
-    options?: { statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[] }
+    options?: {
+      statuses?: readonly ("WAITING" | "IN_CHAIR" | "COMPLETED" | "CANCELLED")[];
+      historyPage?: number;
+    }
   ): Promise<IQueueItemResponseDTO[]> {
-    const statuses = options?.statuses ?? ["WAITING", "IN_CHAIR"] as const;
+    const statuses = options?.statuses ?? (["WAITING", "IN_CHAIR"] as const);
     const items = await prisma.queueItem.findMany({
       where: {
         ...(barbershopId ? { barbershopId } : {}),
@@ -82,16 +88,23 @@ export class QueueRepository implements IQueueRepository {
       },
       // Busca na ordem desc para capturar os mais recentes e devolve asc (contrato do frontend).
       orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
-      take: LIST_LIMIT,
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } }
+      take: options?.historyPage ? 100 : LIST_LIMIT,
+      ...(options?.historyPage ? { skip: (options.historyPage - 1) * 100 } : {}),
+      include: {
+        service: { select: { name: true, avgTimeMinutes: true } },
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return items.reverse().map((i) => this.mapToDTO(i));
   }
 
   async findById(id: string): Promise<IQueueItemResponseDTO | null> {
     const item = await prisma.queueItem.findUnique({
-      where:   { id },
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } }
+      where: { id },
+      include: {
+        service: true,
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return item ? this.mapToDTO(item) : null;
   }
@@ -110,9 +123,9 @@ export class QueueRepository implements IQueueRepository {
 
     if (prismaStatus === "COMPLETED") {
       data.completedAt = new Date();
-      if (details?.completedBy)        data.completedBy = details.completedBy;
-      if (details?.finalPrice != null) data.finalPrice  = details.finalPrice;
-      if (details?.paymentMethod)     data.paymentMethod = details.paymentMethod;
+      if (details?.completedBy) data.completedBy = details.completedBy;
+      if (details?.finalPrice != null) data.finalPrice = details.finalPrice;
+      if (details?.paymentMethod) data.paymentMethod = details.paymentMethod;
     }
 
     if (prismaStatus === "WAITING" && details?.joinedAt) {
@@ -120,9 +133,12 @@ export class QueueRepository implements IQueueRepository {
     }
 
     const item = await prisma.queueItem.update({
-      where:   { id },
+      where: { id },
       data,
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } }
+      include: {
+        service: true,
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return this.mapToDTO(item);
   }
@@ -147,7 +163,7 @@ export class QueueRepository implements IQueueRepository {
         description: string;
         createdById: string;
       } | null;
-    },
+    }
   ): Promise<{ item: IQueueItemResponseDTO; createdFiadoId: string | null }> {
     let createdFiadoId: string | null = null;
     await rlsTransaction(async (tx: AppTx) => {
@@ -175,12 +191,12 @@ export class QueueRepository implements IQueueRepository {
           barbershopId: queueItem.barbershopId,
           serviceId: queueItem.serviceId,
           couponCode: details.couponCode ?? null,
-          date: '',
-          time: '',
+          date: "",
+          time: "",
           at: completedAt,
           staffId: details.splits[0]?.professionalId ?? details.completedBy ?? null,
           clientId: queueItem.clientId,
-          channel: 'OWNER',
+          channel: "OWNER",
         });
         if (pricing.result.appliedPromotions.length > 0) {
           finalPrice = pricing.result.total;
@@ -239,7 +255,8 @@ export class QueueRepository implements IQueueRepository {
           description: queueItem.customerName
             ? `Atendimento na fila: ${queueItem.customerName}`
             : "Atendimento na fila",
-          createdBy: details.completedBy ?? details.splits[0]?.professionalId ?? queueItem.barbershopId,
+          createdBy:
+            details.completedBy ?? details.splits[0]?.professionalId ?? queueItem.barbershopId,
         });
       }
 
@@ -274,7 +291,10 @@ export class QueueRepository implements IQueueRepository {
     return { item, createdFiadoId };
   }
 
-  async archive(id: string, details: { archivedBy: string; reason?: string | null }): Promise<void> {
+  async archive(
+    id: string,
+    details: { archivedBy: string; reason?: string | null }
+  ): Promise<void> {
     await prisma.queueItem.update({
       where: { id },
       data: {
@@ -294,8 +314,8 @@ export class QueueRepository implements IQueueRepository {
     return prisma.queueItem.count({
       where: {
         status: "COMPLETED",
-        ...(barbershopId ? { barbershopId } : {})
-      }
+        ...(barbershopId ? { barbershopId } : {}),
+      },
     });
   }
 
@@ -303,7 +323,10 @@ export class QueueRepository implements IQueueRepository {
     const items = await prisma.queueItem.findMany({
       where: { barbershopId, status: { in: ["WAITING", "IN_CHAIR"] }, archivedAt: null },
       orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } },
+      include: {
+        service: true,
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return items.map((i) => this.mapToDTO(i));
   }
@@ -312,7 +335,10 @@ export class QueueRepository implements IQueueRepository {
     const items = await prisma.queueItem.findMany({
       where: { barbershopId, status: "WAITING", archivedAt: null },
       orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
-      include: { service: true, responsibleQueueItem: { select: { customerName: true, customerId: true } } },
+      include: {
+        service: true,
+        responsibleQueueItem: { select: { customerName: true, customerId: true } },
+      },
     });
     return items.map((i) => this.mapToDTO(i));
   }
@@ -326,37 +352,33 @@ export class QueueRepository implements IQueueRepository {
 
   private mapToDTO(item: any): IQueueItemResponseDTO {
     return {
-      id:              item.id,
-      barbershopId:    item.barbershopId,
-      serviceId:       item.serviceId,
-      customerId:      item.customerId,
-      clientId:        item.clientId ?? null,
-      customerName:    item.customerName,
-      whatsapp:        item.whatsapp,
-      joinedAt:        item.joinedAt instanceof Date
-                         ? item.joinedAt.getTime()
-                         : Number(item.joinedAt),
-      calledAt:        item.calledAt instanceof Date
-                         ? item.calledAt.getTime()
-                         : (item.calledAt ?? null),
-      status:          toDTO(item.status),
-      estimatedStartAt: item.estimatedStartAt instanceof Date
-                         ? item.estimatedStartAt.getTime()
-                         : (item.estimatedStartAt ?? null),
+      id: item.id,
+      barbershopId: item.barbershopId,
+      serviceId: item.serviceId,
+      customerId: item.customerId,
+      clientId: item.clientId ?? null,
+      customerName: item.customerName,
+      whatsapp: item.whatsapp,
+      joinedAt: item.joinedAt instanceof Date ? item.joinedAt.getTime() : Number(item.joinedAt),
+      calledAt: item.calledAt instanceof Date ? item.calledAt.getTime() : (item.calledAt ?? null),
+      status: toDTO(item.status),
+      estimatedStartAt:
+        item.estimatedStartAt instanceof Date
+          ? item.estimatedStartAt.getTime()
+          : (item.estimatedStartAt ?? null),
       lastNotifiedPosition: item.lastNotifiedPosition ?? null,
-      addedByStaff:    item.addedByStaff,
+      addedByStaff: item.addedByStaff,
       responsibleQueueItemId: item.responsibleQueueItemId ?? null,
       responsibleName: item.responsibleQueueItem?.customerName ?? null,
       responsibleCustomerId: item.responsibleQueueItem?.customerId ?? null,
-      completedAt:     item.completedAt instanceof Date
-                         ? item.completedAt.getTime()
-                         : (item.completedAt ?? null),
-      completedBy:     item.completedBy  ?? null,
-      finalPrice:      item.finalPrice   ?? null,
-      paymentMethod:   item.paymentMethod ?? null,
-      petId:           item.petId        ?? null,
-      petName:         item.petName      ?? null,
-      serviceName:     item.service?.name ?? null,
+      completedAt:
+        item.completedAt instanceof Date ? item.completedAt.getTime() : (item.completedAt ?? null),
+      completedBy: item.completedBy ?? null,
+      finalPrice: item.finalPrice ?? null,
+      paymentMethod: item.paymentMethod ?? null,
+      petId: item.petId ?? null,
+      petName: item.petName ?? null,
+      serviceName: item.service?.name ?? null,
       serviceAvgTimeMinutes: item.service?.avgTimeMinutes ?? null,
     };
   }
