@@ -3310,8 +3310,8 @@ model DailyWeatherLog {
 
   @@unique([barbershopId, date])
   @@index([barbershopId, date])
-  // Retenção do cron clean-old-logs (filtro só em createdAt).
-  @@index([createdAt])
+  // Retenção do cron clean-old-logs (filtro só na data civil do negócio).
+  @@index([date])
   @@map("daily_weather_logs")
 }
 

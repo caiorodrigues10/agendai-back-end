@@ -12,7 +12,7 @@ CREATE INDEX "email_delivery_logs_createdAt_idx" ON "email_delivery_logs"("creat
 
 CREATE INDEX "notification_provider_events_createdAt_idx" ON "notification_provider_events"("createdAt");
 
-CREATE INDEX "daily_weather_logs_createdAt_idx" ON "daily_weather_logs"("createdAt");
+CREATE INDEX "daily_weather_logs_date_idx" ON "daily_weather_logs"("date");
 
 CREATE INDEX "owner_bot_action_logs_createdAt_idx" ON "owner_bot_action_logs"("createdAt");
 

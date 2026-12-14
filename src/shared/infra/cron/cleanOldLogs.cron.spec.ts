@@ -82,7 +82,7 @@ describe("cleanOldLogs — retenção de logs", () => {
     ["ai_intent_logs", '"loggedAt"'],
     ["email_delivery_logs", '"createdAt"'],
     ["notification_provider_events", '"createdAt"'],
-    ["daily_weather_logs", '"createdAt"'],
+    ["daily_weather_logs", '"date"'],
     ["owner_bot_action_logs", '"createdAt"'],
     ["showcase_events", '"createdAt"'],
   ] as const)("usa a coluna certa em %s", (table, column) => {
@@ -160,13 +160,13 @@ describe("cleanOldLogs — retenção de logs", () => {
     expect(retentionDaysFor("ai_conversations")).toBe(180);
   });
 
-  it("usa data civil no fuso do salão para o tráfego horário", () => {
-    const cutoff = retentionCutoff(
-      "site_traffic_hourly",
-      new Date("2026-12-13T01:00:00.000Z"),
-    );
+  it("usa data civil no fuso do salão para colunas @db.Date", () => {
+    const now = new Date("2026-12-13T01:00:00.000Z");
+    const trafficCutoff = retentionCutoff("site_traffic_hourly", now);
+    const weatherCutoff = retentionCutoff("daily_weather_logs", now);
 
-    expect(cutoff).toBe("2026-09-13");
+    expect(trafficCutoff).toBe("2026-09-13");
+    expect(weatherCutoff).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("interrompe entre tabelas quando o lock é perdido", async () => {

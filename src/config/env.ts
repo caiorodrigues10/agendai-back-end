@@ -126,6 +126,30 @@ const intVar = (min: number, max: number, defaultValue: number) =>
 
 const optionalStringVar = z.preprocess(emptyToUndefined, z.string().optional());
 
+/** Valida um campo cron numérico (`*`, lista, intervalo e passo opcional). */
+function isValidCronField(field: string, min: number, max: number): boolean {
+  return field.split(",").every((part) => {
+    const [range, rawStep, ...extra] = part.split("/");
+    if (extra.length > 0) return false;
+    if (rawStep !== undefined) {
+      if (!/^\d+$/.test(rawStep) || Number(rawStep) <= 0) return false;
+    }
+
+    if (range === "*") return true;
+    if (/^\d+$/.test(range)) {
+      const value = Number(range);
+      return value >= min && value <= max;
+    }
+    if (/^\d+-\d+$/.test(range)) {
+      const [startRaw, endRaw] = range.split("-");
+      const start = Number(startRaw);
+      const end = Number(endRaw);
+      return start >= min && end <= max && start <= end;
+    }
+    return false;
+  });
+}
+
 /**
  * Expressão cron de 5 campos, validada no boot (fail fast): uma env inválida
  * derrubava o `cron.schedule` em runtime e o cron simplesmente não rodava.
@@ -133,14 +157,26 @@ const optionalStringVar = z.preprocess(emptyToUndefined, z.string().optional());
  * Só aceita campos numéricos com `*`, `,`, `-` e `/` (ex.: cinco minutos) —
  * nomes de mês/dia da semana (`MON`, `JAN`) não são aceitos de propósito.
  */
+function isValidCronSchedule(value: string): boolean {
+  const fields = value.trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+  return (
+    isValidCronField(fields[0], 0, 59) &&
+    isValidCronField(fields[1], 0, 23) &&
+    isValidCronField(fields[2], 1, 31) &&
+    isValidCronField(fields[3], 1, 12) &&
+    isValidCronField(fields[4], 0, 7)
+  );
+}
+
 const cronScheduleVar = (defaultValue: string) =>
   z.preprocess(
     emptyToUndefined,
     z
       .string()
       .trim()
-      .regex(
-        /^[\d*,/-]+(?:\s+[\d*,/-]+){4}$/,
+      .refine(
+        isValidCronSchedule,
         'deve ser uma expressão cron de 5 campos (ex.: "*/5 * * * *")'
       )
       .default(defaultValue)
@@ -242,8 +278,8 @@ const envSchema = z
     /** Webhooks de provedor (`notification_provider_events.createdAt`). */
     RETENTION_NOTIFICATION_PROVIDER_EVENTS_DAYS: intVar(1, 3650, 60),
     /**
-     * Meteorologia (`daily_weather_logs.createdAt`). Mínimo 366: três telas
-     * leem 365 dias (demanda, insights e relatório de atendimento).
+     * Meteorologia (`daily_weather_logs.date`). Mínimo 366: três telas leem
+     * 365 dias (demanda, insights e relatório de atendimento).
      */
     RETENTION_DAILY_WEATHER_LOGS_DAYS: intVar(366, 3650, 366),
     /** Ações do assistente (`owner_bot_action_logs.createdAt`). */

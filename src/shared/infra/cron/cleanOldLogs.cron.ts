@@ -45,7 +45,7 @@ export const LOG_COLUMNS = {
   ai_intent_logs: '"loggedAt"',
   email_delivery_logs: '"createdAt"',
   notification_provider_events: '"createdAt"',
-  daily_weather_logs: '"createdAt"',
+  daily_weather_logs: '"date"',
   owner_bot_action_logs: '"createdAt"',
   showcase_events: '"createdAt"',
   site_traffic_hourly: '"day"',
@@ -167,8 +167,8 @@ function saoPauloDayKey(now: Date): string {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-/** Corte civil de uma série `@db.Date`, sem dependência do timezone do banco. */
-function trafficDayCutoff(now: Date, days: number): string {
+/** Corte civil de uma coluna `@db.Date`, sem dependência do timezone do banco. */
+function civilDateCutoff(now: Date, days: number): string {
   const today = saoPauloDayKey(now);
   const [year, month, day] = today.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - days)).toISOString().slice(0, 10);
@@ -176,8 +176,8 @@ function trafficDayCutoff(now: Date, days: number): string {
 
 /**
  * Corte de uma tabela: 6 meses calendáricos para os logs LGPD e N dias para
- * as demais. Para a coluna `day` (`@db.Date`), o corte é uma data civil
- * `YYYY-MM-DD`, sem dependência do timezone da sessão do Postgres.
+ * as demais. Para colunas civis (`day`/`date`, `@db.Date`), o corte é uma
+ * data `YYYY-MM-DD`, sem dependência do timezone da sessão do Postgres.
  */
 export function retentionCutoff(
   tableName: CleanupTable,
@@ -194,8 +194,8 @@ export function retentionCutoff(
   if (days === null) {
     throw new Error(`Tabela sem retenção em dias: ${tableName}`);
   }
-  if (LOG_COLUMNS[tableName] === '"day"') {
-    return trafficDayCutoff(now, days);
+  if (LOG_COLUMNS[tableName] === '"day"' || LOG_COLUMNS[tableName] === '"date"') {
+    return civilDateCutoff(now, days);
   }
   return new Date(now.getTime() - days * MS_PER_DAY);
 }

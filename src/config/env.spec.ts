@@ -231,6 +231,9 @@ describe("parseEnv", () => {
       expect(() =>
         parseEnv({ CRON_DEPOSIT_EXPIRATION_SCHEDULE: "a cada cinco minutos" }),
       ).toThrow(/CRON_DEPOSIT_EXPIRATION_SCHEDULE/);
+      expect(() =>
+        parseEnv({ CRON_DEPOSIT_EXPIRATION_SCHEDULE: "99 * * * *" }),
+      ).toThrow(/CRON_DEPOSIT_EXPIRATION_SCHEDULE/);
     });
   });
 
