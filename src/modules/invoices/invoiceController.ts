@@ -7,6 +7,7 @@ import {
   fiscalSettingsSchema,
   issueInvoiceSchema,
   listInvoicesQuerySchema,
+  resendInvoiceSchema,
 } from "./invoiceSchema";
 
 function shopId(request: FastifyRequest): string {
@@ -19,15 +20,7 @@ export class InvoiceController {
 
   async list(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const query = listInvoicesQuerySchema.parse(request.query);
-    const { records, total } = await this.useCases.list(shopId(request), query);
-    reply.send({
-      success: true,
-      data: records,
-      total,
-      page: query.page,
-      limit: query.limit,
-      totalPages: Math.max(1, Math.ceil(total / query.limit)),
-    });
+    reply.send({ success: true, data: await this.useCases.list(shopId(request), query) });
   }
 
   async get(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -37,12 +30,21 @@ export class InvoiceController {
 
   async issue(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const body = issueInvoiceSchema.parse(request.body);
-    reply.status(201).send({ success: true, data: await this.useCases.issue(shopId(request), body) });
+    const key = request.headers["idempotency-key"];
+    const data = await this.useCases.issue(shopId(request), body, Array.isArray(key) ? key[0] : key);
+    reply.status(201).send({ success: true, data });
+  }
+
+  async reissue(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as { id: string };
+    reply.send({ success: true, data: await this.useCases.reissue(shopId(request), id) });
   }
 
   async resend(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as { id: string };
-    reply.send({ success: true, data: await this.useCases.resend(shopId(request), id) });
+    const { channel } = resendInvoiceSchema.parse(request.body);
+    await this.useCases.resend(shopId(request), id, channel);
+    reply.send({ success: true });
   }
 
   async cancel(request: FastifyRequest, reply: FastifyReply): Promise<void> {

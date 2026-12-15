@@ -1,53 +1,109 @@
 import { AppError } from "@/shared/errors/AppError";
 import { encrypt, decrypt } from "@/shared/utils/encryption";
-import type { TaxInvoice, TaxInvoiceSettings } from "@prisma/client";
+import type { Prisma, TaxInvoice, TaxInvoiceSettings, TaxInvoiceStatus } from "@prisma/client";
 import { InvoiceRepository } from "./invoiceRepository";
 import { resolveInvoiceProvider, type ProviderSettings } from "./providers";
 import { buildSimplePdf } from "./minimalPdf";
-import type { FiscalSettingsInput, IssueInvoiceInput, ListInvoicesQuery } from "./invoiceSchema";
+import type {
+  FiscalSettingsInput,
+  FrontInvoiceStatus,
+  IssueInvoiceInput,
+  ListInvoicesQuery,
+} from "./invoiceSchema";
 
 const MAX_CERT_BYTES = 512 * 1024;
 
+/** Banco → front. ERROR vira REJECTED (a tela mostra o motivo e oferece reemitir). */
+const STATUS_TO_FRONT: Record<TaxInvoiceStatus, FrontInvoiceStatus> = {
+  PENDING: "DRAFT",
+  PROCESSING: "PROCESSING",
+  AUTHORIZED: "ISSUED",
+  REJECTED: "REJECTED",
+  ERROR: "REJECTED",
+  CANCELED: "CANCELED",
+};
+
+/** Front → banco (usado nos filtros da listagem). */
+const STATUS_FROM_FRONT: Record<FrontInvoiceStatus, TaxInvoiceStatus[]> = {
+  DRAFT: ["PENDING"],
+  PROCESSING: ["PROCESSING"],
+  ISSUED: ["AUTHORIZED"],
+  REJECTED: ["REJECTED", "ERROR"],
+  CANCELED: ["CANCELED"],
+};
+
+const toCents = (reais: number) => Math.round(reais * 100);
+
 export function toSettingsDto(s: TaxInvoiceSettings | null) {
-  if (!s) return null;
+  const hasCertificate = Boolean(s?.certificateEnc);
+  let integrationStatus: "NOT_CONFIGURED" | "IN_REVIEW" | "ACTIVE" = "NOT_CONFIGURED";
+  if (s?.enabled) {
+    // Provedor real sem certificado ainda não pode emitir: fica "em análise".
+    integrationStatus = s.provider === "SIMULATED" || hasCertificate ? "ACTIVE" : "IN_REVIEW";
+  }
   return {
-    id: s.id,
-    enabled: s.enabled,
-    provider: s.provider,
-    environment: s.environment,
-    cnpj: s.cnpj,
-    legalName: s.legalName,
-    municipalRegistration: s.municipalRegistration,
-    serviceCode: s.serviceCode,
-    issRate: Number(s.issRate),
-    hasCertificate: Boolean(s.certificateEnc),
-    certificateFileName: s.certificateFileName,
-    certificateUploadedAt: s.certificateUploadedAt,
-    updatedAt: s.updatedAt,
+    legalName: s?.legalName ?? "",
+    cnpj: s?.cnpj ?? "",
+    municipalRegistration: s?.municipalRegistration ?? "",
+    taxRegime: (s?.taxRegime as FiscalRegime | null) ?? "SIMPLES_NACIONAL",
+    serviceCode: s?.serviceCode ?? "",
+    issRate: s ? Number(s.issRate) : 0,
+    city: s?.city ?? "",
+    state: s?.state ?? "",
+    integrationStatus,
+    certificateUploaded: hasCertificate,
+    // Ler a validade exigiria interpretar o PKCS#12; por ora não é extraída.
+    certificateExpiresAt: null as string | null,
+    // Extras úteis (o front ignora): provedor e ambiente atuais.
+    enabled: s?.enabled ?? false,
+    provider: s?.provider ?? "SIMULATED",
+    environment: s?.environment ?? "HOMOLOGATION",
+    certificateFileName: s?.certificateFileName ?? null,
   };
 }
 
+type FiscalRegime = "MEI" | "SIMPLES_NACIONAL" | "LUCRO_PRESUMIDO" | "LUCRO_REAL";
+
+interface StoredItem {
+  description: string;
+  quantity: number;
+  unitAmountCents: number;
+}
+
+function readItems(i: TaxInvoice): StoredItem[] {
+  if (Array.isArray(i.items) && i.items.length > 0) return i.items as unknown as StoredItem[];
+  // Notas criadas antes dos itens existirem: um item único com o total.
+  return [{ description: i.description, quantity: 1, unitAmountCents: toCents(Number(i.serviceValue)) }];
+}
+
 export function toInvoiceDto(i: TaxInvoice) {
+  const status = STATUS_TO_FRONT[i.status];
+  const hasPdf = Boolean(i.pdfUrl) || i.status === "AUTHORIZED" || i.status === "CANCELED";
+  const failed = i.status === "REJECTED" || i.status === "ERROR";
   return {
     id: i.id,
-    appointmentId: i.appointmentId,
     number: i.number,
-    protocol: i.protocol,
-    status: i.status,
-    recipientName: i.recipientName,
-    recipientDoc: i.recipientDoc,
-    recipientEmail: i.recipientEmail,
-    description: i.description,
-    serviceValue: Number(i.serviceValue),
-    issValue: Number(i.issValue),
-    hasPdf: Boolean(i.pdfUrl) || i.status === "AUTHORIZED" || i.status === "CANCELED",
-    hasXml: Boolean(i.xmlContent),
-    errorMessage: i.errorMessage,
+    status,
+    customerName: i.recipientName,
+    customerDocument: i.recipientDoc,
+    customerEmail: i.recipientEmail,
+    items: readItems(i),
+    totalCents: toCents(Number(i.serviceValue)),
     issuedAt: i.issuedAt,
-    canceledAt: i.canceledAt,
-    cancelReason: i.cancelReason,
     createdAt: i.createdAt,
+    rejectionReason: failed ? i.errorMessage : null,
+    cancelReason: i.cancelReason,
+    // Endpoints autenticados; o front baixa via `invoicesApi.download`.
+    pdfUrl: hasPdf ? `/api/invoices/${i.id}/pdf` : null,
+    xmlUrl: i.xmlContent ? `/api/invoices/${i.id}/xml` : null,
+    appointmentId: i.appointmentId,
   };
+}
+
+/** Início do mês corrente no fuso de Brasília (UTC-3), em UTC. */
+export function startOfMonthBrt(now = new Date()): Date {
+  const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  return new Date(Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), 1, 3));
 }
 
 export class InvoiceUseCases {
@@ -58,14 +114,18 @@ export class InvoiceUseCases {
   }
 
   async updateSettings(barbershopId: string, input: FiscalSettingsInput) {
+    const current = await this.repo.getSettings(barbershopId);
     const saved = await this.repo.upsertSettings(barbershopId, {
-      enabled: input.enabled,
-      provider: input.provider,
-      environment: input.environment,
+      enabled: input.enabled ?? current?.enabled ?? true,
+      provider: input.provider ?? current?.provider ?? "SIMULATED",
+      environment: input.environment ?? current?.environment ?? "HOMOLOGATION",
       cnpj: input.cnpj,
-      legalName: input.legalName ?? null,
-      municipalRegistration: input.municipalRegistration ?? null,
-      serviceCode: input.serviceCode ?? null,
+      legalName: input.legalName,
+      municipalRegistration: input.municipalRegistration || null,
+      serviceCode: input.serviceCode || null,
+      taxRegime: input.taxRegime,
+      city: input.city || null,
+      state: input.state,
       issRate: input.issRate,
     });
     return toSettingsDto(saved);
@@ -91,50 +151,102 @@ export class InvoiceUseCases {
   }
 
   async list(barbershopId: string, q: ListInvoicesQuery) {
-    const { records, total } = await this.repo.list(barbershopId, {
-      status: q.status,
-      skip: (q.page - 1) * q.limit,
-      take: q.limit,
-    });
-    return { records: records.map(toInvoiceDto), total };
+    const [{ records, total }, summary] = await Promise.all([
+      this.repo.list(barbershopId, {
+        statuses: q.status ? STATUS_FROM_FRONT[q.status] : undefined,
+        createdFrom: q.from ? new Date(`${q.from.slice(0, 10)}T00:00:00.000-03:00`) : undefined,
+        createdTo: q.to ? new Date(`${q.to.slice(0, 10)}T23:59:59.999-03:00`) : undefined,
+        search: q.search || undefined,
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.repo.summary(barbershopId, startOfMonthBrt()),
+    ]);
+    return {
+      items: records.map(toInvoiceDto),
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+      summary: {
+        issuedMonthCents: toCents(summary.issuedMonthValue),
+        issuedMonthCount: summary.issuedMonthCount,
+        pendingCount: summary.pendingCount,
+        rejectedCount: summary.rejectedCount,
+      },
+    };
   }
 
   async get(barbershopId: string, id: string) {
     return toInvoiceDto(await this.mustFind(barbershopId, id));
   }
 
-  async issue(barbershopId: string, input: IssueInvoiceInput) {
-    if (input.idempotencyKey) {
-      const existing = await this.repo.findByIdempotencyKey(barbershopId, input.idempotencyKey);
+  async issue(barbershopId: string, input: IssueInvoiceInput, idempotencyKey?: string | null) {
+    const key = idempotencyKey?.trim().slice(0, 100) || null;
+    if (key) {
+      const existing = await this.repo.findByIdempotencyKey(barbershopId, key);
       if (existing) return toInvoiceDto(existing);
     }
     const settings = await this.requireEnabledSettings(barbershopId);
-    const issValue = Math.round(input.serviceValue * Number(settings.issRate)) / 100;
 
-    const invoice = await this.repo.create({
-      barbershopId,
-      appointmentId: input.appointmentId ?? null,
-      recipientName: input.recipientName,
-      recipientDoc: input.recipientDoc,
-      recipientEmail: input.recipientEmail ?? null,
-      description: input.description,
-      serviceValue: input.serviceValue,
-      issValue,
-      idempotencyKey: input.idempotencyKey ?? null,
-      status: "PROCESSING",
-    });
+    const totalCents = input.items.reduce((sum, it) => sum + it.quantity * it.unitAmountCents, 0);
+    const issCents = Math.round((totalCents * Number(settings.issRate)) / 100);
+    const description = input.items
+      .map((it) => (it.quantity > 1 ? `${it.quantity}x ${it.description}` : it.description))
+      .join("; ")
+      .slice(0, 1000);
+
+    let invoice: TaxInvoice;
+    try {
+      invoice = await this.repo.create({
+        barbershopId,
+        appointmentId: input.appointmentId ?? null,
+        recipientName: input.customerName,
+        recipientDoc: input.customerDocument ?? null,
+        recipientEmail: input.customerEmail ?? null,
+        description,
+        items: input.items as unknown as Prisma.InputJsonValue,
+        serviceValue: totalCents / 100,
+        issValue: issCents / 100,
+        idempotencyKey: key,
+        status: "PROCESSING",
+      });
+    } catch (err) {
+      // Duplo clique simultâneo: a chave única barrou o segundo insert; devolve a nota do primeiro.
+      if (key && (err as { code?: string }).code === "P2002") {
+        const existing = await this.repo.findByIdempotencyKey(barbershopId, key);
+        if (existing) return toInvoiceDto(existing);
+      }
+      throw err;
+    }
     return toInvoiceDto(await this.runIssue(settings, invoice));
   }
 
   /** Reprocessa a emissão de uma nota que falhou, foi rejeitada ou ficou pendente. */
-  async resend(barbershopId: string, id: string) {
+  async reissue(barbershopId: string, id: string) {
     const invoice = await this.mustFind(barbershopId, id);
     if (!["ERROR", "REJECTED", "PENDING", "PROCESSING"].includes(invoice.status)) {
-      throw new AppError("Só é possível reenviar notas com erro, rejeitadas ou pendentes.", 400);
+      throw new AppError("Só é possível reemitir notas com erro, rejeitadas ou pendentes.", 400);
     }
     const settings = await this.requireEnabledSettings(barbershopId);
     const updated = await this.repo.update(invoice.id, { status: "PROCESSING", errorMessage: null });
     return toInvoiceDto(await this.runIssue(settings, updated));
+  }
+
+  /** Envio da nota ao cliente. Valida o pedido; os canais de entrega ainda não estão ligados. */
+  async resend(barbershopId: string, id: string, channel: "EMAIL" | "WHATSAPP"): Promise<never> {
+    const invoice = await this.mustFind(barbershopId, id);
+    if (invoice.status !== "AUTHORIZED") {
+      throw new AppError("Só é possível enviar notas emitidas.", 400);
+    }
+    if (channel === "EMAIL" && !invoice.recipientEmail) {
+      throw new AppError("Esta nota não tem e-mail do cliente cadastrado.", 400);
+    }
+    throw new AppError(
+      channel === "EMAIL"
+        ? "O envio da nota por e-mail ainda não está disponível. Baixe o PDF e envie ao cliente."
+        : "O envio da nota por WhatsApp ainda não está disponível. Baixe o PDF e envie ao cliente.",
+      501
+    );
   }
 
   async cancel(barbershopId: string, id: string, reason: string) {
@@ -177,7 +289,7 @@ export class InvoiceUseCases {
       `NFS-e ${invoice.number ?? ""}${invoice.status === "CANCELED" ? " (CANCELADA)" : ""}`,
       `Protocolo: ${invoice.protocol ?? "-"}`,
       `Emitida em: ${invoice.issuedAt?.toISOString() ?? "-"}`,
-      `Tomador: ${invoice.recipientName} (${invoice.recipientDoc})`,
+      `Tomador: ${invoice.recipientName} (${invoice.recipientDoc ?? "consumidor final"})`,
       `Servico: ${invoice.description}`,
       `Valor: R$ ${Number(invoice.serviceValue).toFixed(2)}  ISS: R$ ${Number(invoice.issValue).toFixed(2)}`,
       "Documento auxiliar gerado pelo sistema (sem valor fiscal se o provedor for simulado).",
@@ -224,7 +336,7 @@ export class InvoiceUseCases {
       const result = await provider.issue(this.providerSettings(settings, sequence), {
         id: invoice.id,
         recipientName: invoice.recipientName,
-        recipientDoc: invoice.recipientDoc,
+        recipientDoc: invoice.recipientDoc ?? "",
         recipientEmail: invoice.recipientEmail,
         description: invoice.description,
         serviceValue: Number(invoice.serviceValue),

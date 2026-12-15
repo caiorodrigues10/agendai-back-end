@@ -25,6 +25,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   app.post("/invoices", { preHandler: ownerGuard }, c.issue.bind(c));
   app.get("/invoices/:id", { preHandler: ownerGuard }, c.get.bind(c));
   app.post("/invoices/:id/cancel", { preHandler: ownerGuard }, c.cancel.bind(c));
+  app.post("/invoices/:id/reissue", { preHandler: ownerGuard }, c.reissue.bind(c));
   app.post("/invoices/:id/resend", { preHandler: ownerGuard }, c.resend.bind(c));
   app.get("/invoices/:id/pdf", { preHandler: ownerGuard }, c.pdf.bind(c));
   app.get("/invoices/:id/xml", { preHandler: ownerGuard }, c.xml.bind(c));

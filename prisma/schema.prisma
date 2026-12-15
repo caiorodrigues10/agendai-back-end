@@ -6432,6 +6432,9 @@ model TaxInvoiceSettings {
   legalName             String?                @db.VarChar(200)
   municipalRegistration String?                @db.VarChar(30)
   serviceCode           String?                @db.VarChar(20)
+  taxRegime             String?                @db.VarChar(30)
+  city                  String?                @db.VarChar(80)
+  state                 String?                @db.VarChar(2)
   issRate               Decimal                @default(0) @db.Decimal(5, 2)
   nextNumber            Int                    @default(1)
   certificateEnc        String?                @db.Text
@@ -6455,9 +6458,10 @@ model TaxInvoice {
   protocol        String?          @db.VarChar(100)
   status          TaxInvoiceStatus @default(PENDING)
   recipientName   String           @db.VarChar(200)
-  recipientDoc    String           @db.VarChar(20)
+  recipientDoc    String?          @db.VarChar(20)
   recipientEmail  String?          @db.VarChar(200)
   description     String           @db.VarChar(1000)
+  items           Json?
   serviceValue    Decimal          @db.Decimal(12, 2)
   issValue        Decimal          @default(0) @db.Decimal(12, 2)
   xmlContent      String?          @db.Text
