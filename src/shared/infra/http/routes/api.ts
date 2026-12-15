@@ -64,6 +64,7 @@ import { voucherRoutes } from '@/modules/vouchers/voucher.routes'
 import { promotionRoutes } from '@/modules/promotions/promotion.routes'
 import { offerRoutes } from '@/modules/offers/offer.routes'
 import { fiscalRoutes } from '@/modules/fiscal/fiscal.routes'
+import { invoiceRoutes } from '@/modules/invoices/invoices.routes'
 import { integrationRoutes } from '@/modules/integrations/integration.routes'
 import { whatsappAiRoutes } from '@/modules/whatsappAi/whatsappAi.routes'
 import { emailPreferenceRoutes } from './emailPreferences.routes'
@@ -143,6 +144,7 @@ export async function apiRoutes(app: FastifyInstance) {
 	await formRoutes(app)
 	await staffRoutes(app)
 	await fiscalRoutes(app)
+	await invoiceRoutes(app)
 	await integrationRoutes(app)
 	await whatsappAiRoutes(app)
 	await emailPreferenceRoutes(app)

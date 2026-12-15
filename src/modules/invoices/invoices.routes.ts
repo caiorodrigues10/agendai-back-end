@@ -1,0 +1,31 @@
+import type { FastifyInstance } from "fastify";
+import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
+import { authorize } from "@/shared/infra/http/middlewares/authorize";
+import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscription";
+import { checkDashboardAccess } from "@/shared/infra/http/middlewares/checkDashboardAccess";
+import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
+import { InvoiceController } from "./invoiceController";
+
+export async function invoiceRoutes(app: FastifyInstance) {
+  const c = new InvoiceController();
+  const ownerGuard = [
+    authenticate,
+    authorize(["MASTER_ADMIN", "OWNER"]),
+    checkSubscription,
+    checkDashboardAccess,
+    setRlsContext,
+  ];
+
+  // Configuração fiscal (rotas estáticas antes das com :id)
+  app.get("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.getSettings.bind(c));
+  app.put("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.updateSettings.bind(c));
+  app.post("/invoices/fiscal-settings/certificate", { preHandler: ownerGuard }, c.uploadCertificate.bind(c));
+
+  app.get("/invoices", { preHandler: ownerGuard }, c.list.bind(c));
+  app.post("/invoices", { preHandler: ownerGuard }, c.issue.bind(c));
+  app.get("/invoices/:id", { preHandler: ownerGuard }, c.get.bind(c));
+  app.post("/invoices/:id/cancel", { preHandler: ownerGuard }, c.cancel.bind(c));
+  app.post("/invoices/:id/resend", { preHandler: ownerGuard }, c.resend.bind(c));
+  app.get("/invoices/:id/pdf", { preHandler: ownerGuard }, c.pdf.bind(c));
+  app.get("/invoices/:id/xml", { preHandler: ownerGuard }, c.xml.bind(c));
+}

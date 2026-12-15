@@ -742,6 +742,8 @@ model Barbershop {
   caseTransfersAsTarget          CaseTransfer[]                  @relation("CaseTransferTarget")
   fiscalConfig                   FiscalConfig?
   nfeRecords                     NfeRecord[]
+  taxInvoiceSettings             TaxInvoiceSettings?
+  taxInvoices                    TaxInvoice[]
   integrations                   Integration[]
   dismissedRecommendations       DismissedRecommendation[]
   salonEmailPreferences          SalonEmailPreference[]
@@ -6399,4 +6401,79 @@ model OutreachCampaignRecipient {
   @@index([campaignId, status])
   @@index([sentAt])
   @@map("outreach_campaign_recipients")
+}
+
+// ============================================================
+// Notas fiscais de serviço (NFS-e) — módulo /api/invoices
+// (distinto de `Invoice`, que é cobrança de assinatura)
+// ============================================================
+
+enum TaxInvoiceStatus {
+  PENDING
+  PROCESSING
+  AUTHORIZED
+  REJECTED
+  CANCELED
+  ERROR
+}
+
+enum TaxInvoiceProviderKind {
+  SIMULATED
+  NOTAAS
+}
+
+model TaxInvoiceSettings {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  barbershopId          String                 @unique @db.Uuid
+  enabled               Boolean                @default(false)
+  provider              TaxInvoiceProviderKind @default(SIMULATED)
+  environment           NfeEnvironment         @default(HOMOLOGATION)
+  cnpj                  String                 @db.VarChar(20)
+  legalName             String?                @db.VarChar(200)
+  municipalRegistration String?                @db.VarChar(30)
+  serviceCode           String?                @db.VarChar(20)
+  issRate               Decimal                @default(0) @db.Decimal(5, 2)
+  nextNumber            Int                    @default(1)
+  certificateEnc        String?                @db.Text
+  certificatePasswordEnc String?               @db.Text
+  certificateFileName   String?                @db.VarChar(200)
+  certificateUploadedAt DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@map("tax_invoice_settings")
+}
+
+model TaxInvoice {
+  id              String           @id @default(uuid()) @db.Uuid
+  barbershopId    String           @db.Uuid
+  appointmentId   String?          @db.Uuid
+  number          String?          @db.VarChar(50)
+  externalId      String?          @db.VarChar(120)
+  protocol        String?          @db.VarChar(100)
+  status          TaxInvoiceStatus @default(PENDING)
+  recipientName   String           @db.VarChar(200)
+  recipientDoc    String           @db.VarChar(20)
+  recipientEmail  String?          @db.VarChar(200)
+  description     String           @db.VarChar(1000)
+  serviceValue    Decimal          @db.Decimal(12, 2)
+  issValue        Decimal          @default(0) @db.Decimal(12, 2)
+  xmlContent      String?          @db.Text
+  pdfUrl          String?          @db.VarChar(500)
+  idempotencyKey  String?          @db.VarChar(100)
+  errorMessage    String?          @db.Text
+  issuedAt        DateTime?
+  canceledAt      DateTime?
+  cancelReason    String?          @db.VarChar(500)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@unique([barbershopId, idempotencyKey])
+  @@index([barbershopId, status])
+  @@index([barbershopId, createdAt])
+  @@map("tax_invoices")
 }
