@@ -14,7 +14,8 @@ import {
   OWNER_BOT_MESSAGES,
 } from "./messages";
 import { parseOwnerBotIntent } from "./intentParser";
-import { parseOwnerBotDate, parseOwnerBotTime, todayInSaoPaulo, normalizeText } from "./dateParser";
+import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
+import { randomUUID } from "node:crypto";
 import {
   getOwnerBotLabels,
   getOwnerBotSegmentProfile,
@@ -149,9 +150,46 @@ export class OwnerBotService {
     if (!text && !media) return;
 
     // Idempotência: a Evolution reenvia a mesma mensagem (key.id) em retries.
-    if (await this.store.markMessageSeen(message.messageId)) return;
+    // A marca só é concluída ao fim do processamento; falha transitória
+    // libera a chave e relança para o BullMQ tentar de novo.
+    const acquired = this.store.beginMessageProcessing
+      ? await this.store.beginMessageProcessing(message.messageId)
+      : !(await this.store.markMessageSeen(message.messageId));
+    if (!acquired) return;
 
-    const links = await this.repo.findActiveLinksByPhone(phone);
+    try {
+      await this.handleIncomingInner(message, phone, text);
+      await this.store.completeMessageProcessing?.(message.messageId);
+    } catch (err) {
+      await this.store.releaseMessageProcessing?.(message.messageId).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  private validLinks(phone: string, links: ActiveLink[]): ActiveLink[] {
+    // Revalidação por mensagem: o número que escreve precisa ser o telefone
+    // CADASTRADO no salão, o usuário precisa ser OWNER ativo e a loja ativa
+    // (o repositório já filtra dono/loja; o telefone é conferido aqui porque
+    // o formato gravado pode variar).
+    return links.filter(
+      (link) =>
+        link.user?.role === "OWNER" &&
+        link.user?.active !== false &&
+        link.barbershop.active !== false &&
+        normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") === phone
+    );
+  }
+
+  private async handleIncomingInner(
+    message: OwnerBotIncomingMessage,
+    phone: string,
+    text: string
+  ): Promise<void> {
+    const media = message.media;
+    const rawLinks = await this.repo.findActiveLinksByPhone(phone);
+    // Mídia usa os vínculos brutos: `processMediaForLink` revalida cada
+    // condição com log BLOCKED na ordem documentada. Texto usa filtrados.
+    const links = media ? rawLinks : this.validLinks(phone, rawLinks);
 
     if (media) {
       await this.handleIncomingMedia(phone, message, links);
@@ -216,41 +254,56 @@ export class OwnerBotService {
       return;
     }
 
-    const context = await this.resolveContext(phone, links, state);
-    if (!context) return;
-
-    await this.repo.touchLink(context.linkId).catch(() => undefined);
-
-    // Feature flag global (desligar rápido em produção).
-    if (process.env.OWNER_BOT_ENABLED === "false") {
-      await this.reply(phone, "O assistente está temporariamente indisponível.");
-      return;
-    }
-
-    const preferences = await getOwnerBotPreferences(this.repo, context.barbershopId);
-    if (preferences.blocked) {
-      if (await this.store.allowUnlinkedReply(`blocked:${phone}`)) {
-        await this.reply(
+    // Escolha de unidade ANTES de resolver o contexto: sem unidade ativa e
+    // com vários vínculos, `resolveContext` só repete a lista — a resposta
+    // do dono nunca era consumida como seleção (loop sem saída).
+    if (intent.type === "SELECT" && state.lastList?.kind === "SHOPS") {
+      const item = state.lastList.items[intent.index - 1];
+      const chosenLink = item ? links.find((l) => l.barbershopId === item.id) : undefined;
+      if (!item || !chosenLink) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+        return;
+      }
+      const replay = state.pendingReplayText;
+      state.activeShopId = item.id;
+      state.lastList = undefined;
+      state.pendingReplayText = undefined;
+      state.memory = undefined;
+      state.undo = undefined;
+      state.flow = undefined;
+      await this.saveState(phone, state);
+      await this.store.setSelectedShop?.(phone, item.id);
+      const chosenContext = this.toContext(chosenLink);
+      await this.repo.touchLink(chosenContext.linkId).catch(() => undefined);
+      const chosenPreferences = await this.checkGates(chosenContext, phone);
+      if (!chosenPreferences) return;
+      await this.reply(phone, OWNER_BOT_MESSAGES.switchShop(item.label));
+      // Repete o pedido original que disparou a escolha (não descartar).
+      if (replay) {
+        await this.dispatchMessage(
+          chosenContext,
+          state,
+          parseOwnerBotIntent(replay),
+          replay,
           phone,
-          "O assistente está bloqueado para este estabelecimento. Reative pela seção do app (Configurações > Assistente no WhatsApp)."
+          chosenPreferences
         );
       }
       return;
     }
-    if (!preferences.enabled) {
-      await this.reply(phone, "O assistente está desativado para este estabelecimento.");
-      return;
-    }
-    if (!(await this.hasAccess(context.barbershopId))) {
-      await this.reply(phone, OWNER_BOT_MESSAGES.subscriptionBlocked());
-      return;
-    }
 
-    // Escolha de unidade (multi-unidade) vem antes do fluxo.
-    if (intent.type === "SELECT" && state.lastList?.kind === "SHOPS") {
-      await this.selectShop(context, state, intent.index, phone);
-      return;
-    }
+    const context = await this.resolveContext(
+      phone,
+      links,
+      state,
+      intent.type === "SELECT" ? undefined : text
+    );
+    if (!context) return;
+
+    await this.repo.touchLink(context.linkId).catch(() => undefined);
+
+    const preferences = await this.checkGates(context, phone);
+    if (!preferences) return;
 
     if (state.flow) {
       const consumed = await this.continueFlow(context, state, intent, text, phone, preferences);
@@ -360,6 +413,20 @@ export class OwnerBotService {
         status: "BLOCKED",
         request: { messageId: messageId, mediaType: media.type },
         errorMessage: "usuário não é OWNER ativo",
+      }).catch(() => undefined);
+      return;
+    }
+
+    // 2b. O remetente é o telefone cadastrado no salão.
+    if (normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") !== phone) {
+      await this.reply(phone, OWNER_BOT_MESSAGES.notLinked());
+      await this.repo.logAction({
+        barbershopId: link.barbershopId,
+        userId: link.userId,
+        action: "IMPORT_MEDIA_REJECTED",
+        status: "BLOCKED",
+        request: { messageId: messageId, mediaType: media.type },
+        errorMessage: "telefone do estabelecimento diferente do remetente",
       }).catch(() => undefined);
       return;
     }
@@ -607,13 +674,28 @@ export class OwnerBotService {
     }
 
     // Um número pertence a um dono: vínculos de outros donos são revogados.
-    await this.repo.revokeLinksOfOtherUsers(phone, pending.userId);
-    await this.repo.createLink({
-      userId: pending.userId,
-      barbershopId: shop.id,
-      normalizedPhone: phone,
-    });
-    await this.repo.consumeLinkCode(pending.id);
+    // Consumo do código + vínculo na mesma transação (atômico contra
+    // entregas concorrentes do mesmo código).
+    if (typeof this.repo.createLinkConsumingCode === "function") {
+      const linked = await this.repo.createLinkConsumingCode({
+        codeId: pending.id,
+        userId: pending.userId,
+        barbershopId: shop.id,
+        normalizedPhone: phone,
+      });
+      if (!linked) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.linkInvalidCode());
+        return;
+      }
+    } else {
+      await this.repo.revokeLinksOfOtherUsers(phone, pending.userId);
+      await this.repo.createLink({
+        userId: pending.userId,
+        barbershopId: shop.id,
+        normalizedPhone: phone,
+      });
+      await this.repo.consumeLinkCode(pending.id);
+    }
 
     await this.repo
       .logAction({
@@ -644,19 +726,68 @@ export class OwnerBotService {
       normalizedPhone: link.normalizedPhone,
       segment: link.barbershop.businessSegment ?? "OTHER",
       ownerName: link.user.name,
+      timezone: link.barbershop.timezone ?? "America/Sao_Paulo",
     };
+  }
+
+  /**
+   * Gates de entrada (kill switch, preferências do salão, assinatura).
+   * Retorna as preferências quando pode prosseguir; null = já respondeu.
+   */
+  private async checkGates(
+    context: OwnerBotLinkContext,
+    phone: string
+  ): Promise<OwnerBotPreferences | null> {
+    // Feature flag global (desligar rápido em produção).
+    if (process.env.OWNER_BOT_ENABLED === "false") {
+      await this.reply(phone, "O assistente está temporariamente indisponível.");
+      return null;
+    }
+    const preferences = await getOwnerBotPreferences(this.repo, context.barbershopId);
+    if (preferences.blocked) {
+      if (await this.store.allowUnlinkedReply(`blocked:${phone}`)) {
+        await this.reply(
+          phone,
+          "O assistente está bloqueado para este estabelecimento. Reative pela seção do app (Configurações > Assistente no WhatsApp)."
+        );
+      }
+      return null;
+    }
+    if (!preferences.enabled) {
+      await this.reply(phone, "O assistente está desativado para este estabelecimento.");
+      return null;
+    }
+    if (!(await this.hasAccess(context.barbershopId))) {
+      await this.reply(phone, OWNER_BOT_MESSAGES.subscriptionBlocked());
+      return null;
+    }
+    return preferences;
   }
 
   /** Define a unidade ativa. Com mais de uma, pergunta ao dono qual é. */
   private async resolveContext(
     phone: string,
     links: ActiveLink[],
-    state: OwnerBotConversationState
+    state: OwnerBotConversationState,
+    raw?: string
   ): Promise<OwnerBotLinkContext | null> {
     const active = state.activeShopId
       ? links.find((link) => link.barbershopId === state.activeShopId)
       : undefined;
     if (active) return this.toContext(active);
+
+    // Unidade escolhida anteriormente (vive além do TTL de 15 min do estado).
+    if (this.store.getSelectedShop) {
+      const selectedId = await this.store.getSelectedShop(phone);
+      const selected = selectedId
+        ? links.find((link) => link.barbershopId === selectedId)
+        : undefined;
+      if (selected) {
+        state.activeShopId = selected.barbershopId;
+        await this.saveState(phone, state);
+        return this.toContext(selected);
+      }
+    }
 
     if (links.length === 1) {
       state.activeShopId = links[0].barbershopId;
@@ -668,6 +799,8 @@ export class OwnerBotService {
       kind: "SHOPS",
       items: links.map((link) => ({ id: link.barbershopId, label: link.barbershop.name })),
     };
+    // O pedido que disparou a pergunta é repetido após a escolha.
+    if (raw) state.pendingReplayText = raw;
     await this.saveState(phone, state);
     await this.reply(
       phone,
@@ -691,7 +824,13 @@ export class OwnerBotService {
     }
     state.activeShopId = item.id;
     state.lastList = undefined;
+    state.pendingReplayText = undefined;
+    // Trocar de unidade invalida memória/desfazer do contexto anterior.
+    state.memory = undefined;
+    state.undo = undefined;
+    state.flow = undefined;
     await this.saveState(phone, state);
+    await this.store.setSelectedShop?.(phone, item.id);
     await this.reply(phone, OWNER_BOT_MESSAGES.switchShop(item.label));
   }
 
@@ -705,7 +844,30 @@ export class OwnerBotService {
     phone: string,
     preferences: OwnerBotPreferences
   ): Promise<void> {
-    // Saudação e ajuda continuam sendo intents curtos (tolerância a "oi").
+    if (intent.type === "SELECT" && state.lastList?.kind === "COMMANDS") {
+      await this.showCategory(context, state, intent.index, phone);
+      return;
+    }
+
+    // "desfazer" (janela de 2 minutos).
+    if (/\b(desfazer|desfaz|voltar atras|voltar atrás)\b/.test(normalizeText(raw))) {
+      await this.handleUndo(context, state, phone);
+      return;
+    }
+
+    const entities = this.buildEntities(raw, context, state);
+    // Só o que existe no segmento é executável: campanha, nota média, fila e
+    // comissão não respondem nem por texto em segmento sem esse recurso.
+    const segmentCommands = ownerBotCommandsForSegment(OWNER_BOT_COMMANDS, context.segment);
+    const match = matchOwnerBotCommand(raw, segmentCommands, context.segment);
+
+    // Comando casado vem antes de saudação/troca: "oi, como foi o
+    // faturamento?" executa o pedido em vez de só responder o boas-vindas.
+    if (match.best) {
+      await this.runCommand(match.best.command, context, state, entities, phone, preferences);
+      return;
+    }
+
     if (intent.type === "GREETING") {
       await this.reply(
         phone,
@@ -719,36 +881,13 @@ export class OwnerBotService {
       return;
     }
 
-    if (intent.type === "SELECT" && state.lastList?.kind === "COMMANDS") {
-      await this.showCategory(context, state, intent.index, phone);
-      return;
-    }
-
-    // "desfazer" (janela de 2 minutos).
-    if (/\b(desfazer|desfaz|voltar atras|voltar atrás)\b/.test(normalizeText(raw))) {
-      await this.handleUndo(context, state, phone);
-      return;
-    }
-
-    const text = normalizeText(raw).replace(/\s+/g, " ");
-    const entities = this.buildEntities(raw, context, state);
-    // Só o que existe no segmento é executável: campanha, nota média, fila e
-    // comissão não respondem nem por texto em segmento sem esse recurso.
-    const segmentCommands = ownerBotCommandsForSegment(OWNER_BOT_COMMANDS, context.segment);
-    const match = matchOwnerBotCommand(raw, segmentCommands, context.segment);
-
-    if (match.best) {
-      await this.runCommand(match.best.command, context, state, entities, phone, preferences);
-      return;
-    }
-
     if (match.alternatives.length) {
       await this.askDisambiguation(match.alternatives, state, phone);
       return;
     }
 
     // Sem comando: memória curta (follow-ups como "e amanhã?").
-    const remembered = this.recallMemory(state, entities);
+    const remembered = this.recallMemory(state, entities, context.barbershopId);
     if (remembered) {
       const command = getOwnerBotCommand(remembered.commandId);
       if (command && command.risk === "READ") {
@@ -879,6 +1018,7 @@ export class OwnerBotService {
         commandId: command.id,
         entities: { ...entities } as Record<string, unknown>,
         riskClass: command.risk,
+        operationId: randomUUID(),
         ...(outcome.confirmation ? { confirmationSummary: outcome.confirmation.summary } : {}),
       };
       state.flow = flow;
@@ -897,6 +1037,7 @@ export class OwnerBotService {
         commandId: command.id,
         entities: { ...entities } as Record<string, unknown>,
         riskClass: command.risk,
+        operationId: randomUUID(),
         confirmationSummary: outcome.confirmation.summary,
       };
       await this.saveState(phone, state);
@@ -925,6 +1066,7 @@ export class OwnerBotService {
       commandId: command.id,
       entities: { ...entities } as Record<string, unknown>,
       at: this.now().getTime(),
+      barbershopId: context.barbershopId,
     };
 
     const canUndo = command.risk === "WRITE" && Boolean(UNDOABLE_COMMANDS[command.id]);
@@ -1041,7 +1183,7 @@ export class OwnerBotService {
       return;
     }
 
-    const today = todayInSaoPaulo(this.now());
+    const today = todayInTimezone(this.now(), context.timezone);
     const appointments = await this.actions.listAppointments(context.barbershopId, today);
     const candidates = appointments.filter((item) => this.isSelectable(item.status, kind));
 
@@ -1142,6 +1284,23 @@ export class OwnerBotService {
       return true;
     }
 
+    // Abort universal dentro do fluxo: "parar", "esquece", "sair" etc. não
+    // podem virar dado de etapa (ex.: nome do cliente).
+    if (/\b(cancelar|cancela|parar|esquece|sair|desfazer|desisto)\b/.test(normalizeText(text))) {
+      state.flow = undefined;
+      state.lastList = undefined;
+      await this.saveState(phone, state);
+      await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
+      return true;
+    }
+
+    // Toda confirmação pendente ganha um operationId consumível uma vez:
+    // duas mensagens de confirmação concorrentes não executam duas vezes.
+    if (flow.step === "CONFIRM" && !flow.operationId) {
+      flow.operationId = randomUUID();
+      await this.saveState(phone, state);
+    }
+
     // ─── Fluxo de comando do registry ────────────────────────────────────────
     if (flow.kind === "COMMAND") {
       if (flow.step === "CONFIRM") {
@@ -1160,6 +1319,13 @@ export class OwnerBotService {
             await this.saveState(phone, state);
             await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
             return true;
+          }
+          if (
+            flow.operationId &&
+            this.store.consumeOperation &&
+            !(await this.store.consumeOperation(flow.operationId))
+          ) {
+            return true; // confirmação concorrente já executou esta operação
           }
           await this.runCommand(
             command,
@@ -1361,7 +1527,7 @@ export class OwnerBotService {
     }
 
     if (flow.step === "DATE") {
-      const date = parseOwnerBotDate(text, todayInSaoPaulo(this.now()));
+      const date = parseOwnerBotDate(text, todayInTimezone(this.now(), context.timezone));
       if (!date) {
         await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
         return true;
@@ -1444,7 +1610,7 @@ export class OwnerBotService {
 
     if (flow.kind === "WAITLIST_OFFER") {
       if (flow.step === "WAITLIST_DATE") {
-        const date = parseOwnerBotDate(text, todayInSaoPaulo(this.now()));
+        const date = parseOwnerBotDate(text, todayInTimezone(this.now(), context.timezone));
         if (!date) {
           await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
           return true;
@@ -1539,6 +1705,15 @@ export class OwnerBotService {
     const flow = state.flow;
     if (!flow) return;
 
+    // Confirmações concorrentes da mesma operação executam uma só vez.
+    if (
+      flow.operationId &&
+      this.store.consumeOperation &&
+      !(await this.store.consumeOperation(flow.operationId))
+    ) {
+      return;
+    }
+
     const actor: OwnerBotActor = {
       userId: context.userId,
       role: "OWNER",
@@ -1565,7 +1740,7 @@ export class OwnerBotService {
             phone,
             OWNER_BOT_MESSAGES.scheduleSuccess(
               created.customerName,
-              formatRelativeDateLabel(flow.date ?? "", todayInSaoPaulo(this.now())),
+              formatRelativeDateLabel(flow.date ?? "", todayInTimezone(this.now(), context.timezone)),
               created.time,
               created.serviceName ?? "serviço"
             )
@@ -1671,7 +1846,7 @@ export class OwnerBotService {
         case "REMINDER": {
           const appointments = await this.actions.listAppointments(
             context.barbershopId,
-            todayInSaoPaulo(this.now())
+            todayInTimezone(this.now(), context.timezone)
           );
           const appointment = appointments.find((item) => item.id === flow.appointmentId);
           if (appointment?.whatsapp) {
@@ -1718,8 +1893,18 @@ export class OwnerBotService {
     } catch (error: unknown) {
       const message = error instanceof AppError ? error.message : "não consegui concluir agora";
       await this.log(context, phone, flow.kind, "WRITE", flow, "ERROR", message);
-      await this.clearFlow(state, phone);
-      await this.reply(phone, `Não consegui concluir: ${message}.`);
+      if (error instanceof AppError) {
+        // Erro de negócio: a operação não se aplica — encerra o fluxo.
+        await this.clearFlow(state, phone);
+        await this.reply(phone, `Não consegui concluir: ${message}.`);
+      } else {
+        // Falha transitória: mantém o fluxo para nova confirmação.
+        await this.saveState(phone, state);
+        await this.reply(
+          phone,
+          `Não consegui concluir agora: ${message}. Tente confirmar de novo em instantes.`
+        );
+      }
     }
   }
 
@@ -1728,7 +1913,7 @@ export class OwnerBotService {
     const next = waiting[0];
     if (next) return `${next.customerName} (${next.serviceName ?? "serviço"})`;
 
-    const today = todayInSaoPaulo(this.now());
+    const today = todayInTimezone(this.now(), context.timezone);
     const appointments = await this.actions.listAppointments(context.barbershopId, today);
     const nowTime = this.now().toISOString().slice(11, 16);
     const upcoming = appointments.find(
@@ -1785,8 +1970,8 @@ export class OwnerBotService {
 
   // ─── Contexto de comando ──────────────────────────────────────────────────
 
-  private buildEntities(raw: string, _context: OwnerBotLinkContext, _state: OwnerBotConversationState): OwnerBotEntities {
-    const timezone = "America/Sao_Paulo";
+  private buildEntities(raw: string, context: OwnerBotLinkContext, _state: OwnerBotConversationState): OwnerBotEntities {
+    const timezone = context.timezone;
     const now = this.now();
     const period =
       resolveOwnerBotPeriod(normalizeText(raw), timezone, now) ??
@@ -1810,11 +1995,14 @@ export class OwnerBotService {
 
   private recallMemory(
     state: OwnerBotConversationState,
-    entities: OwnerBotEntities
+    entities: OwnerBotEntities,
+    barbershopId?: string
   ): { commandId: string; entities: OwnerBotEntities } | null {
     const memory = state.memory;
     if (!memory) return null;
     if (this.now().getTime() - memory.at > MEMORY_TTL_MS) return null;
+    // Memória da unidade anterior não vaza para a nova.
+    if (barbershopId && memory.barbershopId && memory.barbershopId !== barbershopId) return null;
 
     const merged: OwnerBotEntities = { ...(memory.entities as OwnerBotEntities), ...entities };
     // Follow-up curto ("e amanhã?", "e da maria?") herda o que faltou.
@@ -1834,7 +2022,7 @@ export class OwnerBotService {
     preferences: OwnerBotPreferences,
     confirmed: boolean
   ): OwnerBotCommandContext {
-    const timezone = "America/Sao_Paulo";
+    const timezone = context.timezone;
     const now = this.now();
     const profile = getOwnerBotSegmentProfile(context.segment);
     const labels = getOwnerBotLabels(context.segment);

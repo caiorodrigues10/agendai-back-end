@@ -4,6 +4,12 @@ import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { businessDaysUntil, toDateKey } from "@/shared/utils/businessDays";
 import { prisma } from "@/libs/prismaClient";
+import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
+import {
+  getOwnerBotPreferences,
+  shouldSendOwnerAlert,
+} from "@/modules/whatsappOwnerBot/ownerBotPreferences";
+import { hashNotificationDestination } from "@/modules/notifications/services/notificationSecurity";
 import { CaseBacklogRepository } from "../repositories/CaseBacklogRepository";
 import type { IDeadlineAlertDTO } from "../dto/ICaseExtendedDTOs";
 import type { RequestingUser } from "./caseManagementUseCases";
@@ -51,6 +57,12 @@ export class RunDeadlineAlertsUseCase {
     let sent = 0;
     let failed = 0;
 
+    // Preferências/instância por salão (cacheados durante a varredura).
+    const ownerBotRepository = new OwnerBotRepository();
+    const alertAllowedByShop = new Map<string, boolean>();
+    const instanceByShop = new Map<string, string | null>();
+    const phonesByShop = new Map<string, string[]>();
+
     for (const deadline of deadlines) {
       const holidays = await this.officeHolidays(deadline.barbershopId);
       const daysRemaining = businessDaysUntil(today, deadline.dueDate, holidays);
@@ -59,6 +71,40 @@ export class RunDeadlineAlertsUseCase {
 
       if (!isOverdue && daysRemaining > DEADLINE_ALERT_WINDOW_BUSINESS_DAYS) {
         continue;
+      }
+
+      // Preferências do assistente do dono: assistente desligado/bloqueado ou
+      // alertas mudos não recebem alerta de prazo.
+      let alertAllowed = alertAllowedByShop.get(deadline.barbershopId);
+      if (alertAllowed === undefined) {
+        const prefs = await getOwnerBotPreferences(
+          ownerBotRepository,
+          deadline.barbershopId
+        ).catch(() => null);
+        alertAllowed = prefs ? shouldSendOwnerAlert(prefs) : true;
+        alertAllowedByShop.set(deadline.barbershopId, alertAllowed);
+      }
+      if (!alertAllowed) continue;
+
+      let instanceName = instanceByShop.get(deadline.barbershopId);
+      if (instanceName === undefined) {
+        const shop = await prisma.barbershop.findUnique({
+          where: { id: deadline.barbershopId },
+          select: { evolutionInstanceName: true },
+        });
+        instanceName = shop?.evolutionInstanceName?.trim() || null;
+        instanceByShop.set(deadline.barbershopId, instanceName);
+      }
+
+      let ownerPhones = phonesByShop.get(deadline.barbershopId);
+      if (!ownerPhones) {
+        ownerPhones = await ownerBotRepository.findActiveOwnerPhonesByShop(
+          deadline.barbershopId
+        );
+        if (!ownerPhones.length && deadline.barbershopWhatsapp?.trim()) {
+          ownerPhones = [deadline.barbershopWhatsapp.trim()];
+        }
+        phonesByShop.set(deadline.barbershopId, ownerPhones);
       }
 
       for (const userId of deadline.ownerUserIds) {
@@ -97,14 +143,33 @@ export class RunDeadlineAlertsUseCase {
             } vence em ${daysRemaining} dia(s) úteis.`;
 
         try {
-          await enqueueWhatsApp({
-            phone: deadline.barbershopWhatsapp,
-            message,
-            notificationType: "CASE_DEADLINE_ALERT",
-            barbershopId: deadline.barbershopId,
-            sourceType: "CASE_DEADLINE",
-            sourceId: deadline.id,
-          });
+          if (!instanceName) {
+            throw new Error("CHANNEL_NOT_CONFIGURED: salão sem instância de WhatsApp");
+          }
+          // Um envio por telefone/dia/prazo — não um por dono cadastrado.
+          let anySent = false;
+          let lastSkipReason: string | null = null;
+          for (const phone of ownerPhones) {
+            const destinationHash = hashNotificationDestination(phone);
+            const result = await enqueueWhatsApp({
+              phone,
+              message,
+              instanceName,
+              deduplicationKey: `deadline:${deadline.id}:${kind}:${todayKey}:${destinationHash.slice(0, 16)}`,
+              notificationType: "CASE_DEADLINE_ALERT",
+              barbershopId: deadline.barbershopId,
+              sourceType: "CASE_DEADLINE",
+              sourceId: deadline.id,
+            });
+            if (result?.status === "SKIPPED") {
+              lastSkipReason = "SKIPPED";
+            } else {
+              anySent = true;
+            }
+          }
+          if (!anySent) {
+            throw new Error(lastSkipReason ?? "Nenhum telefone de dono vinculado");
+          }
           await this.repository.updateDeadlineAlert(alert.id, {
             status: "SENT",
             sentAt: new Date(),

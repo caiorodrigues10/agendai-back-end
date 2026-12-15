@@ -70,6 +70,19 @@ describe("detectAiIntent", () => {
   it("reconhece 'reagendar' como remarcação", () => {
     expect(detectAiIntent("reagendar").intent).toBe("reschedule");
   });
+
+  it("pedido de humano vence agendamento em empate", () => {
+    expect(detectAiIntent("atendente, quero agendar").intent).toBe("human_transfer");
+  });
+
+  it("negação derruba agendamento ('não quero agendar, quanto custa?')", () => {
+    expect(detectAiIntent("não quero agendar, quanto custa o corte?").intent).toBe("pricing");
+  });
+
+  it("sinônimos comuns de preço e endereço", () => {
+    expect(detectAiIntent("custa quanto o corte?").intent).toBe("pricing");
+    expect(detectAiIntent("onde vocês ficam?").intent).toBe("location");
+  });
 });
 
 describe("shouldEscalate", () => {

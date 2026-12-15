@@ -187,6 +187,27 @@ describe("OwnerBotPushService", () => {
     expect(sent[0].text).toContain("R$");
   });
 
+  it("não marca como enviado quando o provedor não confirma (retry no próximo tick)", async () => {
+    const { messenger, sent } = makeMessenger();
+    (messenger.send as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    const repo = makeRepo([prefRow()]);
+    const service = new OwnerBotPushService({
+      repo: repo as never,
+      messenger,
+      actions: makeActions(),
+      hasAccess: vi.fn(async () => true),
+      now: () => AT_BRIEFING_TIME,
+      getTimezone: vi.fn(async () => "America/Sao_Paulo"),
+      getSegment: vi.fn(async () => null),
+    });
+
+    const report = await service.runDuePushes();
+
+    expect(report.briefing).toBe(0);
+    expect(repo.markPushSent).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
   it("pula salão sem acesso à assinatura", async () => {
     const { service, sent } = buildService({ hasAccess: false });
 

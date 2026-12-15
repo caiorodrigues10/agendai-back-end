@@ -108,6 +108,8 @@ export type OwnerBotFlow = {
   entities?: Record<string, unknown>;
   /** Classe de risco do comando pendente de confirmação. */
   riskClass?: "READ" | "WRITE" | "SENSITIVE";
+  /** Id único da operação pendente: consumido uma só vez na confirmação. */
+  operationId?: string;
   /** Resumo exibido na confirmação. */
   confirmationSummary?: string;
   serviceId?: string;
@@ -165,7 +167,9 @@ export type OwnerBotConversationState = {
   /** Última ação de escrita desfezível (janela de 2 minutos). */
   undo?: { logId?: string; commandId: string; affectedIds: string[]; at: number };
   /** Memória curta de contexto (30 min): último comando e entidades. */
-  memory?: { commandId: string; entities: Record<string, unknown>; at: number };
+  memory?: { commandId: string; entities: Record<string, unknown>; at: number; barbershopId?: string };
+  /** Texto que disparou a escolha de unidade — repetido após a seleção. */
+  pendingReplayText?: string;
   updatedAt: number;
 };
 
@@ -194,4 +198,6 @@ export type OwnerBotLinkContext = {
   normalizedPhone: string;
   segment: BusinessSegment;
   ownerName: string;
+  /** Fuso do estabelecimento (todos os "hoje"/períodos nascem dele). */
+  timezone: string;
 };

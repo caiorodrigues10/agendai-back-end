@@ -10,6 +10,7 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import { prisma } from "@/libs/prismaClient";
 import { refreshCrmCampaignStatus } from "@/modules/crm/services/campaignStatusService";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
 
 const logger = getModuleLogger('queue:whatsapp');
 
@@ -18,8 +19,11 @@ const IDLE_TIMEOUT_MS = 60_000;
 
 let _worker: Worker<WhatsAppJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Iniciado via start* (processo dedicado/all): nunca para por idle. */
+let _persistent = false;
 
 function resetIdleTimer(): void {
+  if (_persistent) return;
   if (_idleTimer) clearTimeout(_idleTimer);
   _idleTimer = setTimeout(() => {
     stopWhatsAppWorker();
@@ -47,6 +51,15 @@ function createWorker(): Worker<WhatsAppJobData> {
           if (!sent) {
             throw new Error(`Falha ao enviar WhatsApp`);
           }
+          // Lembrete confirmado pelo provedor: só aqui o agendamento é
+          // marcado como lembrado (falha total + retries esgotados não marca).
+          if (job.data.notificationType === "APPOINTMENT_REMINDER" && job.data.sourceId) {
+            await prisma.appointment
+              .update({ where: { id: job.data.sourceId }, data: { reminderSentAt: new Date() } })
+              .catch((err: unknown) =>
+                logger.warn({ err, appointmentId: job.data.sourceId }, "Falha ao marcar lembrete enviado"),
+              );
+          }
           if (campaignRecipientId) {
             const recipient = await prisma.crmCampaignRecipient.update({ where: { id: campaignRecipientId }, data: { status: "SENT", sentAt: new Date(), error: null }, select: { campaignId: true } });
             await refreshCrmCampaignStatus(recipient.campaignId);
@@ -58,10 +71,24 @@ function createWorker(): Worker<WhatsAppJobData> {
       ),
     {
       connection: getRedisConnection(),
-      concurrency: 5,
+      concurrency: getBotWorkerConcurrency(),
+      lockDuration: 120_000,
       limiter: { max: 10, duration: 1000 },
     }
   );
+
+  worker.on("completed", (job) => {
+    const durationMs =
+      job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
+    logger.info(
+      { jobId: job?.id, durationMs, attemptsMade: job?.attemptsMade },
+      "WhatsApp job completed",
+    );
+  });
+
+  worker.on("stalled", (jobId) => {
+    logger.warn({ jobId }, "WhatsApp job stalled — será retentado");
+  });
 
   worker.on("failed", (job, err) => {
     logger.error(
@@ -99,6 +126,7 @@ export const whatsappWorker = new Proxy({} as Worker<WhatsAppJobData>, {
 /** Ensure worker is running — chamado pelo enqueue. */
 export async function ensureWhatsAppWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info('WhatsApp worker started (on-demand)');
@@ -108,6 +136,11 @@ export async function ensureWhatsAppWorker(): Promise<void> {
 
 export async function startWhatsAppWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  _persistent = true;
+  if (_idleTimer) {
+    clearTimeout(_idleTimer);
+    _idleTimer = null;
+  }
   if (!_worker) _worker = createWorker();
   logger.info('WhatsApp worker started');
 }

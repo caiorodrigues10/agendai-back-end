@@ -5,6 +5,7 @@ import path from 'node:path';
 import { prisma } from '@/libs/prismaClient';
 import { getRedisConnection } from '@/shared/infra/queue/redisConnection';
 import { getProcessRole } from '@/shared/config/processRole';
+import { processHeartbeatKey } from '@/shared/infra/queue/processHeartbeat';
 import { getStorageHealthStatus } from '@/shared/utils/storageHealth';
 import { AppError } from '@/shared/errors/AppError';
 import { getModuleLogger } from '@/shared/utils/logger';
@@ -99,24 +100,31 @@ export async function healthRoutes(app: FastifyInstance) {
       throw new AppError('Acesso não autorizado', 401);
     }
 
-    const [postgres, redis, migrations] = await Promise.all([
+    const role = getProcessRole();
+    const [postgres, redis, migrations, heartbeats] = await Promise.all([
       checkPostgres(),
       checkRedis(),
       getMigrationsStatus({ refresh: isRefreshRequested(request) }),
+      checkHeartbeats(role),
     ]);
     const storage = getStorageHealthStatus();
 
+    const heartbeatsOk =
+      heartbeats.status === 'ok' || heartbeats.status === 'unknown';
     const allOk =
       postgres.status === 'ok' &&
       redis.status === 'ok' &&
       migrations.status === 'ok' &&
-      storage.status === 'ok';
+      storage.status === 'ok' &&
+      heartbeatsOk;
 
     reply.send({
       status: allOk ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      role: getProcessRole(),
+      role,
+      memory: process.memoryUsage(),
+      workers: heartbeats,
       migrationsCheckedAt: migrationsCache
         ? new Date(migrationsCache.checkedAt).toISOString()
         : null,
@@ -190,6 +198,49 @@ async function checkRedis(): Promise<DependencyCheck> {
       latencyMs: Date.now() - start,
       error: errorMessage(err),
     };
+  }
+}
+
+type HeartbeatsStatus = {
+  status: 'ok' | 'error' | 'unknown';
+  worker: string | null;
+  scheduler: string | null;
+};
+
+/**
+ * Heartbeat dos processos de fundo: worker/scheduler morto com Postgres e
+ * Redis saudáveis não pode aparecer como "ok" no diagnóstico interno.
+ * Sem Redis acessível o estado é "unknown" (não degrada por si só).
+ */
+async function checkHeartbeats(role: string): Promise<HeartbeatsStatus> {
+  const expected: Array<'worker' | 'scheduler'> =
+    role === 'all'
+      ? ['worker', 'scheduler']
+      : role === 'worker' || role === 'scheduler'
+        ? [role]
+        : [];
+  if (!expected.length) return { status: 'ok', worker: null, scheduler: null };
+  try {
+    const redis = getRedisConnection();
+    const values = await withDeadline(
+      () =>
+        Promise.all(
+          expected.map((r) => redis.get(processHeartbeatKey(r))),
+        ),
+      'heartbeats',
+    );
+    const byRole: Record<string, string | null> = { worker: null, scheduler: null };
+    expected.forEach((r, i) => {
+      byRole[r] = values[i] ?? null;
+    });
+    const missing = expected.some((r) => !byRole[r]);
+    return {
+      status: missing ? 'error' : 'ok',
+      worker: byRole.worker,
+      scheduler: byRole.scheduler,
+    };
+  } catch {
+    return { status: 'unknown', worker: null, scheduler: null };
   }
 }
 

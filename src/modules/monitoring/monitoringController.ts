@@ -2,7 +2,22 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '@/libs/prismaClient';
 import { getApiRedisConnection } from '@/shared/infra/queue/redisConnection';
 
-const DEAD_JOB_QUEUES = ['email', 'whatsapp', 'post-broadcast', 'notifications-v2'];
+const DEAD_JOB_QUEUES = [
+  'email',
+  'whatsapp',
+  'whatsapp-ai',
+  'owner-bot',
+  'post-broadcast',
+  'notifications-v2',
+  'outreach',
+  'data-import',
+  'data-export',
+];
+
+/** Job ids podem conter telefones (chaves de dedup) — nunca expor como vieram. */
+function maskJobId(id: string): string {
+  return id.replace(/\d{9,}/g, '***');
+}
 const DEAD_JOBS_PER_QUEUE = 50;
 
 function hoursAgo(h: number): Date {
@@ -22,7 +37,7 @@ async function readDeadJobs(): Promise<string[]> {
           .catch(() => [] as string[])
       )
     );
-    return [...new Set(batches.flat())];
+    return [...new Set(batches.flat())].map(maskJobId);
   } catch {
     return [];
   }

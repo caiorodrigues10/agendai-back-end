@@ -58,4 +58,5 @@ export type AiHandleOutcome =
     }
   | { status: "clarify_shop"; options: AiResolvedSalon[] }
   | { status: "shop_selected"; conversationId: string; salonId: string; reply: string }
+  | { status: "transferred_human"; conversationId: string }
   | { status: "ignored"; reason: string };

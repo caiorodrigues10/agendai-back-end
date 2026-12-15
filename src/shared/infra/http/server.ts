@@ -51,6 +51,7 @@ import {
   stopDataImportWorker,
   startDataExportWorker,
   stopDataExportWorker,
+  startPostBroadcastWorker,
 } from "@/shared/infra/queue/workers";
 import { cleanupTimers as cleanupBruteForceTimers } from "@/shared/services/bruteForceProtection";
 import { initSentry } from "@/shared/utils/sentry";
@@ -227,8 +228,21 @@ function signalHandler(app?: FastifyInstance): () => void {
   };
 }
 
+let currentApp: FastifyInstance | null = null;
+
 async function start() {
   const role = env.processRole;
+  // Sinais desde o início: SIGTERM durante o boot também drena (em vez de
+  // morrer no meio da subida de workers).
+  const onSignal = () => {
+    if (shuttingDown) {
+      serverLogger.warn('Sinal recebido durante o shutdown — forçando saída');
+      process.exit(0);
+    }
+    void shutdown(currentApp ?? undefined);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
   serverLogger.info({ role }, 'Starting with process role');
   await startProcessHeartbeats(role);
   warnMissingWhatsAppAiConfig(serverLogger);
@@ -243,6 +257,7 @@ async function start() {
     await startOutreachWorker();
     await startDataImportWorker();
     await startDataExportWorker();
+    await startPostBroadcastWorker();
   }
 
   if (!shouldRunApi(role)) {
@@ -253,6 +268,7 @@ async function start() {
   }
 
     const app = await buildApp();
+    currentApp = app;
     try {
       // O warm-up da conexão Redis `api` roda no hook onReady do buildApp
       // (caminho comum entre o servidor real e os smoke tests com inject).
@@ -265,9 +281,6 @@ async function start() {
     if (shouldRunCrons(role)) {
       registerCrons(withCorrelationLogs(app.log));
     }
-
-    process.on("SIGINT", signalHandler(app));
-    process.on("SIGTERM", signalHandler(app));
   } catch (err) {
     serverLogger.error({ err }, 'Failed to start server');
     process.exit(1);
@@ -307,7 +320,16 @@ type CronLog = {
   error: (obj: unknown, msg?: string) => void;
 };
 
+let cronsRegistered = false;
+
 function registerCrons(log: CronLog): void {
+  // node-cron anexa uma segunda tarefa a cada registro: reentrada aqui
+  // duplicaria todas as execuções agendadas.
+  if (cronsRegistered) {
+    serverLogger.warn('registerCrons chamado novamente — ignorado (já registrado)');
+    return;
+  }
+  cronsRegistered = true;
   const jobs = [
     ['lembretes de agendamento', () => scheduleAppointmentReminders(log)],
     ['publicação de posts', () => schedulePostPublisher(log)],

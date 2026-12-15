@@ -1,5 +1,10 @@
 import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
+import {
+  getOwnerBotPreferences,
+  shouldSendOwnerAlert,
+} from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
 import { getFrontendUrl } from "@/shared/constants/env";
 import { createPublicAppointmentToken } from "../../services/publicAppointmentToken";
@@ -33,6 +38,8 @@ interface ShopContext {
   closeAt: Date | null;
   shopName: string;
   ownerPhone: string | null;
+  /** Preferências do assistente permitem o alerta CLIENT_LATE ao dono/loja. */
+  ownerAlertAllowed: boolean;
   instanceName: string | null;
   /** Data civil de "hoje" no fuso do salão (yyyy-mm-dd) — o filtro por dia. */
   todayKey: string;
@@ -143,9 +150,13 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
       const staffMessage = buildLateStaffMessage(level as 1 | 2 | 3, msgCtx);
       const key = lateAlertDedupKey(level as 1 | 2 | 3, appt.id);
 
+      // Só conta como enviado o ramo que o provedor/ledger aceitou
+      // (SKIPPED no modo active não é envio).
+      let sentAny = false;
+
       // Cliente: só se houver um WhatsApp utilizável e uma instância viva.
       if (appt.whatsapp && appt.whatsapp.trim() && ctx.instanceName) {
-        await enqueueWhatsApp({
+        const result = await enqueueWhatsApp({
           phone: appt.whatsapp,
           message: clientMessage,
           instanceName: ctx.instanceName,
@@ -156,11 +167,13 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
           sourceType: "APPOINTMENT",
           sourceId: appt.id,
         });
+        if (result?.status !== "SKIPPED") sentAny = true;
       }
 
-      // Dono do salão: destino operacional (alerta de fila → whatsapp do salão).
-      if (ctx.ownerPhone && ctx.instanceName) {
-        await enqueueWhatsApp({
+      // Dono do salão: destino operacional (alerta de fila → whatsapp do salão),
+      // respeitando as preferências do assistente (CLIENT_LATE).
+      if (ctx.ownerPhone && ctx.instanceName && ctx.ownerAlertAllowed) {
+        const result = await enqueueWhatsApp({
           phone: ctx.ownerPhone,
           message: staffMessage,
           instanceName: ctx.instanceName,
@@ -170,10 +183,15 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
           sourceType: "APPOINTMENT",
           sourceId: appt.id,
         });
+        if (result?.status !== "SKIPPED") sentAny = true;
       }
 
-      report.sent++;
-      report.byLevel[`l${level}` as "l1" | "l2" | "l3"]++;
+      if (sentAny) {
+        report.sent++;
+        report.byLevel[`l${level}` as "l1" | "l2" | "l3"]++;
+      } else {
+        report.skipped++;
+      }
     } catch (err) {
       // Um agendamento com problema não aborta o lote (mesma convenção dos lembretes).
       logger.warn({ err, appointmentId: appt.id }, "Falha ao processar alerta de atraso");
@@ -240,6 +258,11 @@ async function loadShopContext(
     closeAt = civilInstantInTimezone(y, mo, closesNextDay ? d + 1 : d, ch || 0, cm || 0, timezone);
   }
 
+  const ownerPrefs = await getOwnerBotPreferences(
+    new OwnerBotRepository(),
+    barbershopId
+  ).catch(() => null);
+
   return {
     timezone,
     toleranceMinutes: policy?.lateToleranceMinutes ?? 15,
@@ -247,6 +270,7 @@ async function loadShopContext(
     closeAt,
     shopName: shop.name,
     ownerPhone: shop.queueAlertPhone?.trim() || shop.whatsapp?.trim() || null,
+    ownerAlertAllowed: ownerPrefs ? shouldSendOwnerAlert(ownerPrefs, "CLIENT_LATE") : true,
     instanceName: shop.evolutionInstanceName?.trim() || null,
     todayKey,
   };

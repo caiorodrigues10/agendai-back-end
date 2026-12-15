@@ -23,6 +23,7 @@ export interface GetWhatsAppOverviewOutput {
     ownerBotActions24h: number;
   };
   queues: unknown;
+  allQueues?: unknown;
 }
 
 export class GetWhatsAppOverviewUseCase {
@@ -44,9 +45,10 @@ export class GetWhatsAppOverviewUseCase {
     const platformState = platformInstance ? states.get(platformInstance) : undefined;
 
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [counts, queues] = await Promise.all([
+    const [counts, queues, allQueues] = await Promise.all([
       this.overviewRepo.countsSince(since24h),
       this.queueGateway.counts(WHATSAPP_QUEUE_NAMES),
+      this.queueGateway.countsAll?.() ?? Promise.resolve(undefined),
     ]);
 
     return {
@@ -66,6 +68,7 @@ export class GetWhatsAppOverviewUseCase {
       },
       counts,
       queues,
+      ...(allQueues !== undefined ? { allQueues } : {}),
     };
   }
 }

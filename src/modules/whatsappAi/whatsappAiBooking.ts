@@ -76,7 +76,52 @@ export type BookingGateway = {
   }): Promise<void>;
 };
 
-export type BookingReply = { reply: string; booking: AiBooking | null };
+export type BookingReply = { reply: string; booking: AiBooking | null; needsHuman?: boolean };
+
+/**
+ * Interpreta confirmação/negação/desistência do cliente no fluxo guiado.
+ * Aceita variações comuns ("sim, pode confirmar", "confirmado", "👍",
+ * "não quero", "melhor não", "quero sair") em vez de exigir a frase exata.
+ */
+export function parseBookingAffirmation(
+  text: string
+): "yes" | "no" | "abort" | "human" | null {
+  const raw = (text ?? "").trim();
+  if (/👍|👌|✅/.test(raw)) return "yes";
+  if (/👎/.test(raw)) return "no";
+
+  const value = normalizeAiText(text);
+  const tokens = value.split(" ").filter(Boolean);
+
+  if (tokens.includes("atendente") || tokens.includes("humano")) return "human";
+
+  const ABORT = new Set(["sair", "desistir", "parar", "cancelar", "cancela", "esquece"]);
+  if (
+    ABORT.has(value) ||
+    value === "quero sair" ||
+    value === "quero desistir" ||
+    value === "melhor nao" ||
+    value === "nao quero"
+  ) {
+    return "abort";
+  }
+
+  const NO = new Set(["nao", "n", "no", "nunca", "desisto"]);
+  if (NO.has(value) || value === "nao quero mais") return "no";
+
+  if (
+    ["sim", "s", "confirmo", "confirmado", "ok", "okay", "claro", "pode", "isso mesmo"].includes(
+      value
+    ) ||
+    value.startsWith("sim ") ||
+    value.includes("pode confirmar") ||
+    value.includes("pode marcar") ||
+    value.includes("isso mesmo")
+  ) {
+    return "yes";
+  }
+  return null;
+}
 
 export const prismaBookingGateway: BookingGateway = {
   async isBookingEnabled(barbershopId) {
@@ -172,14 +217,25 @@ export function parseBookingDate(text: string, timezone: string, now: Date): str
 
 const brDate = (date: string) => date.split("-").reverse().join("/");
 
+/** Índice da lista: aceita "2", "2.", "item 2", "opcao 2". */
+export function parseListIndex(text: string): number | null {
+  const match = (text ?? "")
+    .trim()
+    .match(/^(?:(?:item|opcao|número|numero)\s*)?(\d{1,2})\.?$/i);
+  if (!match) return null;
+  const index = Number(match[1]);
+  return index >= 1 ? index : null;
+}
+
 function pickByNumber<T>(text: string, items: T[]): T | undefined {
-  return /^\d{1,2}$/.test(text.trim()) ? items[Number(text.trim()) - 1] : undefined;
+  const index = parseListIndex(text);
+  return index !== null ? items[index - 1] : undefined;
 }
 
 async function askService(booking: AiBooking, gateway: BookingGateway): Promise<BookingReply> {
   const services = await gateway.listServices(booking.barbershopId);
   if (!services.length) {
-    return { reply: "Ainda não há serviços para agendar por aqui. Um atendente vai te ajudar.", booking: null };
+    return { reply: "Ainda não há serviços para agendar por aqui. Um atendente vai te ajudar.", booking: null, needsHuman: true };
   }
   const list = services.map((service, i) => `${i + 1}. ${service.name}`).join("\n");
   return {
@@ -194,7 +250,7 @@ async function askTime(booking: AiBooking, date: string, gateway: BookingGateway
     slots = await gateway.listSlots(booking.barbershopId, booking.serviceId!, date);
   } catch (err) {
     logger.warn({ err, barbershopId: booking.barbershopId }, "Horários indisponíveis no WhatsApp");
-    return { reply: "Não consegui ver os horários agora. Um atendente vai te ajudar.", booking: null };
+    return { reply: "Não consegui ver os horários agora. Um atendente vai te ajudar.", booking: null, needsHuman: true };
   }
   if (!slots.length) {
     return { reply: `Não há horário livre em ${brDate(date)}. Qual outro dia?`, booking: { ...booking, step: "date" } };
@@ -215,7 +271,15 @@ export async function advanceBooking(
   now: Date = new Date()
 ): Promise<BookingReply> {
   const value = normalizeAiText(text);
-  if (["sair", "desistir", "parar", "atendente"].includes(value)) {
+  const affirmation = parseBookingAffirmation(text);
+  if (affirmation === "human") {
+    return {
+      reply: `Vou te passar para um atendente do ${booking.salonName}. Já já alguém te responde por aqui.`,
+      booking: null,
+      needsHuman: true,
+    };
+  }
+  if (affirmation === "abort") {
     return {
       reply: `Tudo bem, não marquei nada. Um atendente do ${booking.salonName} pode te ajudar por aqui.`,
       booking: null,
@@ -246,6 +310,8 @@ export async function advanceBooking(
       };
     }
     case "responsibleName": {
+      // Comando ("cancelar", "sim") não é nome de pessoa.
+      if (parseBookingAffirmation(text)) return repeat("Não entendi. Qual é o seu nome?");
       const responsibleName = cleanName(text);
       if (!responsibleName) return repeat("Não entendi. Qual é o seu nome?");
       return {
@@ -254,6 +320,7 @@ export async function advanceBooking(
       };
     }
     case "name": {
+      if (parseBookingAffirmation(text)) return repeat("Não entendi o nome. Pode escrever de novo?");
       const name = cleanName(text);
       if (!name) return repeat("Não entendi o nome. Pode escrever de novo?");
       if (booking.forWho === "adult") {
@@ -271,7 +338,11 @@ export async function advanceBooking(
       return askService({ ...booking, phone: own }, gateway);
     }
     case "service": {
-      const service = pickByNumber(text, booking.services ?? []);
+      const servicelist = booking.services ?? [];
+      const byName = servicelist.find(
+        (item) => normalizeAiText(item.name) && value.includes(normalizeAiText(item.name))
+      );
+      const service = pickByNumber(text, servicelist) ?? byName;
       if (!service) return repeat("Responda com o número do serviço da lista.");
       return {
         reply: "Para qual dia? Envie *hoje*, *amanhã* ou a data (ex.: 20/12).",
@@ -299,12 +370,12 @@ export async function advanceBooking(
       };
     }
     case "confirm": {
-      if (["nao", "n"].includes(value)) {
+      if (affirmation === "no") {
         return { reply: "Sem problema, não marquei nada. É só chamar quando quiser.", booking: null };
       }
-      if (!["sim", "s", "confirmo", "ok"].includes(value)) return repeat("Responda *sim* para confirmar ou *não* para desistir.");
+      if (affirmation !== "yes") return repeat("Responda *sim* para confirmar ou *não* para desistir.");
       const contact = salonClientWhatsappKey(phone);
-      if (!contact) return { reply: "Não consegui usar este número. Um atendente vai te ajudar.", booking: null };
+      if (!contact) return { reply: "Não consegui usar este número. Um atendente vai te ajudar.", booking: null, needsHuman: true };
       const dependent = booking.forWho !== "self";
       try {
         await gateway.create({

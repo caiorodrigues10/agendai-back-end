@@ -258,13 +258,17 @@ export class AppointmentRepository implements IAppointmentRepository {
   }
 
   async findConfirmedForReminderToday(): Promise<IAppointmentResponseDTO[]> {
+    // Janela larga (±1 dia sobre o dia de SP): o filtro fino por "hoje" é
+    // feito no fuso de CADA salão no use case de lembretes.
     const { gte, lt } = utcDayBounds(todayInSaoPaulo());
+    const widenedGte = new Date(gte.getTime() - 86_400_000);
+    const widenedLt = new Date(lt.getTime() + 86_400_000);
 
     const records = await prisma.appointment.findMany({
       where: {
         status: "CONFIRMED",
         reminderSentAt: null,
-        date: { gte, lt },
+        date: { gte: widenedGte, lt: widenedLt },
         // Agendamento vindo de planilha não recebe lembrete: o dono
         // importou histórico/roteiro, não marcou atendimento com o
         // cliente. O silêncio é a regra da importação.

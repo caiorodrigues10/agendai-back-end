@@ -5,6 +5,7 @@
  * igual ao worker do assistente de WhatsApp.
  */
 import { Worker, Job } from "bullmq";
+import { shouldRunWorkers } from "@/shared/config/processRole";
 import { getRedisConnection } from "./redisConnection";
 import { runFileJob } from "../fileProcessing";
 import { DataImportJobData } from "./dataImportQueue";
@@ -71,6 +72,7 @@ export const dataImportWorker = new Proxy({} as Worker<DataImportJobData>, {
 
 export async function ensureDataImportWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info("Worker de importação iniciado (on-demand)");

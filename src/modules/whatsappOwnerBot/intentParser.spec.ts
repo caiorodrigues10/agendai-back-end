@@ -46,4 +46,25 @@ describe("parseOwnerBotIntent", () => {
   it("devolve desconhecido quando não entende", () => {
     expect(parseOwnerBotIntent("xyz abc").type).toBe("UNKNOWN");
   });
+
+  it("aceita variações de confirmação com pontuação e frases comuns", () => {
+    expect(parseOwnerBotIntent("sim!").type).toBe("CONFIRM");
+    expect(parseOwnerBotIntent("confirmado").type).toBe("CONFIRM");
+    expect(parseOwnerBotIntent("pode confirmar").type).toBe("CONFIRM");
+    expect(parseOwnerBotIntent("isso mesmo").type).toBe("CONFIRM");
+    expect(parseOwnerBotIntent("tá bom").type).toBe("CONFIRM");
+    expect(parseOwnerBotIntent("👍").type).toBe("CONFIRM");
+  });
+
+  it("aceita variações de recusa e 'cancela'", () => {
+    expect(parseOwnerBotIntent("não quero").type).toBe("DENY");
+    expect(parseOwnerBotIntent("melhor não").type).toBe("DENY");
+    expect(parseOwnerBotIntent("cancela").type).toBe("CANCEL");
+  });
+
+  it("aceita seleção com prefixo e pontuação", () => {
+    expect(parseOwnerBotIntent("2.")).toEqual({ type: "SELECT", index: 2 });
+    expect(parseOwnerBotIntent("unidade 2")).toEqual({ type: "SELECT", index: 2 });
+    expect(parseOwnerBotIntent("opção 1")).toEqual({ type: "SELECT", index: 1 });
+  });
 });

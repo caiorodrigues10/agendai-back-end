@@ -15,6 +15,8 @@ import type { AiBooking } from "./whatsappAiBooking";
 const logger = getModuleLogger("whatsapp-ai:store");
 
 const SELECTION_TTL_SECONDS = 15 * 60;
+const SELECTED_SALON_TTL_SECONDS = 30 * 24 * 60 * 60;
+const PROCESSING_TTL_SECONDS = 5 * 60;
 const MESSAGE_DEDUPE_TTL_SECONDS = 24 * 60 * 60;
 const RATE_LIMIT_SECONDS = 60;
 const RATE_LIMIT_MAX = 10;
@@ -22,6 +24,7 @@ const RATE_LIMIT_MAX = 10;
 const BOOKING_TTL_SECONDS = 30 * 60;
 const BOOKING_PREFIX = "whatsappai:booking:";
 const SELECTION_PREFIX = "whatsappai:selection:";
+const SELECTED_PREFIX = "whatsappai:selected:";
 const MESSAGE_PREFIX = "whatsappai:msg:";
 const RATE_LIMIT_PREFIX = "whatsappai:rate:";
 
@@ -31,8 +34,19 @@ export type AiPendingSelection = {
 };
 
 export interface WhatsAppAiStore {
-  /** true = mensagem já processada (idempotência). */
+  /** true = mensagem já processada (idempotência legada). */
   markMessageSeen(messageId: string): Promise<boolean>;
+  /**
+   * Início de processamento: true = adquiriu a mensagem. A marca só vira
+   * "concluída" em `completeMessageProcessing`; em falha,
+   * `releaseMessageProcessing` libera a chave para o retry do BullMQ.
+   */
+  beginMessageProcessing?(messageId: string): Promise<boolean>;
+  completeMessageProcessing?(messageId: string): Promise<void>;
+  releaseMessageProcessing?(messageId: string): Promise<void>;
+  /** Unidade escolhida pelo cliente (longa duração, sobrevive à seleção pendente). */
+  getSelectedSalon?(phone: string): Promise<string | null>;
+  setSelectedSalon?(phone: string, barbershopId: string): Promise<void>;
   /** true = ainda pode responder agora (teto por minuto). */
   allowReply(phone: string): Promise<boolean>;
   getSelection(phone: string): Promise<AiPendingSelection | null>;
@@ -46,13 +60,62 @@ export interface WhatsAppAiStore {
 /** Store em memória — usado em teste e como fallback quando o Redis cai. */
 export class InMemoryWhatsAppAiStore implements WhatsAppAiStore {
   private messages = new Set<string>();
+  private processing = new Map<string, { status: "PROCESSING" | "DONE"; at: number }>();
+  private selected = new Map<string, { barbershopId: string; at: number }>();
   private rate = new Map<string, number[]>();
-  private selections = new Map<string, AiPendingSelection>();
+  private selections = new Map<string, { selection: AiPendingSelection; receivedAt: number }>();
+
+  private prune(): void {
+    const now = Date.now();
+    for (const [id, entry] of this.processing) {
+      const ttl = entry.status === "PROCESSING" ? PROCESSING_TTL_SECONDS * 1000 : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
+      if (now - entry.at > ttl) this.processing.delete(id);
+    }
+    for (const [phone, entry] of this.selected) {
+      if (now - entry.at > SELECTED_SALON_TTL_SECONDS * 1000) this.selected.delete(phone);
+    }
+    if (this.messages.size > 5000) this.messages.clear();
+  }
 
   async markMessageSeen(messageId: string): Promise<boolean> {
     if (this.messages.has(messageId)) return true;
     this.messages.add(messageId);
     return false;
+  }
+
+  async beginMessageProcessing(messageId: string): Promise<boolean> {
+    this.prune();
+    const existing = this.processing.get(messageId);
+    if (existing) {
+      const ttl = existing.status === "PROCESSING" ? PROCESSING_TTL_SECONDS * 1000 : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
+      if (Date.now() - existing.at <= ttl) return false;
+    }
+    this.processing.set(messageId, { status: "PROCESSING", at: Date.now() });
+    return true;
+  }
+
+  async completeMessageProcessing(messageId: string): Promise<void> {
+    this.processing.set(messageId, { status: "DONE", at: Date.now() });
+  }
+
+  async releaseMessageProcessing(messageId: string): Promise<void> {
+    if (this.processing.get(messageId)?.status === "PROCESSING") {
+      this.processing.delete(messageId);
+    }
+  }
+
+  async getSelectedSalon(phone: string): Promise<string | null> {
+    const entry = this.selected.get(phone);
+    if (!entry) return null;
+    if (Date.now() - entry.at > SELECTED_SALON_TTL_SECONDS * 1000) {
+      this.selected.delete(phone);
+      return null;
+    }
+    return entry.barbershopId;
+  }
+
+  async setSelectedSalon(phone: string, barbershopId: string): Promise<void> {
+    this.selected.set(phone, { barbershopId, at: Date.now() });
   }
 
   async allowReply(phone: string): Promise<boolean> {
@@ -70,11 +133,18 @@ export class InMemoryWhatsAppAiStore implements WhatsAppAiStore {
   }
 
   async getSelection(phone: string): Promise<AiPendingSelection | null> {
-    return this.selections.get(phone) ?? null;
+    const entry = this.selections.get(phone);
+    if (!entry) return null;
+    // Mesmo TTL do Redis, medido da gravação neste store.
+    if (Date.now() - entry.receivedAt > SELECTION_TTL_SECONDS * 1000) {
+      this.selections.delete(phone);
+      return null;
+    }
+    return entry.selection;
   }
 
   async setSelection(phone: string, selection: AiPendingSelection): Promise<void> {
-    this.selections.set(phone, selection);
+    this.selections.set(phone, { selection, receivedAt: Date.now() });
   }
 
   async clearSelection(phone: string): Promise<void> {
@@ -116,6 +186,67 @@ export class RedisWhatsAppAiStore implements WhatsAppAiStore {
     } catch (err) {
       logger.warn({ err }, "Redis indisponível no dedupe — usando memória");
       return this.fallback.markMessageSeen(messageId);
+    }
+  }
+
+  async beginMessageProcessing(messageId: string): Promise<boolean> {
+    try {
+      const result = await this.client().set(
+        `${MESSAGE_PREFIX}${messageId}`,
+        "PROCESSING",
+        "EX",
+        PROCESSING_TTL_SECONDS,
+        "NX"
+      );
+      return result !== null;
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao iniciar processamento — usando memória");
+      return this.fallback.beginMessageProcessing(messageId);
+    }
+  }
+
+  async completeMessageProcessing(messageId: string): Promise<void> {
+    try {
+      await this.client().set(`${MESSAGE_PREFIX}${messageId}`, "DONE", "EX", MESSAGE_DEDUPE_TTL_SECONDS);
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao concluir processamento — usando memória");
+      await this.fallback.completeMessageProcessing(messageId);
+    }
+  }
+
+  async releaseMessageProcessing(messageId: string): Promise<void> {
+    try {
+      await this.client().eval(
+        `if redis.call("GET", KEYS[1]) == "PROCESSING" then return redis.call("DEL", KEYS[1]) else return 0 end`,
+        1,
+        `${MESSAGE_PREFIX}${messageId}`
+      );
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao liberar processamento — usando memória");
+      await this.fallback.releaseMessageProcessing(messageId);
+    }
+  }
+
+  async getSelectedSalon(phone: string): Promise<string | null> {
+    try {
+      return await this.client().get(`${SELECTED_PREFIX}${phone}`);
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao ler unidade selecionada — usando memória");
+      return this.fallback.getSelectedSalon(phone);
+    }
+  }
+
+  async setSelectedSalon(phone: string, barbershopId: string): Promise<void> {
+    try {
+      await this.client().set(
+        `${SELECTED_PREFIX}${phone}`,
+        barbershopId,
+        "EX",
+        SELECTED_SALON_TTL_SECONDS
+      );
+    } catch (err) {
+      logger.warn({ err }, "Redis indisponível ao gravar unidade selecionada — usando memória");
+      await this.fallback.setSelectedSalon(phone, barbershopId);
     }
   }
 

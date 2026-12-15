@@ -1267,6 +1267,34 @@ export function createOwnerBotActions(): OwnerBotActions {
       if (!instanceName) {
         return { ok: false, error: "O WhatsApp deste estabelecimento não está conectado." };
       }
+      // Com idempotencyKey, o envio vai pelo ledger com a chave declarada:
+      // reentregas da mesma operação não duplicam a mensagem ao cliente.
+      if (options?.idempotencyKey) {
+        const delivery = await scheduleNotification({
+          barbershopId,
+          clientId: options.clientId ?? null,
+          channel: "WHATSAPP",
+          type: (options.type as never) ?? "GENERAL",
+          idempotencyKey: options.idempotencyKey,
+          destination: phone,
+          payload: {
+            channel: "WHATSAPP",
+            destination: phone,
+            whatsapp: { message, instanceName, platform: false },
+          },
+          contentForHash: message,
+        } as never).catch((err: unknown) => {
+          return { status: "FAILED", errorMessage: err instanceof Error ? err.message : "falha ao agendar" } as never;
+        });
+        const status = (delivery as { status?: string })?.status;
+        if (status === "SKIPPED" || status === "FAILED") {
+          return {
+            ok: false,
+            error: (delivery as { errorMessage?: string })?.errorMessage ?? "WhatsApp indisponível",
+          };
+        }
+        return { ok: true };
+      }
       const result = await sendWhatsAppMessageDetailed(phone, message, { instanceName });
       return { ok: result.ok, error: result.error };
     },
@@ -1384,33 +1412,53 @@ export function createOwnerBotActions(): OwnerBotActions {
         })
         .catch(() => null);
 
+      // Dedup determinístico por salão/dia/telefone: confirmar a mesma
+      // operação de novo (ou uma segunda hoje) não reenvia para ninguém —
+      // a chave não depende do id da campanha recém-criada.
+      const shopTz = await this.shopTimezone(barbershopId).catch(() => "America/Sao_Paulo");
+      const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: shopTz }).format(new Date());
       let sent = 0;
       let failed = 0;
-      for (const recipient of eligible) {
-        try {
-          await enqueueWhatsApp({
-            phone: recipient.phone,
-            message,
-            instanceName,
-            barbershopId,
-            clientId: recipient.clientId ?? undefined,
-            notificationType: "GENERAL" as never,
-            deduplicationKey: `ownerbot-campaign:${campaign?.id ?? barbershopId}:${recipient.phone}`,
-            sourceType: "OWNER_BOT_CAMPAIGN",
-            sourceId: campaign?.id ?? undefined,
-          });
-          sent += 1;
-        } catch {
-          failed += 1;
+      let campaignSkipped = skipped;
+      const CHUNK = 10;
+      for (let i = 0; i < eligible.length; i += CHUNK) {
+        const batch = eligible.slice(i, i + CHUNK);
+        const results = await Promise.allSettled(
+          batch.map((recipient) =>
+            enqueueWhatsApp({
+              phone: recipient.phone,
+              message,
+              instanceName,
+              barbershopId,
+              clientId: recipient.clientId ?? undefined,
+              notificationType: "GENERAL" as never,
+              deduplicationKey: `ownerbot-campaign:${barbershopId}:${dayKey}:${recipient.phone}`,
+              sourceType: "OWNER_BOT_CAMPAIGN",
+              sourceId: campaign?.id ?? undefined,
+            })
+          )
+        );
+        for (const result of results) {
+          if (result.status === "rejected") {
+            failed += 1;
+          } else if (result.value?.status === "SKIPPED") {
+            campaignSkipped += 1;
+          } else {
+            sent += 1;
+          }
         }
       }
 
       if (campaign) {
         await repo
-          .updateCampaign(campaign.id, { status: "SENT", sentCount: sent, sentAt: new Date() })
+          .updateCampaign(campaign.id, {
+            status: sent > 0 ? "SENT" : failed > 0 ? "FAILED" : "QUEUED",
+            sentCount: sent,
+            sentAt: sent > 0 ? new Date() : undefined,
+          })
           .catch(() => undefined);
       }
-      return { sent, failed, skipped };
+      return { sent, failed, skipped: campaignSkipped };
     },
 
     async requestTimeOff(barbershopId, data) {

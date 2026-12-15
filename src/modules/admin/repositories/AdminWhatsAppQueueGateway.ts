@@ -1,10 +1,36 @@
-import type { Job } from "bullmq";
+import { Queue, type Job } from "bullmq";
 import { whatsappQueue } from "@/shared/infra/queue/whatsappQueue";
 import { whatsappAiQueue } from "@/shared/infra/queue/whatsappAiQueue";
 import { ownerBotQueue } from "@/shared/infra/queue/ownerBotQueue";
+import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
 export const WHATSAPP_QUEUE_NAMES = ["whatsapp", "whatsapp-ai", "owner-bot"] as const;
 export type WhatsAppQueueName = (typeof WHATSAPP_QUEUE_NAMES)[number];
+
+/** Todas as filas do processo — visibilidade operacional (só contagens). */
+export const ADMIN_ALL_QUEUE_NAMES = [
+  "whatsapp",
+  "whatsapp-ai",
+  "owner-bot",
+  "notifications-v2",
+  "email",
+  "post-broadcast",
+  "outreach",
+  "data-import",
+  "data-export",
+] as const;
+export type AdminQueueName = (typeof ADMIN_ALL_QUEUE_NAMES)[number];
+
+const genericQueueClients = new Map<string, AdminWhatsAppQueueClient>();
+
+function genericQueueClient(name: string): AdminWhatsAppQueueClient {
+  let client = genericQueueClients.get(name);
+  if (!client) {
+    client = new Queue(name, { connection: getRedisConnection() }) as unknown as AdminWhatsAppQueueClient;
+    genericQueueClients.set(name, client);
+  }
+  return client;
+}
 
 export interface QueueUnavailable {
   available: false;
@@ -56,6 +82,7 @@ const QUEUE_CLIENTS: Record<WhatsAppQueueName, AdminWhatsAppQueueClient> = {
 
 export interface IAdminWhatsAppQueueGateway {
   counts(names: readonly WhatsAppQueueName[]): Promise<Record<string, QueueCountsResult>>;
+  countsAll?(): Promise<Record<string, QueueCountsResult>>;
   failedJobs(names: readonly WhatsAppQueueName[]): Promise<Record<string, QueueJobsResult>>;
   getJobState(queue: WhatsAppQueueName, jobId: string): Promise<string | null>;
   retry(queue: WhatsAppQueueName, jobId: string): Promise<void>;
@@ -102,6 +129,36 @@ export class AdminWhatsAppQueueGateway implements IAdminWhatsAppQueueGateway {
         output[name] = { available: false, error: unavailableError(error) };
       }
     }
+    return output;
+  }
+
+  /** Contagens de TODAS as filas (inclui não-WhatsApp) para o overview. */
+  async countsAll(): Promise<Record<string, QueueCountsResult>> {
+    const output: Record<string, QueueCountsResult> = {};
+    await Promise.all(
+      ADMIN_ALL_QUEUE_NAMES.map(async (name) => {
+        try {
+          const counts = await genericQueueClient(name).getJobCounts(
+            "wait",
+            "active",
+            "completed",
+            "failed",
+            "delayed",
+            "paused"
+          );
+          output[name] = {
+            available: true,
+            wait: counts.wait ?? 0,
+            active: counts.active ?? 0,
+            completed: counts.completed ?? 0,
+            failed: counts.failed ?? 0,
+            delayed: counts.delayed ?? 0,
+          };
+        } catch (error) {
+          output[name] = { available: false, error: unavailableError(error) };
+        }
+      })
+    );
     return output;
   }
 

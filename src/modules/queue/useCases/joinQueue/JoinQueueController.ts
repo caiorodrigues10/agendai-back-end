@@ -11,6 +11,11 @@ import {
   resolveQueueWhatsApp,
 } from "../../utils/queueDuplicate";
 import { notifyQueueCapacity } from "../../services/queueCapacityAlert";
+import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
+import {
+  getOwnerBotPreferences,
+  shouldSendOwnerAlert,
+} from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 
 export class JoinQueueController {
   async handle(request: FastifyRequest, reply: FastifyReply) {
@@ -90,7 +95,12 @@ export class JoinQueueController {
             },
           },
         });
-        if (shop?.whatsapp && shop.evolutionInstanceName?.trim()) {
+        const ownerPrefs = await getOwnerBotPreferences(
+          new OwnerBotRepository(),
+          data.barbershopId
+        ).catch(() => null);
+        const alertsAllowed = ownerPrefs ? shouldSendOwnerAlert(ownerPrefs) : true;
+        if (shop?.whatsapp && shop.evolutionInstanceName?.trim() && alertsAllowed) {
           const serviceName = shop.services[0]?.name ?? "Serviço";
           const msg =
             `*Novo cliente na fila*\n\n` +

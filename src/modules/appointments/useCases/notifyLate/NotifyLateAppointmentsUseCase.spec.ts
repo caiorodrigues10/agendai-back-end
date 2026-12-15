@@ -121,8 +121,9 @@ describe("runLateAppointmentAlerts", () => {
     });
     mocks.appointmentFindMany.mockResolvedValue([apptOf()]);
     const report = await runLateAppointmentAlerts(new Date("2026-10-05T22:20:00.000Z"));
-    // sent conta níveis processados — mas nenhuma mensagem sai sem instância.
-    expect(report.sent).toBe(1); // nível resolvido
+    // Nenhuma mensagem sai sem instância: não conta como enviado.
+    expect(report.sent).toBe(0);
+    expect(report.skipped).toBe(1);
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
 

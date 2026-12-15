@@ -7,6 +7,10 @@ import {
   maskPhone,
 } from "@/modules/notifications/services/notificationSecurity";
 import { hasOwnerBotAccess } from "@/modules/whatsappOwnerBot/ownerBotSubscription";
+import {
+  getOwnerBotPreferences,
+  shouldSendOwnerAlert,
+} from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
 import { getShopTimezone, shopDateTimeInstant } from "@/modules/financial/ledger/shopTime";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
@@ -205,6 +209,20 @@ async function notifyOwnerCancellationInternal(
     logger.info(
       { appointmentId, barbershopId, reason: "PREFERENCE_DISABLED" },
       "Cancelamento não notificado ao dono: preferência desativada",
+    );
+    return;
+  }
+
+  // Preferências do assistente do dono (enabled/blocked/alertsEnabled/tipo):
+  // dono que desligou alertas no bot não recebe nem por este canal.
+  // Falha de leitura não derruba o aviso (mesma degradação dos demais gates).
+  const ownerPrefs = await getOwnerBotPreferences(ownerBotRepository, barbershopId).catch(
+    () => null,
+  );
+  if (ownerPrefs && !shouldSendOwnerAlert(ownerPrefs, "CANCELLATION")) {
+    logger.info(
+      { appointmentId, barbershopId, reason: "OWNER_BOT_PREFERENCE_DISABLED" },
+      "Cancelamento não notificado ao dono: alertas do assistente desativados",
     );
     return;
   }

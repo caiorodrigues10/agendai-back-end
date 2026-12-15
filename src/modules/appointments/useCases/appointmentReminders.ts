@@ -1,9 +1,14 @@
 import { inject, injectable } from "tsyringe";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
-import { getNotificationV2Mode } from "@/modules/notifications/services/notificationDeliveryService";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import type { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import type { IAppointmentResponseDTO } from "../dtos/IAppointmentDTO";
+import {
+  getShopTimezone,
+  shopDateKey,
+  shopDateTimeInstant,
+} from "@/modules/financial/ledger/shopTime";
+import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
 import {
   GetQueueWaitEstimateUseCase,
   type QueueWaitEstimate,
@@ -37,20 +42,22 @@ function calendarDateParts(d: Date): { year: number; month: number; day: number 
  * string (não via `Intl.DateTimeFormat`, que deslocaria o dia) e montamos um
  * ISO com offset `-03:00` explícito.
  */
-function scheduledInstant(appt: Pick<IAppointmentResponseDTO, "date" | "time">, now: Date): Date {
+function scheduledInstant(
+  appt: Pick<IAppointmentResponseDTO, "date" | "time">,
+  _now: Date,
+  timezone: string = DEFAULT_SHOP_TIMEZONE
+): Date {
   const source = appt.date instanceof Date ? appt.date : new Date(appt.date);
   const { year, month, day } = calendarDateParts(source);
-  const [hh, mm] = (appt.time || "00:00").split(":").map((n) => Number(n) || 0);
-  // ISO string com offset -03:00 — Date.parse retorna o instante absoluto correto
-  const iso = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00.000-03:00`;
-  void now; // mantido para simetria com estimatedAt no caller
-  return new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const ymd = `${year}-${pad(month)}-${pad(day)}`;
+  return shopDateTimeInstant(ymd, appt.time || "00:00", timezone) ?? new Date(`${ymd}T00:00:00.000Z`);
 }
 
-/** Formata um `Date` como HH:mm no fuso America/Sao_Paulo. */
-function formatSaoPauloTime(d: Date): string {
+/** Formata um `Date` como HH:mm no fuso informado. */
+function formatShopTime(d: Date, timezone: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
+    timeZone: timezone,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -100,16 +107,17 @@ export function buildReminderMessage(
 export function buildQueueUpdateMessage(
   appt: IAppointmentResponseDTO,
   estimate: QueueWaitEstimate,
-  now: Date = new Date()
+  now: Date = new Date(),
+  timezone: string = DEFAULT_SHOP_TIMEZONE
 ): string {
   const [hh, mm] = (appt.time || "00:00").split(":").map((n) => Number(n) || 0);
   void hh;
   void mm;
 
-  const scheduledAt = scheduledInstant(appt, now);
+  const scheduledAt = scheduledInstant(appt, now, timezone);
   const estimatedAt = new Date(now.getTime() + estimate.estimatedWaitMinutes * 60_000);
   const realAt = new Date(Math.max(scheduledAt.getTime(), estimatedAt.getTime()));
-  const horarioFormatado = formatSaoPauloTime(realAt);
+  const horarioFormatado = formatShopTime(realAt, timezone);
 
   return (
     `📋 Atualização da fila, ${appt.customerName}!\n\n` +
@@ -146,7 +154,10 @@ export class SendAppointmentRemindersUseCase {
 
     // Cache simples de barbearia por barbershopId dentro do batch — evita
     // repetir a query para o segundo envio (mensagem de fila) do mesmo agendamento.
-    const shopCache = new Map<string, { evolutionInstanceName?: string | null }>();
+    const shopCache = new Map<
+      string,
+      { evolutionInstanceName?: string | null; timezone: string }
+    >();
     const estimates = new Map<
       string,
       Awaited<ReturnType<GetQueueWaitEstimateUseCase["execute"]>>
@@ -163,9 +174,24 @@ export class SendAppointmentRemindersUseCase {
 
         let shop = shopCache.get(appt.barbershopId);
         if (!shop) {
-          const fetched = await this.barbershopRepository.findById(appt.barbershopId);
-          shop = { evolutionInstanceName: fetched?.evolutionInstanceName ?? null };
+          const [fetched, timezone] = await Promise.all([
+            this.barbershopRepository.findById(appt.barbershopId),
+            getShopTimezone(appt.barbershopId),
+          ]);
+          shop = {
+            evolutionInstanceName: fetched?.evolutionInstanceName ?? null,
+            timezone,
+          };
           shopCache.set(appt.barbershopId, shop);
+        }
+
+        // "Hoje" no fuso DESTE salão (a janela do repositório é larga).
+        const apptSource = appt.date instanceof Date ? appt.date : new Date(appt.date);
+        const { year, month, day } = calendarDateParts(apptSource);
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const apptDay = `${year}-${pad(month)}-${pad(day)}`;
+        if (apptDay !== shopDateKey(now, shop.timezone)) {
+          continue;
         }
 
         const instanceName = shop.evolutionInstanceName?.trim();
@@ -174,7 +200,7 @@ export class SendAppointmentRemindersUseCase {
           continue;
         }
 
-        await enqueueWhatsApp({
+        const result = await enqueueWhatsApp({
           phone: appt.whatsapp,
           message: mainMessage,
           instanceName,
@@ -185,14 +211,17 @@ export class SendAppointmentRemindersUseCase {
           sourceType: "APPOINTMENT",
           sourceId: appt.id,
         });
-        if (getNotificationV2Mode() !== "active") {
-          await this.repo.markReminderSent(appt.id);
+        if (result?.status === "SKIPPED") {
+          failed++;
+          continue;
         }
+        // reminderSentAt é marcado pelo worker SOMENTE após o provedor
+        // confirmar o envio — nunca no enfileiramento.
         sent++;
 
         if (estimate.peopleAhead > 0) {
           try {
-            const queueMsg = buildQueueUpdateMessage(appt, estimate, now);
+            const queueMsg = buildQueueUpdateMessage(appt, estimate, now, shop.timezone);
             await enqueueWhatsApp({
               phone: appt.whatsapp,
               message: queueMsg,

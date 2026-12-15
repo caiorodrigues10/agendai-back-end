@@ -51,6 +51,12 @@ export async function whatsappAiRoutes(app: FastifyInstance) {
     controller.transferToHuman.bind(controller)
   );
 
+  app.post(
+    "/barbershops/:barbershopId/ai/conversations/:id/return-to-bot",
+    { preHandler: ownerGuard },
+    controller.returnToBot.bind(controller)
+  );
+
   app.get(
     "/barbershops/:barbershopId/ai/settings",
     { preHandler: ownerGuard },

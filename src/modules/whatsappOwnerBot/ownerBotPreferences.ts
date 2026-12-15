@@ -70,6 +70,20 @@ export async function getOwnerBotPreferences(
   };
 }
 
+/**
+ * Gate único de alertas do dono: todos os remetentes de alerta/push do
+ * assistente passam por aqui. `alertTypes` vazio significa "todos os tipos"
+ * (padrão histórico); com itens, só os listados são enviados.
+ */
+export function shouldSendOwnerAlert(
+  prefs: OwnerBotPreferences,
+  type?: OwnerBotAlertType
+): boolean {
+  if (!prefs.enabled || prefs.blocked || !prefs.alertsEnabled) return false;
+  if (type && prefs.alertTypes.length > 0 && !prefs.alertTypes.includes(type)) return false;
+  return true;
+}
+
 /** Atualiza as preferências (upsert). */
 export async function updateOwnerBotPreferences(
   repo: OwnerBotRepository,

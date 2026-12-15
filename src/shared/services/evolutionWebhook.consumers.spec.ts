@@ -85,6 +85,7 @@ function replyCollector() {
 /** Lista de arquivos que importam `parseEvolutionWebhook` (fora do próprio serviço). */
 function listaConsumidores(): string[] {
   const raiz = join(process.cwd(), "src");
+  const raizPosix = raiz.replace(/\\/g, "/");
   const encontrados: string[] = [];
   const andar = (dir: string) => {
     for (const entrada of readdirSync(dir)) {
@@ -97,9 +98,10 @@ function listaConsumidores(): string[] {
       const conteudo = readFileSync(caminho, "utf8");
       if (!/parseEvolutionWebhook/.test(conteudo)) continue;
       // o serviço que define a função e a fachada que só reexporta não contam
-      if (caminho.endsWith("shared/services/evolutionWebhook.ts")) continue;
-      if (caminho.endsWith("whatsappOwnerBot/ownerBotWebhook.ts")) continue;
-      encontrados.push(caminho.replace(`${raiz}/`, ""));
+      const normalizado = caminho.replace(/\\/g, "/");
+      if (normalizado.endsWith("shared/services/evolutionWebhook.ts")) continue;
+      if (normalizado.endsWith("whatsappOwnerBot/ownerBotWebhook.ts")) continue;
+      encontrados.push(normalizado.replace(`${raizPosix}/`, ""));
     }
   };
   andar(raiz);

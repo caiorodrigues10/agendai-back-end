@@ -3,6 +3,7 @@
  * Lazy com auto-stop — sobe quando há jobs, para após 60s ocioso.
  */
 import { Worker, Job } from "bullmq";
+import { shouldRunWorkers } from "@/shared/config/processRole";
 import { getRedisConnection } from "./redisConnection";
 import { PostBroadcastJobData } from "./postBroadcastQueue";
 import { sendWhatsAppMedia, sendWhatsAppMessage } from "@/shared/services/evolutionApiService";
@@ -16,8 +17,11 @@ const IDLE_TIMEOUT_MS = 60_000;
 
 let _worker: Worker<PostBroadcastJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Iniciado via start* (processo dedicado/all): nunca para por idle. */
+let _persistent = false;
 
 function resetIdleTimer(): void {
+  if (_persistent) return;
   if (_idleTimer) clearTimeout(_idleTimer);
   _idleTimer = setTimeout(() => {
     stopPostBroadcastWorker();
@@ -61,9 +65,14 @@ function createWorker(): Worker<PostBroadcastJobData> {
     {
       connection: getRedisConnection(),
       concurrency: 1,
+      lockDuration: 300_000,
       limiter: { max: 1, duration: 3000 },
     }
   );
+
+  worker.on("stalled", (jobId) => {
+    logger.warn({ jobId }, "Post broadcast job stalled — será retentado");
+  });
 
   worker.on("failed", (job, err) => {
     logger.error(
@@ -98,6 +107,7 @@ export const postBroadcastWorker = new Proxy(
 /** Ensure worker is running — chamado pelo enqueue. */
 export async function ensurePostBroadcastWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info("Post broadcast worker started (on-demand)");
@@ -107,6 +117,11 @@ export async function ensurePostBroadcastWorker(): Promise<void> {
 
 export async function startPostBroadcastWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  _persistent = true;
+  if (_idleTimer) {
+    clearTimeout(_idleTimer);
+    _idleTimer = null;
+  }
   if (!_worker) _worker = createWorker();
   logger.info("Post broadcast worker started");
 }

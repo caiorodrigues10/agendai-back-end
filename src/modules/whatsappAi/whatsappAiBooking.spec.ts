@@ -1,5 +1,5 @@
 /// <reference types="vitest/globals" />
-import { advanceBooking, parseBookingDate, startBooking, type AiBooking, type BookingGateway } from "./whatsappAiBooking";
+import { advanceBooking, parseBookingAffirmation, parseBookingDate, startBooking, type AiBooking, type BookingGateway } from "./whatsappAiBooking";
 
 const now = new Date("2026-12-14T15:00:00Z");
 const phone = "5511988887777";
@@ -54,6 +54,49 @@ describe("agendamento pelo WhatsApp", () => {
 
     expect(end.booking).toBeNull();
     expect(deps.create).not.toHaveBeenCalled();
+  });
+
+  it("confirma com variações comuns, não só 'sim' exato", async () => {
+    const deps = gateway();
+    await talk(["1", "1", "amanhã", "1", "sim, pode confirmar"], deps);
+    expect(deps.create).toHaveBeenCalledWith(expect.objectContaining({ customerName: "Maria" }));
+  });
+
+  it("emoji de positivo confirma e 'melhor não' desiste", async () => {
+    const deps = gateway();
+    await talk(["1", "1", "amanhã", "1", "👍"], deps);
+    expect(deps.create).toHaveBeenCalledTimes(1);
+
+    const deps2 = gateway();
+    const end = await talk(["1", "1", "amanhã", "1", "melhor não"], deps2);
+    expect(end.booking).toBeNull();
+    expect(deps2.create).not.toHaveBeenCalled();
+  });
+
+  it("'atendente' no meio do fluxo sinaliza transferência humana", async () => {
+    const deps = gateway();
+    const end = await talk(["1", "atendente, por favor"], deps);
+    expect(end.booking).toBeNull();
+    expect(end.needsHuman).toBe(true);
+  });
+
+  it("comando não vira nome no passo de nome", async () => {
+    const deps = gateway();
+    // "1" (para mim) → conhecido "Maria" vai direto ao serviço; usa adulto
+    // sem conhecido para cair no passo de nome.
+    deps.findClientName = vi.fn().mockResolvedValue(null);
+    const end = await talk(["1", "cancelar"], deps);
+    expect(end.booking).toBeNull();
+    expect(deps.create).not.toHaveBeenCalled();
+  });
+
+  it("parseBookingAffirmation cobre positivo/negativo/abort/humano", () => {
+    expect(parseBookingAffirmation("sim")).toBe("yes");
+    expect(parseBookingAffirmation("confirmado")).toBe("yes");
+    expect(parseBookingAffirmation("não")).toBe("no");
+    expect(parseBookingAffirmation("quero sair")).toBe("abort");
+    expect(parseBookingAffirmation("atendente")).toBe("human");
+    expect(parseBookingAffirmation("Maria Silva")).toBeNull();
   });
 
   it("entende datas e recusa as inválidas", () => {

@@ -9,6 +9,9 @@
  * Env: REDIS_URL (default: redis://localhost:6379)
  */
 import IORedis, { RedisOptions } from "ioredis";
+import { getModuleLogger } from "@/shared/utils/logger";
+
+const logger = getModuleLogger("redis");
 
 type RedisPurpose = "queue" | "api" | "subscriber";
 
@@ -71,10 +74,10 @@ function createClient(purpose: RedisPurpose): IORedis {
     ...tlsOptions(),
   });
   client.connect().catch((err) => {
-    console.error(`[Redis:${purpose}] Falha ao conectar:`, err.message);
+    logger.error({ err, purpose }, "Falha ao conectar no Redis");
   });
   client.on("error", (err) => {
-    console.error(`[Redis:${purpose}] Erro de conexão:`, err.message);
+    logger.error({ err, purpose }, "Erro de conexão no Redis");
   });
   return client;
 }

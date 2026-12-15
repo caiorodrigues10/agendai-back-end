@@ -13,8 +13,13 @@ const LINK_CODE_PATTERN = /(?:vincular|ligar|codigo)\s+([a-z0-9]{6})/;
 /** Código solto: 6 caracteres alfanuméricos com pelo menos um número. */
 const BARE_CODE_PATTERN = /^(?=.*\d)([a-z0-9]{6})$/;
 
+/** Remove pontuação final ("sim!" → "sim") sem tocar no miolo da frase. */
+function stripTrailingPunctuation(text: string): string {
+  return text.replace(/[.!?…\s]+$/u, "").trim();
+}
+
 export function parseOwnerBotIntent(raw: string): OwnerBotIntent {
-  const text = normalizeText(raw);
+  const text = stripTrailingPunctuation(normalizeText(raw));
   if (!text) return { type: "UNKNOWN" };
 
   const linkWithKeyword = text.match(LINK_CODE_PATTERN);
@@ -24,16 +29,24 @@ export function parseOwnerBotIntent(raw: string): OwnerBotIntent {
     return { type: "UNLINK" };
   }
 
-  if (/^(sim|s|yes|confirmo|confirma|pode ser|ok|okay)$/.test(text)) {
+  if (
+    /^(sim|s|yes|confirmo|confirma|confirmado|pode|pode ser|pode confirmar|pode marcar|isso mesmo|claro|ta bom|ok|okay|👍)$/.test(
+      text
+    ) ||
+    /\b(pode confirmar|pode marcar|isso mesmo)\b/.test(text)
+  ) {
     return { type: "CONFIRM" };
   }
-  if (/^(nao|n|no|nunca)$/.test(text)) {
+  if (
+    /^(nao|n|no|nunca|nao quero|melhor nao|desisto)$/.test(text) ||
+    /\bmelhor nao\b/.test(text)
+  ) {
     return { type: "DENY" };
   }
 
   // Número é escolha de lista — o contexto (confirmação ou lista) decide o
-  // que "1" significa.
-  const selection = text.match(/^(\d{1,2})$/);
+  // que "1" significa. Aceita "2.", "unidade 2" e "opcao 2".
+  const selection = text.match(/^(?:(?:unidade|opcao|item|numero)\s*)?(\d{1,2})\.?$/);
   if (selection) {
     return { type: "SELECT", index: Number(selection[1]) };
   }
@@ -59,7 +72,7 @@ export function parseOwnerBotIntent(raw: string): OwnerBotIntent {
   if (/\b(remarcar|mudar horario|mudar a data|mudar data|reagendar)\b/.test(text)) {
     return { type: "RESCHEDULE" };
   }
-  if (/\b(cancelar|cancele|remover horario)\b/.test(text)) {
+  if (/\b(cancelar|cancela|cancele|cancelado|remover horario)\b/.test(text)) {
     return { type: "CANCEL" };
   }
   if (/\b(agendar|agende|novo agendamento|marcar horario|marcar)\b/.test(text)) {

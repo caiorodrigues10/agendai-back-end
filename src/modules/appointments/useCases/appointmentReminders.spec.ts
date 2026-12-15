@@ -9,8 +9,11 @@ vi.mock("@/modules/notifications/services/notificationDeliveryService", () => ({
 
 describe("Consultas dos lembretes", () => {
   it("calcula a espera uma vez por salão e mantém o envio por agendamento", async () => {
+    const todaySp = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
+      new Date(),
+    );
     const appointment = {
-      date: new Date("2027-01-01T00:00:00Z"),
+      date: new Date(`${todaySp}T00:00:00Z`),
       time: "10:00",
       customerName: "Cliente",
       whatsapp: "5511999999999",
@@ -36,6 +39,7 @@ describe("Consultas dos lembretes", () => {
     expect(result.sent).toBe(3);
     expect(estimates.execute).toHaveBeenCalledTimes(2);
     expect(shops.findById).toHaveBeenCalledTimes(2);
-    expect(repo.markReminderSent).toHaveBeenCalledTimes(3);
+    // A marca de lembrete enviado é do worker, só após o provedor confirmar.
+    expect(repo.markReminderSent).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,8 @@ import { OwnerBotJobData } from "./ownerBotQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
 import { OwnerBotService } from "@/modules/whatsappOwnerBot/ownerBotService";
+import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
+import { withPhoneLock } from "./phoneLock";
 
 const logger = getModuleLogger("queue:owner-bot");
 
@@ -18,8 +20,13 @@ const IDLE_TIMEOUT_MS = 60_000;
 
 let _worker: Worker<OwnerBotJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Iniciado via start* (processo dedicado/all): nunca para por idle. */
+let _persistent = false;
+/** Singleton: um store fallback só vale se sobreviver entre mensagens. */
+let _service: OwnerBotService | null = null;
 
 function resetIdleTimer(): void {
+  if (_persistent) return;
   if (_idleTimer) clearTimeout(_idleTimer);
   _idleTimer = setTimeout(() => {
     void stopOwnerBotWorker();
@@ -34,25 +41,42 @@ function createWorker(): Worker<OwnerBotJobData> {
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);
-          const service = new OwnerBotService();
-          await service.handleIncoming({
-            messageId: job.data.messageId,
-            phone: job.data.phone,
-            text: job.data.text,
-            instanceName: job.data.instanceName,
-            ...(job.data.remoteJid ? { remoteJid: job.data.remoteJid } : {}),
-            ...(job.data.media ? { media: job.data.media } : {}),
-          });
+          if (!_service) _service = new OwnerBotService();
+          const service = _service;
+          await withPhoneLock(`ownerbot:${job.data.phone}`, () =>
+            service.handleIncoming({
+              messageId: job.data.messageId,
+              phone: job.data.phone,
+              text: job.data.text,
+              instanceName: job.data.instanceName,
+              ...(job.data.remoteJid ? { remoteJid: job.data.remoteJid } : {}),
+              ...(job.data.media ? { media: job.data.media } : {}),
+            })
+          );
           resetIdleTimer();
           return { handled: true };
         }
       ),
     {
       connection: getRedisConnection(),
-      concurrency: 5,
+      concurrency: getBotWorkerConcurrency(),
+      lockDuration: 120_000,
       limiter: { max: 10, duration: 1000 },
     }
   );
+
+  worker.on("completed", (job) => {
+    const durationMs =
+      job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
+    logger.info(
+      { jobId: job?.id, durationMs, attemptsMade: job?.attemptsMade },
+      "Job do assistente concluído"
+    );
+  });
+
+  worker.on("stalled", (jobId) => {
+    logger.warn({ jobId }, "Job do assistente travado (stalled) — será retentado");
+  });
 
   worker.on("failed", (job, err) => {
     logger.error(
@@ -81,6 +105,7 @@ export const ownerBotWorker = new Proxy({} as Worker<OwnerBotJobData>, {
 
 export async function ensureOwnerBotWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info("Worker do assistente iniciado (on-demand)");
@@ -90,6 +115,11 @@ export async function ensureOwnerBotWorker(): Promise<void> {
 
 export async function startOwnerBotWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  _persistent = true;
+  if (_idleTimer) {
+    clearTimeout(_idleTimer);
+    _idleTimer = null;
+  }
   if (!_worker) _worker = createWorker();
   logger.info("Worker do assistente iniciado");
 }

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getPlatformWhatsAppSettings: vi.fn(),
   hasOwnerBotAccess: vi.fn(),
   findActiveOwnerPhonesByShop: vi.fn(),
+  getPreferences: vi.fn(),
   loggerCalls: [] as Array<{ level: string; obj: Record<string, unknown>; msg?: string }>,
 }));
 
@@ -34,6 +35,7 @@ vi.mock("@/modules/whatsappOwnerBot/ownerBotSubscription", () => ({
 vi.mock("@/modules/whatsappOwnerBot/ownerBotRepository", () => ({
   OwnerBotRepository: class {
     findActiveOwnerPhonesByShop = mocks.findActiveOwnerPhonesByShop;
+    getPreferences = mocks.getPreferences;
   },
 }));
 
@@ -99,6 +101,7 @@ beforeEach(() => {
   });
   mocks.hasOwnerBotAccess.mockResolvedValue(true);
   mocks.findActiveOwnerPhonesByShop.mockResolvedValue([OWNER_PHONE]);
+  mocks.getPreferences.mockResolvedValue(null);
 });
 
 describe("buildOwnerCancellationMessage", () => {
@@ -274,6 +277,44 @@ describe("notifyOwnerCancellation", () => {
     expect(queriedType).toBe("APPOINTMENT_CANCELED_OWNER");
     expect(queriedType).not.toBe("APPOINTMENT_CANCELED");
     expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("não avisa quando os alertas do assistente do dono estão desligados/mudos", async () => {
+    mocks.getPreferences.mockResolvedValue({
+      enabled: true,
+      blocked: false,
+      briefingEnabled: false,
+      briefingTime: "07:30",
+      summaryEnabled: false,
+      summaryTime: "21:00",
+      alertsEnabled: false,
+      alertTypes: [],
+      tone: "FRIENDLY",
+      language: "pt-BR",
+    });
+
+    await notifyOwnerCancellation(input(), { now: () => NOW });
+
+    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it("não avisa quando o tipo CANCELLATION não está nos alertTypes do dono", async () => {
+    mocks.getPreferences.mockResolvedValue({
+      enabled: true,
+      blocked: false,
+      briefingEnabled: false,
+      briefingTime: "07:30",
+      summaryEnabled: false,
+      summaryTime: "21:00",
+      alertsEnabled: true,
+      alertTypes: ["CLIENT_LATE"],
+      tone: "FRIENDLY",
+      language: "pt-BR",
+    });
+
+    await notifyOwnerCancellation(input(), { now: () => NOW });
+
+    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
 
   it("não avisa com os envios de WhatsApp pausados globalmente", async () => {

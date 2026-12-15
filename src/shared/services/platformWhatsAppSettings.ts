@@ -35,15 +35,26 @@ const SAFE_SETTINGS: PlatformWhatsAppSettings = {
 
 const CACHE_TTL_MS = 5_000;
 let cache: { value: PlatformWhatsAppSettings; expiresAt: number } | null = null;
+let inflight: Promise<PlatformWhatsAppSettings> | null = null;
 
 export function invalidatePlatformWhatsAppSettingsCache() {
   cache = null;
+  inflight = null;
 }
 
 export async function getPlatformWhatsAppSettings(): Promise<PlatformWhatsAppSettings> {
   const now = Date.now();
   if (cache && cache.expiresAt > now) return cache.value;
+  // Single-flight: rajadas no mesmo tick compartilham uma leitura só.
+  if (inflight) return inflight;
+  inflight = loadPlatformWhatsAppSettings().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
 
+async function loadPlatformWhatsAppSettings(): Promise<PlatformWhatsAppSettings> {
+  const now = Date.now();
   try {
     let row = await prisma.platformWhatsAppSetting.findUnique({ where: { id: "global" } });
     if (!row) {

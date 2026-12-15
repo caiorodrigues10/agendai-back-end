@@ -10,6 +10,8 @@ import { WhatsAppAiJobData } from "./whatsappAiQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
 import { WhatsAppAiService } from "@/modules/whatsappAi/whatsappAiService";
+import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
+import { withPhoneLock } from "./phoneLock";
 
 const logger = getModuleLogger("queue:whatsapp-ai");
 
@@ -18,8 +20,13 @@ const IDLE_TIMEOUT_MS = 60_000;
 
 let _worker: Worker<WhatsAppAiJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Iniciado via start* (processo dedicado/all): nunca para por idle. */
+let _persistent = false;
+/** Singleton: um store fallback só vale se sobreviver entre mensagens. */
+let _service: WhatsAppAiService | null = null;
 
 function resetIdleTimer(): void {
+  if (_persistent) return;
   if (_idleTimer) clearTimeout(_idleTimer);
   _idleTimer = setTimeout(() => {
     void stopWhatsAppAiWorker();
@@ -34,23 +41,40 @@ function createWorker(): Worker<WhatsAppAiJobData> {
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);
-          const service = new WhatsAppAiService();
-          const outcome = await service.handleIncoming({
-            messageId: job.data.messageId,
-            phone: job.data.phone,
-            text: job.data.text,
-            instanceName: job.data.instanceName,
-          });
+          if (!_service) _service = new WhatsAppAiService();
+          const service = _service;
+          const outcome = await withPhoneLock(`whatsappai:${job.data.phone}`, () =>
+            service.handleIncoming({
+              messageId: job.data.messageId,
+              phone: job.data.phone,
+              text: job.data.text,
+              instanceName: job.data.instanceName,
+            })
+          );
           resetIdleTimer();
           return outcome;
         }
       ),
     {
       connection: getRedisConnection(),
-      concurrency: 5,
+      concurrency: getBotWorkerConcurrency(),
+      lockDuration: 120_000,
       limiter: { max: 10, duration: 1000 },
     }
   );
+
+  worker.on("completed", (job) => {
+    const durationMs =
+      job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
+    logger.info(
+      { jobId: job?.id, durationMs, attemptsMade: job?.attemptsMade },
+      "Job do atendente de IA concluído"
+    );
+  });
+
+  worker.on("stalled", (jobId) => {
+    logger.warn({ jobId }, "Job do atendente de IA travado (stalled) — será retentado");
+  });
 
   worker.on("failed", (job, err) => {
     logger.error(
@@ -79,6 +103,7 @@ export const whatsappAiWorker = new Proxy({} as Worker<WhatsAppAiJobData>, {
 
 export async function ensureWhatsAppAiWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info("Worker do atendente de IA iniciado (on-demand)");
@@ -88,6 +113,11 @@ export async function ensureWhatsAppAiWorker(): Promise<void> {
 
 export async function startWhatsAppAiWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  _persistent = true;
+  if (_idleTimer) {
+    clearTimeout(_idleTimer);
+    _idleTimer = null;
+  }
   if (!_worker) _worker = createWorker();
   logger.info("Worker do atendente de IA iniciado");
 }

@@ -10,6 +10,7 @@ import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessO
 import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { shouldRunWorkers } from "@/shared/config/processRole";
 
 const logger = getModuleLogger("queue:outreach");
 
@@ -67,6 +68,7 @@ export async function startOutreachWorker(): Promise<void> {
 }
 
 export async function ensureOutreachWorker(): Promise<void> {
+  if (!shouldRunWorkers()) return;
   await startOutreachWorker();
 }
 

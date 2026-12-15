@@ -3,6 +3,11 @@ import { enqueueEmail, enqueueWhatsApp } from "@/shared/infra/queue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getFrontendUrl } from "@/shared/constants/env";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
+import {
+  getOwnerBotPreferences,
+  shouldSendOwnerAlert,
+} from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 
 const logger = getModuleLogger("productReservations:notify");
 
@@ -72,6 +77,12 @@ async function notifyShopWhatsApp(input: ReservationNotifyInput): Promise<void> 
     });
     const instanceName = shop?.evolutionInstanceName?.trim();
     if (!shop?.whatsapp || !instanceName) return;
+
+    const ownerPrefs = await getOwnerBotPreferences(
+      new OwnerBotRepository(),
+      input.barbershopId
+    ).catch(() => null);
+    if (ownerPrefs && !shouldSendOwnerAlert(ownerPrefs)) return;
 
     const total = Number((input.quantity ?? 0) * (input.unitPrice ?? 0));
     const message =

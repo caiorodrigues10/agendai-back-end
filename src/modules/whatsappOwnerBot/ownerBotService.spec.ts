@@ -649,4 +649,78 @@ describe("OwnerBotService", () => {
 
     expect(sent.join(" ")).toContain("Muitas ações");
   });
+
+  it("dono desativado perde o acesso mesmo com vínculo não revogado", async () => {
+    const repo = makeRepo({
+      findActiveLinksByPhone: vi.fn(async () => [
+        makeLink({ user: { id: "user-1", name: "Dona Marina", role: "OWNER", active: false } }),
+      ]),
+    });
+    const actions = makeActions();
+    const { service, sent } = buildService({ repo, actions });
+
+    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
+
+    expect(actions.listAppointments).not.toHaveBeenCalled();
+    expect(sent.join(" ")).toContain("não está vinculado");
+  });
+
+  it("primeira escolha multi-unidade não entra em loop e repete o pedido original", async () => {
+    const link2 = makeLink({
+      id: "link-2",
+      barbershopId: "shop-2",
+      barbershop: {
+        id: "shop-2",
+        name: "Studio Centro",
+        businessSegment: "HAIR_SALON",
+        whatsapp: SHOP_PHONE,
+        active: true,
+      },
+    });
+    const repo = makeRepo({
+      findActiveLinksByPhone: vi.fn(async () => [makeLink(), link2]),
+    });
+    const actions = makeActions();
+    const { service, sent } = buildService({ repo, actions });
+
+    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
+    expect(sent.join(" ")).toContain("unidades vinculadas");
+
+    await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "2" });
+
+    expect(actions.listAppointments).toHaveBeenCalledWith(
+      "shop-2",
+      expect.any(String)
+    );
+  });
+
+  it("segunda confirmação da mesma operação não executa de novo", async () => {
+    const actions = makeActions();
+    const { service } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "gastei 80 de produto" });
+    await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
+    await service.handleIncoming({ messageId: "m3", phone: OWNER_PHONE, text: "1" });
+
+    expect(actions.createExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha transitória no lookup libera a mensagem para retry do BullMQ", async () => {
+    let calls = 0;
+    const repo = makeRepo({
+      findActiveLinksByPhone: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("banco fora");
+        return [makeLink()];
+      }),
+    });
+    const { service, sent } = buildService({ repo });
+
+    await expect(
+      service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" })
+    ).rejects.toThrow("banco fora");
+
+    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
+    expect(sent.join(" ")).not.toContain("não está vinculado");
+  });
 });

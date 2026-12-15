@@ -2,6 +2,7 @@
 set -eu
 
 PROCESS_ROLE="${PROCESS_ROLE:-api}"
+PROCESS_ROLE="$(printf '%s' "$PROCESS_ROLE" | tr '[:upper:]' '[:lower:]')"
 # A API é o único processo que pode aplicar migrations. Worker/scheduler
 # defaultam para false (nunca migrate deploy em réplica).
 if [ "$PROCESS_ROLE" = "api" ]; then
@@ -12,10 +13,10 @@ fi
 export PROCESS_ROLE
 
 case "$PROCESS_ROLE" in
-  api|worker|scheduler)
+  api|worker|scheduler|all)
     ;;
   *)
-    echo "Invalid PROCESS_ROLE: expected api, worker, or scheduler." >&2
+    echo "Invalid PROCESS_ROLE: expected api, worker, scheduler, or all." >&2
     exit 64
     ;;
 esac

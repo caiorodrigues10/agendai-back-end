@@ -47,6 +47,8 @@ function makeRepo(overrides: Record<string, unknown> = {}) {
     updateConversationLastMessage: vi.fn(async () => undefined),
     createIntentLog: vi.fn(async () => ({ id: "log-1" })),
     transferToHuman: vi.fn(async () => ({ id: "conv-1", status: "TRANSFERRED_TO_HUMAN" })),
+    findTransferredConversation: vi.fn(async () => null),
+    returnToBot: vi.fn(async () => ({ id: "conv-1", status: "ACTIVE" })),
     listByBarbershop: vi.fn(async () => ({ conversations: [], total: 0, page: 1, limit: 20 })),
     findById: vi.fn(async () => ({ id: "conv-1", barbershopId: SHOP_ID, status: "ACTIVE" })),
     getMessages: vi.fn(async () => []),
@@ -427,6 +429,93 @@ describe("atendente de IA — entrada em tempo real", () => {
 
     expect(outcome.status).toBe("ignored");
     expect(sent).toHaveLength(0);
+  });
+  it("unidade escolhida persiste na mensagem seguinte (sem re-perguntar)", async () => {
+    const repo = makeRepo({
+      resolveSalonsByPhone: vi.fn(async () => [
+        { id: SHOP_ID, name: "Studio Marina", source: "client_link" },
+        { id: OTHER_SHOP_ID, name: "Studio Center", source: "client_crm" },
+      ]),
+      getSalonContext: vi.fn(async (id: string) =>
+        id === SHOP_ID ? salonContext : { ...salonContext, id: OTHER_SHOP_ID, name: "Studio Center" }
+      ),
+      getAiSettings: vi.fn(async (id: string) => ({
+        id,
+        name: id === SHOP_ID ? "Studio Marina" : "Studio Center",
+        active: true,
+        whatsappAiEnabled: true,
+      })),
+    });
+    const { messenger, sent } = makeMessenger();
+    const service = buildService(repo, messenger);
+
+    await service.handleIncoming({ messageId: "MSG1", phone: CLIENT_PHONE, text: "oi", instanceName: AI_INSTANCE });
+    await service.handleIncoming({ messageId: "MSG2", phone: CLIENT_PHONE, text: "2", instanceName: AI_INSTANCE });
+    const outcome = await service.handleIncoming({
+      messageId: "MSG3",
+      phone: CLIENT_PHONE,
+      text: "qual o endereço?",
+      instanceName: AI_INSTANCE,
+    });
+
+    expect(outcome.status).toBe("answered");
+    expect(repo.getSalonContext).toHaveBeenLastCalledWith(OTHER_SHOP_ID);
+    expect(sent[sent.length - 1].text).toContain("Rua das Flores, 120");
+  });
+
+  it("conversa transferida fica com o humano até pedir para voltar ao bot", async () => {
+    const repo = makeRepo({
+      findTransferredConversation: vi.fn(async () => ({ id: "conv-human", barbershopId: SHOP_ID })),
+      returnToBot: vi.fn(async () => ({ id: "conv-human", status: "ACTIVE" })),
+    });
+    const { messenger, sent } = makeMessenger();
+    const service = buildService(repo, messenger);
+
+    const held = await service.handleIncoming({
+      messageId: "MSG1",
+      phone: CLIENT_PHONE,
+      text: "qual o preço do corte?",
+      instanceName: AI_INSTANCE,
+    });
+    expect(held.status).toBe("transferred_human");
+    expect(sent).toHaveLength(0);
+    expect(repo.createMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: "conv-human", direction: "INBOUND" })
+    );
+
+    const back = await service.handleIncoming({
+      messageId: "MSG2",
+      phone: CLIENT_PHONE,
+      text: "voltar ao bot",
+      instanceName: AI_INSTANCE,
+    });
+    expect(repo.returnToBot).toHaveBeenCalledWith("conv-human");
+    expect(back.status).toBe("answered");
+  });
+
+  it("falha transitória libera a mensagem para o retry (não marca como processada)", async () => {
+    let attempts = 0;
+    const repo = makeRepo({
+      getSalonContext: vi.fn(async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("banco fora");
+        return salonContext;
+      }),
+    });
+    const { messenger, sent } = makeMessenger();
+    const service = buildService(repo, messenger);
+    const message = {
+      messageId: "MSG-RETRY",
+      phone: CLIENT_PHONE,
+      text: "qual o endereço?",
+      instanceName: AI_INSTANCE,
+    };
+
+    await expect(service.handleIncoming(message)).rejects.toThrow("banco fora");
+    const retry = await service.handleIncoming(message);
+
+    expect(retry.status).toBe("answered");
+    expect(sent).toHaveLength(1);
   });
 });
 

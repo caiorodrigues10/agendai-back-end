@@ -11,6 +11,7 @@ import { sanitizeNotificationError } from "@/modules/notifications/services/noti
 import type { IEmailProvider } from "@/shared/container/providers/EmailProvider/IEmailProvider";
 import { sendWhatsAppMessageDetailed } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { getBotWorkerConcurrency } from "@/shared/config/processRole";
 import type { EmailJobData } from "./emailQueue";
 import { buildEmailPayload } from "./emailWorker";
 import type { NotificationJobData } from "./notificationQueue";
@@ -276,10 +277,19 @@ function createWorker(): Worker<NotificationJobData> {
       ),
     {
       connection: getRedisConnection(),
-      concurrency: 5,
+      concurrency: getBotWorkerConcurrency(),
+      lockDuration: 120_000,
       limiter: { max: 10, duration: 1_000 },
     },
   );
+  instance.on("completed", (job) => {
+    const durationMs =
+      job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
+    logger.info({ jobId: job?.id, durationMs, attemptsMade: job?.attemptsMade }, "Notification job completed");
+  });
+  instance.on("stalled", (jobId) => {
+    logger.warn({ jobId }, "Notification job stalled — será retentado");
+  });
   instance.on("failed", (job, error) => {
     logger.warn(
       {

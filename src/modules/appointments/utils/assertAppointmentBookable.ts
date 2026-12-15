@@ -7,6 +7,10 @@ import {
   serviceWindowsForDate,
 } from "@/modules/barbershops/utils/shopOpenState";
 import type { ICreateAppointmentDTO } from "../dtos/IAppointmentDTO";
+import {
+  shopDateTimeInstant,
+  DEFAULT_SHOP_TIMEZONE,
+} from "@/modules/financial/ledger/shopTime";
 
 type DbClient = AppTx;
 
@@ -74,7 +78,13 @@ export async function assertAppointmentBookable(
 
   if (data.comboId) {
     const { resolveComboBooking } = await import("./resolveComboBooking");
-    const at = new Date(`${dateYmd}T${data.time}:00-03:00`);
+    const tzRow = await db.barbershop.findUnique({
+      where: { id: data.barbershopId },
+      select: { timezone: true },
+    });
+    const at =
+      shopDateTimeInstant(dateYmd, data.time, tzRow?.timezone || DEFAULT_SHOP_TIMEZONE) ??
+      new Date(`${dateYmd}T${data.time}:00-03:00`);
     const combo = await resolveComboBooking(db, data.barbershopId, data.comboId, at);
     durationMinutes = combo.durationMinutes;
     comboEligibleStaffIds = combo.eligibleStaffIds;

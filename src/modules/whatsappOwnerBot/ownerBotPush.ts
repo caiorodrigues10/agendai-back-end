@@ -119,16 +119,22 @@ export class OwnerBotPushService {
           continue;
         }
 
+        // Só marca como enviado quando o provedor confirmou para todos os
+        // números; falha deixa desmarcado e o próximo tick tenta de novo.
         if (briefingDue) {
           const sent = await this.sendBriefing(row.barbershopId, timezone);
-          if (sent) briefing += 1;
-          await this.repo.markPushSent(row.barbershopId, "briefing", this.now());
+          if (sent) {
+            briefing += 1;
+            await this.repo.markPushSent(row.barbershopId, "briefing", this.now());
+          }
         }
 
         if (summaryDue) {
           const sent = await this.sendSummary(row.barbershopId, timezone);
-          if (sent) summary += 1;
-          await this.repo.markPushSent(row.barbershopId, "summary", this.now());
+          if (sent) {
+            summary += 1;
+            await this.repo.markPushSent(row.barbershopId, "summary", this.now());
+          }
         }
       } catch (err) {
         logger.warn({ err, barbershopId: row.barbershopId }, "Falha ao enviar push do assistente");
@@ -213,17 +219,20 @@ export class OwnerBotPushService {
     const phones = await this.repo.findActiveOwnerPhonesByShop(barbershopId);
     if (!phones.length) return false;
 
-    let sentAny = false;
+    let allSent = phones.length > 0;
     for (const phone of phones) {
       try {
         const sent = await this.messenger.send(phone, text);
-        if (sent) sentAny = true;
-        else logger.warn({ phone: maskPhone(phone) }, "Push do assistente não enviado");
+        if (!sent) {
+          allSent = false;
+          logger.warn({ phone: maskPhone(phone) }, "Push do assistente não enviado");
+        }
       } catch (err) {
+        allSent = false;
         logger.warn({ err, phone: maskPhone(phone) }, "Erro ao enviar push do assistente");
       }
     }
-    return sentAny;
+    return allSent;
   }
 }
 

@@ -23,3 +23,13 @@ export function shouldRunApi(role?: ProcessRole): boolean {
   const r = role || getProcessRole();
   return r === 'all' || r === 'api';
 }
+
+/**
+ * Concorrência dos workers de bot (Render Free tem pool de banco pequeno):
+ * `BOT_WORKER_CONCURRENCY` (1–10), default 5.
+ */
+export function getBotWorkerConcurrency(): number {
+  const raw = Number(process.env.BOT_WORKER_CONCURRENCY);
+  if (!Number.isFinite(raw) || raw <= 0) return 5;
+  return Math.min(10, Math.max(1, Math.trunc(raw)));
+}

@@ -74,6 +74,9 @@ const INTENT_KEYWORDS: Record<Exclude<AiIntent, "unknown">, string[]> = {
     "quanto sai",
     "tabela de precos",
     "quanto pagaria",
+    "custa quanto",
+    "qual o valor",
+    "qual valor",
   ],
   hours: [
     "horario",
@@ -87,11 +90,14 @@ const INTENT_KEYWORDS: Record<Exclude<AiIntent, "unknown">, string[]> = {
     "fechado",
     "abre as",
     "fecha as",
+    "que horas abre",
+    "que horas fecha",
   ],
   location: [
     "endereco",
     "localizacao",
     "onde fica",
+    "onde voces ficam",
     "onde e",
     "como chegar",
     "mapa",
@@ -159,21 +165,48 @@ function matchesKeyword(normalized: string, tokens: Set<string>, keyword: string
   return tokens.has(normalizedKeyword);
 }
 
+/** Prioridade em empate: pedidos explícitos vencem o agendamento. */
+const INTENT_TIE_PRIORITY: AiIntent[] = [
+  "human_transfer",
+  "pricing",
+  "location",
+  "reschedule",
+  "hours",
+  "scheduling",
+  "greeting",
+  "farewell",
+];
+
+function tieRank(intent: AiIntent): number {
+  const index = INTENT_TIE_PRIORITY.indexOf(intent);
+  return index === -1 ? INTENT_TIE_PRIORITY.length : index;
+}
+
 /** Detecta a intenção dominante do texto. */
 export function detectAiIntent(content: string | null | undefined): AiIntentResult {
   const normalized = normalizeAiText(content);
   const tokens = new Set(normalized.split(" ").filter(Boolean));
+
+  // Negação explícita ("não quero agendar") derruba scheduling/reschedule:
+  // "não quero agendar, quanto custa?" é pergunta de preço, não agendamento.
+  const negatedBooking = /(^|\s)(nao|nunca)\s+(quero|preciso|queria|quero mais|pretendo)\b/.test(
+    normalized
+  );
 
   let bestIntent: AiIntent = "unknown";
   let bestConfidence = 0;
   let bestKeywords: string[] = [];
 
   for (const [intent, keywords] of Object.entries(INTENT_KEYWORDS)) {
+    if (negatedBooking && (intent === "scheduling" || intent === "reschedule")) continue;
     const matched = keywords.filter((keyword) => matchesKeyword(normalized, tokens, keyword));
     if (matched.length === 0) continue;
 
     const confidence = Math.min(0.5 + matched.length * 0.15, 0.95);
-    if (confidence > bestConfidence) {
+    if (
+      confidence > bestConfidence ||
+      (confidence === bestConfidence && tieRank(intent as AiIntent) < tieRank(bestIntent))
+    ) {
       bestConfidence = confidence;
       bestIntent = intent as AiIntent;
       bestKeywords = matched;

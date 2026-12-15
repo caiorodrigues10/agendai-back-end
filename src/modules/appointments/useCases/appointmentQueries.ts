@@ -3,6 +3,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
 import { previousWeekday, serviceWindowsForDate } from "@/modules/barbershops/utils/shopOpenState";
+import { shopDateTimeInstant, DEFAULT_SHOP_TIMEZONE } from "@/modules/financial/ledger/shopTime";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import type {
   IAppointmentResponseDTO,
@@ -237,7 +238,10 @@ export class GetAvailableSlotsUseCase {
     for (const minute of candidateMinutes) {
       const hh = String(Math.floor(minute / 60)).padStart(2, "0");
       const mm = String(minute % 60).padStart(2, "0");
-      if (new Date(`${date}T${hh}:${mm}:00-03:00`).getTime() < now) continue;
+      const slotInstant =
+        shopDateTimeInstant(date, `${hh}:${mm}`, shop?.timezone || DEFAULT_SHOP_TIMEZONE) ??
+        new Date(`${date}T${hh}:${mm}:00-03:00`);
+      if (slotInstant.getTime() < now) continue;
       const available = staff.find((member: { id: string }) => {
         const appointmentBusy = appointmentIntervals.some(
           (item) =>

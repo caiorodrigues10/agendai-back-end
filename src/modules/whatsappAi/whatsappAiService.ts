@@ -61,12 +61,39 @@ export type AiProcessedMessage = {
   reply: string;
 };
 
-/** "1", "2"… — escolha de salão pelo cliente. */
+/** "1", "2", "2.", "unidade 2", nome da unidade — escolha de salão pelo cliente. */
 function parseSelectionIndex(text: string): number | null {
   const normalized = (text ?? "").trim();
-  if (!/^\d{1,2}$/.test(normalized)) return null;
-  const index = Number(normalized);
+  const match = normalized.match(/^(?:(?:unidade|opcao|item)\s*)?(\d{1,2})\.?$/i);
+  if (!match) return null;
+  const index = Number(match[1]);
   return index >= 1 && index <= 20 ? index : null;
+}
+
+function matchSalonByName(text: string, options: AiResolvedSalon[]): AiResolvedSalon | null {
+  const value = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  if (!value) return null;
+  return (
+    options.find((option) =>
+      value === option.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    ) ?? null
+  );
+}
+
+const RETURN_TO_BOT_PATTERN =
+  /^(voltar ao bot|quero (o )?bot|quero a ia|de volta ao bot|pode voltar|bot)\b/;
+
+function isReturnToBotText(text: string): boolean {
+  const normalized = text
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return RETURN_TO_BOT_PATTERN.test(normalized) || normalized.includes("voltar ao bot");
 }
 
 function buildShopClarification(options: AiResolvedSalon[]): string {
@@ -103,10 +130,28 @@ export class WhatsAppAiService {
     if (phone.length < 10) return { status: "ignored", reason: "número inválido" };
 
     // Idempotência: a Evolution reenvia a mesma mensagem (key.id) em retries.
-    if (await this.store.markMessageSeen(message.messageId)) {
-      return { status: "ignored", reason: "mensagem já processada" };
-    }
+    // A marca só é concluída ao fim do processamento; falha transitória
+    // libera a chave e relança para o BullMQ tentar de novo.
+    const acquired = this.store.beginMessageProcessing
+      ? await this.store.beginMessageProcessing(message.messageId)
+      : !(await this.store.markMessageSeen(message.messageId));
+    if (!acquired) return { status: "ignored", reason: "mensagem já processada" };
 
+    try {
+      const outcome = await this.handleIncomingInner(message, phone, text);
+      await this.store.completeMessageProcessing?.(message.messageId);
+      return outcome;
+    } catch (err) {
+      await this.store.releaseMessageProcessing?.(message.messageId).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  private async handleIncomingInner(
+    message: AiInboundMessage,
+    phone: string,
+    text: string
+  ): Promise<AiHandleOutcome> {
     const route = resolveAiInstanceRoute(message.instanceName);
     if (route.kind === "ignored") {
       return { status: "ignored", reason: route.reason };
@@ -125,22 +170,32 @@ export class WhatsAppAiService {
     // Linha compartilhada da IA: o salão vem do número do cliente.
     // Um agendamento em andamento já sabe o salão.
     const ongoing = await this.store.getBooking(`${replyInstance ?? ""}:${phone}`);
-    if (ongoing) return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance);
+    if (ongoing) {
+      return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance, {
+        ongoingBooking: ongoing,
+      });
+    }
 
     const pending = await this.store.getSelection(phone);
     const selectedIndex = parseSelectionIndex(text);
+    const chosenByName = pending ? matchSalonByName(text, pending.options) : null;
 
-    if (pending && selectedIndex !== null) {
-      const chosen = pending.options[selectedIndex - 1];
+    if (pending && (selectedIndex !== null || chosenByName)) {
+      const chosen = chosenByName ?? pending.options[(selectedIndex as number) - 1];
       if (!chosen) {
         await this.messenger.send(phone, buildShopClarification(pending.options), replyInstance);
         return { status: "clarify_shop", options: pending.options };
       }
 
-      await this.store.clearSelection(phone);
       const result = await this.answerForSalon(chosen.id, phone, text, replyInstance, {
         selectionMessage: `Perfeito! Você está falando com o ${chosen.name}. Como posso te ajudar?`,
       });
+      // Só limpa/persiste a escolha depois que o salão aceitou a conversa;
+      // a unidade escolhida vale para as próximas mensagens (não re-pergunta).
+      if (result.status === "shop_selected" || result.status === "answered") {
+        await this.store.clearSelection(phone);
+        await this.store.setSelectedSalon?.(phone, chosen.id);
+      }
       return result;
     }
 
@@ -150,13 +205,20 @@ export class WhatsAppAiService {
       return { status: "ignored", reason: "cliente sem salão vinculado" };
     }
 
-    if (salons.length > 1) {
+    // Unidade escolhida anteriormente continua valendo (sem re-listar nem
+    // descartar a mensagem atual).
+    const selectedId = await this.store.getSelectedSalon?.(phone);
+    const previouslySelected = selectedId
+      ? salons.find((salon) => salon.id === selectedId)
+      : undefined;
+
+    if (salons.length > 1 && !previouslySelected) {
       await this.store.setSelection(phone, { options: salons, createdAt: this.now().getTime() });
       await this.messenger.send(phone, buildShopClarification(salons), replyInstance);
       return { status: "clarify_shop", options: salons };
     }
 
-    return this.answerForSalon(salons[0].id, phone, text, replyInstance);
+    return this.answerForSalon((previouslySelected ?? salons[0]).id, phone, text, replyInstance);
   }
 
   /** Responde como um salão específico (após resolver o cliente). */
@@ -165,7 +227,7 @@ export class WhatsAppAiService {
     phone: string,
     text: string,
     replyInstance: string | undefined,
-    options?: { selectionMessage?: string }
+    options?: { selectionMessage?: string; ongoingBooking?: AiBooking | null }
   ): Promise<AiHandleOutcome> {
     const settings = await this.repo.getAiSettings(barbershopId);
     if (!settings || !settings.active) {
@@ -180,6 +242,28 @@ export class WhatsAppAiService {
 
     const context = await this.repo.getSalonContext(barbershopId);
     if (!context) return { status: "ignored", reason: "salão sem contexto" };
+
+    const bookingKey = `${replyInstance ?? ""}:${phone}`;
+
+    // Handoff humano persistente: transferida, a conversa é do atendente.
+    // O bot só volta com pedido explícito ("voltar ao bot") ou pelo painel.
+    if (typeof this.repo.findTransferredConversation === "function") {
+      const transferred = await this.repo.findTransferredConversation(barbershopId, phone);
+      if (transferred) {
+        if (isReturnToBotText(text) && typeof this.repo.returnToBot === "function") {
+          await this.repo.returnToBot(transferred.id);
+        } else {
+          await this.store.setBooking(bookingKey, null);
+          await this.repo.createMessage({
+            conversationId: transferred.id,
+            direction: "INBOUND",
+            content: text,
+          });
+          await this.repo.updateConversationLastMessage(transferred.id);
+          return { status: "transferred_human", conversationId: transferred.id };
+        }
+      }
+    }
 
     if (options?.selectionMessage) {
       const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
@@ -206,12 +290,36 @@ export class WhatsAppAiService {
       };
     }
 
-    const bookingKey = `${replyInstance ?? ""}:${phone}`;
-    const ongoing = await this.store.getBooking(bookingKey);
+    const ongoing =
+      options?.ongoingBooking !== undefined
+        ? options.ongoingBooking
+        : await this.store.getBooking(bookingKey);
+
+    // No passo de confirmação, revalidar o vínculo do cliente: vínculo
+    // revogado (portal/CRM) não conclui agendamento.
+    if (ongoing?.step === "confirm" && ongoing.barbershopId === barbershopId) {
+      const salons = await this.repo.resolveSalonsByPhone(phone);
+      if (!salons.some((salon) => salon.id === barbershopId)) {
+        await this.store.setBooking(bookingKey, null);
+        const processed = await this.processMessage(barbershopId, phone, text, context);
+        await this.messenger.send(phone, processed.reply, replyInstance);
+        return {
+          status: "answered",
+          conversationId: processed.conversationId,
+          intent: processed.intent,
+          confidence: processed.confidence,
+          reply: processed.reply,
+        };
+      }
+    }
+
     const step = await this.bookingStep(context, ongoing, phone, text);
     if (step) {
       await this.store.setBooking(bookingKey, step.booking);
       const conversationId = await this.recordExchange(barbershopId, phone, text, step.reply);
+      if (step.needsHuman) {
+        await this.repo.transferToHuman(conversationId);
+      }
       await this.messenger.send(phone, step.reply, replyInstance);
       return { status: "answered", conversationId, intent: "scheduling", confidence: 1, reply: step.reply };
     }
@@ -272,6 +380,39 @@ export class WhatsAppAiService {
     content: string,
     context: AiSalonContext
   ): Promise<AiProcessedMessage> {
+    const { intent, confidence, entities } = detectAiIntent(content);
+    const escalate = shouldEscalate({ intent, confidence, entities });
+    const reply = buildAiResponse({ intent, salon: context, message: content });
+
+    const needsHumanEarly = escalate || intent === "scheduling" || intent === "reschedule";
+    const handledByEarly: "AI" | "HUMAN" | "HYBRID" = needsHumanEarly ? "HYBRID" : "AI";
+    const resolutionEarly = escalate
+      ? "Transferência solicitada"
+      : needsHumanEarly
+        ? "Resposta automática — aguardando atendente"
+        : "Resposta automática";
+
+    // Troca gravada numa transação quando o repositório suporta.
+    if (typeof this.repo.createExchange === "function") {
+      const { conversation, outbound } = await this.repo.createExchange({
+        barbershopId,
+        phone,
+        inbound: content,
+        outbound: { content: reply, intent, entities, confidence },
+        intentLog: { handledBy: handledByEarly, resolution: resolutionEarly },
+        transferToHuman: escalate,
+      });
+      return {
+        conversationId: conversation.id,
+        message: outbound,
+        intent,
+        confidence,
+        transferredToHuman: escalate,
+        handledBy: handledByEarly,
+        reply,
+      };
+    }
+
     const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
 
     await this.repo.createMessage({
@@ -281,10 +422,6 @@ export class WhatsAppAiService {
     });
 
     await this.repo.updateConversationLastMessage(conversation.id);
-
-    const { intent, confidence, entities } = detectAiIntent(content);
-    const escalate = shouldEscalate({ intent, confidence, entities });
-    const reply = buildAiResponse({ intent, salon: context, message: content });
 
     const aiMessage = await this.repo.createMessage({
       conversationId: conversation.id,
@@ -381,5 +518,18 @@ export class WhatsAppAiService {
     if (conversation.status !== "ACTIVE") throw new AppError("Conversa já finalizada", 400);
 
     return this.repo.transferToHuman(id);
+  }
+
+  /** Devolve explicitamente a conversa transferida ao atendente de IA. */
+  async returnToBot(id: string, barbershopId: string) {
+    const conversation = await this.repo.findById(id);
+    if (!conversation) throw new AppError("Conversa não encontrada", 404);
+    if (conversation.barbershopId !== barbershopId) throw new AppError("Acesso negado", 403);
+    if (conversation.status !== "TRANSFERRED_TO_HUMAN")
+      throw new AppError("Conversa não está com atendente", 400);
+    if (typeof this.repo.returnToBot !== "function")
+      throw new AppError("Retorno ao bot indisponível", 501);
+
+    return this.repo.returnToBot(id);
   }
 }

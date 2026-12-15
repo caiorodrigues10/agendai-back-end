@@ -65,9 +65,9 @@ export const accountCommands: OwnerBotCommand[] = [
         `Plano: ${status.planName ?? "em avaliação"}${status.price ? ` — ${formatBRL(status.price)}` : ""}`,
         `Situação: ${status.status ?? "ativo"}`,
         status.inTrial
-          ? `Teste grátis até ${status.trialEndsAt?.toLocaleDateString("pt-BR")}`
+          ? `Teste grátis até ${status.trialEndsAt?.toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}`
           : null,
-        status.endDate ? `Vence em ${status.endDate.toLocaleDateString("pt-BR")}` : null,
+        status.endDate ? `Vence em ${status.endDate.toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}` : null,
       ].filter(Boolean) as string[];
 
       return { text: lines.join("\n"), suggestions: ["ajuda", "faturamento do mês"] };
@@ -102,6 +102,7 @@ export const accountCommands: OwnerBotCommand[] = [
           month: "2-digit",
           hour: "2-digit",
           minute: "2-digit",
+          timeZone: ctx.timezone,
         });
         return `${index + 1}. ${when} — ${log.commandId ?? log.action} [${log.riskClass ?? "-"}] ${
           log.status

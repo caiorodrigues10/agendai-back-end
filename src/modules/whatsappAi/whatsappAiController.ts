@@ -85,6 +85,14 @@ export class WhatsAppAiController {
     reply.send({ success: true, data: result });
   }
 
+  async returnToBot(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId, id } = request.params as { barbershopId: string; id: string };
+    const resolvedBarbershopId = this.resolveBarbershopId(request.user!, barbershopId);
+
+    const result = await this.service.returnToBot(id, resolvedBarbershopId);
+    reply.send({ success: true, data: result });
+  }
+
   /** Configuração do atendente de IA no salão (ligado/desligado). */
   async getSettings(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { barbershopId } = request.params as { barbershopId: string };

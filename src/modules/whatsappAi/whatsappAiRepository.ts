@@ -77,14 +77,133 @@ export class WhatsAppAiRepository {
     });
     if (existing) return existing;
 
-    return prisma.aiConversation.create({
-      data: {
+    try {
+      return await prisma.aiConversation.create({
+        data: {
+          barbershopId,
+          phone: truncatePhone(phone),
+          normalizedPhone: normalized,
+          status: "ACTIVE",
+        },
+        select: conversationSelect,
+      });
+    } catch (err) {
+      // Corrida entre duas entregas: a outra criou a conversa ativa.
+      if ((err as { code?: string })?.code === "P2002") {
+        const raced = await prisma.aiConversation.findFirst({
+          where: {
+            barbershopId,
+            normalizedPhone: { in: candidates.length ? candidates : [normalized] },
+            status: "ACTIVE",
+          },
+          select: conversationSelect,
+        });
+        if (raced) return raced;
+      }
+      throw err;
+    }
+  }
+
+  /** Última conversa transferida para humano (handoff persistente). */
+  async findTransferredConversation(barbershopId: string, phone: string) {
+    const candidates = aiPhoneCandidates(phone);
+    if (!candidates.length) return null;
+    return prisma.aiConversation.findFirst({
+      where: {
         barbershopId,
-        phone: truncatePhone(phone),
-        normalizedPhone: normalized,
-        status: "ACTIVE",
+        normalizedPhone: { in: candidates },
+        status: "TRANSFERRED_TO_HUMAN",
       },
+      orderBy: { startedAt: "desc" },
       select: conversationSelect,
+    });
+  }
+
+  /** Devolve a conversa transferida ao bot (explícito, nunca automático). */
+  async returnToBot(conversationId: string) {
+    return prisma.aiConversation.update({
+      where: { id: conversationId },
+      data: { status: "ACTIVE", endedAt: null },
+    });
+  }
+
+  /**
+   * Registra a troca (inbound + outbound + último contato + log de intenção
+   * + transferência) numa transação: ou grava tudo, ou nada.
+   */
+  async createExchange(data: {
+    barbershopId: string;
+    phone: string;
+    inbound: string;
+    outbound: { content: string; intent: string; entities: Record<string, unknown>; confidence: number };
+    intentLog: { handledBy: string; resolution: string };
+    transferToHuman: boolean;
+  }) {
+    return prisma.$transaction(async (tx) => {
+      const candidates = aiPhoneCandidates(data.phone);
+      const normalized = canonicalAiPhone(data.phone);
+      let conversation = await tx.aiConversation.findFirst({
+        where: {
+          barbershopId: data.barbershopId,
+          normalizedPhone: { in: candidates.length ? candidates : [normalized] },
+          status: "ACTIVE",
+        },
+        select: conversationSelect,
+      });
+      if (!conversation) {
+        conversation = await tx.aiConversation.create({
+          data: {
+            barbershopId: data.barbershopId,
+            phone: truncatePhone(data.phone),
+            normalizedPhone: normalized,
+            status: "ACTIVE",
+          },
+          select: conversationSelect,
+        });
+      }
+      await tx.aiMessage.create({
+        data: {
+          conversationId: conversation.id,
+          direction: "INBOUND",
+          content: data.inbound,
+          messageType: "TEXT",
+          entities: {},
+        },
+      });
+      const outbound = await tx.aiMessage.create({
+        data: {
+          conversationId: conversation.id,
+          direction: "OUTBOUND",
+          content: data.outbound.content,
+          messageType: "TEXT",
+          intent: data.outbound.intent,
+          entities: data.outbound.entities,
+          confidence: data.outbound.confidence,
+        },
+        select: messageSelect,
+      });
+      await tx.aiConversation.update({
+        where: { id: conversation.id },
+        data: { lastMessageAt: new Date() },
+      });
+      await tx.aiIntentLog.create({
+        data: {
+          barbershopId: data.barbershopId,
+          phone: truncatePhone(data.phone),
+          intent: data.outbound.intent,
+          entities: data.outbound.entities,
+          confidence: data.outbound.confidence,
+          handledBy: data.intentLog.handledBy as never,
+          resolution: data.intentLog.resolution,
+        },
+      });
+      if (data.transferToHuman) {
+        await tx.aiConversation.update({
+          where: { id: conversation.id },
+          data: { status: "TRANSFERRED_TO_HUMAN", endedAt: new Date() },
+        });
+      }
+      return { conversation, outbound };
     });
   }
 
@@ -167,11 +286,15 @@ export class WhatsAppAiRepository {
   }
 
   async getMessages(conversationId: string) {
-    return prisma.aiMessage.findMany({
+    // Teto de 200 mensagens mais recentes (a conversa inteira em uma
+    // chamada sem limite inflamava memória em conversas longas).
+    const recent = await prisma.aiMessage.findMany({
       where: { conversationId },
       select: messageSelect,
-      orderBy: { sentAt: "asc" },
+      orderBy: { sentAt: "desc" },
+      take: 200,
     });
+    return recent.reverse();
   }
 
   // ─── Logs de intenção ──────────────────────────────────────────────────────
@@ -291,6 +414,7 @@ export class WhatsAppAiRepository {
           where: { active: true, publicBookable: true },
           select: { name: true, price: true, avgTimeMinutes: true },
           orderBy: { name: "asc" },
+          take: 100,
         },
       },
     });

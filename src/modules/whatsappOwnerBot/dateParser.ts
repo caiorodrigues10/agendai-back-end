@@ -33,14 +33,23 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/** Data de hoje no fuso informado, em "YYYY-MM-DD". */
+export function todayInTimezone(now: Date = new Date(), timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+  } catch {
+    return todayInSaoPaulo(now);
+  }
+}
+
 /** Data de hoje no fuso America/Sao_Paulo, em "YYYY-MM-DD". */
 export function todayInSaoPaulo(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return todayInTimezone(now, "America/Sao_Paulo");
 }
 
 function isValidDate(year: number, month: number, day: number): boolean {

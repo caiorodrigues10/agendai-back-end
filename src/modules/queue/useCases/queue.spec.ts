@@ -618,7 +618,8 @@ describe("SendAppointmentRemindersUseCase + getQueueWaitEstimate", () => {
     expect(body).not.toContain("📋");
     expect(body).not.toContain("Previsão de atendimento");
     expect(body).not.toContain("pessoa(s)");
-    expect(apptRepo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeInstanceOf(Date);
+    // Marca de envio é do worker (após o provedor confirmar), não do enqueue.
+    expect(apptRepo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeNull();
     sendSpy.mockRestore();
   });
 
@@ -652,7 +653,8 @@ describe("SendAppointmentRemindersUseCase + getQueueWaitEstimate", () => {
     expect(queueBody).toContain("2 pessoa(s)");
     expect(queueBody).toContain("60 min");
     expect(queueBody).toMatch(/Previsão de atendimento:/);
-    expect(apptRepo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeInstanceOf(Date);
+    // Marca de envio é do worker (após o provedor confirmar), não do enqueue.
+    expect(apptRepo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeNull();
     sendSpy.mockRestore();
   });
 

@@ -91,28 +91,49 @@ export class OwnerBotRepository {
     return updated;
   }
 
-  async consumeLinkCode(id: string): Promise<void> {
-    await prisma.ownerBotLinkCode.update({
-      where: { id },
+  /**
+   * Consome o código somente se ele ainda estiver PENDING (atômico): um
+   * código já consumido por uma entrega concorrente não é consumido de novo.
+   * Retorna true quando esta chamada fez o consumo.
+   */
+  async consumeLinkCode(id: string): Promise<boolean> {
+    const result = await prisma.ownerBotLinkCode.updateMany({
+      where: { id, status: "PENDING" },
       data: { status: "CONSUMED", consumedAt: new Date() },
     });
+    return result.count > 0;
   }
 
   // ─── Vínculos ──────────────────────────────────────────────────────────────
 
   async findActiveLinksByPhone(normalizedPhone: string) {
     return prisma.ownerBotLink.findMany({
-      where: { normalizedPhone, revokedAt: null },
-      orderBy: { linkedAt: "desc" },
+      where: {
+        normalizedPhone,
+        revokedAt: null,
+        // Revalidação a cada leitura: dono desativado/rebaixado ou loja
+        // inativa não mantém acesso só porque o vínculo não foi revogado.
+        user: { active: true, role: "OWNER" },
+        barbershop: { active: true },
+      },
+      orderBy: [{ linkedAt: "asc" }, { barbershop: { name: "asc" } }],
       select: {
         id: true,
         userId: true,
         barbershopId: true,
         normalizedPhone: true,
         linkedAt: true,
+        lastSeenAt: true,
         user: { select: { id: true, name: true, role: true, active: true } },
         barbershop: {
-          select: { id: true, name: true, businessSegment: true, whatsapp: true, active: true },
+          select: {
+            id: true,
+            name: true,
+            businessSegment: true,
+            whatsapp: true,
+            active: true,
+            timezone: true,
+          },
         },
       },
     });
@@ -120,15 +141,28 @@ export class OwnerBotRepository {
 
   async findActiveLinksByUser(userId: string) {
     return prisma.ownerBotLink.findMany({
-      where: { userId, revokedAt: null },
-      orderBy: { linkedAt: "asc" },
+      where: {
+        userId,
+        revokedAt: null,
+        user: { active: true, role: "OWNER" },
+        barbershop: { active: true },
+      },
+      orderBy: [{ linkedAt: "asc" }, { barbershop: { name: "asc" } }],
       select: {
         id: true,
         barbershopId: true,
         normalizedPhone: true,
         linkedAt: true,
+        lastSeenAt: true,
         barbershop: {
-          select: { id: true, name: true, businessSegment: true, whatsapp: true, active: true },
+          select: {
+            id: true,
+            name: true,
+            businessSegment: true,
+            whatsapp: true,
+            active: true,
+            timezone: true,
+          },
         },
       },
     });
@@ -138,6 +172,42 @@ export class OwnerBotRepository {
     return prisma.ownerBotLink.findFirst({
       where: { normalizedPhone, barbershopId, revokedAt: null },
       select: { id: true, userId: true, barbershopId: true, normalizedPhone: true },
+    });
+  }
+
+  /**
+   * Consome o código e cria o vínculo na mesma transação (com a revogação
+   * dos vínculos de outros donos com o mesmo número). Se o código já foi
+   * consumido por uma entrega concorrente, nada é criado e retorna false.
+   */
+  async createLinkConsumingCode(data: {
+    codeId: string;
+    userId: string;
+    barbershopId: string;
+    normalizedPhone: string;
+  }): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const consumed = await tx.ownerBotLinkCode.updateMany({
+        where: { id: data.codeId, status: "PENDING" },
+        data: { status: "CONSUMED", consumedAt: new Date() },
+      });
+      if (consumed.count === 0) return false;
+      await tx.ownerBotLink.updateMany({
+        where: {
+          normalizedPhone: data.normalizedPhone,
+          revokedAt: null,
+          userId: { not: data.userId },
+        },
+        data: { revokedAt: new Date() },
+      });
+      await tx.ownerBotLink.create({
+        data: {
+          userId: data.userId,
+          barbershopId: data.barbershopId,
+          normalizedPhone: data.normalizedPhone,
+        },
+      });
+      return true;
     });
   }
 
@@ -164,9 +234,11 @@ export class OwnerBotRepository {
     return result.count;
   }
 
+  /** Atualiza o último acesso no máximo uma vez por hora (evita UPDATE por mensagem). */
   async touchLink(id: string): Promise<void> {
-    await prisma.ownerBotLink.update({
-      where: { id },
+    const cutoff = new Date(Date.now() - 60 * 60 * 1000);
+    await prisma.ownerBotLink.updateMany({
+      where: { id, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: cutoff } }] },
       data: { lastSeenAt: new Date() },
     });
   }
@@ -319,6 +391,9 @@ export class OwnerBotRepository {
   async listEnabledPreferences() {
     return prisma.ownerBotPreference.findMany({
       where: { enabled: true, blocked: false },
+      // Teto defensivo: o push roda a cada poucos minutos e não pode
+      // carregar a tabela inteira para a memória em crescimento.
+      take: 1000,
       select: {
         barbershop: { select: { timezone: true } },
         barbershopId: true,
@@ -338,7 +413,14 @@ export class OwnerBotRepository {
   /** Números dono vinculados a um estabelecimento (para empurrar briefing/resumo). */
   async findActiveOwnerPhonesByShop(barbershopId: string) {
     const links = await prisma.ownerBotLink.findMany({
-      where: { barbershopId, revokedAt: null },
+      where: {
+        barbershopId,
+        revokedAt: null,
+        // Push não pode entregar dados (agenda/financeiro) a dono
+        // desativado ou rebaixado que ainda tenha vínculo não revogado.
+        user: { active: true, role: "OWNER" },
+        barbershop: { active: true },
+      },
       orderBy: { linkedAt: "asc" },
       select: { normalizedPhone: true },
     });

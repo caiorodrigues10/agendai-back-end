@@ -212,7 +212,7 @@ describe("Appointments module", () => {
       shops = new MockBarbershopRepository();
     });
 
-    it("envio com sucesso marca reminderSentAt", async () => {
+    it("envio enfileirado sem marcar reminderSentAt (o worker marca no sucesso)", async () => {
       const sendSpy = vi
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
@@ -252,9 +252,9 @@ describe("Appointments module", () => {
       expect(jobData.message).toContain("João");
       expect(jobData.message).toContain("10:30");
       expect(jobData.message).toContain("Barbearia Central");
-      expect(repo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeInstanceOf(
-        Date
-      );
+      // A marca é do worker, somente após o provedor confirmar o envio:
+      // enfileirar nunca marca.
+      expect(repo.appointments.find((a) => a.id === apt.id)?.reminderSentAt).toBeNull();
 
       sendSpy.mockRestore();
     });
@@ -374,10 +374,10 @@ describe("Appointments module", () => {
       const result = await useCase.execute();
 
       expect(result).toEqual({ sent: 1, failed: 1, queueMessagesFailed: 0 });
-      // Apesar de o "Ruim" ter lançado, o "Bom" foi processado e marcado.
+      // O "Bom" foi enfileirado (a marca é do worker, no sucesso do provedor).
       expect(
         repo.appointments.find((a) => a.id === aptOk.id)?.reminderSentAt
-      ).toBeInstanceOf(Date);
+      ).toBeNull();
       // E o "Ruim" não foi marcado.
       expect(
         repo.appointments.find((a) => a.id === aptBad.id)?.reminderSentAt

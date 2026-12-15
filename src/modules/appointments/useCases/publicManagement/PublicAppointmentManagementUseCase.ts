@@ -9,13 +9,17 @@ import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerCont
 import { getModuleLogger } from "@/shared/utils/logger";
 import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
 import { notifyOwnerCancellation } from "@/modules/appointments/services/notifyOwnerCancellation";
+import {
+  getShopTimezone,
+  shopDateTimeInstant,
+} from "@/modules/financial/ledger/shopTime";
 
 const logger = getModuleLogger("appointments:public-management");
 
 const URGENT_WINDOW_MS = 24 * 60 * 60 * 1000; // 24h
 
-function appointmentInstant(date: string, time: string): Date {
-  return new Date(`${date}T${time}:00-03:00`);
+function appointmentInstant(date: string, time: string, timezone: string): Date {
+  return shopDateTimeInstant(date, time, timezone) ?? new Date(`${date}T${time}:00-03:00`);
 }
 
 /**
@@ -85,7 +89,8 @@ export class PublicAppointmentManagementUseCase {
       create: { barbershopId: appointment.barbershopId },
       update: {},
     });
-    if (!policy.allowPublicCancellation || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time).getTime() - Date.now() < policy.cancelNoticeMinutes * 60_000) {
+    const shopTimezone = await getShopTimezone(appointment.barbershopId);
+    if (!policy.allowPublicCancellation || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time, shopTimezone).getTime() - Date.now() < policy.cancelNoticeMinutes * 60_000) {
       throw new AppError("O prazo para cancelar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
     }
     const cancelled = await prisma.$transaction(async (tx: AppTx) => {
@@ -129,7 +134,8 @@ export class PublicAppointmentManagementUseCase {
     // reagendar ou abrir a vaga para outra cliente.
     const msUntilAppointment = appointmentInstant(
       cancelled.date.toISOString().slice(0, 10),
-      cancelled.time
+      cancelled.time,
+      shopTimezone
     ).getTime() - Date.now();
 
     if (msUntilAppointment >= 0 && msUntilAppointment < URGENT_WINDOW_MS) {
@@ -159,7 +165,8 @@ export class PublicAppointmentManagementUseCase {
     const appointment = await this.get(sessionToken);
     if (appointment.status !== "CONFIRMED") throw new AppError("Este agendamento não pode mais ser remarcado", 409, undefined, "APPOINTMENT_NOT_CHANGEABLE");
     const policy = await prisma.appointmentPolicy.upsert({ where: { barbershopId: appointment.barbershopId }, create: { barbershopId: appointment.barbershopId }, update: {} });
-    if (!policy.allowPublicReschedule || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time).getTime() - Date.now() < policy.rescheduleNoticeMinutes * 60_000) {
+    const shopTimezone = await getShopTimezone(appointment.barbershopId);
+    if (!policy.allowPublicReschedule || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time, shopTimezone).getTime() - Date.now() < policy.rescheduleNoticeMinutes * 60_000) {
       throw new AppError("O prazo para remarcar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
     }
 
@@ -190,6 +197,7 @@ export class PublicAppointmentManagementUseCase {
     const oldMsUntil = appointmentInstant(
       appointment.date.toISOString().slice(0, 10),
       appointment.time,
+      shopTimezone,
     ).getTime() - Date.now();
     if (oldMsUntil >= 0 && oldMsUntil < URGENT_WINDOW_MS) {
       void getOwnerContactForBarbershop(updated.barbershopId)

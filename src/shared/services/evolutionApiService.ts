@@ -162,6 +162,7 @@ export async function sendWhatsAppMessageDetailed(
         apikey: apiKey,
       },
       body: JSON.stringify({ number: finalPhone, text: message }),
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {
@@ -259,6 +260,7 @@ export async function sendWhatsAppMedia(
         media: imageBase64,
         caption,
       }),
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {

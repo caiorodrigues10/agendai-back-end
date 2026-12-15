@@ -10,6 +10,7 @@ import { prisma } from "@/libs/prismaClient";
  */
 
 const CACHE_TTL_MS = 60_000;
+const MAX_ENTRIES = 1000;
 
 type CacheEntry = { segment: BusinessSegment | null; expiresAt: number };
 const segmentCache = new Map<string, CacheEntry>();
@@ -31,6 +32,14 @@ export async function getBusinessSegment(
     select: { businessSegment: true },
   });
   const segment = shop?.businessSegment ?? null;
+  // Varre vencidos quando o mapa cresce: entrada expirada de salão que
+  // nunca volta não pode morar no processo para sempre.
+  if (segmentCache.size >= MAX_ENTRIES) {
+    const now = Date.now();
+    for (const [id, entry] of segmentCache) {
+      if (entry.expiresAt <= now) segmentCache.delete(id);
+    }
+  }
   segmentCache.set(barbershopId, { segment, expiresAt: Date.now() + CACHE_TTL_MS });
   return segment;
 }

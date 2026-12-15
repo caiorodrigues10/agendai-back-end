@@ -148,8 +148,28 @@ export async function scheduleNotification(
     throw new AppError("Chave de idempotência da notificação é muito longa", 400);
   }
   const existing = await findExisting(input, db);
-  if (existing) return existing;
+  if (existing) {
+    // Falha técnica recente ganha UMA nova tentativa determinística: novas
+    // chamadas com a mesma chave retomam a entrega retry (não duplicam).
+    const failedAt = existing.failedAt ?? existing.createdAt;
+    const ageMs = failedAt ? Date.now() - new Date(failedAt).getTime() : Infinity;
+    if (existing.status === "FAILED" && ageMs <= 7 * 24 * 60 * 60 * 1000) {
+      const retryInput: ScheduleNotificationInput = {
+        ...input,
+        idempotencyKey: `${input.idempotencyKey}:retry:${existing.id.slice(0, 8)}`,
+        retryOfId: existing.id,
+      };
+      const retryExisting = await findExisting(retryInput, db);
+      if (retryExisting) return retryExisting;
+      return createDelivery(retryInput, db);
+    }
+    return existing;
+  }
 
+  return createDelivery(input, db);
+}
+
+async function createDelivery(input: ScheduleNotificationInput, db: any): Promise<any> {
   const normalizedDestination = normalizeDestination(input.channel, input.destination);
   const destinationHash = hashNotificationDestination(normalizedDestination);
   const skipReason = await resolveSkipReason(input, destinationHash, db);

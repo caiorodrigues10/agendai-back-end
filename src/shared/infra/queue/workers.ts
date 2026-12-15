@@ -12,3 +12,4 @@ export { whatsappAiWorker, startWhatsAppAiWorker, stopWhatsAppAiWorker, ensureWh
 export { startOutreachWorker, stopOutreachWorker, ensureOutreachWorker } from './outreachWorker';
 export { dataImportWorker, startDataImportWorker, stopDataImportWorker, ensureDataImportWorker } from './dataImportWorker';
 export { dataExportWorker, startDataExportWorker, stopDataExportWorker, ensureDataExportWorker } from './dataExportWorker';
+export { startPostBroadcastWorker, stopPostBroadcastWorker, ensurePostBroadcastWorker } from './postBroadcastWorker';

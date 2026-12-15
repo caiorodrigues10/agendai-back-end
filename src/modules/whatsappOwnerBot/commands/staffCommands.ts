@@ -165,8 +165,8 @@ export const staffCommands: OwnerBotCommand[] = [
         staff.find((member) => member.id === staffId)?.name ?? "profissional";
 
       const lines = entries.slice(0, 10).map((entry, index) => {
-        const start = new Date(entry.startAt).toLocaleDateString("pt-BR");
-        const end = new Date(entry.endAt).toLocaleDateString("pt-BR");
+        const start = new Date(entry.startAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
+        const end = new Date(entry.endAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
         return `${index + 1}. ${nameOf(entry.staffId)} — ${start} até ${end}${
           entry.reason ? ` (${entry.reason})` : ""
         }`;

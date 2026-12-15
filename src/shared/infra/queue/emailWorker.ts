@@ -1,4 +1,5 @@
 import { Worker, Job, UnrecoverableError } from "bullmq";
+import { shouldRunWorkers } from "@/shared/config/processRole";
 import { container } from "tsyringe";
 import { getRedisConnection } from "./redisConnection";
 import type { EmailJobData } from "./emailQueue";
@@ -199,6 +200,7 @@ export const emailWorker = new Proxy({} as Worker<EmailJobData>, {
 /** Ensure worker is running — chamado pelo enqueue. */
 export async function ensureEmailWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info('Email worker started (on-demand)');

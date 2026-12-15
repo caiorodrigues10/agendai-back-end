@@ -5,6 +5,7 @@
  * igual ao worker de importação.
  */
 import { Worker, Job } from "bullmq";
+import { shouldRunWorkers } from "@/shared/config/processRole";
 import { getRedisConnection } from "./redisConnection";
 import { runFileJob } from "../fileProcessing";
 import { DataExportJobData } from "./dataExportQueue";
@@ -76,6 +77,7 @@ export const dataExportWorker = new Proxy({} as Worker<DataExportJobData>, {
 
 export async function ensureDataExportWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  if (!shouldRunWorkers()) return;
   if (!_worker) {
     _worker = createWorker();
     logger.info("Worker de exportação iniciado (on-demand)");

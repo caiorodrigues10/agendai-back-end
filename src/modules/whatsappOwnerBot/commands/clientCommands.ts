@@ -112,7 +112,7 @@ export const clientCommands: OwnerBotCommand[] = [
           completed.length === 1 ? ctx.labels.ticketUnit : `${ctx.labels.ticketUnit}s`
         } concluídos.`,
         last
-          ? `Última visita: ${new Date(last.date).toLocaleDateString("pt-BR")} — ${
+          ? `Última visita: ${new Date(last.date).toLocaleDateString("pt-BR", { timeZone: ctx.timezone })} — ${
               last.serviceName ?? ctx.labels.service
             }`
           : "Sem visitas concluídas registradas.",
@@ -254,7 +254,7 @@ export const clientCommands: OwnerBotCommand[] = [
         text: [
           `${fiado.customerName} deve ${formatBRL(fiado.remainingAmount)} (${fiado.description}).`,
           fiado.dueDate
-            ? `Vencimento: ${new Date(fiado.dueDate).toLocaleDateString("pt-BR")}${
+            ? `Vencimento: ${new Date(fiado.dueDate).toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}${
                 daysLate > 0 ? ` — ${daysLate} dias em atraso` : ""
               }`
             : "Sem data de vencimento definida.",
