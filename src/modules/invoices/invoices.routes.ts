@@ -5,9 +5,11 @@ import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscrip
 import { checkDashboardAccess } from "@/shared/infra/http/middlewares/checkDashboardAccess";
 import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
 import { InvoiceController } from "./invoiceController";
+import { InvoiceWebhookController, notaasWebhookPreParsing } from "./invoiceWebhook";
 
 export async function invoiceRoutes(app: FastifyInstance) {
   const c = new InvoiceController();
+  const webhook = new InvoiceWebhookController();
   const ownerGuard = [
     authenticate,
     authorize(["MASTER_ADMIN", "OWNER"]),
@@ -15,6 +17,16 @@ export async function invoiceRoutes(app: FastifyInstance) {
     checkDashboardAccess,
     setRlsContext,
   ];
+
+  // Webhook de status da Notaas — sem usuário logado, autenticado por HMAC (X-Notaas-Signature).
+  app.post(
+    "/webhooks/notaas",
+    {
+      config: { rateLimit: { max: 100, timeWindow: "1 minute" } },
+      preParsing: notaasWebhookPreParsing,
+    },
+    webhook.handle.bind(webhook)
+  );
 
   // Configuração fiscal (rotas estáticas antes das com :id)
   app.get("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.getSettings.bind(c));

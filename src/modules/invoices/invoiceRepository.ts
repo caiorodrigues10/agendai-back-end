@@ -73,6 +73,39 @@ export class InvoiceRepository {
     });
   }
 
+  /**
+   * Busca sem escopo de tenant — SÓ para o webhook do provedor e o job de reconciliação,
+   * que não têm usuário logado. O tenant vem do próprio registro encontrado.
+   */
+  findByExternalId(externalId: string) {
+    return prisma.taxInvoice.findFirst({ where: { externalId } });
+  }
+
+  findAnyById(id: string) {
+    return prisma.taxInvoice.findUnique({ where: { id } });
+  }
+
+  /**
+   * Notas reais (não simuladas) que ainda dependem do provedor: emissão em andamento ou
+   * cancelamento aguardando decisão. Base do job de reconciliação (rede de segurança do webhook).
+   * `olderThan` evita competir com a emissão que acabou de ser enviada.
+   */
+  findSyncCandidates(olderThan: Date, take: number) {
+    return prisma.taxInvoice.findMany({
+      where: {
+        externalId: { not: null },
+        NOT: { externalId: { startsWith: "SIM-" } },
+        updatedAt: { lt: olderThan },
+        OR: [
+          { status: "PROCESSING" },
+          { status: "AUTHORIZED", cancelRequestedAt: { not: null } },
+        ],
+      },
+      orderBy: { updatedAt: "asc" },
+      take,
+    });
+  }
+
   create(data: Prisma.TaxInvoiceUncheckedCreateInput) {
     return prisma.taxInvoice.create({ data });
   }

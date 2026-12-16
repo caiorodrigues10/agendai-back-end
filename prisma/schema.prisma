@@ -6491,5 +6491,9 @@ model TaxInvoice {
   @@unique([barbershopId, idempotencyKey])
   @@index([barbershopId, status])
   @@index([barbershopId, createdAt])
+  /// Webhook da Notaas localiza a nota pelo id do provedor.
+  @@index([externalId])
+  /// Job de reconciliação varre notas pendentes de todos os tenants.
+  @@index([status, updatedAt])
   @@map("tax_invoices")
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { InvoiceRepository, RESEND_LIMIT_PER_CHANNEL } from "./invoiceRepository";
 import { CertificateError, readCertificate, readCertificateExpiry } from "./certificate";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { publishRealtime } from "@/shared/services/realtimeService";
 import {
   resolveInvoiceProvider,
   type InvoiceProvider,
@@ -26,6 +27,20 @@ import type {
 const MAX_CERT_BYTES = 512 * 1024;
 /** Quantas notas "processando" a listagem sincroniza com o provedor por requisição. */
 const MAX_SYNC_PER_LIST = 10;
+/** Reconciliação: só notas paradas há mais que isso (evita competir com a emissão recém-enviada). */
+const RECONCILE_MIN_AGE_MS = 60_000;
+const RECONCILE_BATCH = 50;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Referência de uma nota extraída do webhook do provedor (o conteúdo do status NÃO é confiado). */
+export interface InvoiceWebhookRef {
+  /** `invoiceId` da Notaas. */
+  externalId?: string | null;
+  /** `referencia` enviada na emissão (= id da nota no Agenda Já). */
+  reference?: string | null;
+}
+
+export type InvoiceWebhookOutcome = "ignored" | "unchanged" | "updated";
 
 const log = getModuleLogger("invoices");
 
@@ -867,6 +882,61 @@ export class InvoiceUseCases {
       log.warn({ err, invoiceId: invoice.id }, "Falha ao sincronizar nota fiscal com o provedor");
       return invoice;
     }
+  }
+
+  /**
+   * Webhook do provedor: o corpo só diz QUAL nota mudou. O status vem de uma consulta
+   * autenticada ao provedor (mesmo caminho da listagem), então um webhook forjado ou
+   * fora de ordem não consegue gravar estado — no máximo antecipa uma consulta.
+   * Falha do provedor propaga (o controller responde 5xx e o provedor reenvia).
+   */
+  async syncFromWebhook(ref: InvoiceWebhookRef): Promise<InvoiceWebhookOutcome> {
+    let invoice = ref.externalId ? await this.repo.findByExternalId(ref.externalId) : null;
+    if (!invoice && ref.reference && UUID_RE.test(ref.reference)) {
+      invoice = await this.repo.findAnyById(ref.reference);
+    }
+    if (!invoice) return "ignored";
+    return this.refreshFromProvider(invoice);
+  }
+
+  /**
+   * Rede de segurança do webhook (webhook perdido, chegou antes do `externalId` ser gravado,
+   * app fora do ar): varre notas pendentes de todos os tenants e sincroniza cada uma.
+   */
+  async reconcilePending(
+    now = new Date()
+  ): Promise<{ checked: number; updated: number; failed: number }> {
+    const candidates = await this.repo.findSyncCandidates(
+      new Date(now.getTime() - RECONCILE_MIN_AGE_MS),
+      RECONCILE_BATCH
+    );
+    let updated = 0;
+    let failed = 0;
+    for (const invoice of candidates) {
+      try {
+        if ((await this.refreshFromProvider(invoice)) === "updated") updated += 1;
+      } catch (err) {
+        failed += 1;
+        log.warn({ err, invoiceId: invoice.id }, "Falha ao reconciliar nota fiscal com o provedor");
+      }
+    }
+    return { checked: candidates.length, updated, failed };
+  }
+
+  /** Consulta o provedor, aplica o andamento e avisa a tela quando algo mudou. Propaga falhas. */
+  private async refreshFromProvider(invoice: TaxInvoice): Promise<InvoiceWebhookOutcome> {
+    if (!isRealProviderInvoice(invoice) || !this.needsSync(invoice)) return "unchanged";
+    const settings = await this.repo.getSettings(invoice.barbershopId);
+    if (!settings?.notaasApiKeyEnc) return "unchanged";
+    const provider = this.providerFactory("NOTAAS");
+    if (!provider.getStatus) return "unchanged";
+    const remote = await provider.getStatus(this.providerSettings(settings, 0), {
+      externalId: invoice.externalId,
+    });
+    const next = await this.applyRemoteStatus(settings, provider, invoice, remote);
+    if (next === invoice) return "unchanged";
+    publishRealtime(invoice.barbershopId, "invoices:changed");
+    return "updated";
   }
 
   private async applyRemoteStatus(

@@ -10,6 +10,9 @@ export const WEBHOOK_SECRETS: Record<EnabledPaymentProvider, { name: string; min
   ABACATEPAY: { name: "ABACATEPAY_WEBHOOK_SECRET", min: 32 },
 };
 
+/** Tamanho mínimo de cada segredo do webhook da Notaas (NOTAAS_WEBHOOK_SECRET, separados por vírgula). */
+export const NOTAAS_WEBHOOK_SECRET_MIN_LENGTH = 32;
+
 /** Tamanho mínimo do segredo do webhook da Evolution (assistente do dono e atendente de IA). */
 export const EVOLUTION_WEBHOOK_SECRET_MIN_LENGTH = 32;
 
@@ -59,6 +62,18 @@ export function validateWebhookConfig(env: NodeJS.ProcessEnv = process.env): str
   if (evolutionSecret && evolutionSecret.length < EVOLUTION_WEBHOOK_SECRET_MIN_LENGTH) {
     errors.push(
       `EVOLUTION_WEBHOOK_SECRET muito curto (${evolutionSecret.length} < ${EVOLUTION_WEBHOOK_SECRET_MIN_LENGTH} caracteres).`
+    );
+  }
+
+  // Webhook da Notaas (status de NFS-e): opcional, mas se presente precisa ser forte.
+  // Aceita vários segredos separados por vírgula (um por projeto/estabelecimento).
+  const notaasSecrets = (env.NOTAAS_WEBHOOK_SECRET ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (notaasSecrets.some((s) => s.length < NOTAAS_WEBHOOK_SECRET_MIN_LENGTH)) {
+    errors.push(
+      `NOTAAS_WEBHOOK_SECRET com segredo muito curto (< ${NOTAAS_WEBHOOK_SECRET_MIN_LENGTH} caracteres).`
     );
   }
 
