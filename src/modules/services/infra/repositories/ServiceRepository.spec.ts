@@ -124,6 +124,7 @@ describe("ServiceRepository.listPaginated", () => {
       "createdAt",
       "icon",
       "id",
+      "imageUrl",
       "name",
       "price",
       "publicBookable",

@@ -53,6 +53,7 @@
 | `jszip` | `^3.10.2` | Zip | Leitura do container ZIP (`.ods`, `.xlsm`) | modules/dataImport/utils/odsParser.ts |
 | `mercadopago` | `^3.1.0` | Pagamentos | SDK Mercado Pago | MercadoPagoService (há também fetch direto) |
 | `node-cron` | `^4.6.0` | Jobs | Cron in-process | appointmentReminders / postPublisher |
+| `node-forge` | `^1.4.5` | Certificado | Leitura e validade do certificado A1 (.pfx) | modules/invoices |
 | `pg` | `^8.20.0` | Persistência | Driver PostgreSQL | Prisma adapter |
 | `pino` | `^9.4.0` | Logs | Logger | Fastify logger |
 | `pino-pretty` | `^13.1.3` | Logs | Pretty print | dev |
@@ -79,6 +80,7 @@
 | `@types/jsonwebtoken` | `^9.0.6` | Tipos | Tipagens JWT | tsc |
 | `@types/node` | `^22.19.20` | Tipos | Tipagens Node | tsc |
 | `@types/node-cron` | `^3.0.11` | Tipos | Tipagens cron | tsc |
+| `@types/node-forge` | `^1.3.14` | Tipos | Tipagens node-forge | tsc |
 | `@types/web-push` | `^3.6.4` | Tipos | Tipagens web-push | tsc |
 | `@types/archiver` | `^6.0.4` | Tipos | Tipagens archiver | tsc |
 | `@types/pdfkit` | `^0.17.7` | Tipos | Tipagens pdfkit | tsc |
