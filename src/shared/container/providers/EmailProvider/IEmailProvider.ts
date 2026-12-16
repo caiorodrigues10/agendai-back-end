@@ -26,6 +26,7 @@ export type EmailTemplateId =
 	| 'appointment_urgent_cancelled'
 	| 'appointment_urgent_rescheduled'
 	| 'product_reservation_alert'
+	| 'invoice_resent'
 
 /**
  * Classificação de erro do provider.
@@ -82,6 +83,8 @@ export interface SendEmailInput {
 	headers?: Record<string, string>
 	/** Compatibilidade: o ledger V2 já registra a entrega — desative em fluxos que já criaram delivery próprio. */
 	trackLegacyDelivery?: boolean
+	/** Anexos em base64 (ex.: PDF da nota fiscal reenviada). Opcional. */
+	attachments?: Array<{ filename: string; contentBase64: string; contentType?: string }>
 }
 
 export interface SendEmailResult {

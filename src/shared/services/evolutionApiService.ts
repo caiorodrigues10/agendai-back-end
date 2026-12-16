@@ -279,6 +279,112 @@ export async function sendWhatsAppMedia(
   }
 }
 
+export interface WhatsAppDocumentPayload {
+  /** Conteúdo do arquivo em base64 (sem prefixo `data:`). */
+  base64: string;
+  fileName: string;
+  mimeType?: string;
+}
+
+/**
+ * Envia um documento (ex.: PDF da nota fiscal) no contrato oficial da Evolution API
+ * v2 (OpenAPI 2.3.7): `POST /message/sendMedia/{instance}` em **multipart/form-data**
+ * com `number`, `mediatype=document`, `media` (binário), `caption` e `fileName`.
+ *
+ * Nunca registra telefone, chave da API ou URL nos logs.
+ */
+export async function sendWhatsAppDocumentDetailed(
+  phone: string,
+  document: WhatsAppDocumentPayload,
+  caption: string,
+  options: string | SendWhatsAppOptions | undefined = undefined
+): Promise<WhatsAppSendResult> {
+  const opts: SendWhatsAppOptions =
+    typeof options === "string" || options === null || options === undefined
+      ? options === null || options === undefined
+        ? {}
+        : { instanceName: options }
+      : options;
+
+  const log = opts.log;
+  const finalPhone = normalizeWhatsAppPhone(phone);
+  if (!finalPhone || !document.base64.trim() || !document.fileName.trim()) {
+    log?.warn({}, "WhatsApp document: telefone ou arquivo inválidos");
+    return { ok: false, errorCode: "INVALID_DESTINATION", error: "Telefone ou arquivo inválidos" };
+  }
+
+  const baseUrl = evolutionBaseUrl();
+  const apiKey = evolutionApiKey();
+  const instanceName = resolveInstanceName(opts);
+
+  if (!baseUrl || !apiKey || !instanceName) {
+    log?.warn({}, "Documento não enviado: Evolution sem URL/chave ou sem instância do salão");
+    return {
+      ok: false,
+      errorCode: "CHANNEL_NOT_CONFIGURED",
+      error: "Evolution ou instância não configurada",
+    };
+  }
+
+  try {
+    const platformSettings = await getPlatformWhatsAppSettings();
+    if (platformSettings.outboundPaused) {
+      log?.warn({}, "WhatsApp: envio pausado globalmente");
+      return { ok: false, errorCode: "OUTBOUND_PAUSED", error: "Envios de WhatsApp pausados globalmente" };
+    }
+  } catch {
+    // falha segura: não enviar
+    return { ok: false, errorCode: "OUTBOUND_PAUSED", error: "Envios de WhatsApp pausados (falha de config)" };
+  }
+
+  const url = `${baseUrl}/message/sendMedia/${encodeURIComponent(instanceName)}`;
+  const form = new FormData();
+  form.append("number", finalPhone);
+  form.append("mediatype", "document");
+  form.append(
+    "media",
+    new Blob([Buffer.from(document.base64, "base64")], {
+      type: document.mimeType ?? "application/pdf",
+    }),
+    document.fileName
+  );
+  if (caption.trim()) form.append("caption", caption);
+  form.append("fileName", document.fileName);
+
+  try {
+    // Sem Content-Type manual: o fetch monta o boundary do multipart.
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        apikey: apiKey,
+      },
+      body: form,
+    });
+
+    if (!res.ok) {
+      log?.warn({ status: res.status }, "Falha ao enviar documento via Evolution API");
+      return {
+        ok: false,
+        httpStatus: res.status,
+        errorCode: `EVOLUTION_HTTP_${res.status}`,
+        error: "Evolution API rejeitou o documento",
+      };
+    }
+
+    const body = typeof res.json === "function" ? await res.json().catch(() => null) : null;
+    log?.info({}, "Documento aceito pela Evolution API");
+    return {
+      ok: true,
+      providerId: extractMessageId(body),
+      providerStatus: "accepted",
+      httpStatus: res.status,
+    };
+  } catch (err) {
+    log?.warn({ err }, "Erro ao enviar documento via Evolution API");
+    return { ok: false, errorCode: "EVOLUTION_UNAVAILABLE", error: "Evolution API indisponível" };
+  }
+}
+
 export function isWhatsAppGatewayConfigured(): boolean {
   return isEvolutionConfigured();
 }

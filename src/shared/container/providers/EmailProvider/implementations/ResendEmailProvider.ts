@@ -96,6 +96,14 @@ export class ResendEmailProvider implements IEmailProvider {
 				replyTo: process.env.EMAIL_REPLY_TO?.trim() || undefined,
 				...(input.tags ? { tags: Object.entries(input.tags).map(([name, value]) => ({ name, value: String(value).slice(0, 256) })) } : {}),
 				...(input.headers && Object.keys(input.headers).length > 0 ? { headers: input.headers } : {}),
+				...(input.attachments && input.attachments.length > 0
+					? {
+							attachments: input.attachments.map((a) => ({
+								filename: a.filename,
+								content: a.contentBase64,
+							})),
+						}
+					: {}),
 			}, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined)
 
 			if (error) {

@@ -7,7 +7,8 @@ import {
   fiscalSettingsSchema,
   issueInvoiceSchema,
   listInvoicesQuerySchema,
-  resendInvoiceSchema,
+  resendEmailSchema,
+  resendWhatsAppSchema,
 } from "./invoiceSchema";
 
 function shopId(request: FastifyRequest): string {
@@ -31,7 +32,11 @@ export class InvoiceController {
   async issue(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const body = issueInvoiceSchema.parse(request.body);
     const key = request.headers["idempotency-key"];
-    const data = await this.useCases.issue(shopId(request), body, Array.isArray(key) ? key[0] : key);
+    const data = await this.useCases.issue(
+      shopId(request),
+      body,
+      Array.isArray(key) ? key[0] : key
+    );
     reply.status(201).send({ success: true, data });
   }
 
@@ -40,11 +45,20 @@ export class InvoiceController {
     reply.send({ success: true, data: await this.useCases.reissue(shopId(request), id) });
   }
 
-  async resend(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  /** POST /invoices/:id/resend/email — corpo opcional `{ to }` (sem ele, o e-mail do cliente). */
+  async resendEmail(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as { id: string };
-    const { channel } = resendInvoiceSchema.parse(request.body);
-    await this.useCases.resend(shopId(request), id, channel);
-    reply.send({ success: true });
+    const body = resendEmailSchema.parse(request.body ?? {});
+    const data = await this.useCases.resend(shopId(request), id, "EMAIL", body.to);
+    reply.send({ success: true, data });
+  }
+
+  /** POST /invoices/:id/resend/whatsapp — corpo opcional `{ to }` (sem ele, o telefone do cliente). */
+  async resendWhatsApp(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as { id: string };
+    const body = resendWhatsAppSchema.parse(request.body ?? {});
+    const data = await this.useCases.resend(shopId(request), id, "WHATSAPP", body.to);
+    reply.send({ success: true, data });
   }
 
   async cancel(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -84,6 +98,10 @@ export class InvoiceController {
     reply.send({ success: true, data: await this.useCases.updateSettings(shopId(request), body) });
   }
 
+  async testConnection(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    reply.send({ success: true, data: await this.useCases.testConnection(shopId(request)) });
+  }
+
   async uploadCertificate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     let file: { filename: string; buffer: Buffer } | null = null;
     let password = "";
@@ -96,6 +114,9 @@ export class InvoiceController {
       }
     }
     if (!file) throw new AppError("Envie o arquivo do certificado (.pfx ou .p12).", 400);
-    reply.send({ success: true, data: await this.useCases.uploadCertificate(shopId(request), file, password) });
+    reply.send({
+      success: true,
+      data: await this.useCases.uploadCertificate(shopId(request), file, password),
+    });
   }
 }

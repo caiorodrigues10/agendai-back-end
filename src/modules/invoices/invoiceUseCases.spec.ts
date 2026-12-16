@@ -1,19 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { InvoiceUseCases, startOfMonthBrt, toInvoiceDto, toSettingsDto } from "./invoiceUseCases";
+import { InvoiceUseCases, CANCEL_ANALYSIS_NOTICE, startOfMonthBrt, toInvoiceDto, toSettingsDto } from "./invoiceUseCases";
 import type { InvoiceRepository } from "./invoiceRepository";
+import type { ResendChannels } from "./invoiceResendChannels";
 import { buildSimplePdf } from "./minimalPdf";
-import { issueInvoiceSchema, fiscalSettingsSchema } from "./invoiceSchema";
+import {
+  issueInvoiceSchema,
+  fiscalSettingsSchema,
+  normalizeBrazilPhone,
+  resendEmailSchema,
+  resendWhatsAppSchema,
+} from "./invoiceSchema";
+import { createTestPfx } from "./certificateTestUtils";
+import { encrypt } from "@/shared/utils/encryption";
+import { AppError } from "@/shared/errors/AppError";
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: {} }));
 
 process.env.INTEGRATION_ENCRYPTION_KEY = "a".repeat(64);
+
+function encryptForTest(plain: string): string {
+  return encrypt(plain);
+}
 
 const settings = {
   id: "s1", barbershopId: "b1", enabled: true, provider: "SIMULATED", environment: "HOMOLOGATION",
   cnpj: "12345678000190", legalName: "Loja", municipalRegistration: null, serviceCode: "1.01",
   taxRegime: "MEI", city: "São Paulo", state: "SP",
   issRate: 5, nextNumber: 2, certificateEnc: null, certificatePasswordEnc: null,
-  certificateFileName: null, certificateUploadedAt: null, createdAt: new Date(), updatedAt: new Date(),
+  certificateFileName: null, certificateUploadedAt: null, certificateExpiresAt: null,
+  notaasApiKeyEnc: null, createdAt: new Date(), updatedAt: new Date(),
 };
 
 function makeInvoice(over: Record<string, unknown> = {}) {
@@ -22,6 +37,7 @@ function makeInvoice(over: Record<string, unknown> = {}) {
     status: "PROCESSING", recipientName: "Ana", recipientDoc: "12345678901", recipientEmail: null,
     description: "Corte", items: null, serviceValue: 100, issValue: 5, xmlContent: null, pdfUrl: null,
     idempotencyKey: null, errorMessage: null, issuedAt: null, canceledAt: null, cancelReason: null,
+    cancelRequestedAt: null, providerAttempt: 1,
     createdAt: new Date(), updatedAt: new Date(), ...over,
   };
 }
@@ -35,6 +51,7 @@ const issueInput = {
 
 describe("InvoiceUseCases", () => {
   let repo: Record<string, ReturnType<typeof vi.fn>>;
+  let channels: Record<string, ReturnType<typeof vi.fn>>;
   let uc: InvoiceUseCases;
 
   beforeEach(() => {
@@ -46,13 +63,29 @@ describe("InvoiceUseCases", () => {
       update: vi.fn().mockImplementation(async (_id, d) => makeInvoice(d)),
       findById: vi.fn(),
       findByIdempotencyKey: vi.fn().mockResolvedValue(null),
-      saveCertificate: vi.fn().mockResolvedValue(settings),
+      saveCertificate: vi.fn().mockImplementation(async (_b, d) => ({ ...settings, ...d })),
+      setCertificateExpiresAt: vi.fn().mockImplementation(async (_b, d) => ({
+        ...settings,
+        certificateExpiresAt: d,
+      })),
       list: vi.fn().mockResolvedValue({ records: [], total: 0 }),
       summary: vi.fn().mockResolvedValue({
         issuedMonthValue: 250.5, issuedMonthCount: 3, pendingCount: 1, rejectedCount: 2,
       }),
+      findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
+      reserveResend: vi.fn().mockResolvedValue(true),
     };
-    uc = new InvoiceUseCases(repo as unknown as InvoiceRepository);
+    channels = {
+      sendEmail: vi.fn().mockResolvedValue({ ok: true }),
+      requireWhatsAppInstance: vi.fn().mockResolvedValue("shop-b1"),
+      sendWhatsApp: vi.fn().mockResolvedValue({ ok: true }),
+      fetchPdf: vi.fn(),
+    };
+    uc = new InvoiceUseCases(
+      repo as unknown as InvoiceRepository,
+      undefined,
+      channels as unknown as ResendChannels
+    );
   });
 
   it("emite nota ISSUED com número, total em centavos e ISS calculado", async () => {
@@ -98,12 +131,10 @@ describe("InvoiceUseCases", () => {
     await expect(uc.issue("b1", issueInput)).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("provedor real não implementado vira REJECTED com o motivo", async () => {
+  it("Notaas sem chave configurada não emite", async () => {
     repo.getSettings.mockResolvedValue({ ...settings, provider: "NOTAAS" });
-    repo.update.mockImplementation(async (_id, d) => makeInvoice(d));
-    const out = await uc.issue("b1", issueInput);
-    expect(out.status).toBe("REJECTED");
-    expect(out.rejectionReason).toMatch(/Notaas/);
+    await expect(uc.issue("b1", issueInput)).rejects.toMatchObject({ statusCode: 400 });
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   it("só cancela notas emitidas", async () => {
@@ -122,13 +153,130 @@ describe("InvoiceUseCases", () => {
     await expect(uc.reissue("b1", "i1")).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("reenvio valida status e e-mail antes de informar que o canal não está ligado", async () => {
+  it("reenvio recusa nota que não está emitida (409) e nota de outro salão (404)", async () => {
     repo.findById.mockResolvedValue(makeInvoice({ status: "PROCESSING" }));
-    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 409 });
+    repo.findById.mockResolvedValue(makeInvoice({ status: "CANCELED" }));
+    await expect(uc.resend("b1", "i1", "WHATSAPP")).rejects.toMatchObject({ statusCode: 409 });
+    repo.findById.mockResolvedValue(null);
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 404 });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("reenvio por e-mail usa o e-mail do cliente, anexa o PDF e marca a nota simulada", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "AUTHORIZED",
+        number: "000001",
+        recipientEmail: "Ana@Exemplo.com",
+      })
+    );
+
+    const out = await uc.resend("b1", "i1", "EMAIL");
+
+    expect(out).toEqual({ channel: "EMAIL", to: "ana@exemplo.com" });
+    expect(repo.reserveResend).toHaveBeenCalledWith("b1", "i1", "EMAIL");
+    const input = channels.sendEmail.mock.calls[0][0];
+    expect(input.to).toBe("ana@exemplo.com");
+    expect(input.template).toBe("invoice_resent");
+    expect(input.subject).toMatch(/SIMULADA/);
+    expect(input.subject).toMatch(/sem valor fiscal/i);
+    expect(input.html).toMatch(/sem valor fiscal/i);
+    expect(input.attachments).toHaveLength(1);
+    const attached = Buffer.from(input.attachments[0].contentBase64, "base64").toString("latin1");
+    expect(attached.startsWith("%PDF")).toBe(true);
+    expect(attached).toMatch(/SEM VALOR FISCAL/);
+    expect(input.attachments[0].filename).toBe("nfse-000001.pdf");
+  });
+
+  it("reenvio por WhatsApp usa o telefone do agendamento e envia o PDF como documento", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", number: "000001", appointmentId: "a1" })
+    );
+    repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "(11) 99999-8888"]]));
+
+    const out = await uc.resend("b1", "i1", "WHATSAPP");
+
+    expect(out).toEqual({ channel: "WHATSAPP", to: "5511999998888" });
+    expect(channels.requireWhatsAppInstance).toHaveBeenCalledWith("b1");
+    const payload = channels.sendWhatsApp.mock.calls[0][0];
+    expect(payload.instanceName).toBe("shop-b1");
+    expect(payload.phone).toBe("5511999998888");
+    expect(payload.fileName).toBe("nfse-000001.pdf");
+    expect(payload.caption).toMatch(/sem valor fiscal/i);
+    expect(Buffer.isBuffer(payload.pdf)).toBe(true);
+    expect(repo.reserveResend).toHaveBeenCalledWith("b1", "i1", "WHATSAPP");
+  });
+
+  it("destinatário inválido no corpo é recusado antes de enviar", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" })
+    );
+
+    await expect(uc.resend("b1", "i1", "EMAIL", "não-é-email")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(uc.resend("b1", "i1", "WHATSAPP", "123")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+    expect(channels.sendWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it("sem destinatário padrão pede o dado no corpo (400)", async () => {
     repo.findById.mockResolvedValue(makeInvoice({ status: "AUTHORIZED", recipientEmail: null }));
-    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 400 });
-    repo.findById.mockResolvedValue(makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" }));
-    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 501 });
+
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/Informe o e-mail/),
+    });
+    await expect(uc.resend("b1", "i1", "WHATSAPP")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/Informe o telefone/),
+    });
+  });
+
+  it("limite de reenvios por nota e canal vira 429 amigável", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" })
+    );
+    repo.reserveResend.mockResolvedValue(false);
+
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({
+      statusCode: 429,
+      message: expect.stringMatching(/Limite de reenvios atingido/),
+    });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("falha do provedor de envio vira 502 sem vazar o detalhe interno", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" })
+    );
+
+    channels.sendEmail.mockResolvedValueOnce({ ok: false, error: "Resend 500 interno" });
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({
+      statusCode: 502,
+      message: expect.stringMatching(/Não foi possível enviar o e-mail/),
+    });
+
+    channels.sendEmail.mockRejectedValueOnce(new Error("detalhe-secreto-do-provedor"));
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({
+      statusCode: 502,
+      message: expect.not.stringMatching(/detalhe-secreto-do-provedor/),
+    });
+  });
+
+  it("WhatsApp do salão não conectado responde 409 e não consome a vaga do limite", async () => {
+    repo.findById.mockResolvedValue(makeInvoice({ status: "AUTHORIZED", appointmentId: "a1" }));
+    repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "11999998888"]]));
+    channels.requireWhatsAppInstance.mockRejectedValue(
+      new AppError("Conecte o WhatsApp do salão em Configurações para enviar mensagens.", 409)
+    );
+
+    await expect(uc.resend("b1", "i1", "WHATSAPP")).rejects.toMatchObject({ statusCode: 409 });
+    expect(repo.reserveResend).not.toHaveBeenCalled();
+    expect(channels.sendWhatsApp).not.toHaveBeenCalled();
   });
 
   it("listagem devolve items/total/pageSize/summary em centavos e traduz status e datas", async () => {
@@ -151,14 +299,92 @@ describe("InvoiceUseCases", () => {
     await expect(uc.get("b1", "x")).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("valida o certificado e nunca devolve o conteúdo", async () => {
-    await expect(uc.uploadCertificate("b1", { filename: "a.txt", buffer: Buffer.from("x") }, "s"))
-      .rejects.toMatchObject({ statusCode: 400 });
-    const out = await uc.uploadCertificate("b1", { filename: "a.pfx", buffer: Buffer.from("x") }, "senha");
+  it("valida o certificado: extensão, conteúdo, senha e validade antes de gravar", async () => {
+    const pfx = createTestPfx({ password: "senha-ok", algorithm: "3des" });
+    const upload = (filename: string, buffer: Buffer, password: string) =>
+      uc.uploadCertificate("b1", { filename, buffer }, password);
+
+    await expect(upload("a.txt", Buffer.from("x"), "senha-ok")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(upload("a.pfx", Buffer.from("nao e pfx"), "senha-ok")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/não é um certificado/i),
+    });
+    await expect(upload("a.pfx", pfx, "senha-errada")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/senha/i),
+    });
+    const vencido = createTestPfx({
+      password: "senha-ok",
+      notBefore: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+      notAfter: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    });
+    await expect(upload("a.pfx", vencido, "senha-ok")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/vencido em \d{2}\/\d{2}\/\d{4}/),
+    });
+    // Nada foi gravado nas recusas acima.
+    expect(repo.saveCertificate).not.toHaveBeenCalled();
+
+    const out = await upload("a.pfx", pfx, "senha-ok");
     expect(out).not.toHaveProperty("certificateEnc");
-    expect(out.certificateUploaded).toBeDefined();
+    expect(out).not.toHaveProperty("certificatePasswordEnc");
+    expect(out.certificateUploaded).toBe(true);
+    expect(out.certificateExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const saved = repo.saveCertificate.mock.calls[0][1];
     expect(saved.certificateEnc).not.toContain("eA=="); // não é base64 puro
+    expect(saved.certificateExpiresAt).toBeInstanceOf(Date);
+  });
+
+  it("calcula e grava a validade de certificado salvo sem data na primeira leitura", async () => {
+    const pfx = createTestPfx({ password: "senha-ok", algorithm: "aes256" });
+    repo.getSettings.mockResolvedValue({
+      ...settings,
+      certificateEnc: encrypt(pfx.toString("base64")),
+      certificatePasswordEnc: encrypt("senha-ok"),
+      certificateExpiresAt: null,
+    });
+    const out = await uc.getSettings("b1");
+    expect(repo.setCertificateExpiresAt).toHaveBeenCalledTimes(1);
+    expect(out.certificateExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(new Date(out.certificateExpiresAt as string).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("certificado vencido salvo devolve a data na primeira leitura (não null) e grava", async () => {
+    const vencido = createTestPfx({
+      password: "senha-ok",
+      algorithm: "3des",
+      notBefore: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+      notAfter: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+    });
+    repo.getSettings.mockResolvedValue({
+      ...settings,
+      certificateEnc: encrypt(vencido.toString("base64")),
+      certificatePasswordEnc: encrypt("senha-ok"),
+      certificateExpiresAt: null,
+    });
+    const out = await uc.getSettings("b1");
+    // O backfill lê a validade mesmo de certificado já vencido: a tela é quem avisa.
+    expect(repo.setCertificateExpiresAt).toHaveBeenCalledTimes(1);
+    expect(out.certificateExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    const dtoDate = new Date(out.certificateExpiresAt as string);
+    expect(dtoDate.getTime()).toBeLessThan(Date.now());
+    const savedDate = repo.setCertificateExpiresAt.mock.calls[0][1] as Date;
+    expect(savedDate.toISOString()).toBe(dtoDate.toISOString());
+  });
+
+  it("certificado ilegível salvo devolve null sem quebrar a leitura", async () => {
+    repo.getSettings.mockResolvedValue({
+      ...settings,
+      certificateEnc: encrypt(Buffer.from("lixo").toString("base64")),
+      certificatePasswordEnc: encrypt("senha-ok"),
+      certificateExpiresAt: null,
+    });
+    const out = await uc.getSettings("b1");
+    expect(out.certificateExpiresAt).toBeNull();
+    expect(repo.setCertificateExpiresAt).not.toHaveBeenCalled();
+    expect(out.cnpj).toBe("12345678000190");
   });
 
   it("salva configuração fiscal nova com emissão ativa e provedor simulado", async () => {
@@ -173,6 +399,484 @@ describe("InvoiceUseCases", () => {
   });
 });
 
+describe("InvoiceUseCases com a Notaas", () => {
+  const notaasSettings = { ...settings, provider: "NOTAAS", notaasApiKeyEnc: encryptForTest("ntaas_chave_de_teste") };
+  let repo: Record<string, ReturnType<typeof vi.fn>>;
+  let provider: Record<string, ReturnType<typeof vi.fn>>;
+  let channels: Record<string, ReturnType<typeof vi.fn>>;
+  let uc: InvoiceUseCases;
+
+  beforeEach(() => {
+    provider = {
+      issue: vi.fn().mockResolvedValue({ status: "PROCESSING", externalId: "inv_abc123" }),
+      getStatus: vi.fn(),
+      cancel: vi.fn().mockResolvedValue({ canceled: false, pending: true }),
+      fetchXml: vi.fn().mockResolvedValue("<xml/>"),
+      fetchPdf: vi.fn().mockResolvedValue(Buffer.from("%PDF-real")),
+    };
+    channels = {
+      sendEmail: vi.fn().mockResolvedValue({ ok: true }),
+      requireWhatsAppInstance: vi.fn().mockResolvedValue("shop-b1"),
+      sendWhatsApp: vi.fn().mockResolvedValue({ ok: true }),
+      fetchPdf: vi.fn(),
+    };
+    repo = {
+      getSettings: vi.fn().mockResolvedValue(notaasSettings),
+      reserveNumber: vi.fn(),
+      create: vi.fn().mockImplementation(async (d) => makeInvoice(d)),
+      update: vi.fn().mockImplementation(async (id, d) => makeInvoice({ id, ...d })),
+      findById: vi.fn(),
+      findByIdempotencyKey: vi.fn().mockResolvedValue(null),
+      list: vi.fn().mockResolvedValue({ records: [], total: 0 }),
+      summary: vi.fn().mockResolvedValue({ issuedMonthValue: 0, issuedMonthCount: 0, pendingCount: 0, rejectedCount: 0 }),
+      findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
+      reserveResend: vi.fn().mockResolvedValue(true),
+    };
+    uc = new InvoiceUseCases(
+      repo as unknown as InvoiceRepository,
+      () => provider as never,
+      channels as unknown as ResendChannels
+    );
+  });
+
+  /** A nota "no banco": findById a devolve e update aplica as mudanças sobre ela. */
+  const found = (invoice: ReturnType<typeof makeInvoice>) => {
+    repo.findById.mockResolvedValue(invoice);
+    repo.update.mockImplementation(async (_id, d) => ({ ...invoice, ...d }));
+  };
+
+  const queued = (over: Record<string, unknown> = {}) =>
+    makeInvoice({ status: "PROCESSING", externalId: "inv_abc123", ...over });
+
+  it("emite na Notaas: fica PROCESSING com o id do provedor, sem reservar número sequencial", async () => {
+    const out = await uc.issue("b1", issueInput);
+    expect(repo.reserveNumber).not.toHaveBeenCalled();
+    expect(provider.issue.mock.calls[0][0].notaasApiKey).toBe("ntaas_chave_de_teste");
+    expect(provider.issue.mock.calls[0][1].attempt).toBe(1);
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ status: "PROCESSING", externalId: "inv_abc123" });
+    expect(out.status).toBe("PROCESSING");
+  });
+
+  const expiredCert = () => new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  it("emissão bloqueada com certificado local vencido, orientando renovar no painel da Notaas", async () => {
+    repo.getSettings.mockResolvedValue({
+      ...notaasSettings,
+      certificateExpiresAt: expiredCert(),
+    });
+    await expect(uc.issue("b1", issueInput)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/Renove o certificado no painel da Notaas/),
+    });
+    expect(repo.create).not.toHaveBeenCalled();
+    expect(provider.issue).not.toHaveBeenCalled();
+  });
+
+  it("sem data de validade local ou com certificado futuro, a emissão segue liberada", async () => {
+    await uc.issue("b1", issueInput);
+    expect(provider.issue).toHaveBeenCalledTimes(1);
+
+    repo.getSettings.mockResolvedValue({
+      ...notaasSettings,
+      certificateExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    await uc.issue("b1", issueInput);
+    expect(provider.issue).toHaveBeenCalledTimes(2);
+  });
+
+  it("reemitir nota com erro é bloqueada com certificado vencido (sem mudar o estado da nota)", async () => {
+    found(makeInvoice({ status: "ERROR", externalId: "inv_abc123" }));
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, certificateExpiresAt: expiredCert() });
+    await expect(uc.reissue("b1", "i1")).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/Renove o certificado no painel da Notaas/),
+    });
+    expect(provider.issue).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("sincronizar nota na fila com certificado vencido não é bloqueado (só a emissão exige)", async () => {
+    found(queued());
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, certificateExpiresAt: expiredCert() });
+    provider.getStatus.mockResolvedValue({ status: "PROCESSING" });
+    await expect(uc.reissue("b1", "i1")).resolves.toBeTruthy();
+    expect(provider.issue).not.toHaveBeenCalled();
+  });
+
+  it("certificado vencido não impede cancelar a nota", async () => {
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123" }));
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, certificateExpiresAt: expiredCert() });
+    const out = await uc.cancel("b1", "i1", "motivo com mais de quinze");
+    expect(provider.cancel).toHaveBeenCalledTimes(1);
+    expect(out.cancelPending).toBe(true);
+  });
+
+  it("estágio do cancelamento: em análise grava o aviso e o DTO distingue de pedido registrado", async () => {
+    found(
+      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() })
+    );
+    provider.getStatus.mockResolvedValue({
+      status: "AUTHORIZED",
+      cancelPending: true,
+      cancelStage: "ANALYSIS",
+    });
+    const inAnalysis = await uc.get("b1", "i1");
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({ errorMessage: CANCEL_ANALYSIS_NOTICE });
+    expect(inAnalysis.cancelStage).toBe("ANALYSIS");
+
+    // Provedor volta a reportar só a fila (pedido registrado): o aviso de análise é removido.
+    found(
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        cancelRequestedAt: new Date(),
+        errorMessage: CANCEL_ANALYSIS_NOTICE,
+      })
+    );
+    provider.getStatus.mockResolvedValue({
+      status: "AUTHORIZED",
+      cancelPending: true,
+      cancelStage: "REQUESTED",
+    });
+    const requested = await uc.get("b1", "i1");
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({ errorMessage: null });
+    expect(requested.cancelStage).toBe("REQUESTED");
+  });
+
+  it("aprovação do cancelamento usa a data cancelledAt da Notaas e limpa o aviso de análise", async () => {
+    found(
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        cancelRequestedAt: new Date(),
+        errorMessage: CANCEL_ANALYSIS_NOTICE,
+      })
+    );
+    provider.getStatus.mockResolvedValue({
+      status: "CANCELED",
+      canceledAt: new Date("2026-12-10T12:00:00.000Z"),
+    });
+    const out = await uc.get("b1", "i1");
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({
+      status: "CANCELED",
+      canceledAt: new Date("2026-12-10T12:00:00.000Z"),
+      errorMessage: null,
+      cancelRequestedAt: null,
+    });
+    expect(out.canceledAt).toEqual(new Date("2026-12-10T12:00:00.000Z"));
+    expect(out.cancelStage).toBeNull();
+  });
+
+  it("recusa do provedor no cancelamento vira 422 com o motivo (nada é gravado)", async () => {
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123" }));
+    provider.cancel.mockResolvedValue({
+      canceled: false,
+      pending: false,
+      errorMessage: "Provedor indisponível.",
+    });
+    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({
+      statusCode: 422,
+      message: "Provedor indisponível.",
+    });
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("filtro CANCEL_PENDING da lista busca só notas com pedido pendente", async () => {
+    await uc.list("b1", { page: 1, pageSize: 20, status: "CANCEL_PENDING" });
+    expect(repo.list.mock.calls[0][1].cancelPending).toBe(true);
+    expect(repo.list.mock.calls[0][1].statuses).toBeUndefined();
+
+    await uc.list("b1", { page: 1, pageSize: 20, status: "ISSUED" });
+    expect(repo.list.mock.calls[1][1].cancelPending).toBeUndefined();
+    expect(repo.list.mock.calls[1][1].statuses).toEqual(["AUTHORIZED"]);
+  });
+
+  it("homologationNotice: simulada avisa sempre; real, só enquanto o ambiente atual for homologação", async () => {
+    // Ambiente atual = homologação (fixture): nota real emitida avisa "sem valor fiscal".
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123" }));
+    expect((await uc.get("b1", "i1")).homologationNotice).toBe(true);
+
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, environment: "PRODUCTION" });
+    expect((await uc.get("b1", "i1")).homologationNotice).toBe(false);
+
+    // Nota simulada continua marcada como sem valor fiscal mesmo com produção configurada.
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "SIM-i1" }));
+    expect((await uc.get("b1", "i1")).homologationNotice).toBe(true);
+
+    // Nota ainda na fila (não autorizada) não avisa.
+    repo.getSettings.mockResolvedValue({ ...notaasSettings });
+    found(queued());
+    provider.getStatus.mockResolvedValue({ status: "PROCESSING" });
+    expect((await uc.get("b1", "i1")).homologationNotice).toBe(false);
+  });
+
+  it("falha de rede ao emitir vira REJECTED (tela) com o motivo, sem perder a nota", async () => {
+    provider.issue.mockRejectedValue(new Error("Não foi possível falar com a Notaas"));
+    const out = await uc.issue("b1", issueInput);
+    expect(out.status).toBe("REJECTED");
+    expect(out.rejectionReason).toMatch(/Notaas/);
+  });
+
+  it("get sincroniza: nota processando vira emitida com número, chave e XML", async () => {
+    found(queued());
+    provider.getStatus.mockResolvedValue({
+      status: "AUTHORIZED", number: "123", protocol: "CHAVE50", issuedAt: new Date("2026-12-15T12:00:00Z"),
+    });
+    const out = await uc.get("b1", "i1");
+    expect(provider.getStatus.mock.calls[0][1]).toEqual({ externalId: "inv_abc123" });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({
+      status: "AUTHORIZED", number: "123", protocol: "CHAVE50", xmlContent: "<xml/>",
+    });
+    expect(out.status).toBe("ISSUED");
+    expect(out.number).toBe("123");
+  });
+
+  it("nota emitida sem número fica pendente com aviso visível (pendingNotice) até o número chegar", async () => {
+    found(queued());
+    provider.getStatus.mockResolvedValue({
+      status: "PROCESSING",
+      errorMessage:
+        "A Notaas ainda não informou o número da nota (chave de acesso). A emissão segue pendente até o número estar disponível.",
+    });
+    const out = await uc.get("b1", "i1");
+    expect(repo.update.mock.calls[0][1]).toMatchObject({
+      errorMessage: expect.stringMatching(/segue pendente/),
+    });
+    expect(out.status).toBe("PROCESSING");
+    expect(out.pendingNotice).toMatch(/segue pendente/);
+  });
+
+  it("get sincroniza: rejeição do município vira REJECTED com a mensagem", async () => {
+    found(queued());
+    provider.getStatus.mockResolvedValue({ status: "REJECTED", errorMessage: "E0312 - CNPJ inválido" });
+    const out = await uc.get("b1", "i1");
+    expect(out.status).toBe("REJECTED");
+    expect(out.rejectionReason).toBe("E0312 - CNPJ inválido");
+  });
+
+  it("falha transitória ao consultar o provedor mantém a nota processando", async () => {
+    found(queued());
+    provider.getStatus.mockRejectedValue(new Error("timeout"));
+    const out = await uc.get("b1", "i1");
+    expect(out.status).toBe("PROCESSING");
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("não consulta o provedor para nota do provedor simulado nem para nota já emitida", async () => {
+    found(queued({ externalId: "SIM-i1" }));
+    await uc.get("b1", "i1");
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123" }));
+    await uc.get("b1", "i1");
+    expect(provider.getStatus).not.toHaveBeenCalled();
+  });
+
+  it("listagem sincroniza as notas processando antes de calcular o resumo", async () => {
+    repo.list.mockResolvedValue({ records: [queued(), makeInvoice({ id: "i2", status: "AUTHORIZED" })], total: 2 });
+    provider.getStatus.mockResolvedValue({ status: "AUTHORIZED", number: "9", protocol: "C" });
+    const out = await uc.list("b1", { page: 1, pageSize: 20 });
+    expect(provider.getStatus).toHaveBeenCalledTimes(1);
+    expect(out.items.map((i) => i.status)).toEqual(["ISSUED", "ISSUED"]);
+  });
+
+  it("cancelamento é assíncrono: a nota segue emitida, marcada como pendente", async () => {
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", number: "123" }));
+    const out = await uc.cancel("b1", "i1", "motivo com mais de quinze");
+    expect(provider.cancel.mock.calls[0][1]).toMatchObject({ externalId: "inv_abc123" });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ cancelReason: "motivo com mais de quinze" });
+    expect(repo.update.mock.calls[0][1].cancelRequestedAt).toBeInstanceOf(Date);
+    expect(out.status).toBe("ISSUED");
+    expect(out.cancelPending).toBe(true);
+  });
+
+  it("recusa novo pedido de cancelamento enquanto há um pendente", async () => {
+    found(
+      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() })
+    );
+    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("cancelamento pendente: aprovado vira CANCELED; indeferido volta ao normal com aviso", async () => {
+    const pending = makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() });
+    found(pending);
+    provider.getStatus.mockResolvedValue({ status: "CANCELED" });
+    expect((await uc.get("b1", "i1")).status).toBe("CANCELED");
+
+    provider.getStatus.mockResolvedValue({ status: "AUTHORIZED", cancelRejected: true });
+    const out = await uc.get("b1", "i1");
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({ cancelRequestedAt: null, cancelReason: null });
+    expect(out.status).toBe("ISSUED");
+    expect(out.cancelPending).toBe(false);
+  });
+
+  it("nota autorizada nunca regride por resposta de erro do provedor", async () => {
+    found(
+      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() })
+    );
+    provider.getStatus.mockResolvedValue({ status: "ERROR", errorMessage: "x" });
+    expect((await uc.get("b1", "i1")).status).toBe("ISSUED");
+  });
+
+  it("reemitir nota que o provedor reprovou usa NOVA tentativa (nova chave de idempotência)", async () => {
+    found(makeInvoice({ status: "REJECTED", externalId: "inv_abc123", providerAttempt: 1 }));
+    await uc.reissue("b1", "i1");
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ externalId: null, providerAttempt: { increment: 1 } });
+  });
+
+  it("reemitir após falha de rede (sem id do provedor) repete a MESMA tentativa", async () => {
+    found(makeInvoice({ status: "ERROR", externalId: null, providerAttempt: 2 }));
+    await uc.reissue("b1", "i1");
+    expect(repo.update.mock.calls[0][1]).not.toHaveProperty("providerAttempt");
+    expect(provider.issue.mock.calls[0][1].attempt).toBe(2);
+  });
+
+  it("reemitir nota ainda na fila do provedor só consulta o andamento (não duplica)", async () => {
+    found(queued());
+    provider.getStatus.mockResolvedValue({ status: "PROCESSING" });
+    const out = await uc.reissue("b1", "i1");
+    expect(provider.issue).not.toHaveBeenCalled();
+    expect(out.status).toBe("PROCESSING");
+  });
+
+  it("PDF e XML de nota real vêm da Notaas (e o XML ausente é buscado sob demanda e guardado)", async () => {
+    found(
+      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", protocol: "CHAVE50", xmlContent: null })
+    );
+    expect((await uc.getPdf("b1", "i1")).buffer?.toString()).toBe("%PDF-real");
+    expect(await uc.getXml("b1", "i1")).toBe("<xml/>");
+    expect(repo.update).toHaveBeenCalledWith("i1", { xmlContent: "<xml/>" });
+  });
+
+  it("getPdf de nota real sem protocolo nunca cai no PDF genérico: 409 com aviso claro", async () => {
+    found(
+      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", protocol: null, pdfUrl: null })
+    );
+    await expect(uc.getPdf("b1", "i1")).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringMatching(/PDF oficial desta nota ainda não está disponível/),
+    });
+    expect(provider.fetchPdf).not.toHaveBeenCalled();
+  });
+
+  it("getPdf de nota simulada continua usando o auxiliar gerado pelo sistema", async () => {
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "SIM-i1", number: "000001" }));
+    const out = await uc.getPdf("b1", "i1");
+    expect(out.buffer?.toString("latin1").startsWith("%PDF")).toBe(true);
+    expect(provider.fetchPdf).not.toHaveBeenCalled();
+  });
+
+  it("reenvio de nota real sem PDF oficial é recusado (422) e nunca usa o auxiliar genérico", async () => {
+    found(
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        protocol: null,
+        pdfUrl: null,
+        recipientEmail: "a@b.com",
+      })
+    );
+
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringMatching(/PDF oficial/),
+    });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("reenvio de nota real anexa o PDF oficial (DANFSe) da Notaas, sem marca de simulado", async () => {
+    found(
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        protocol: "CHAVE50",
+        recipientEmail: "a@b.com",
+      })
+    );
+
+    const out = await uc.resend("b1", "i1", "EMAIL");
+
+    expect(out.channel).toBe("EMAIL");
+    expect(provider.fetchPdf).toHaveBeenCalledWith(expect.anything(), { externalId: "inv_abc123" });
+    const input = channels.sendEmail.mock.calls[0][0];
+    expect(Buffer.from(input.attachments[0].contentBase64, "base64").toString()).toBe("%PDF-real");
+    expect(input.subject).not.toMatch(/SIMULADA/);
+    expect(input.html).not.toMatch(/Documento simulado/);
+  });
+
+  it("reenvio baixa o PDF hospedado (pdfUrl) e recusa com 422 se o download falhar", async () => {
+    found(
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        pdfUrl: "https://storage.local/nfse.pdf",
+        protocol: null,
+        recipientEmail: "a@b.com",
+      })
+    );
+    channels.fetchPdf.mockResolvedValue(Buffer.from("%PDF-url"));
+
+    await uc.resend("b1", "i1", "EMAIL");
+    expect(channels.fetchPdf).toHaveBeenCalledWith("https://storage.local/nfse.pdf");
+    expect(
+      Buffer.from(
+        channels.sendEmail.mock.calls[0][0].attachments[0].contentBase64,
+        "base64"
+      ).toString()
+    ).toBe("%PDF-url");
+
+    channels.sendEmail.mockClear();
+    channels.fetchPdf.mockRejectedValue(new Error("timeout"));
+    await expect(uc.resend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 422 });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("nota antiga do provedor simulado continua sendo atendida pelo simulado após trocar para Notaas", async () => {
+    const kinds: string[] = [];
+    uc = new InvoiceUseCases(repo as unknown as InvoiceRepository, (k) => {
+      kinds.push(k);
+      return { cancel: vi.fn().mockResolvedValue({ canceled: true }) } as never;
+    });
+    found(makeInvoice({ status: "AUTHORIZED", externalId: "SIM-i1", number: "000001" }));
+    const out = await uc.cancel("b1", "i1", "motivo com mais de quinze");
+    expect(kinds).toEqual(["SIMULATED"]);
+    expect(out.status).toBe("CANCELED");
+  });
+
+  it("testa a conexão só no provedor real e com chave salva", async () => {
+    provider.testConnection = vi.fn().mockResolvedValue({ ok: true, message: "ok" });
+    expect(await uc.testConnection("b1")).toEqual({ ok: true, message: "ok" });
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, notaasApiKeyEnc: null });
+    await expect(uc.testConnection("b1")).rejects.toMatchObject({ statusCode: 400 });
+    repo.getSettings.mockResolvedValue(settings);
+    expect((await uc.testConnection("b1")).ok).toBe(true);
+    expect(provider.testConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("guarda a chave da Notaas cifrada e só troca quando uma nova é enviada", async () => {
+    repo.upsertSettings = vi.fn().mockImplementation(async (_b, d) => ({ ...notaasSettings, ...d }));
+    const base = {
+      legalName: "Barbearia X", cnpj: "12.345.678/0001-90", municipalRegistration: "1",
+      taxRegime: "MEI", serviceCode: "06.01", issRate: 2, city: "Diadema", state: "SP",
+    };
+    await uc.updateSettings("b1", fiscalSettingsSchema.parse({ ...base, provider: "NOTAAS", notaasApiKey: " ntaas_nova_chave_123 " }));
+    const saved = repo.upsertSettings.mock.calls[0][1];
+    expect(saved.notaasApiKeyEnc).toBeTruthy();
+    expect(saved.notaasApiKeyEnc).not.toContain("ntaas_nova");
+    expect(saved.provider).toBe("NOTAAS");
+
+    await uc.updateSettings("b1", fiscalSettingsSchema.parse(base));
+    expect(repo.upsertSettings.mock.calls[1][1]).not.toHaveProperty("notaasApiKeyEnc");
+  });
+
+  it("rejeita token de organização e chaves fora do padrão", () => {
+    const base = {
+      legalName: "X", cnpj: "12345678000190", taxRegime: "MEI", state: "SP",
+    };
+    expect(() => fiscalSettingsSchema.parse({ ...base, notaasApiKey: "ntaas_org_abcdefgh" })).toThrow();
+    expect(() => fiscalSettingsSchema.parse({ ...base, notaasApiKey: "abc" })).toThrow();
+    expect(fiscalSettingsSchema.parse({ ...base, notaasApiKey: "" }).notaasApiKey).toBeUndefined();
+  });
+});
+
 describe("contrato com o front", () => {
   it("sem configuração devolve defaults e NOT_CONFIGURED", () => {
     const dto = toSettingsDto(null);
@@ -181,8 +885,13 @@ describe("contrato com o front", () => {
     });
   });
 
-  it("provedor real sem certificado fica IN_REVIEW", () => {
-    expect(toSettingsDto({ ...settings, provider: "NOTAAS" } as never).integrationStatus).toBe("IN_REVIEW");
+  it("provedor real sem a chave da Notaas fica IN_REVIEW; com a chave fica ACTIVE", () => {
+    const dto = toSettingsDto({ ...settings, provider: "NOTAAS" } as never);
+    expect(dto.integrationStatus).toBe("IN_REVIEW");
+    expect(dto.notaasKeyConfigured).toBe(false);
+    const ready = toSettingsDto({ ...settings, provider: "NOTAAS", notaasApiKeyEnc: "x" } as never);
+    expect(ready.integrationStatus).toBe("ACTIVE");
+    expect(ready).not.toHaveProperty("notaasApiKeyEnc");
   });
 
   it("nota antiga sem itens vira um item único", () => {
@@ -210,5 +919,26 @@ describe("contrato com o front", () => {
     const pdf = buildSimplePdf(["Olá (teste)"]).toString("latin1");
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
     expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
+  });
+
+  it("corpo do reenvio: e-mail opcional normalizado e telefone validado", () => {
+    expect(resendEmailSchema.parse({})).toEqual({ to: undefined });
+    expect(resendEmailSchema.parse({ to: "  Ana@Exemplo.com " })).toEqual({
+      to: "ana@exemplo.com",
+    });
+    expect(() => resendEmailSchema.parse({ to: "invalido" })).toThrow();
+    expect(resendWhatsAppSchema.parse({})).toEqual({ to: undefined });
+    expect(resendWhatsAppSchema.parse({ to: "(11) 99999-8888" }).to).toBe("(11) 99999-8888");
+    expect(() => resendWhatsAppSchema.parse({ to: "123" })).toThrow();
+  });
+
+  it("normaliza telefone BR com ou sem DDI 55 e com máscara", () => {
+    expect(normalizeBrazilPhone("(11) 99999-8888")).toBe("5511999998888");
+    expect(normalizeBrazilPhone("11 99999-8888")).toBe("5511999998888");
+    expect(normalizeBrazilPhone("+55 11 99999-8888")).toBe("5511999998888");
+    expect(normalizeBrazilPhone("5511999998888")).toBe("5511999998888");
+    expect(normalizeBrazilPhone("99999-8888")).toBeNull(); // sem DDD
+    expect(normalizeBrazilPhone("123")).toBeNull();
+    expect(normalizeBrazilPhone("01 99999-8888")).toBeNull(); // DDD inválido
   });
 });

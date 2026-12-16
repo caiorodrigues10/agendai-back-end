@@ -19,14 +19,24 @@ export async function invoiceRoutes(app: FastifyInstance) {
   // Configuração fiscal (rotas estáticas antes das com :id)
   app.get("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.getSettings.bind(c));
   app.put("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.updateSettings.bind(c));
-  app.post("/invoices/fiscal-settings/certificate", { preHandler: ownerGuard }, c.uploadCertificate.bind(c));
+  app.post(
+    "/invoices/fiscal-settings/test-connection",
+    { preHandler: ownerGuard },
+    c.testConnection.bind(c)
+  );
+  app.post(
+    "/invoices/fiscal-settings/certificate",
+    { preHandler: ownerGuard },
+    c.uploadCertificate.bind(c)
+  );
 
   app.get("/invoices", { preHandler: ownerGuard }, c.list.bind(c));
   app.post("/invoices", { preHandler: ownerGuard }, c.issue.bind(c));
   app.get("/invoices/:id", { preHandler: ownerGuard }, c.get.bind(c));
   app.post("/invoices/:id/cancel", { preHandler: ownerGuard }, c.cancel.bind(c));
   app.post("/invoices/:id/reissue", { preHandler: ownerGuard }, c.reissue.bind(c));
-  app.post("/invoices/:id/resend", { preHandler: ownerGuard }, c.resend.bind(c));
+  app.post("/invoices/:id/resend/email", { preHandler: ownerGuard }, c.resendEmail.bind(c));
+  app.post("/invoices/:id/resend/whatsapp", { preHandler: ownerGuard }, c.resendWhatsApp.bind(c));
   app.get("/invoices/:id/pdf", { preHandler: ownerGuard }, c.pdf.bind(c));
   app.get("/invoices/:id/xml", { preHandler: ownerGuard }, c.xml.bind(c));
 }

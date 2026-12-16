@@ -6441,6 +6441,10 @@ model TaxInvoiceSettings {
   certificatePasswordEnc String?               @db.Text
   certificateFileName   String?                @db.VarChar(200)
   certificateUploadedAt DateTime?
+  /// Validade (notAfter) do certificado enviado; calculada no upload e recalculada na leitura se vazia.
+  certificateExpiresAt  DateTime?
+  /// Chave de projeto da Notaas, cifrada (AES-256-GCM). Nunca devolvida ao front.
+  notaasApiKeyEnc       String?                @db.Text
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -6471,6 +6475,14 @@ model TaxInvoice {
   issuedAt        DateTime?
   canceledAt      DateTime?
   cancelReason    String?          @db.VarChar(500)
+  /// Pedido de cancelamento enviado ao provedor e ainda sem decisão do município.
+  cancelRequestedAt DateTime?
+  /// Tentativa de emissão no provedor (entra na chave de idempotência da Notaas).
+  providerAttempt Int              @default(1)
+  /// Reenvios por canal dentro da janela de 24 h (resendWindowStartedAt).
+  resendEmailCount Int             @default(0)
+  resendWhatsAppCount Int          @default(0)
+  resendWindowStartedAt DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 

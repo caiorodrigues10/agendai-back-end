@@ -1,9 +1,21 @@
 import { AppError } from "@/shared/errors/AppError";
 import { encrypt, decrypt } from "@/shared/utils/encryption";
 import type { Prisma, TaxInvoice, TaxInvoiceSettings, TaxInvoiceStatus } from "@prisma/client";
-import { InvoiceRepository } from "./invoiceRepository";
-import { resolveInvoiceProvider, type ProviderSettings } from "./providers";
+import { z } from "zod";
+import { InvoiceRepository, RESEND_LIMIT_PER_CHANNEL } from "./invoiceRepository";
+import { CertificateError, readCertificate, readCertificateExpiry } from "./certificate";
+import { getModuleLogger } from "@/shared/utils/logger";
+import {
+  resolveInvoiceProvider,
+  type InvoiceProvider,
+  type ProviderSettings,
+  type ProviderStatusResult,
+} from "./providers";
 import { buildSimplePdf } from "./minimalPdf";
+import { invoiceResendChannels, type ResendChannels } from "./invoiceResendChannels";
+import { agendaiEmailBase } from "@/modules/email/templates/agendaiEmailLayout";
+import type { SendEmailInput } from "@/shared/container/providers/EmailProvider/IEmailProvider";
+import { normalizeBrazilPhone } from "./invoiceSchema";
 import type {
   FiscalSettingsInput,
   FrontInvoiceStatus,
@@ -12,6 +24,13 @@ import type {
 } from "./invoiceSchema";
 
 const MAX_CERT_BYTES = 512 * 1024;
+/** Quantas notas "processando" a listagem sincroniza com o provedor por requisição. */
+const MAX_SYNC_PER_LIST = 10;
+
+const log = getModuleLogger("invoices");
+
+type ProviderKind = "SIMULATED" | "NOTAAS";
+type ProviderFactory = (kind: ProviderKind) => InvoiceProvider;
 
 /** Banco → front. ERROR vira REJECTED (a tela mostra o motivo e oferece reemitir). */
 const STATUS_TO_FRONT: Record<TaxInvoiceStatus, FrontInvoiceStatus> = {
@@ -34,12 +53,40 @@ const STATUS_FROM_FRONT: Record<FrontInvoiceStatus, TaxInvoiceStatus[]> = {
 
 const toCents = (reais: number) => Math.round(reais * 100);
 
+/**
+ * Aviso gravado enquanto o município analisa o cancelamento (`cancelOutcome: pending_analysis`).
+ * Vai para `errorMessage` porque a nota segue `AUTHORIZED` e não existe coluna de estágio — o DTO
+ * o devolve como `cancelStage: "ANALYSIS"` (mesmo canal do `pendingNotice`, Fase 3).
+ */
+export const CANCEL_ANALYSIS_NOTICE =
+  "O município está analisando o pedido de cancelamento. A nota continua válida até a decisão.";
+
+/** Rótulo do status do banco em português (mensagens de recusa de reenvio). */
+const STATUS_PT: Record<TaxInvoiceStatus, string> = {
+  PENDING: "pendente",
+  PROCESSING: "em processamento",
+  AUTHORIZED: "emitida",
+  REJECTED: "rejeitada",
+  ERROR: "rejeitada",
+  CANCELED: "cancelada",
+};
+
+const escapeHtml = (value: string): string =>
+  value.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c
+  );
+
+const isPdfBuffer = (b: Buffer | null | undefined): b is Buffer =>
+  Boolean(b && b.length > 4 && b.subarray(0, 4).toString("latin1") === "%PDF");
+
 export function toSettingsDto(s: TaxInvoiceSettings | null) {
   const hasCertificate = Boolean(s?.certificateEnc);
+  const notaasKeyConfigured = Boolean(s?.notaasApiKeyEnc);
   let integrationStatus: "NOT_CONFIGURED" | "IN_REVIEW" | "ACTIVE" = "NOT_CONFIGURED";
   if (s?.enabled) {
-    // Provedor real sem certificado ainda não pode emitir: fica "em análise".
-    integrationStatus = s.provider === "SIMULATED" || hasCertificate ? "ACTIVE" : "IN_REVIEW";
+    // Provedor real sem a chave da Notaas ainda não pode emitir: fica "em análise".
+    integrationStatus = s.provider === "SIMULATED" || notaasKeyConfigured ? "ACTIVE" : "IN_REVIEW";
   }
   return {
     legalName: s?.legalName ?? "",
@@ -52,13 +99,15 @@ export function toSettingsDto(s: TaxInvoiceSettings | null) {
     state: s?.state ?? "",
     integrationStatus,
     certificateUploaded: hasCertificate,
-    // Ler a validade exigiria interpretar o PKCS#12; por ora não é extraída.
-    certificateExpiresAt: null as string | null,
+    // Validade (notAfter) lida do PKCS#12; ISO para o front calcular os dias no fuso de SP.
+    certificateExpiresAt: s?.certificateExpiresAt ? s.certificateExpiresAt.toISOString() : null,
     // Extras úteis (o front ignora): provedor e ambiente atuais.
     enabled: s?.enabled ?? false,
     provider: s?.provider ?? "SIMULATED",
     environment: s?.environment ?? "HOMOLOGATION",
     certificateFileName: s?.certificateFileName ?? null,
+    // A chave nunca volta ao front: só o fato de existir.
+    notaasKeyConfigured,
   };
 }
 
@@ -73,10 +122,15 @@ interface StoredItem {
 function readItems(i: TaxInvoice): StoredItem[] {
   if (Array.isArray(i.items) && i.items.length > 0) return i.items as unknown as StoredItem[];
   // Notas criadas antes dos itens existirem: um item único com o total.
-  return [{ description: i.description, quantity: 1, unitAmountCents: toCents(Number(i.serviceValue)) }];
+  return [
+    { description: i.description, quantity: 1, unitAmountCents: toCents(Number(i.serviceValue)) },
+  ];
 }
 
-export function toInvoiceDto(i: TaxInvoice) {
+export function toInvoiceDto(
+  i: TaxInvoice,
+  extra: { customerPhone?: string | null; environment?: "HOMOLOGATION" | "PRODUCTION" } = {}
+) {
   const status = STATUS_TO_FRONT[i.status];
   const hasPdf = Boolean(i.pdfUrl) || i.status === "AUTHORIZED" || i.status === "CANCELED";
   const failed = i.status === "REJECTED" || i.status === "ERROR";
@@ -87,6 +141,8 @@ export function toInvoiceDto(i: TaxInvoice) {
     customerName: i.recipientName,
     customerDocument: i.recipientDoc,
     customerEmail: i.recipientEmail,
+    // Telefone do cliente (via agendamento): o front confirma o destinatário do reenvio por WhatsApp.
+    customerPhone: extra.customerPhone ?? null,
     items: readItems(i),
     totalCents: toCents(Number(i.serviceValue)),
     issuedAt: i.issuedAt,
@@ -97,6 +153,89 @@ export function toInvoiceDto(i: TaxInvoice) {
     pdfUrl: hasPdf ? `/api/invoices/${i.id}/pdf` : null,
     xmlUrl: i.xmlContent ? `/api/invoices/${i.id}/xml` : null,
     appointmentId: i.appointmentId,
+    // Nota válida com pedido de cancelamento aguardando a decisão do município.
+    cancelPending: i.status === "AUTHORIZED" && Boolean(i.cancelRequestedAt),
+    // Estágio do cancelamento (pedido registrado × em análise) — derivado do aviso gravado
+    // no sync, porque o banco não tem coluna de estágio (ver CANCEL_ANALYSIS_NOTICE).
+    cancelStage:
+      i.status === "AUTHORIZED" && i.cancelRequestedAt
+        ? i.errorMessage === CANCEL_ANALYSIS_NOTICE
+          ? "ANALYSIS"
+          : "REQUESTED"
+        : null,
+    // Aviso após o município indeferir um cancelamento (a nota segue válida).
+    cancelNotice: i.status === "AUTHORIZED" && !i.cancelRequestedAt ? i.errorMessage : null,
+    // Aviso do provedor enquanto a nota processa (ex.: emitida ainda sem número).
+    pendingNotice: i.status === "PROCESSING" ? i.errorMessage : null,
+    // Cancelamento efetivado (a data é a que a Notaas informa em `cancelledAt`, quando sincroniza).
+    canceledAt: i.canceledAt,
+    // Nota sem valor fiscal: simulada sempre; real enquanto o AMBIENTE ATUAL for homologação.
+    // Sem coluna de ambiente por nota (SQL no BACKLOG-TECNICO) — a precisão se a configuração
+    // mudar depois da emissão é a limitação conhecida desta alternativa sem migration.
+    homologationNotice:
+      (i.status === "AUTHORIZED" || i.status === "CANCELED") &&
+      (!isRealProviderInvoice(i) || extra.environment === "HOMOLOGATION"),
+  };
+}
+
+/** Notas do provedor simulado têm externalId "SIM-...": o resto veio de um provedor real. */
+const isRealProviderInvoice = (i: TaxInvoice): i is TaxInvoice & { externalId: string } =>
+  Boolean(i.externalId) && !i.externalId!.startsWith("SIM-");
+
+/** Legenda do WhatsApp no reenvio — nota simulada sempre avisa "sem valor fiscal". */
+function resendCaption(invoice: TaxInvoice, simulated: boolean): string {
+  const numberLabel = invoice.number ? `nº ${invoice.number}` : "";
+  return simulated
+    ? `Nota fiscal SIMULADA${numberLabel ? ` (${numberLabel})` : ""} - sem valor fiscal. Documento em anexo.`
+    : `Nota fiscal${numberLabel ? ` ${numberLabel}` : ""} - ${invoice.recipientName}. Documento em anexo.`;
+}
+
+/** E-mail do reenvio com o PDF anexado. Assunto e corpo marcam nota simulada como sem valor fiscal. */
+function buildResendEmail(
+  invoice: TaxInvoice,
+  to: string,
+  pdf: Buffer,
+  simulated: boolean,
+  fileName: string
+): SendEmailInput {
+  const numberLabel = invoice.number ? `nº ${invoice.number}` : "sem número";
+  const subject = simulated
+    ? `Nota fiscal SIMULADA - sem valor fiscal (${numberLabel})`
+    : `Nota fiscal ${numberLabel} - ${invoice.recipientName}`;
+  const simulatedWarning = simulated
+    ? `<p style="margin:0 0 12px;"><strong>Documento simulado, sem valor fiscal.</strong> Esta nota foi emitida em modo de teste pelo Agenda Já.</p>`
+    : "";
+  const html = agendaiEmailBase({
+    title: simulated ? "Nota fiscal simulada (sem valor fiscal)" : `Nota fiscal ${numberLabel}`,
+    bodyHtml: [
+      `<p style="margin:0 0 12px;">Olá, <strong>${escapeHtml(invoice.recipientName)}</strong>.</p>`,
+      `<p style="margin:0 0 12px;">Segue em anexo a nota fiscal de <strong>${escapeHtml(
+        invoice.description
+      )}</strong> no valor de <strong>R$ ${Number(invoice.serviceValue).toFixed(2)}</strong>.</p>`,
+      simulatedWarning,
+      `<p style="margin:0;color:#6b7280;font-size:13px;">Protocolo: ${escapeHtml(
+        invoice.protocol ?? "-"
+      )} — emitida em ${invoice.issuedAt ? invoice.issuedAt.toISOString() : "-"}.</p>`,
+    ].join(""),
+  });
+  const text = [
+    `Olá, ${invoice.recipientName}.`,
+    `Segue em anexo a nota fiscal de ${invoice.description} no valor de R$ ${Number(
+      invoice.serviceValue
+    ).toFixed(2)}.`,
+    ...(simulated ? ["Documento simulado, sem valor fiscal."] : []),
+    `Protocolo: ${invoice.protocol ?? "-"}`,
+  ].join("\n");
+  return {
+    to,
+    subject,
+    html,
+    text,
+    template: "invoice_resent",
+    metadata: { invoiceId: invoice.id },
+    attachments: [
+      { filename: fileName, contentBase64: pdf.toString("base64"), contentType: "application/pdf" },
+    ],
   };
 }
 
@@ -107,14 +246,22 @@ export function startOfMonthBrt(now = new Date()): Date {
 }
 
 export class InvoiceUseCases {
-  constructor(private repo = new InvoiceRepository()) {}
+  constructor(
+    private repo = new InvoiceRepository(),
+    private providerFactory: ProviderFactory = resolveInvoiceProvider,
+    private channels: ResendChannels = invoiceResendChannels
+  ) {}
 
   async getSettings(barbershopId: string) {
-    return toSettingsDto(await this.repo.getSettings(barbershopId));
+    const settings = await this.withCertificateExpiry(barbershopId, await this.repo.getSettings(barbershopId));
+    return toSettingsDto(settings);
   }
 
   async updateSettings(barbershopId: string, input: FiscalSettingsInput) {
-    const current = await this.repo.getSettings(barbershopId);
+    const current = await this.withCertificateExpiry(
+      barbershopId,
+      await this.repo.getSettings(barbershopId)
+    );
     const saved = await this.repo.upsertSettings(barbershopId, {
       enabled: input.enabled ?? current?.enabled ?? true,
       provider: input.provider ?? current?.provider ?? "SIMULATED",
@@ -127,13 +274,36 @@ export class InvoiceUseCases {
       city: input.city || null,
       state: input.state,
       issRate: input.issRate,
+      // Só troca a chave quando uma nova foi informada; omitir mantém a salva.
+      ...(input.notaasApiKey ? { notaasApiKeyEnc: encrypt(input.notaasApiKey) } : {}),
     });
     return toSettingsDto(saved);
   }
 
-  async uploadCertificate(barbershopId: string, file: { filename: string; buffer: Buffer }, password: string) {
+  /** Valida chave e cadastro na Notaas com `dryRun` (não emite nota nem gasta crédito). */
+  async testConnection(barbershopId: string) {
     const settings = await this.repo.getSettings(barbershopId);
-    if (!settings) throw new AppError("Salve a configuração fiscal antes de enviar o certificado.", 400);
+    if (!settings)
+      throw new AppError("Salve a configuração fiscal antes de testar a conexão.", 400);
+    if (settings.provider !== "NOTAAS") {
+      return { ok: true, message: "Modo de teste (simulado): não há conexão externa a validar." };
+    }
+    if (!settings.notaasApiKeyEnc)
+      throw new AppError("Informe a chave da API da Notaas antes de testar.", 400);
+    const provider = this.providerFactory("NOTAAS");
+    if (!provider.testConnection)
+      throw new AppError("Este provedor não permite testar a conexão.", 400);
+    return provider.testConnection(this.providerSettings(settings, 0));
+  }
+
+  async uploadCertificate(
+    barbershopId: string,
+    file: { filename: string; buffer: Buffer },
+    password: string
+  ) {
+    const settings = await this.repo.getSettings(barbershopId);
+    if (!settings)
+      throw new AppError("Salve a configuração fiscal antes de enviar o certificado.", 400);
     if (!/\.(pfx|p12)$/i.test(file.filename)) {
       throw new AppError("O certificado deve ser um arquivo .pfx ou .p12.", 400);
     }
@@ -142,28 +312,49 @@ export class InvoiceUseCases {
     }
     if (!password) throw new AppError("Informe a senha do certificado.", 400);
 
+    // Abre o PKCS#12 antes de gravar: senha errada, arquivo inválido ou vencido não salvam nada.
+    let expiresAt: Date;
+    try {
+      expiresAt = readCertificate(file.buffer, password).notAfter;
+    } catch (err) {
+      if (err instanceof CertificateError) throw new AppError(err.message, 400);
+      log.warn({ err }, "Falha inesperada ao ler certificado A1");
+      throw new AppError("Não foi possível ler o certificado. Confira o arquivo e a senha.", 400);
+    }
+
     const saved = await this.repo.saveCertificate(barbershopId, {
       certificateEnc: encrypt(file.buffer.toString("base64")),
       certificatePasswordEnc: encrypt(password),
       certificateFileName: file.filename.slice(0, 200),
+      certificateExpiresAt: expiresAt,
     });
     return toSettingsDto(saved);
   }
 
   async list(barbershopId: string, q: ListInvoicesQuery) {
-    const [{ records, total }, summary] = await Promise.all([
-      this.repo.list(barbershopId, {
-        statuses: q.status ? STATUS_FROM_FRONT[q.status] : undefined,
-        createdFrom: q.from ? new Date(`${q.from.slice(0, 10)}T00:00:00.000-03:00`) : undefined,
-        createdTo: q.to ? new Date(`${q.to.slice(0, 10)}T23:59:59.999-03:00`) : undefined,
-        search: q.search || undefined,
-        skip: (q.page - 1) * q.pageSize,
-        take: q.pageSize,
-      }),
-      this.repo.summary(barbershopId, startOfMonthBrt()),
-    ]);
+    const cancelPendingOnly = q.status === "CANCEL_PENDING";
+    const settings = await this.repo.getSettings(barbershopId);
+    const { records: found, total } = await this.repo.list(barbershopId, {
+      statuses:
+        q.status && q.status !== "CANCEL_PENDING" ? STATUS_FROM_FRONT[q.status] : undefined,
+      cancelPending: cancelPendingOnly || undefined,
+      createdFrom: q.from ? new Date(`${q.from.slice(0, 10)}T00:00:00.000-03:00`) : undefined,
+      createdTo: q.to ? new Date(`${q.to.slice(0, 10)}T23:59:59.999-03:00`) : undefined,
+      search: q.search || undefined,
+      skip: (q.page - 1) * q.pageSize,
+      take: q.pageSize,
+    });
+    // Notas assíncronas (Notaas) se atualizam aqui: a tela já consulta a lista enquanto houver "processando".
+    const records = await this.syncMany(barbershopId, found);
+    const phones = await this.repo.findAppointmentPhones(records.map((r) => r.appointmentId));
+    const summary = await this.repo.summary(barbershopId, startOfMonthBrt());
     return {
-      items: records.map(toInvoiceDto),
+      items: records.map((r) =>
+        toInvoiceDto(r, {
+          customerPhone: r.appointmentId ? (phones.get(r.appointmentId) ?? null) : null,
+          environment: settings?.environment,
+        })
+      ),
       total,
       page: q.page,
       pageSize: q.pageSize,
@@ -177,7 +368,19 @@ export class InvoiceUseCases {
   }
 
   async get(barbershopId: string, id: string) {
-    return toInvoiceDto(await this.mustFind(barbershopId, id));
+    const invoice = await this.mustFind(barbershopId, id);
+    const [synced] = await this.syncMany(barbershopId, [invoice]);
+    const record = synced ?? invoice;
+    const [settings, phones] = await Promise.all([
+      this.repo.getSettings(barbershopId),
+      record.appointmentId
+        ? this.repo.findAppointmentPhones([record.appointmentId])
+        : Promise.resolve(new Map<string, string>()),
+    ]);
+    return toInvoiceDto(record, {
+      customerPhone: record.appointmentId ? (phones.get(record.appointmentId) ?? null) : null,
+      environment: settings?.environment,
+    });
   }
 
   async issue(barbershopId: string, input: IssueInvoiceInput, idempotencyKey?: string | null) {
@@ -187,6 +390,7 @@ export class InvoiceUseCases {
       if (existing) return toInvoiceDto(existing);
     }
     const settings = await this.requireEnabledSettings(barbershopId);
+    this.assertCertificateNotExpired(settings);
 
     const totalCents = input.items.reduce((sum, it) => sum + it.quantity * it.unitAmountCents, 0);
     const issCents = Math.round((totalCents * Number(settings.issRate)) / 100);
@@ -228,25 +432,98 @@ export class InvoiceUseCases {
       throw new AppError("Só é possível reemitir notas com erro, rejeitadas ou pendentes.", 400);
     }
     const settings = await this.requireEnabledSettings(barbershopId);
-    const updated = await this.repo.update(invoice.id, { status: "PROCESSING", errorMessage: null });
+
+    if (isRealProviderInvoice(invoice)) {
+      // Ainda na fila do provedor: reemitir criaria uma segunda nota. Só consulta o andamento
+      // (sincronizar não emite, então não exige certificado válido).
+      if (invoice.status === "PROCESSING")
+        return toInvoiceDto(await this.syncInvoice(settings, invoice));
+      this.assertCertificateNotExpired(settings);
+      // O provedor já concluiu essa tentativa com falha: a nova emissão precisa de uma nova chave de idempotência.
+      const next = await this.repo.update(invoice.id, {
+        status: "PROCESSING",
+        errorMessage: null,
+        externalId: null,
+        providerAttempt: { increment: 1 },
+      });
+      return toInvoiceDto(await this.runIssue(settings, next));
+    }
+
+    // Sem identificador do provedor (ex.: falha de rede no envio): repete a MESMA tentativa — o provedor
+    // reconhece a chave de idempotência e não duplica a nota.
+    this.assertCertificateNotExpired(settings);
+    const updated = await this.repo.update(invoice.id, {
+      status: "PROCESSING",
+      errorMessage: null,
+    });
     return toInvoiceDto(await this.runIssue(settings, updated));
   }
 
-  /** Envio da nota ao cliente. Valida o pedido; os canais de entrega ainda não estão ligados. */
-  async resend(barbershopId: string, id: string, channel: "EMAIL" | "WHATSAPP"): Promise<never> {
+  /**
+   * Reenvio da nota ao cliente: e-mail (PDF anexado) ou WhatsApp (PDF como documento).
+   *
+   * Regras: só nota emitida; destinatário opcional (sem ele usa o e-mail/telefone do
+   * cliente da nota); limite de `RESEND_LIMIT_PER_CHANNEL` por canal a cada 24 h (429);
+   * nota simulada é marcada como "sem valor fiscal" no PDF, no assunto e na legenda;
+   * nota real usa apenas o PDF oficial (sem ele → 422). Loga só id + canal + resultado.
+   */
+  async resend(barbershopId: string, id: string, channel: "EMAIL" | "WHATSAPP", to?: string) {
     const invoice = await this.mustFind(barbershopId, id);
     if (invoice.status !== "AUTHORIZED") {
-      throw new AppError("Só é possível enviar notas emitidas.", 400);
+      throw new AppError(
+        `Só notas emitidas podem ser reenviadas. Esta nota está ${STATUS_PT[invoice.status]}.`,
+        409
+      );
     }
-    if (channel === "EMAIL" && !invoice.recipientEmail) {
-      throw new AppError("Esta nota não tem e-mail do cliente cadastrado.", 400);
+
+    const recipient = await this.resendRecipient(invoice, channel, to);
+    // PDF antes de qualquer chamada ao provedor de envio (e antes de consumir a vaga do limite).
+    const pdf = await this.resendPdf(barbershopId, invoice);
+    const simulated = !isRealProviderInvoice(invoice);
+    const fileName = `nfse-${invoice.number ?? invoice.id}.pdf`;
+    // Instância aberta do salão: 409 WHATSAPP_NOT_CONNECTED antes de contar o limite.
+    const instanceName =
+      channel === "WHATSAPP" ? await this.channels.requireWhatsAppInstance(barbershopId) : null;
+
+    const granted = await this.repo.reserveResend(barbershopId, id, channel);
+    if (!granted) {
+      throw new AppError(
+        `Limite de reenvios atingido (${RESEND_LIMIT_PER_CHANNEL} por canal a cada 24 h). Tente novamente mais tarde.`,
+        429
+      );
     }
-    throw new AppError(
-      channel === "EMAIL"
-        ? "O envio da nota por e-mail ainda não está disponível. Baixe o PDF e envie ao cliente."
-        : "O envio da nota por WhatsApp ainda não está disponível. Baixe o PDF e envie ao cliente.",
-      501
+
+    const outcome = await this.dispatchResend({
+      invoice,
+      channel,
+      recipient,
+      pdf,
+      simulated,
+      fileName,
+      instanceName,
+    });
+    log.info(
+      { invoiceId: id, channel, result: outcome.ok ? "sent" : "failed" },
+      "Reenvio de nota fiscal"
     );
+    if (!outcome.ok) {
+      if (
+        outcome.errorCode === "CHANNEL_NOT_CONFIGURED" ||
+        outcome.errorCode === "OUTBOUND_PAUSED"
+      ) {
+        throw new AppError(
+          "O envio por WhatsApp está indisponível no momento. Tente novamente mais tarde.",
+          503
+        );
+      }
+      throw new AppError(
+        channel === "EMAIL"
+          ? "Não foi possível enviar o e-mail agora. Tente novamente em instantes."
+          : "Não foi possível enviar a nota por WhatsApp agora. Tente novamente em instantes.",
+        502
+      );
+    }
+    return { channel, to: recipient };
   }
 
   async cancel(barbershopId: string, id: string, reason: string) {
@@ -255,13 +532,28 @@ export class InvoiceUseCases {
     if (invoice.status !== "AUTHORIZED") {
       throw new AppError("Só é possível cancelar notas autorizadas.", 400);
     }
+    if (invoice.cancelRequestedAt) {
+      throw new AppError(
+        "O cancelamento desta nota já foi solicitado e aguarda a decisão do município.",
+        400
+      );
+    }
     const settings = await this.requireEnabledSettings(barbershopId);
-    const provider = resolveInvoiceProvider(settings.provider);
+    const provider = this.providerFactory(this.kindFor(invoice, settings));
     const result = await provider.cancel(
       this.providerSettings(settings, 0),
       { id: invoice.id, externalId: invoice.externalId, number: invoice.number },
       reason
     );
+    if (result.pending) {
+      // O município decide depois; até lá a nota continua válida.
+      const requested = await this.repo.update(invoice.id, {
+        cancelRequestedAt: new Date(),
+        cancelReason: reason,
+        errorMessage: null,
+      });
+      return toInvoiceDto(requested, { environment: settings.environment });
+    }
     if (!result.canceled) {
       throw new AppError(result.errorMessage || "O provedor recusou o cancelamento.", 422);
     }
@@ -270,21 +562,63 @@ export class InvoiceUseCases {
       canceledAt: new Date(),
       cancelReason: reason,
     });
-    return toInvoiceDto(updated);
+    return toInvoiceDto(updated, { environment: settings.environment });
   }
 
   async getXml(barbershopId: string, id: string): Promise<string> {
     const invoice = await this.mustFind(barbershopId, id);
-    if (!invoice.xmlContent) throw new AppError("XML indisponível para esta nota.", 404);
-    return invoice.xmlContent;
+    if (invoice.xmlContent) return invoice.xmlContent;
+    // XML oficial ainda não guardado (o provedor pode demorar a publicá-lo): busca sob demanda.
+    if (
+      isRealProviderInvoice(invoice) &&
+      invoice.protocol &&
+      ["AUTHORIZED", "CANCELED"].includes(invoice.status)
+    ) {
+      const settings = await this.repo.getSettings(barbershopId);
+      const provider = this.providerFactory("NOTAAS");
+      if (settings && provider.fetchXml) {
+        const xml = await provider.fetchXml(this.providerSettings(settings, 0), {
+          externalId: invoice.externalId,
+        });
+        await this.repo.update(invoice.id, { xmlContent: xml });
+        return xml;
+      }
+    }
+    throw new AppError("XML indisponível para esta nota.", 404);
   }
 
-  async getPdf(barbershopId: string, id: string): Promise<{ redirectUrl?: string; buffer?: Buffer }> {
+  async getPdf(
+    barbershopId: string,
+    id: string
+  ): Promise<{ redirectUrl?: string; buffer?: Buffer }> {
     const invoice = await this.mustFind(barbershopId, id);
     if (invoice.pdfUrl) return { redirectUrl: invoice.pdfUrl };
     if (invoice.status !== "AUTHORIZED" && invoice.status !== "CANCELED") {
       throw new AppError("PDF indisponível: a nota ainda não foi autorizada.", 404);
     }
+    if (isRealProviderInvoice(invoice)) {
+      // Nota real: só o PDF oficial (DANFSe). O auxiliar genérico NUNCA é usado aqui —
+      // sem o protocolo da prefeitura o PDF oficial ainda não existe.
+      if (!invoice.protocol) {
+        throw new AppError(
+          "O PDF oficial desta nota ainda não está disponível. Tente novamente em alguns minutos.",
+          409
+        );
+      }
+      const settings = await this.repo.getSettings(barbershopId);
+      const provider = this.providerFactory("NOTAAS");
+      if (!settings || !provider.fetchPdf) {
+        throw new AppError(
+          "Configure a chave da API da Notaas na configuração fiscal para baixar o PDF oficial.",
+          400
+        );
+      }
+      const buffer = await provider.fetchPdf(this.providerSettings(settings, 0), {
+        externalId: invoice.externalId,
+      });
+      return { buffer };
+    }
+    // Nota simulada: auxiliar gerado pelo sistema (marcado como sem valor fiscal).
     const lines = [
       `NFS-e ${invoice.number ?? ""}${invoice.status === "CANCELED" ? " (CANCELADA)" : ""}`,
       `Protocolo: ${invoice.protocol ?? "-"}`,
@@ -305,14 +639,176 @@ export class InvoiceUseCases {
     return invoice;
   }
 
+  /** Destinatário do reenvio: o informado no corpo ou o padrão do cliente da nota (validado). */
+  private async resendRecipient(
+    invoice: TaxInvoice,
+    channel: "EMAIL" | "WHATSAPP",
+    to?: string
+  ): Promise<string> {
+    let value = to?.trim() || "";
+    if (!value && channel === "EMAIL") value = invoice.recipientEmail?.trim() || "";
+    if (!value && channel === "WHATSAPP" && invoice.appointmentId) {
+      const phones = await this.repo.findAppointmentPhones([invoice.appointmentId]);
+      value = phones.get(invoice.appointmentId) || "";
+    }
+    if (!value) {
+      throw new AppError(
+        channel === "EMAIL"
+          ? "Informe o e-mail do destinatário: esta nota não tem e-mail do cliente."
+          : "Informe o telefone do destinatário (DDD + número): esta nota não tem telefone do cliente.",
+        400
+      );
+    }
+    if (channel === "EMAIL") {
+      const email = value.toLowerCase();
+      if (!z.string().email().safeParse(email).success) {
+        throw new AppError("E-mail inválido.", 400);
+      }
+      return email;
+    }
+    const phone = normalizeBrazilPhone(value);
+    if (!phone) throw new AppError("Telefone inválido (informe DDD + número).", 400);
+    return phone;
+  }
+
+  /**
+   * PDF anexado no reenvio. Nota simulada: auxiliar gerado pelo sistema com a marca
+   * visível de "sem valor fiscal". Nota real: só o PDF oficial (DANFSe) — o auxiliar
+   * genérico nunca é usado; sem ele → 422 com mensagem clara.
+   */
+  private async resendPdf(barbershopId: string, invoice: TaxInvoice): Promise<Buffer> {
+    if (!isRealProviderInvoice(invoice)) {
+      return buildSimplePdf([
+        "*** NFS-e SIMULADA - SEM VALOR FISCAL ***",
+        `Numero: ${invoice.number ?? "-"}`,
+        `Emitida em: ${invoice.issuedAt?.toISOString() ?? "-"}`,
+        `Tomador: ${invoice.recipientName} (${invoice.recipientDoc ?? "consumidor final"})`,
+        `Servico: ${invoice.description}`,
+        `Valor: R$ ${Number(invoice.serviceValue).toFixed(2)}  ISS: R$ ${Number(invoice.issValue).toFixed(2)}`,
+        "Documento auxiliar gerado pelo Agenda Ja em modo de teste.",
+      ]);
+    }
+
+    const attempts: Array<() => Promise<Buffer>> = [];
+    if (invoice.pdfUrl) attempts.push(() => this.channels.fetchPdf(invoice.pdfUrl!));
+    if (invoice.protocol) {
+      attempts.push(async () => {
+        const settings = await this.repo.getSettings(barbershopId);
+        const provider = this.providerFactory("NOTAAS");
+        if (!settings || !provider.fetchPdf) throw new Error("provedor sem PDF");
+        return provider.fetchPdf(this.providerSettings(settings, 0), {
+          externalId: invoice.externalId,
+        });
+      });
+    }
+    for (const attempt of attempts) {
+      try {
+        const buffer = await attempt();
+        if (isPdfBuffer(buffer)) return buffer;
+      } catch {
+        // Log só com o id da nota (sem URL/token/stack do provedor).
+        log.warn({ invoiceId: invoice.id }, "Falha ao obter o PDF oficial para reenvio");
+      }
+    }
+    throw new AppError(
+      "O PDF oficial da nota ainda não está disponível para reenvio. Tente novamente mais tarde.",
+      422
+    );
+  }
+
+  /** Dispara o envio no canal; falha inesperada do provedor vira `ok: false` (sem vazar detalhes). */
+  private async dispatchResend(params: {
+    invoice: TaxInvoice;
+    channel: "EMAIL" | "WHATSAPP";
+    recipient: string;
+    pdf: Buffer;
+    simulated: boolean;
+    fileName: string;
+    instanceName: string | null;
+  }): Promise<{ ok: boolean; errorCode?: string }> {
+    const { invoice, channel, recipient, pdf, simulated, fileName, instanceName } = params;
+    try {
+      if (channel === "EMAIL") {
+        const sent = await this.channels.sendEmail(
+          buildResendEmail(invoice, recipient, pdf, simulated, fileName)
+        );
+        return { ok: sent.ok };
+      }
+      return await this.channels.sendWhatsApp({
+        instanceName: instanceName ?? "",
+        phone: recipient,
+        pdf,
+        caption: resendCaption(invoice, simulated),
+        fileName,
+      });
+    } catch (err) {
+      // Mensagem de negócio já amigável (ex.: WhatsApp não conectado) segue para o cliente.
+      if (err instanceof AppError) throw err;
+      log.warn(
+        { invoiceId: invoice.id, channel },
+        "Reenvio de nota fiscal: falha inesperada no provedor de envio"
+      );
+      return { ok: false };
+    }
+  }
+
+  /**
+   * Certificados enviados antes de existir `certificateExpiresAt`: calcula a validade na
+   * primeira leitura e grava. Se não der para ler, devolve como está (DTO com `null`)
+   * sem quebrar a tela.
+   */
+  private async withCertificateExpiry(
+    barbershopId: string,
+    settings: TaxInvoiceSettings | null
+  ): Promise<TaxInvoiceSettings | null> {
+    if (!settings?.certificateEnc || settings.certificateExpiresAt) return settings;
+    let buffer: Buffer;
+    try {
+      buffer = Buffer.from(decrypt(settings.certificateEnc), "base64");
+    } catch {
+      return settings;
+    }
+    const password = settings.certificatePasswordEnc ? decrypt(settings.certificatePasswordEnc) : "";
+    const expiresAt = readCertificateExpiry(buffer, password);
+    if (!expiresAt) return settings;
+    try {
+      return await this.repo.setCertificateExpiresAt(barbershopId, expiresAt);
+    } catch {
+      // Falha ao persistir não pode impedir a leitura: devolve a data em memória.
+      return { ...settings, certificateExpiresAt: expiresAt };
+    }
+  }
+
   private async requireEnabledSettings(barbershopId: string) {
     const settings = await this.repo.getSettings(barbershopId);
     if (!settings) throw new AppError("Configure os dados fiscais antes de emitir notas.", 400);
-    if (!settings.enabled) throw new AppError("A emissão de notas está desativada na configuração fiscal.", 400);
-    if (settings.provider !== "SIMULATED" && settings.environment === "PRODUCTION" && !settings.certificateEnc) {
-      throw new AppError("Envie o certificado digital antes de emitir em produção.", 400);
+    if (!settings.enabled)
+      throw new AppError("A emissão de notas está desativada na configuração fiscal.", 400);
+    if (settings.provider === "NOTAAS" && !settings.notaasApiKeyEnc) {
+      throw new AppError(
+        "Informe a chave da API da Notaas na configuração fiscal antes de emitir notas.",
+        400
+      );
     }
     return settings;
+  }
+
+  /**
+   * Bloqueia a emissão pela Notaas quando o certificado local está vencido. Vale só se
+   * `certificateExpiresAt` existir (sem data lida não há como afirmar vencimento) e só para
+   * emissão — cancelar e sincronizar continuam liberados. O `.pfx` guardado aqui é informativo:
+   * o certificado que vale é o enviado ao painel da Notaas.
+   */
+  private assertCertificateNotExpired(settings: TaxInvoiceSettings): void {
+    if (settings.provider !== "NOTAAS") return;
+    const expiresAt = settings.certificateExpiresAt;
+    if (!expiresAt || expiresAt.getTime() > Date.now()) return;
+    throw new AppError(
+      "O certificado digital A1 está vencido desde " +
+        `${expiresAt.toLocaleDateString("pt-BR")}. Renove o certificado no painel da Notaas ` +
+        "e atualize-o aqui na configuração fiscal antes de emitir notas.",
+      400
+    );
   }
 
   private providerSettings(s: TaxInvoiceSettings, sequenceNumber: number): ProviderSettings {
@@ -326,12 +822,134 @@ export class InvoiceUseCases {
       sequenceNumber,
       certificatePfxBase64: s.certificateEnc ? decrypt(s.certificateEnc) : null,
       certificatePassword: s.certificatePasswordEnc ? decrypt(s.certificatePasswordEnc) : null,
+      notaasApiKey: s.notaasApiKeyEnc ? decrypt(s.notaasApiKeyEnc) : null,
     };
   }
 
+  /** Quem atende uma nota já emitida é quem a emitiu, não o provedor escolhido hoje na configuração. */
+  private kindFor(invoice: TaxInvoice, settings: TaxInvoiceSettings): ProviderKind {
+    if (!invoice.externalId) return settings.provider;
+    return isRealProviderInvoice(invoice) ? "NOTAAS" : "SIMULATED";
+  }
+
+  private needsSync(i: TaxInvoice): boolean {
+    if (!isRealProviderInvoice(i)) return false;
+    return i.status === "PROCESSING" || (i.status === "AUTHORIZED" && Boolean(i.cancelRequestedAt));
+  }
+
+  private async syncMany(barbershopId: string, records: TaxInvoice[]): Promise<TaxInvoice[]> {
+    const pending = records.filter((r) => this.needsSync(r)).slice(0, MAX_SYNC_PER_LIST);
+    if (pending.length === 0) return records;
+    const settings = await this.repo.getSettings(barbershopId);
+    if (!settings) return records;
+    const updated = new Map(
+      await Promise.all(
+        pending.map(async (r) => [r.id, await this.syncInvoice(settings, r)] as const)
+      )
+    );
+    return records.map((r) => updated.get(r.id) ?? r);
+  }
+
+  /** Consulta o provedor e aplica o andamento. Falha transitória mantém a nota como está (tenta no próximo ciclo). */
+  private async syncInvoice(
+    settings: TaxInvoiceSettings,
+    invoice: TaxInvoice
+  ): Promise<TaxInvoice> {
+    if (!isRealProviderInvoice(invoice) || !this.needsSync(invoice)) return invoice;
+    const provider = this.providerFactory("NOTAAS");
+    if (!provider.getStatus || !settings.notaasApiKeyEnc) return invoice;
+    try {
+      const remote = await provider.getStatus(this.providerSettings(settings, 0), {
+        externalId: invoice.externalId,
+      });
+      return await this.applyRemoteStatus(settings, provider, invoice, remote);
+    } catch (err) {
+      log.warn({ err, invoiceId: invoice.id }, "Falha ao sincronizar nota fiscal com o provedor");
+      return invoice;
+    }
+  }
+
+  private async applyRemoteStatus(
+    settings: TaxInvoiceSettings,
+    provider: InvoiceProvider,
+    invoice: TaxInvoice & { externalId: string },
+    remote: ProviderStatusResult
+  ): Promise<TaxInvoice> {
+    const waitingIssue = invoice.status === "PROCESSING";
+
+    if (remote.status === "CANCELED") {
+      return this.repo.update(invoice.id, {
+        status: "CANCELED",
+        // Data da decisão quando a Notaas devolve `cancelledAt`; senão, o momento do sync.
+        canceledAt: remote.canceledAt ?? new Date(),
+        cancelRequestedAt: null,
+        number: invoice.number ?? remote.number ?? null,
+        // Aviso de análise (se havia) não vale mais: a nota está cancelada.
+        errorMessage: null,
+      });
+    }
+
+    if (remote.status === "AUTHORIZED") {
+      if (waitingIssue) {
+        let xmlContent = invoice.xmlContent;
+        if (!xmlContent && remote.protocol && provider.fetchXml) {
+          // Best-effort: se o XML ainda não estiver publicado, getXml busca sob demanda depois.
+          xmlContent = await provider
+            .fetchXml(this.providerSettings(settings, 0), { externalId: invoice.externalId })
+            .catch(() => null);
+        }
+        return this.repo.update(invoice.id, {
+          status: "AUTHORIZED",
+          number: remote.number ?? null,
+          protocol: remote.protocol ?? null,
+          xmlContent: xmlContent ?? null,
+          issuedAt: remote.issuedAt ?? new Date(),
+          errorMessage: null,
+        });
+      }
+      if (remote.cancelRejected) {
+        return this.repo.update(invoice.id, {
+          cancelRequestedAt: null,
+          cancelReason: null,
+          errorMessage: "O município indeferiu o cancelamento. A nota continua válida.",
+        });
+      }
+      // Estágio do cancelamento: registra/limpa o aviso de análise enquanto a decisão não chega.
+      if (invoice.cancelRequestedAt && remote.cancelStage) {
+        if (remote.cancelStage === "ANALYSIS") {
+          if (invoice.errorMessage !== CANCEL_ANALYSIS_NOTICE) {
+            return this.repo.update(invoice.id, { errorMessage: CANCEL_ANALYSIS_NOTICE });
+          }
+        } else if (invoice.errorMessage === CANCEL_ANALYSIS_NOTICE) {
+          return this.repo.update(invoice.id, { errorMessage: null });
+        }
+      }
+      return invoice;
+    }
+
+    // Falha/rejeição só vale para nota ainda em emissão; nota já autorizada nunca regride.
+    if (waitingIssue && (remote.status === "REJECTED" || remote.status === "ERROR")) {
+      return this.repo.update(invoice.id, {
+        status: remote.status,
+        errorMessage: (remote.errorMessage ?? "Falha ao emitir a nota.").slice(0, 1000),
+      });
+    }
+    // Aviso do provedor enquanto processa (ex.: emitida sem número) fica visível na nota;
+    // quando o número chegar, a atualização para AUTHORIZED limpa o `errorMessage`.
+    if (waitingIssue && remote.status === "PROCESSING" && remote.errorMessage) {
+      const message = remote.errorMessage.slice(0, 1000);
+      if (invoice.errorMessage !== message) {
+        return this.repo.update(invoice.id, { errorMessage: message });
+      }
+    }
+    return invoice;
+  }
+
   private async runIssue(settings: TaxInvoiceSettings, invoice: TaxInvoice): Promise<TaxInvoice> {
-    const provider = resolveInvoiceProvider(settings.provider);
-    const sequence = await this.repo.reserveNumber(settings.barbershopId);
+    const provider = this.providerFactory(settings.provider);
+    // A numeração sequencial é só do provedor simulado; na Notaas o número oficial vem do município.
+    const sequence =
+      settings.provider === "SIMULATED" ? await this.repo.reserveNumber(settings.barbershopId) : 0;
     try {
       const result = await provider.issue(this.providerSettings(settings, sequence), {
         id: invoice.id,
@@ -341,6 +959,7 @@ export class InvoiceUseCases {
         description: invoice.description,
         serviceValue: Number(invoice.serviceValue),
         issValue: Number(invoice.issValue),
+        attempt: invoice.providerAttempt || 1,
       });
       return await this.repo.update(invoice.id, {
         status: result.status,
@@ -354,7 +973,10 @@ export class InvoiceUseCases {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Falha ao emitir a nota.";
-      return this.repo.update(invoice.id, { status: "ERROR", errorMessage: message.slice(0, 1000) });
+      return this.repo.update(invoice.id, {
+        status: "ERROR",
+        errorMessage: message.slice(0, 1000),
+      });
     }
   }
 }

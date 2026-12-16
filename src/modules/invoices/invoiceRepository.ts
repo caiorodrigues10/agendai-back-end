@@ -4,12 +4,19 @@ import type { Prisma, TaxInvoiceStatus } from "@prisma/client";
 export interface InvoiceListFilters {
   /** Status do banco (o use case traduz os status do front). */
   statuses?: TaxInvoiceStatus[];
+  /** Só notas com pedido de cancelamento pendente de decisão (filtro da lista). */
+  cancelPending?: boolean;
   createdFrom?: Date;
   createdTo?: Date;
   search?: string;
   skip: number;
   take: number;
 }
+
+/** Reenvios permitidos por nota, por canal, dentro da janela de 24 h (limite 429). */
+export const RESEND_LIMIT_PER_CHANNEL = 5;
+/** Janela do limite de reenvios (ms): rolante a partir do primeiro reenvio do período. */
+export const RESEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export class InvoiceRepository {
   getSettings(barbershopId: string) {
@@ -29,11 +36,24 @@ export class InvoiceRepository {
 
   saveCertificate(
     barbershopId: string,
-    data: { certificateEnc: string; certificatePasswordEnc: string; certificateFileName: string }
+    data: {
+      certificateEnc: string;
+      certificatePasswordEnc: string;
+      certificateFileName: string;
+      certificateExpiresAt: Date;
+    }
   ) {
     return prisma.taxInvoiceSettings.update({
       where: { barbershopId },
       data: { ...data, certificateUploadedAt: new Date() },
+    });
+  }
+
+  /** Guarda a validade calculada na leitura de um certificado antigo (sem data gravada). */
+  setCertificateExpiresAt(barbershopId: string, certificateExpiresAt: Date) {
+    return prisma.taxInvoiceSettings.update({
+      where: { barbershopId },
+      data: { certificateExpiresAt },
     });
   }
 
@@ -65,9 +85,57 @@ export class InvoiceRepository {
     return prisma.taxInvoice.update({ where: { id }, data });
   }
 
+  /**
+   * Telefone do cliente dos agendamentos ligados às notas — origem do destinatário
+   * padrão do reenvio por WhatsApp (a nota não guarda telefone).
+   */
+  async findAppointmentPhones(appointmentIds: Array<string | null>): Promise<Map<string, string>> {
+    const ids = [...new Set(appointmentIds.filter((v): v is string => Boolean(v)))];
+    if (ids.length === 0) return new Map();
+    const rows = await prisma.appointment.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, whatsapp: true },
+    });
+    return new Map(
+      rows.filter((r) => r.whatsapp.trim()).map((r) => [r.id, r.whatsapp.trim()] as const)
+    );
+  }
+
+  /**
+   * Consome uma vaga de reenvio do canal na janela de 24 h. Chamado ANTES do envio
+   * para não disparar em excesso; devolve false quando o limite foi atingido (429).
+   * Janela expirada zera os contadores; cada sentença é atômica no Postgres.
+   */
+  async reserveResend(
+    barbershopId: string,
+    id: string,
+    channel: "EMAIL" | "WHATSAPP"
+  ): Promise<boolean> {
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - RESEND_WINDOW_MS);
+    await prisma.taxInvoice.updateMany({
+      where: {
+        id,
+        barbershopId,
+        OR: [{ resendWindowStartedAt: null }, { resendWindowStartedAt: { lt: windowStart } }],
+      },
+      data: { resendWindowStartedAt: now, resendEmailCount: 0, resendWhatsAppCount: 0 },
+    });
+    const field = channel === "EMAIL" ? "resendEmailCount" : "resendWhatsAppCount";
+    const reserved = await prisma.taxInvoice.updateMany({
+      where: { id, barbershopId, [field]: { lt: RESEND_LIMIT_PER_CHANNEL } },
+      data: { [field]: { increment: 1 } },
+    });
+    return reserved.count === 1;
+  }
+
   async list(barbershopId: string, f: InvoiceListFilters) {
     const where: Prisma.TaxInvoiceWhereInput = { barbershopId };
-    if (f.statuses?.length) where.status = { in: f.statuses };
+    if (f.cancelPending) {
+      // Filtro "Cancelamento pendente": emitidas com pedido aguardando a decisão do município.
+      where.status = "AUTHORIZED";
+      where.cancelRequestedAt = { not: null };
+    } else if (f.statuses?.length) where.status = { in: f.statuses };
     if (f.createdFrom || f.createdTo) {
       where.createdAt = {
         ...(f.createdFrom ? { gte: f.createdFrom } : {}),
