@@ -21,8 +21,11 @@ const IDLE_TIMEOUT_MS = 60_000;
 let _worker: Worker<DataImportJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
 
+let persistent = false;
+
 function resetIdleTimer(): void {
   if (_idleTimer) clearTimeout(_idleTimer);
+  if (persistent) return;
   _idleTimer = setTimeout(() => {
     void stopDataImportWorker();
   }, IDLE_TIMEOUT_MS);
@@ -82,11 +85,14 @@ export async function ensureDataImportWorker(): Promise<void> {
 
 export async function startDataImportWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  persistent = true;
+  if (_idleTimer) clearTimeout(_idleTimer);
   if (!_worker) _worker = createWorker();
   logger.info("Worker de importação iniciado");
 }
 
 export async function stopDataImportWorker(): Promise<void> {
+  persistent = false;
   if (_idleTimer) {
     clearTimeout(_idleTimer);
     _idleTimer = null;

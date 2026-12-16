@@ -14,15 +14,20 @@ import { getModuleLogger } from "@/shared/utils/logger";
 const logger = getModuleLogger("owner-bot:messenger");
 
 export interface OwnerBotMessenger {
-  send(phone: string, text: string): Promise<boolean>;
+  send(phone: string, text: string, retryReply?: boolean): Promise<boolean>;
 }
 
 export class EvolutionOwnerBotMessenger implements OwnerBotMessenger {
-  async send(phone: string, text: string): Promise<boolean> {
+  async send(phone: string, text: string, retryReply = false): Promise<boolean> {
     const settings = await getPlatformWhatsAppSettings();
-    if (!settings.ownerBotGloballyEnabled) return false;
+    if (!settings.ownerBotGloballyEnabled || settings.outboundPaused) return false;
     const result = await sendWhatsAppMessageDetailed(phone, text, { platform: true });
     if (!result.ok) {
+      if (retryReply) {
+        const { enqueueBotReplyRetry } = await import("@/shared/infra/queue/whatsappQueue");
+        await enqueueBotReplyRetry({ botReply: "owner", phone, message: text, platform: true })
+          .catch((err) => logger.error({ err }, "Falha ao agendar reenvio da resposta do assistente"));
+      }
       logger.warn(
         { errorCode: result.errorCode, httpStatus: result.httpStatus },
         "Falha ao enviar resposta do assistente"

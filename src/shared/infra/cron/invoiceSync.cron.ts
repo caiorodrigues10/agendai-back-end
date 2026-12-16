@@ -15,6 +15,7 @@ type CronLog = {
  * (ou com cancelamento pendente), mesmo que ninguém abra a lista e o webhook tenha se perdido.
  */
 export function scheduleInvoiceSync(log: CronLog): void {
+  const invoices = new InvoiceUseCases();
   cron.schedule(
     "*/5 * * * *",
     withCronCorrelation("invoice-sync", async () => {
@@ -27,7 +28,7 @@ export function scheduleInvoiceSync(log: CronLog): void {
               log.warn?.({}, "Lock de cron perdido antes da sincronização de notas — interrompida");
               return;
             }
-            const result = await new InvoiceUseCases().reconcilePending();
+            const result = await invoices.reconcilePending();
             if (result.updated || result.failed) {
               log.info(result, "Sincronização de notas fiscais concluída");
             }

@@ -128,8 +128,11 @@ async function logDeliveryToPanel(
 let _worker: Worker<EmailJobData> | null = null;
 let _idleTimer: ReturnType<typeof setTimeout> | null = null;
 
+let persistent = false;
+
 function resetIdleTimer(): void {
   if (_idleTimer) clearTimeout(_idleTimer);
+  if (persistent) return;
   _idleTimer = setTimeout(() => {
     stopEmailWorker();
   }, IDLE_TIMEOUT_MS);
@@ -210,11 +213,14 @@ export async function ensureEmailWorker(): Promise<void> {
 
 export async function startEmailWorker(): Promise<void> {
   if (process.env.VITEST) return;
+  persistent = true;
+  if (_idleTimer) clearTimeout(_idleTimer);
   if (!_worker) _worker = createWorker();
   logger.info('Email worker started');
 }
 
 export async function stopEmailWorker(): Promise<void> {
+  persistent = false;
   if (_idleTimer) {
     clearTimeout(_idleTimer);
     _idleTimer = null;

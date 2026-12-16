@@ -8,7 +8,7 @@
  * PDF escaneado (sem texto) não é planilha ainda: a mensagem aponta para a
  *extração por imagem (Fase 2).
  */
-import { extractTextItems, getDocumentProxy } from "unpdf";
+import { getDocumentProxy } from "unpdf";
 import { AppError } from "@/shared/errors/AppError";
 import {
   MAX_IMPORT_CELL_LENGTH,
@@ -136,27 +136,30 @@ export async function parsePdf(buffer: Buffer): Promise<PdfSheetResult[]> {
   // A contagem de páginas vem antes da extração: um PDF de 5.000 páginas não
   // pode ser lido inteiro para só depois ser recusado.
   if (proxy.numPages > MAX_IMPORT_PDF_PAGES) {
+    await proxy.destroy();
     throw new AppError(
       `O PDF tem ${proxy.numPages} páginas; o limite é ${MAX_IMPORT_PDF_PAGES}.`,
       400,
     );
   }
 
-  let totalPages = 0;
-  let items: PositionedText[][] = [];
+  const totalPages = proxy.numPages;
+  const items: PositionedText[][] = [];
   try {
-    const extracted = await extractTextItems(proxy);
-    totalPages = extracted.totalPages;
-    items = extracted.items.map((page) =>
-      page.map((item) => ({
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+      const page = await proxy.getPage(pageNumber);
+      const content = await page.getTextContent();
+      items.push(content.items.flatMap((item) => "str" in item ? [{
         str: item.str,
-        x: item.x,
-        y: item.y,
-        height: item.height || item.fontSize || 10,
-      })),
-    );
+        x: item.transform[4],
+        y: item.transform[5],
+        height: item.height || Math.hypot(item.transform[2], item.transform[3]) || 10,
+      }] : []));
+    }
   } catch {
     throw new AppError("Não foi possível ler o texto do PDF enviado.", 400);
+  } finally {
+    await proxy.destroy();
   }
 
   const extractedChars = items.reduce(
@@ -166,13 +169,6 @@ export async function parsePdf(buffer: Buffer): Promise<PdfSheetResult[]> {
   if (extractedChars > MAX_IMPORT_PDF_TEXT_CHARS) {
     throw new AppError(
       "O texto do PDF é grande demais para ser processado com segurança.",
-      400,
-    );
-  }
-
-  if (totalPages > MAX_IMPORT_PDF_PAGES) {
-    throw new AppError(
-      `O PDF tem ${totalPages} páginas; o limite é ${MAX_IMPORT_PDF_PAGES}.`,
       400,
     );
   }

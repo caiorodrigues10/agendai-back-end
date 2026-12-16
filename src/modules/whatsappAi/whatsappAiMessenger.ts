@@ -43,7 +43,7 @@ export function splitAiMessage(text: string, max = AI_MAX_MESSAGE_LENGTH): strin
 export class EvolutionWhatsAppAiMessenger implements WhatsAppAiMessenger {
   async send(phone: string, text: string, instanceName?: string): Promise<boolean> {
     const settings = await getPlatformWhatsAppSettings();
-    if (!settings.aiGloballyEnabled) return false;
+    if (!settings.aiGloballyEnabled || settings.outboundPaused) return false;
     const parts = splitAiMessage(text);
     if (parts.length === 0) return false;
 
@@ -55,6 +55,14 @@ export class EvolutionWhatsAppAiMessenger implements WhatsAppAiMessenger {
 
       if (!result.ok) {
         allSent = false;
+        const { enqueueBotReplyRetry } = await import("@/shared/infra/queue/whatsappQueue");
+        await enqueueBotReplyRetry({
+          botReply: "ai",
+          phone,
+          message: part,
+          instanceName,
+          platform: !instanceName,
+        }).catch((err) => logger.error({ err }, "Falha ao agendar reenvio da resposta da IA"));
         logger.warn(
           {
             phone: maskAiPhone(phone),

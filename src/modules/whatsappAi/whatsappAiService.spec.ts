@@ -491,6 +491,8 @@ describe("atendente de IA — entrada em tempo real", () => {
     });
     expect(repo.returnToBot).toHaveBeenCalledWith("conv-human");
     expect(back.status).toBe("answered");
+    expect(repo.transferToHuman).not.toHaveBeenCalled();
+    expect(sent.at(-1)?.text).toContain("Voltei ao atendimento automático");
   });
 
   it("falha transitória libera a mensagem para o retry (não marca como processada)", async () => {

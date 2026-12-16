@@ -90,18 +90,19 @@ export class InvoiceRepository {
    * cancelamento aguardando decisão. Base do job de reconciliação (rede de segurança do webhook).
    * `olderThan` evita competir com a emissão que acabou de ser enviada.
    */
-  findSyncCandidates(olderThan: Date, take: number) {
+  findSyncCandidates(olderThan: Date, take: number, afterId?: string) {
     return prisma.taxInvoice.findMany({
       where: {
         externalId: { not: null },
         NOT: { externalId: { startsWith: "SIM-" } },
         updatedAt: { lt: olderThan },
+        ...(afterId ? { id: { gt: afterId } } : {}),
         OR: [
           { status: "PROCESSING" },
           { status: "AUTHORIZED", cancelRequestedAt: { not: null } },
         ],
       },
-      orderBy: { updatedAt: "asc" },
+      orderBy: { id: "asc" },
       take,
     });
   }

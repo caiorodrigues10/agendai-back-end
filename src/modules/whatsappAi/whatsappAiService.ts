@@ -252,6 +252,16 @@ export class WhatsAppAiService {
       if (transferred) {
         if (isReturnToBotText(text) && typeof this.repo.returnToBot === "function") {
           await this.repo.returnToBot(transferred.id);
+          await this.store.setBooking(bookingKey, null);
+          const reply = "Voltei ao atendimento automático. Como posso te ajudar?";
+          await this.messenger.send(phone, reply, replyInstance);
+          return {
+            status: "answered",
+            conversationId: transferred.id,
+            intent: "greeting",
+            confidence: 1,
+            reply,
+          };
         } else {
           await this.store.setBooking(bookingKey, null);
           await this.repo.createMessage({

@@ -1,5 +1,6 @@
 /// <reference types="vitest/globals" />
 import { assertAppointmentBookable } from "./assertAppointmentBookable";
+import { createAppointmentSchema } from "../schemas/appointmentSchemas";
 import { getShopOpenState } from "@/modules/barbershops/utils/getShopOpenState";
 
 vi.mock("@/libs/prismaClient", () => ({ prisma: {} }));
@@ -55,6 +56,15 @@ describe("assertAppointmentBookable — expediente que passa da meia-noite", () 
   });
 
   const week = { 3: normal, 4: overnight, 5: normal, 6: closed };
+
+  it.each(["22:30", "00:30"])("aceita %s na entrada da API", (time) => {
+    const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    expect(createAppointmentSchema.safeParse({
+      ...booking(date, time),
+      barbershopId: "89a157a9-9c55-4588-8ac7-73892bc84913",
+      serviceId: "f7ac5532-09dd-41a1-92bc-64ad855bddfc",
+    }).success).toBe(true);
+  });
 
   it("aceita quinta 22:00 (antes da meia-noite)", async () => {
     await expect(assertAppointmentBookable(booking(THU, "22:00"), makeDb(week))).resolves.not.toThrow();

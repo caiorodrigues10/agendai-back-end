@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidDate, isNotPast, isWithinHorizon, isBusinessHour } from "@/shared/utils/dateUtils";
+import { isValidDate, isNotPast, isWithinHorizon } from "@/shared/utils/dateUtils";
 import {
   paginationQuerySchema as basePaginationQuerySchema,
   sortSchema,
@@ -22,8 +22,7 @@ const dateField = z
 
 const timeField = z
   .string()
-  .regex(timeRegex, "Hora deve ser no formato HH:MM")
-  .refine((v) => isBusinessHour(v), { message: "Horário fora do comercial (07:00–22:00)" });
+  .regex(timeRegex, "Hora deve ser no formato HH:MM");
 
 const reservedProductSchema = z.object({
   productId: z.string().uuid("productId invÃ¡lido"),

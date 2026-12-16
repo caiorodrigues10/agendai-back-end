@@ -261,6 +261,7 @@ export function startOfMonthBrt(now = new Date()): Date {
 }
 
 export class InvoiceUseCases {
+  private reconcileAfterId?: string;
   constructor(
     private repo = new InvoiceRepository(),
     private providerFactory: ProviderFactory = resolveInvoiceProvider,
@@ -908,8 +909,11 @@ export class InvoiceUseCases {
   ): Promise<{ checked: number; updated: number; failed: number }> {
     const candidates = await this.repo.findSyncCandidates(
       new Date(now.getTime() - RECONCILE_MIN_AGE_MS),
-      RECONCILE_BATCH
+      RECONCILE_BATCH,
+      this.reconcileAfterId
     );
+    this.reconcileAfterId =
+      candidates.length === RECONCILE_BATCH ? candidates.at(-1)?.id : undefined;
     let updated = 0;
     let failed = 0;
     for (const invoice of candidates) {

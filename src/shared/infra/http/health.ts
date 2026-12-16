@@ -214,12 +214,11 @@ type HeartbeatsStatus = {
  */
 async function checkHeartbeats(role: string): Promise<HeartbeatsStatus> {
   const expected: Array<'worker' | 'scheduler'> =
-    role === 'all'
+    role === 'all' || role === 'api'
       ? ['worker', 'scheduler']
       : role === 'worker' || role === 'scheduler'
         ? [role]
-        : [];
-  if (!expected.length) return { status: 'ok', worker: null, scheduler: null };
+        : ['worker', 'scheduler'];
   try {
     const redis = getRedisConnection();
     const values = await withDeadline(

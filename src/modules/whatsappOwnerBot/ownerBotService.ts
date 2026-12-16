@@ -2149,7 +2149,7 @@ export class OwnerBotService {
     const parts = splitMessage(text);
     for (const part of parts) {
       try {
-        const sent = await this.messenger.send(phone, part);
+        const sent = await this.messenger.send(phone, part, true);
         if (!sent) {
           logger.warn({ phone: maskPhone(phone) }, "Resposta do assistente não enviada");
         }

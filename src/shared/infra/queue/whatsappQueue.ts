@@ -14,6 +14,7 @@ import type { NotificationType } from "@/modules/notifications/services/notifica
 import { getCorrelationId } from "@/shared/utils/correlationContext";
 
 export interface WhatsAppJobData {
+  botReply?: "ai" | "owner";
   phone: string;
   message: string;
   instanceName?: string;
@@ -118,6 +119,12 @@ async function persistV2(data: WhatsAppJobData) {
     sourceType: data.sourceType ?? null,
     sourceId: data.sourceId ?? null,
   });
+}
+
+export async function enqueueBotReplyRetry(
+  data: WhatsAppJobData & { botReply: NonNullable<WhatsAppJobData["botReply"]> }
+): Promise<void> {
+  await enqueueLegacy(data);
 }
 
 async function enqueueLegacy(data: WhatsAppJobData): Promise<void> {

@@ -227,6 +227,25 @@ describe("InvoiceUseCases — webhook e reconciliação", () => {
     // Só notas paradas há mais de 1 min entram no lote.
     expect(repo.findSyncCandidates.mock.calls[0][0]).toEqual(new Date("2026-12-16T12:09:00Z"));
   });
+
+  it("reconciliação: consulta o próximo lote mesmo quando o primeiro continua pendente", async () => {
+    const firstBatch = Array.from({ length: 50 }, (_, i) =>
+      invoice({ id: `pending-${String(i).padStart(2, "0")}` })
+    );
+    repo.findSyncCandidates
+      .mockResolvedValueOnce(firstBatch)
+      .mockResolvedValueOnce([invoice({ id: "pending-50" })])
+      .mockResolvedValueOnce([]);
+    getStatus.mockResolvedValue({ status: "PROCESSING" });
+    await uc.reconcilePending();
+    await uc.reconcilePending();
+    await uc.reconcilePending();
+    expect(repo.findSyncCandidates.mock.calls.map((call) => call[2])).toEqual([
+      undefined,
+      "pending-49",
+      undefined,
+    ]);
+  });
 });
 
 describe("InvoiceWebhookController", () => {

@@ -219,16 +219,6 @@ async function shutdown(app?: FastifyInstance): Promise<void> {
   process.exit(0);
 }
 
-function signalHandler(app?: FastifyInstance): () => void {
-  return () => {
-    if (shuttingDown) {
-      serverLogger.warn('Sinal recebido durante o shutdown — forçando saída');
-      process.exit(0);
-    }
-    void shutdown(app);
-  };
-}
-
 let currentApp: FastifyInstance | null = null;
 
 async function start() {
@@ -245,7 +235,6 @@ async function start() {
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
   serverLogger.info({ role }, 'Starting with process role');
-  await startProcessHeartbeats(role);
   warnMissingWhatsAppAiConfig(serverLogger);
 
   if (shouldRunWorkers(role)) {
@@ -259,12 +248,15 @@ async function start() {
     await startDataImportWorker();
     await startDataExportWorker();
     await startPostBroadcastWorker();
+    await startProcessHeartbeats("worker");
   }
 
   if (!shouldRunApi(role)) {
     serverLogger.info('Skipping API server (not api/all role)');
-    if (shouldRunCrons(role)) registerCrons(serverLogger);
-    startBackgroundOnly();
+    if (shouldRunCrons(role)) {
+      registerCrons(serverLogger);
+      await startProcessHeartbeats("scheduler");
+    }
     return;
   }
 
@@ -281,6 +273,7 @@ async function start() {
 
     if (shouldRunCrons(role)) {
       registerCrons(withCorrelationLogs(app.log));
+      await startProcessHeartbeats("scheduler");
     }
   } catch (err) {
     serverLogger.error({ err }, 'Failed to start server');
@@ -303,17 +296,6 @@ function warnMissingWhatsAppAiConfig(log: { warn: (obj: unknown, msg?: string) =
       'Atendente de IA no WhatsApp desativado — configure as envs listadas (npm run whatsappai:check)'
     );
   }
-}
-
-/**
- * Background-only mode: workers and/or scheduler, without HTTP.
- */function startBackgroundOnly() {
-  serverLogger.info('Starting background-only mode (no HTTP)');
-
-  // Workers are started by the queue barrel on import.
-  // We just keep the process alive and handle shutdown.
-  process.on("SIGINT", signalHandler());
-  process.on("SIGTERM", signalHandler());
 }
 
 type CronLog = {

@@ -40,6 +40,12 @@ function createWorker(): Worker<WhatsAppJobData> {
           if (_idleTimer) clearTimeout(_idleTimer);
 
           const { phone, message, instanceName, platform, campaignRecipientId } = job.data;
+          if (job.data.botReply) {
+            const { getPlatformWhatsAppSettings } = await import("@/shared/services/platformWhatsAppSettings");
+            const settings = await getPlatformWhatsAppSettings();
+            const enabled = job.data.botReply === "ai" ? settings.aiGloballyEnabled : settings.ownerBotGloballyEnabled;
+            if (!enabled || settings.outboundPaused) return { sent: false };
+          }
 
           logger.debug({ jobId: job.id, attempt: job.attemptsMade + 1, maxAttempts: job.opts.attempts }, 'Processing WhatsApp job');
 
