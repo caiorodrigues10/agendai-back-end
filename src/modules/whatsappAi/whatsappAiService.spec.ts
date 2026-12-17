@@ -4,6 +4,7 @@ import { InMemoryWhatsAppAiStore } from "./whatsappAiStore";
 import type { WhatsAppAiMessenger } from "./whatsappAiMessenger";
 import type { WhatsAppAiRepository } from "./whatsappAiRepository";
 import type { AiSalonContext } from "./whatsappAi.types";
+import type { InfoGateway } from "./whatsappAiInfo";
 
 const AI_INSTANCE = "agendai-ia";
 const PLATFORM_INSTANCE = "agendai-plataforma";
@@ -74,13 +75,41 @@ function makeMessenger() {
   return { messenger, sent };
 }
 
-function buildService(repo: ReturnType<typeof makeRepo>, messenger: WhatsAppAiMessenger) {
+function makeInfo(overrides: Partial<InfoGateway> = {}): InfoGateway {
+  return {
+    upcomingAppointments: vi.fn(async () => []),
+    invoices: vi.fn(async () => []),
+    pix: vi.fn(async () => ({ pixKey: null, instructions: null, pendingDeposits: [] })),
+    offers: vi.fn(async () => ({ promotions: [], combos: [] })),
+    queue: vi.fn(async () => ({ enabled: true, waitingCount: 0, mine: null })),
+    loyalty: vi.fn(async () => ({
+      programActive: false,
+      clientFound: false,
+      visitsRequired: 10,
+      rewardDescription: "uma recompensa",
+      totalVisits: 0,
+      rewardsAvailable: 0,
+      visitsToNextReward: 10,
+      cashbackEnabled: false,
+      cashbackBalance: 0,
+    })),
+    products: vi.fn(async () => []),
+    ...overrides,
+  };
+}
+
+function buildService(
+  repo: ReturnType<typeof makeRepo>,
+  messenger: WhatsAppAiMessenger,
+  info: InfoGateway = makeInfo()
+) {
   return new WhatsAppAiService({
     repo: repo as unknown as WhatsAppAiRepository,
     store: new InMemoryWhatsAppAiStore(),
     messenger,
     hasAccess: async () => true,
     now: () => new Date("2026-10-27T12:00:00Z"),
+    info,
   });
 }
 
@@ -187,7 +216,9 @@ describe("atendente de IA — entrada em tempo real", () => {
         { id: OTHER_SHOP_ID, name: "Studio Center", source: "client_crm" },
       ]),
       getSalonContext: vi.fn(async (id: string) =>
-        id === SHOP_ID ? salonContext : { ...salonContext, id: OTHER_SHOP_ID, name: "Studio Center" }
+        id === SHOP_ID
+          ? salonContext
+          : { ...salonContext, id: OTHER_SHOP_ID, name: "Studio Center" }
       ),
       getAiSettings: vi.fn(async (id: string) => ({
         id,
@@ -437,7 +468,9 @@ describe("atendente de IA — entrada em tempo real", () => {
         { id: OTHER_SHOP_ID, name: "Studio Center", source: "client_crm" },
       ]),
       getSalonContext: vi.fn(async (id: string) =>
-        id === SHOP_ID ? salonContext : { ...salonContext, id: OTHER_SHOP_ID, name: "Studio Center" }
+        id === SHOP_ID
+          ? salonContext
+          : { ...salonContext, id: OTHER_SHOP_ID, name: "Studio Center" }
       ),
       getAiSettings: vi.fn(async (id: string) => ({
         id,
@@ -449,8 +482,18 @@ describe("atendente de IA — entrada em tempo real", () => {
     const { messenger, sent } = makeMessenger();
     const service = buildService(repo, messenger);
 
-    await service.handleIncoming({ messageId: "MSG1", phone: CLIENT_PHONE, text: "oi", instanceName: AI_INSTANCE });
-    await service.handleIncoming({ messageId: "MSG2", phone: CLIENT_PHONE, text: "2", instanceName: AI_INSTANCE });
+    await service.handleIncoming({
+      messageId: "MSG1",
+      phone: CLIENT_PHONE,
+      text: "oi",
+      instanceName: AI_INSTANCE,
+    });
+    await service.handleIncoming({
+      messageId: "MSG2",
+      phone: CLIENT_PHONE,
+      text: "2",
+      instanceName: AI_INSTANCE,
+    });
     const outcome = await service.handleIncoming({
       messageId: "MSG3",
       phone: CLIENT_PHONE,
@@ -537,7 +580,11 @@ describe("atendente de IA — painel/API", () => {
 
   it("rejeita conversa de outro salão", async () => {
     const repo = makeRepo({
-      findById: vi.fn(async () => ({ id: "conv-1", barbershopId: OTHER_SHOP_ID, status: "ACTIVE" })),
+      findById: vi.fn(async () => ({
+        id: "conv-1",
+        barbershopId: OTHER_SHOP_ID,
+        status: "ACTIVE",
+      })),
     });
     const { messenger } = makeMessenger();
     const service = buildService(repo, messenger);
@@ -561,5 +608,263 @@ describe("atendente de IA — painel/API", () => {
     await expect(service.transferToHuman("conv-1", SHOP_ID)).rejects.toMatchObject({
       statusCode: 400,
     });
+  });
+});
+
+describe("atendente de IA — cancelar e remarcar vão para um atendente", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.EVOLUTION_AI_INSTANCE_NAME = AI_INSTANCE;
+    process.env.EVOLUTION_INSTANCE_NAME = PLATFORM_INSTANCE;
+  });
+
+  afterEach(() => {
+    delete process.env.EVOLUTION_AI_INSTANCE_NAME;
+    delete process.env.EVOLUTION_INSTANCE_NAME;
+  });
+
+  it.each([
+    ["quero cancelar meu horário", "cancel"],
+    ["preciso remarcar", "reschedule"],
+  ])("%s transfere a conversa e responde com o próximo horário", async (text, intent) => {
+    const repo = makeRepo();
+    const { messenger, sent } = makeMessenger();
+    const info = makeInfo({
+      upcomingAppointments: vi.fn(async () => [
+        { date: "2026-10-30", time: "14:00", serviceName: "Corte de cabelo" },
+      ]),
+    });
+    const service = buildService(repo, messenger, info);
+
+    const outcome = await service.handleIncoming({
+      messageId: `MSG-${intent}`,
+      phone: CLIENT_PHONE,
+      text,
+      instanceName: AI_INSTANCE,
+    });
+
+    expect(outcome.status).toBe("answered");
+    if (outcome.status !== "answered") return;
+    expect(outcome.intent).toBe(intent);
+    expect(repo.transferToHuman).toHaveBeenCalledWith("conv-1");
+    expect(info.upcomingAppointments).toHaveBeenCalledWith(
+      SHOP_ID,
+      CLIENT_PHONE,
+      "America/Sao_Paulo"
+    );
+    expect(sent[0].text).toContain("atendente do Studio Marina");
+    expect(sent[0].text).toContain("30/10 às 14h — Corte de cabelo");
+  });
+
+  it("depois da transferência, as mensagens seguintes ficam para o atendente", async () => {
+    const repo = makeRepo({
+      findTransferredConversation: vi.fn(async () => ({ id: "conv-1", barbershopId: SHOP_ID })),
+    });
+    const { messenger, sent } = makeMessenger();
+    const service = buildService(repo, messenger);
+
+    const outcome = await service.handleIncoming({
+      messageId: "MSG-after",
+      phone: CLIENT_PHONE,
+      text: "pode ser na sexta?",
+      instanceName: AI_INSTANCE,
+    });
+
+    expect(outcome.status).toBe("transferred_human");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("falha ao consultar os horários não impede o encaminhamento", async () => {
+    const repo = makeRepo();
+    const { messenger, sent } = makeMessenger();
+    const info = makeInfo({
+      upcomingAppointments: vi.fn(async () => {
+        throw new Error("db fora");
+      }),
+    });
+    const service = buildService(repo, messenger, info);
+
+    await service.handleIncoming({
+      messageId: "MSG-fail",
+      phone: CLIENT_PHONE,
+      text: "quero cancelar",
+      instanceName: AI_INSTANCE,
+    });
+
+    expect(repo.transferToHuman).toHaveBeenCalled();
+    expect(sent[0].text).toContain("atendente");
+  });
+});
+
+describe("atendente de IA — consultas (nota fiscal, Pix, promoções, fila, fidelidade, produtos)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.EVOLUTION_AI_INSTANCE_NAME = AI_INSTANCE;
+    process.env.EVOLUTION_INSTANCE_NAME = PLATFORM_INSTANCE;
+  });
+
+  afterEach(() => {
+    delete process.env.EVOLUTION_AI_INSTANCE_NAME;
+    delete process.env.EVOLUTION_INSTANCE_NAME;
+  });
+
+  async function ask(text: string, info: InfoGateway) {
+    const repo = makeRepo();
+    const { messenger, sent } = makeMessenger();
+    const service = buildService(repo, messenger, info);
+    const outcome = await service.handleIncoming({
+      messageId: `MSG-${text}`,
+      phone: CLIENT_PHONE,
+      text,
+      instanceName: AI_INSTANCE,
+    });
+    return { repo, sent, outcome };
+  }
+
+  it("nota fiscal: consulta pelo telefone do cliente e envia o link", async () => {
+    const info = makeInfo({
+      invoices: vi.fn(async () => [
+        {
+          number: "77",
+          pdfUrl: "https://notas.exemplo/77.pdf",
+          issuedAt: new Date("2026-10-20T12:00:00Z"),
+          value: 60,
+        },
+      ]),
+    });
+    const { sent, repo } = await ask("me manda a nota fiscal", info);
+
+    expect(info.invoices).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE);
+    expect(sent[0].text).toContain("https://notas.exemplo/77.pdf");
+    expect(repo.transferToHuman).not.toHaveBeenCalled();
+  });
+
+  it("Pix: devolve a chave e o sinal pendente", async () => {
+    const info = makeInfo({
+      pix: vi.fn(async () => ({
+        pixKey: "pix@studio.com",
+        instructions: null,
+        pendingDeposits: [
+          {
+            amount: 30,
+            expiresAt: new Date("2026-10-28T15:00:00Z"),
+            appointmentDate: "2026-10-30",
+            appointmentTime: "14:00",
+            serviceName: "Corte de cabelo",
+          },
+        ],
+      })),
+    });
+    const { sent } = await ask("qual a chave pix?", info);
+
+    expect(info.pix).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE, new Date("2026-10-27T12:00:00Z"));
+    expect(sent[0].text).toContain("pix@studio.com");
+    expect(sent[0].text).toContain("sinal pendente");
+  });
+
+  it("promoções: lista as ativas do salão", async () => {
+    const info = makeInfo({
+      offers: vi.fn(async () => ({
+        promotions: [],
+        combos: [{ name: "Corte + Barba", price: 85 }],
+      })),
+    });
+    const { sent } = await ask("tem alguma promoção?", info);
+
+    expect(info.offers).toHaveBeenCalledWith(SHOP_ID, new Date("2026-10-27T12:00:00Z"));
+    expect(sent[0].text).toContain("Corte + Barba");
+  });
+
+  it("fila: informa a posição do cliente", async () => {
+    const info = makeInfo({
+      queue: vi.fn(async () => ({
+        enabled: true,
+        waitingCount: 3,
+        mine: {
+          status: "WAITING" as const,
+          position: 2,
+          estimatedStartAt: null,
+          serviceName: null,
+        },
+      })),
+    });
+    const { sent } = await ask("qual minha posição na fila?", info);
+
+    expect(sent[0].text).toContain("2º da fila");
+  });
+
+  it("fidelidade: mostra o progresso", async () => {
+    const info = makeInfo({
+      loyalty: vi.fn(async () => ({
+        programActive: true,
+        clientFound: true,
+        visitsRequired: 10,
+        rewardDescription: "um corte grátis",
+        totalVisits: 4,
+        rewardsAvailable: 0,
+        visitsToNextReward: 6,
+        cashbackEnabled: false,
+        cashbackBalance: 0,
+      })),
+    });
+    const { sent } = await ask("quantos pontos eu tenho na fidelidade?", info);
+
+    expect(sent[0].text).toContain("Faltam 6 visitas");
+  });
+
+  it("produtos: responde o produto citado", async () => {
+    const info = makeInfo({
+      products: vi.fn(async () => [
+        {
+          name: "Pomada Modeladora",
+          description: null,
+          price: 45,
+          available: 5,
+          unitLabel: "unidade",
+        },
+      ]),
+    });
+    const { sent } = await ask("vocês vendem pomada?", info);
+
+    expect(sent[0].text).toContain("Pomada Modeladora");
+  });
+
+  it("preço de produto: 'quanto custa a pomada?' responde com o produto, não com a tabela de serviços", async () => {
+    const info = makeInfo({
+      products: vi.fn(async () => [
+        {
+          name: "Pomada Modeladora",
+          description: null,
+          price: 45,
+          available: 5,
+          unitLabel: "unidade",
+        },
+      ]),
+    });
+    const { sent } = await ask("quanto custa a pomada?", info);
+
+    expect(sent[0].text).toContain("Pomada Modeladora");
+    expect(sent[0].text).not.toContain("Corte de cabelo");
+  });
+
+  it("preço de serviço não consulta produtos", async () => {
+    const info = makeInfo();
+    const { sent } = await ask("quanto custa o corte de cabelo?", info);
+
+    expect(info.products).not.toHaveBeenCalled();
+    expect(sent[0].text).toContain("Corte de cabelo");
+  });
+
+  it("falha na consulta cai numa resposta segura (sem derrubar a conversa)", async () => {
+    const info = makeInfo({
+      invoices: vi.fn(async () => {
+        throw new Error("db fora");
+      }),
+    });
+    const { sent, outcome } = await ask("preciso da nota fiscal", info);
+
+    expect(outcome.status).toBe("answered");
+    expect(sent[0].text).toContain("Não consegui consultar");
+    expect(sent[0].text).toContain("atendente");
   });
 });

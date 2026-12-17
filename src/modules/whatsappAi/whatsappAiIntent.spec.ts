@@ -105,3 +105,22 @@ describe("isHumanTransferRequest", () => {
     expect(isHumanTransferRequest("qual o preço?")).toBe(false);
   });
 });
+
+describe("agendamento x horário de funcionamento", () => {
+  it.each([
+    ["quero marcar um horário", "scheduling"],
+    ["quero agendar um horário", "scheduling"],
+    ["tem horário amanhã?", "scheduling"],
+    ["queria um horário sábado", "scheduling"],
+    ["qual o horário de funcionamento?", "hours"],
+    ["tem horário de atendimento no domingo?", "hours"],
+    ["que horas vocês abrem?", "hours"],
+    ["quero cancelar meu horário", "cancel"],
+  ])("%s => %s", (frase, intent) => {
+    expect(detectAiIntent(frase).intent).toBe(intent);
+  });
+
+  it('não confunde "pacote ainda" com a saudação "e ai"', () => {
+    expect(detectAiIntent("meu pacote ainda tem sessões?").intent).not.toBe("greeting");
+  });
+});

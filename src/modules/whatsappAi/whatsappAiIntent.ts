@@ -11,10 +11,17 @@
 export type AiIntent =
   | "scheduling"
   | "reschedule"
+  | "cancel"
   | "pricing"
   | "hours"
   | "location"
   | "human_transfer"
+  | "invoice"
+  | "pix"
+  | "promotions"
+  | "queue"
+  | "loyalty"
+  | "products"
   | "greeting"
   | "farewell"
   | "unknown";
@@ -28,14 +35,32 @@ export type AiIntentResult = {
 export const AI_INTENTS: AiIntent[] = [
   "scheduling",
   "reschedule",
+  "cancel",
   "pricing",
   "hours",
   "location",
   "human_transfer",
+  "invoice",
+  "pix",
+  "promotions",
+  "queue",
+  "loyalty",
+  "products",
   "greeting",
   "farewell",
   "unknown",
 ];
+
+/**
+ * Intenções que a IA nunca resolve sozinha: a conversa vai para um atendente.
+ * Cancelar e remarcar mexem na agenda (política de aviso, sinal, vaga), então
+ * quem decide é uma pessoa.
+ */
+export const HUMAN_HANDOFF_INTENTS: ReadonlySet<AiIntent> = new Set<AiIntent>([
+  "human_transfer",
+  "cancel",
+  "reschedule",
+]);
 
 /** Confiança abaixo disso: a IA não tem certeza e passa para um humano. */
 export const AI_TRANSFER_CONFIDENCE = 0.5;
@@ -52,16 +77,33 @@ const INTENT_KEYWORDS: Record<Exclude<AiIntent, "unknown">, string[]> = {
     "disponivel",
     "vaga",
     "horario livre",
+    "tem horario",
+    "tem vaga",
+    "um horario",
   ],
   reschedule: [
-    "cancelar",
-    "cancelamento",
     "remarcar",
     "remarcacao",
     "reagendar",
     "reagendamento",
     "mudar horario",
+    "trocar horario",
+    "mudar o horario",
+    "trocar o horario",
+    "mudar o dia",
+    "trocar o dia",
     "adiar",
+  ],
+  cancel: [
+    "cancelar",
+    "cancelamento",
+    "cancela",
+    "desmarcar",
+    "desmarco",
+    "nao vou poder ir",
+    "nao posso ir",
+    "nao consigo ir",
+    "nao vou conseguir ir",
   ],
   pricing: [
     "preco",
@@ -115,6 +157,84 @@ const INTENT_KEYWORDS: Record<Exclude<AiIntent, "unknown">, string[]> = {
     "alguem",
     "responsavel",
   ],
+  invoice: [
+    "nota fiscal",
+    "notas fiscais",
+    "nfe",
+    "nfse",
+    "nfs e",
+    "nf",
+    "minha nota",
+    "quero a nota",
+    "quero minha nota",
+    "emitir nota",
+    "enviar nota",
+    "mandar nota",
+    "segunda via",
+    "recibo",
+  ],
+  pix: [
+    "pix",
+    "chave pix",
+    "qr code",
+    "copia e cola",
+    "sinal",
+    "deposito",
+    "pagamento",
+    "pagar",
+    "como pago",
+  ],
+  promotions: [
+    "promocao",
+    "promocoes",
+    "desconto",
+    "descontos",
+    "cupom",
+    "cupons",
+    "oferta",
+    "ofertas",
+    "combo",
+    "combos",
+    "em promocao",
+  ],
+  queue: [
+    "fila",
+    "minha vez",
+    "minha posicao",
+    "posicao",
+    "na frente",
+    "tempo de espera",
+    "quanto tempo de espera",
+    "espera",
+    "falta muito",
+    "ja vai chegar minha vez",
+  ],
+  loyalty: [
+    "fidelidade",
+    "programa de fidelidade",
+    "cartao fidelidade",
+    "pontos",
+    "meus pontos",
+    "cashback",
+    "recompensa",
+    "brinde",
+    "quantas visitas",
+    "resgatar",
+  ],
+  products: [
+    "produto",
+    "produtos",
+    "estoque",
+    "voces vendem",
+    "vende",
+    "vendem",
+    "a venda",
+    "shampoo",
+    "condicionador",
+    "pomada",
+    "hidratante",
+    "racao",
+  ],
   greeting: [
     "oi",
     "ola",
@@ -155,22 +275,29 @@ export function normalizeAiText(text: string | null | undefined): string {
 
 /**
  * Casa a palavra-chave no texto.
- * Frases ("quanto custa") casam por trecho; palavras soltas ("oi") casam
- * por token — é o que evita "boa noite" virar saudação por causa do "oi".
+ * Sempre por palavra inteira, para frases e palavras soltas: evita "boa noite"
+ * casar com "oi" e "pacote ainda" casar com "e ai".
  */
 function matchesKeyword(normalized: string, tokens: Set<string>, keyword: string): boolean {
   const normalizedKeyword = normalizeAiText(keyword);
   if (!normalizedKeyword) return false;
-  if (normalizedKeyword.includes(" ")) return normalized.includes(normalizedKeyword);
+  if (normalizedKeyword.includes(" ")) return ` ${normalized} `.includes(` ${normalizedKeyword} `);
   return tokens.has(normalizedKeyword);
 }
 
 /** Prioridade em empate: pedidos explícitos vencem o agendamento. */
 const INTENT_TIE_PRIORITY: AiIntent[] = [
   "human_transfer",
+  "cancel",
+  "reschedule",
+  "invoice",
+  "pix",
+  "queue",
+  "loyalty",
+  "promotions",
+  "products",
   "pricing",
   "location",
-  "reschedule",
   "hours",
   "scheduling",
   "greeting",
@@ -197,18 +324,32 @@ export function detectAiIntent(content: string | null | undefined): AiIntentResu
   let bestConfidence = 0;
   let bestKeywords: string[] = [];
 
+  const matches = new Map<AiIntent, string[]>();
   for (const [intent, keywords] of Object.entries(INTENT_KEYWORDS)) {
-    if (negatedBooking && (intent === "scheduling" || intent === "reschedule")) continue;
+    if (
+      negatedBooking &&
+      (intent === "scheduling" || intent === "reschedule" || intent === "cancel")
+    )
+      continue;
     const matched = keywords.filter((keyword) => matchesKeyword(normalized, tokens, keyword));
-    if (matched.length === 0) continue;
+    if (matched.length > 0) matches.set(intent as AiIntent, matched);
+  }
+
+  // Em "quero marcar um horário", a palavra "horário" é o que se quer marcar,
+  // não uma pergunta sobre o funcionamento.
+  const onlySaysHorario = matches.get("hours")?.every((k) => k === "horario" || k === "horarios");
+  const asksOpening = /\bhorarios? de (funcionamento|atendimento)\b/.test(normalized);
+  if (matches.has("scheduling") && onlySaysHorario && !asksOpening) matches.delete("hours");
+
+  for (const [intent, matched] of matches) {
 
     const confidence = Math.min(0.5 + matched.length * 0.15, 0.95);
     if (
       confidence > bestConfidence ||
-      (confidence === bestConfidence && tieRank(intent as AiIntent) < tieRank(bestIntent))
+      (confidence === bestConfidence && tieRank(intent) < tieRank(bestIntent))
     ) {
       bestConfidence = confidence;
-      bestIntent = intent as AiIntent;
+      bestIntent = intent;
       bestKeywords = matched;
     }
   }
@@ -231,5 +372,5 @@ export function isHumanTransferRequest(content: string | null | undefined): bool
 
 /** A IA não tem certeza o bastante para responder sozinha? */
 export function shouldEscalate(result: AiIntentResult): boolean {
-  return result.intent === "human_transfer" || result.confidence < AI_TRANSFER_CONFIDENCE;
+  return HUMAN_HANDOFF_INTENTS.has(result.intent) || result.confidence < AI_TRANSFER_CONFIDENCE;
 }

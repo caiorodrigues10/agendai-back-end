@@ -119,7 +119,8 @@ function hoursReply(salon: AiSalonContext): string {
   }
 
   const closedNow =
-    salon.manualStatus === "CLOSED" || (salon.openingMode === "MANUAL" && salon.manualStatus !== "OPEN");
+    salon.manualStatus === "CLOSED" ||
+    (salon.openingMode === "MANUAL" && salon.manualStatus !== "OPEN");
 
   const status = closedNow ? "No momento estamos fechados." : "Nosso horário de funcionamento:";
   return `${status}\n\n${lines.map((line) => `📅 ${line}`).join("\n")}`;
@@ -176,11 +177,11 @@ function pricingReply(salon: AiSalonContext, matched: AiSalonService | null): st
 }
 
 function greetingReply(salon: AiSalonContext): string {
-  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendamento\n💰 Preços\n🕐 Horário de funcionamento\n📍 Endereço\n\nÉ só perguntar!`;
+  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendamento\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila\n⭐ Fidelidade\n🛍️ Produtos\n\nÉ só perguntar!`;
 }
 
 function unknownReply(salon: AiSalonContext): string {
-  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendamento\n💰 Preços\n🕐 Horário de funcionamento\n📍 Endereço\n\nSe preferir, chame um atendente: responda "atendente".`;
+  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendamento\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila\n⭐ Fidelidade\n🛍️ Produtos\n\nSe preferir, chame um atendente: responda "atendente".`;
 }
 
 export type BuildAiResponseInput = {
@@ -206,6 +207,15 @@ export function buildAiResponse({ intent, salon, message }: BuildAiResponseInput
       return `Que ótimo que quer agendar! 😊 Para montar o horário me diga:\n\n1️⃣ Serviço\n2️⃣ Dia\n3️⃣ Período (manhã/tarde/noite)\n\nUm atendente do ${salon.name} confirma para você.`;
     case "reschedule":
       return `Sem problema! Me diga o serviço e o horário atual que um atendente do ${salon.name} remarca para você.`;
+    case "cancel":
+      return `Entendi, você quer cancelar. Vou encaminhar para um atendente do ${salon.name}, que confirma o cancelamento para você. Me diga o serviço e o dia/horário. 💬`;
+    case "invoice":
+    case "pix":
+    case "promotions":
+    case "queue":
+    case "loyalty":
+    case "products":
+      return `Não consegui consultar isso agora 😕 Responda "atendente" que uma pessoa do ${salon.name} te ajuda.`;
     case "human_transfer":
       return `Entendi! Vou te encaminhar para um atendente do ${salon.name} agora mesmo. 💬`;
     case "farewell":

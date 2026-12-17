@@ -1,14 +1,23 @@
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { detectAiIntent, shouldEscalate, type AiIntent } from "./whatsappAiIntent";
-import { buildAiResponse } from "./whatsappAiResponses";
+import { buildAiResponse, matchAiService } from "./whatsappAiResponses";
+import { prismaInfoGateway, type InfoGateway } from "./whatsappAiInfo";
+import {
+  cancelHandoffReply,
+  invoiceReply,
+  loyaltyReply,
+  matchAiProducts,
+  pixReply,
+  productsReply,
+  promotionsReply,
+  queueReply,
+  rescheduleHandoffReply,
+} from "./whatsappAiInfoReplies";
 import { canonicalAiPhone, maskAiPhone } from "./whatsappAiPhone";
 import { WhatsAppAiRepository } from "./whatsappAiRepository";
 import { createWhatsAppAiStore, type WhatsAppAiStore } from "./whatsappAiStore";
-import {
-  EvolutionWhatsAppAiMessenger,
-  type WhatsAppAiMessenger,
-} from "./whatsappAiMessenger";
+import { EvolutionWhatsAppAiMessenger, type WhatsAppAiMessenger } from "./whatsappAiMessenger";
 import { hasWhatsAppAiAccess } from "./whatsappAiSubscription";
 import { resolveAiInstanceRoute } from "./whatsappAiWebhook";
 import {
@@ -49,6 +58,7 @@ export type WhatsAppAiServiceDeps = {
   hasAccess?: (barbershopId: string) => Promise<boolean>;
   now?: () => Date;
   booking?: BookingGateway;
+  info?: InfoGateway;
 };
 
 export type AiProcessedMessage = {
@@ -78,8 +88,13 @@ function matchSalonByName(text: string, options: AiResolvedSalon[]): AiResolvedS
     .trim();
   if (!value) return null;
   return (
-    options.find((option) =>
-      value === option.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    options.find(
+      (option) =>
+        value ===
+        option.name
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
     ) ?? null
   );
 }
@@ -97,9 +112,7 @@ function isReturnToBotText(text: string): boolean {
 }
 
 function buildShopClarification(options: AiResolvedSalon[]): string {
-  const list = options
-    .map((option, index) => `${index + 1}. ${option.name}`)
-    .join("\n");
+  const list = options.map((option, index) => `${index + 1}. ${option.name}`).join("\n");
   return `Você é cliente de ${options.length} unidades. Qual delas?\n\n${list}\n\nResponda com o número da unidade.`;
 }
 
@@ -110,6 +123,7 @@ export class WhatsAppAiService {
   private hasAccess: (barbershopId: string) => Promise<boolean>;
   private now: () => Date;
   private booking: BookingGateway;
+  private info: InfoGateway;
 
   constructor(deps: WhatsAppAiServiceDeps = {}) {
     this.repo = deps.repo ?? new WhatsAppAiRepository();
@@ -118,6 +132,7 @@ export class WhatsAppAiService {
     this.hasAccess = deps.hasAccess ?? hasWhatsAppAiAccess;
     this.now = deps.now ?? (() => new Date());
     this.booking = deps.booking ?? prismaBookingGateway;
+    this.info = deps.info ?? prismaInfoGateway;
   }
 
   // ─── Entrada em tempo real (Evolution) ─────────────────────────────────────
@@ -331,7 +346,13 @@ export class WhatsAppAiService {
         await this.repo.transferToHuman(conversationId);
       }
       await this.messenger.send(phone, step.reply, replyInstance);
-      return { status: "answered", conversationId, intent: "scheduling", confidence: 1, reply: step.reply };
+      return {
+        status: "answered",
+        conversationId,
+        intent: "scheduling",
+        confidence: 1,
+        reply: step.reply,
+      };
     }
 
     const processed = await this.processMessage(barbershopId, phone, text, context);
@@ -356,16 +377,28 @@ export class WhatsAppAiService {
     if (ongoing?.barbershopId === context.id) {
       return advanceBooking(ongoing, text, phone, this.booking, this.now());
     }
-    if (detectAiIntent(text).intent !== "scheduling" || !supportsGuidedBooking(context.businessSegment)) {
+    if (
+      detectAiIntent(text).intent !== "scheduling" ||
+      !supportsGuidedBooking(context.businessSegment)
+    ) {
       return null;
     }
     if (!(await this.booking.isBookingEnabled(context.id))) return null;
     return startBooking(context);
   }
 
-  private async recordExchange(barbershopId: string, phone: string, inbound: string, outbound: string) {
+  private async recordExchange(
+    barbershopId: string,
+    phone: string,
+    inbound: string,
+    outbound: string
+  ) {
     const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
-    await this.repo.createMessage({ conversationId: conversation.id, direction: "INBOUND", content: inbound });
+    await this.repo.createMessage({
+      conversationId: conversation.id,
+      direction: "INBOUND",
+      content: inbound,
+    });
     await this.repo.createMessage({
       conversationId: conversation.id,
       direction: "OUTBOUND",
@@ -392,12 +425,14 @@ export class WhatsAppAiService {
   ): Promise<AiProcessedMessage> {
     const { intent, confidence, entities } = detectAiIntent(content);
     const escalate = shouldEscalate({ intent, confidence, entities });
-    const reply = buildAiResponse({ intent, salon: context, message: content });
+    const reply = await this.buildReply(intent, context, phone, content);
 
-    const needsHumanEarly = escalate || intent === "scheduling" || intent === "reschedule";
+    const needsHumanEarly = escalate || intent === "scheduling";
     const handledByEarly: "AI" | "HUMAN" | "HYBRID" = needsHumanEarly ? "HYBRID" : "AI";
     const resolutionEarly = escalate
-      ? "Transferência solicitada"
+      ? intent === "cancel" || intent === "reschedule"
+        ? "Encaminhado ao atendente"
+        : "Transferência solicitada"
       : needsHumanEarly
         ? "Resposta automática — aguardando atendente"
         : "Resposta automática";
@@ -442,13 +477,8 @@ export class WhatsAppAiService {
       confidence,
     });
 
-    const needsHuman = escalate || intent === "scheduling" || intent === "reschedule";
-    const handledBy: "AI" | "HUMAN" | "HYBRID" = needsHuman ? "HYBRID" : "AI";
-    const resolution = escalate
-      ? "Transferência solicitada"
-      : needsHuman
-        ? "Resposta automática — aguardando atendente"
-        : "Resposta automática";
+    const handledBy = handledByEarly;
+    const resolution = resolutionEarly;
 
     await this.repo.createIntentLog({
       barbershopId,
@@ -475,6 +505,63 @@ export class WhatsAppAiService {
     };
   }
 
+  /**
+   * Resposta da intenção. Cancelar/remarcar viram handoff para atendente;
+   * nota fiscal, Pix, promoções, fila, fidelidade e produtos consultam dados
+   * reais do salão e do próprio cliente (pelo telefone da conversa).
+   * Falha na consulta nunca derruba a conversa: cai numa resposta segura.
+   */
+  private async buildReply(
+    intent: AiIntent,
+    context: AiSalonContext,
+    phone: string,
+    content: string
+  ): Promise<string> {
+    const now = this.now();
+    try {
+      switch (intent) {
+        case "cancel":
+          return cancelHandoffReply(
+            context.name,
+            await this.info.upcomingAppointments(context.id, phone, context.timezone)
+          );
+        case "reschedule":
+          return rescheduleHandoffReply(
+            context.name,
+            await this.info.upcomingAppointments(context.id, phone, context.timezone)
+          );
+        case "invoice":
+          return invoiceReply(await this.info.invoices(context.id, phone), context.timezone);
+        case "pix":
+          return pixReply(await this.info.pix(context.id, phone, now), context.timezone);
+        case "promotions":
+          return promotionsReply(await this.info.offers(context.id, now), context.timezone);
+        case "queue":
+          return queueReply(await this.info.queue(context.id, phone), context.timezone);
+        case "loyalty":
+          return loyaltyReply(await this.info.loyalty(context.id, phone));
+        case "products":
+          return productsReply(
+            await this.info.products(context.id, now, context.timezone),
+            content
+          );
+        case "pricing": {
+          // "quanto custa a pomada?": se não é um serviço, pode ser um produto.
+          if (matchAiService(content, context.services)) break;
+          const products = await this.info.products(context.id, now, context.timezone);
+          if (matchAiProducts(content, products).length > 0)
+            return productsReply(products, content);
+          break;
+        }
+        default:
+          break;
+      }
+    } catch (err) {
+      logger.error({ err, intent }, "Falha ao consultar dados para a resposta do atendente de IA");
+    }
+    return buildAiResponse({ intent, salon: context, message: content });
+  }
+
   // ─── Painel / API ──────────────────────────────────────────────────────────
 
   /** Processa uma mensagem vinda do painel/API (sem envio ao WhatsApp). */
@@ -497,7 +584,10 @@ export class WhatsAppAiService {
 
   // ─── Consultas ─────────────────────────────────────────────────────────────
 
-  async listConversations(barbershopId: string, filters?: { status?: string; page?: number; limit?: number }) {
+  async listConversations(
+    barbershopId: string,
+    filters?: { status?: string; page?: number; limit?: number }
+  ) {
     return this.repo.listByBarbershop(barbershopId, filters);
   }
 
@@ -512,7 +602,13 @@ export class WhatsAppAiService {
 
   async getIntentLogs(
     barbershopId: string,
-    filters?: { intent?: string; startDate?: string; endDate?: string; page?: number; limit?: number }
+    filters?: {
+      intent?: string;
+      startDate?: string;
+      endDate?: string;
+      page?: number;
+      limit?: number;
+    }
   ) {
     return this.repo.getIntentLogs(barbershopId, filters);
   }
