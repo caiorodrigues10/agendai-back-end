@@ -5,7 +5,7 @@
  * processamento acontece no worker, com retry e limite por número.
  */
 import { Queue, QueueEvents } from "bullmq";
-import { getRedisConnection } from "./redisConnection";
+import { getApiRedisConnection, getRedisConnection } from "./redisConnection";
 import { toBullJobId } from "./jobId";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
@@ -28,8 +28,11 @@ let _events: QueueEvents | null = null;
 
 function getQueue(): Queue<OwnerBotJobData> {
   if (!_queue) {
+    const connection = getApiRedisConnection();
+    if (connection.status !== "ready") throw new Error("Redis da API ainda não está pronto");
     _queue = new Queue<OwnerBotJobData>(QUEUE_NAME, {
-      connection: getRedisConnection(),
+      connection,
+      skipWaitingForReady: true,
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: "exponential", delay: 2000 },
@@ -70,8 +73,6 @@ export const ownerBotQueueEvents = new Proxy({} as QueueEvents, {
  */
 export async function enqueueOwnerBotMessage(data: OwnerBotJobData): Promise<void> {
   if (process.env.VITEST) return;
-  const { ensureOwnerBotWorker } = await import("./ownerBotWorker");
-  await ensureOwnerBotWorker();
   const jobId = toBullJobId(`ownerbot-${data.messageId}`);
   await getQueue().add(
     "handle",

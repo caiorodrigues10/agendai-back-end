@@ -17,7 +17,8 @@ import { buildEmailPayload } from "./emailWorker";
 import type { NotificationJobData } from "./notificationQueue";
 import { NOTIFICATION_QUEUE_NAME } from "./notificationQueue";
 import { getRedisConnection } from "./redisConnection";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 
 const logger = getModuleLogger("queue:notification-worker");
 const PAYLOAD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -271,7 +272,7 @@ function createWorker(): Worker<NotificationJobData> {
   const instance = new Worker<NotificationJobData>(
     NOTIFICATION_QUEUE_NAME,
     (job) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(NOTIFICATION_QUEUE_NAME, job.id, job.data.correlationId),
         () => processNotification(job),
       ),

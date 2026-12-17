@@ -177,15 +177,9 @@ export class WhatsAppAiController {
       });
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
-      // Redis/fila fora: processa na hora para não perder a mensagem.
-      logger.error({ err }, "Fila do atendente de IA indisponível — processando inline");
-      const outcome = await this.service.handleIncoming({
-        messageId: event.messageId,
-        phone: event.phone,
-        text: event.text,
-        instanceName: event.instanceName,
-      });
-      reply.send({ success: true, data: { queued: false, outcome: outcome.status } });
+      logger.error({ err }, "Fila do atendente de IA indisponível");
+      reply.header("Retry-After", "5");
+      throw new AppError("Fila do WhatsApp temporariamente indisponível", 503);
     }
   }
 

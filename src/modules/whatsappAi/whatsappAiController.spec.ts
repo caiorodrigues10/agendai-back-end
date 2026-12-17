@@ -312,24 +312,23 @@ describe("atendente de IA — webhook da Evolution", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("processa na hora quando a fila está fora", async () => {
+  it("responde 503 sem processar a mensagem quando a fila está fora", async () => {
     mocks.enqueue.mockRejectedValueOnce(new Error("redis fora"));
     const service = makeService();
     const controller = buildController(service);
     const { sent, reply } = replyCollector();
+    Object.assign(reply, { header: vi.fn() });
 
-    await controller.handleEvolutionWebhook(
+    await expect(controller.handleEvolutionWebhook(
       buildRequest({
         headers: { "x-webhook-secret": process.env.EVOLUTION_WEBHOOK_SECRET! },
         body: payload,
       }),
       reply
-    );
+    )).rejects.toMatchObject({ statusCode: 503 });
 
-    expect(service.handleIncoming).toHaveBeenCalledWith(
-      expect.objectContaining({ messageId: "MSG1" })
-    );
-    expect(sent).toHaveLength(1);
+    expect(service.handleIncoming).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
   });
 });
 

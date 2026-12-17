@@ -18,6 +18,7 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 | `start` | `node dist/.../server.js` | runtime | build | Sobe API compilada |
 | `start:prod` | `prisma migrate deploy && node …` | **altera banco** + runtime | build, `DATABASE_URL` | Migra e sobe |
 | `typecheck` | `tsc --noEmit` | leitura | `npm install` | TypeScript |
+| `whatsapp:sandbox` | `tsx scripts/whatsapp-sandbox.ts` | local | `npm install` | Chats dos bots do cliente e do dono em http://127.0.0.1:3344, com dados em memória e envios simulados |
 | `lint` | `eslint src --cache …` | leitura | `npm install` | Verifica o TypeScript de `src/`, inclusive testes. O CI bloqueia erros |
 | `lint:fix` | `npm run lint -- --fix` | geração | `npm install` | Aplica as correções automáticas do ESLint |
 | `lint:changed` | `node scripts/quality-changed.mjs eslint` | leitura | Git e dependências | Executa o ESLint só no TypeScript alterado |

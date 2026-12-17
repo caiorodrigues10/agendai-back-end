@@ -4,6 +4,7 @@ import type { Prisma, TaxInvoice, TaxInvoiceSettings, TaxInvoiceStatus } from "@
 import { z } from "zod";
 import { InvoiceRepository, RESEND_LIMIT_PER_CHANNEL } from "./invoiceRepository";
 import { CertificateError, readCertificate, readCertificateExpiry } from "./certificate";
+import { uploadNotaasCertificate } from "./providers/notaasCertificate";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import {
@@ -16,7 +17,13 @@ import { buildSimplePdf } from "./minimalPdf";
 import { invoiceResendChannels, type ResendChannels } from "./invoiceResendChannels";
 import { agendaiEmailBase } from "@/modules/email/templates/agendaiEmailLayout";
 import type { SendEmailInput } from "@/shared/container/providers/EmailProvider/IEmailProvider";
-import { normalizeBrazilPhone } from "./invoiceSchema";
+import { verifyProject } from "./fiscalAdmin";
+import {
+  serviceTaxesSchema,
+  isValidNationalServiceCode,
+  normalizeDocument,
+  normalizeBrazilPhone,
+} from "./invoiceSchema";
 import type {
   FiscalSettingsInput,
   FrontInvoiceStatus,
@@ -101,14 +108,21 @@ export function toSettingsDto(s: TaxInvoiceSettings | null) {
   let integrationStatus: "NOT_CONFIGURED" | "IN_REVIEW" | "ACTIVE" = "NOT_CONFIGURED";
   if (s?.enabled) {
     // Provedor real sem a chave da Notaas ainda não pode emitir: fica "em análise".
-    integrationStatus = s.provider === "SIMULATED" || notaasKeyConfigured ? "ACTIVE" : "IN_REVIEW";
+    integrationStatus =
+      s.provider === "SIMULATED" || (notaasKeyConfigured && s.projectId) ? "ACTIVE" : "IN_REVIEW";
   }
   return {
+    autoIssue: s?.autoIssue ?? false,
+    autoEmail: s?.autoEmail ?? false,
+    autoWhatsapp: s?.autoWhatsapp ?? false,
+    serviceTaxes: s?.serviceTaxes ?? [],
+    projectId: s?.projectId ?? null,
     legalName: s?.legalName ?? "",
     cnpj: s?.cnpj ?? "",
     municipalRegistration: s?.municipalRegistration ?? "",
     taxRegime: (s?.taxRegime as FiscalRegime | null) ?? "SIMPLES_NACIONAL",
     serviceCode: s?.serviceCode ?? "",
+    municipalServiceCode: s?.municipalServiceCode ?? "",
     issRate: s ? Number(s.issRate) : 0,
     city: s?.city ?? "",
     state: s?.state ?? "",
@@ -151,6 +165,7 @@ export function toInvoiceDto(
   const failed = i.status === "REJECTED" || i.status === "ERROR";
   return {
     id: i.id,
+    competence: i.competence,
     number: i.number,
     status,
     customerName: i.recipientName,
@@ -166,7 +181,12 @@ export function toInvoiceDto(
     cancelReason: i.cancelReason,
     // Endpoints autenticados; o front baixa via `invoicesApi.download`.
     pdfUrl: hasPdf ? `/api/invoices/${i.id}/pdf` : null,
-    xmlUrl: i.xmlContent ? `/api/invoices/${i.id}/xml` : null,
+    xmlUrl:
+      i.xmlContent || (isRealProviderInvoice(i) && hasPdf) ? `/api/invoices/${i.id}/xml` : null,
+    cancellationXmlUrl:
+      i.status === "CANCELED" && isRealProviderInvoice(i)
+        ? `/api/invoices/${i.id}/xml?type=cancel`
+        : null,
     appointmentId: i.appointmentId,
     // Nota válida com pedido de cancelamento aguardando a decisão do município.
     cancelPending: i.status === "AUTHORIZED" && Boolean(i.cancelRequestedAt),
@@ -184,12 +204,12 @@ export function toInvoiceDto(
     pendingNotice: i.status === "PROCESSING" ? i.errorMessage : null,
     // Cancelamento efetivado (a data é a que a Notaas informa em `cancelledAt`, quando sincroniza).
     canceledAt: i.canceledAt,
-    // Nota sem valor fiscal: simulada sempre; real enquanto o AMBIENTE ATUAL for homologação.
-    // Sem coluna de ambiente por nota (SQL no BACKLOG-TECNICO) — a precisão se a configuração
-    // mudar depois da emissão é a limitação conhecida desta alternativa sem migration.
+    // O ambiente salvo na emissão tem precedência sobre a configuração atual.
     homologationNotice:
       (i.status === "AUTHORIZED" || i.status === "CANCELED") &&
-      (!isRealProviderInvoice(i) || extra.environment === "HOMOLOGATION"),
+      (!isRealProviderInvoice(i) ||
+        ((i.fiscalSnapshot as { environment?: string } | null)?.environment ??
+          extra.environment) === "HOMOLOGATION"),
   };
 }
 
@@ -269,7 +289,10 @@ export class InvoiceUseCases {
   ) {}
 
   async getSettings(barbershopId: string) {
-    const settings = await this.withCertificateExpiry(barbershopId, await this.repo.getSettings(barbershopId));
+    const settings = await this.withCertificateExpiry(
+      barbershopId,
+      await this.repo.getSettings(barbershopId)
+    );
     return toSettingsDto(settings);
   }
 
@@ -278,21 +301,52 @@ export class InvoiceUseCases {
       barbershopId,
       await this.repo.getSettings(barbershopId)
     );
-    const saved = await this.repo.upsertSettings(barbershopId, {
-      enabled: input.enabled ?? current?.enabled ?? true,
-      provider: input.provider ?? current?.provider ?? "SIMULATED",
-      environment: input.environment ?? current?.environment ?? "HOMOLOGATION",
-      cnpj: input.cnpj,
-      legalName: input.legalName,
-      municipalRegistration: input.municipalRegistration || null,
-      serviceCode: input.serviceCode || null,
-      taxRegime: input.taxRegime,
-      city: input.city || null,
-      state: input.state,
-      issRate: input.issRate,
-      // Só troca a chave quando uma nova foi informada; omitir mantém a salva.
-      ...(input.notaasApiKey ? { notaasApiKeyEnc: encrypt(input.notaasApiKey) } : {}),
-    });
+    if (current?.projectId && (input.notaasApiKey || input.cnpj !== current.cnpj))
+      throw new AppError("Projeto gerenciado. Solicite alteração ao administrador.", 409);
+    if (
+      input.serviceTaxes?.length &&
+      !(await this.repo.checkServices(
+        barbershopId,
+        input.serviceTaxes.map((r) => r.serviceId)
+      ))
+    )
+      throw new AppError("Serviço inválido para este estabelecimento.", 400);
+    const saved = await this.repo.upsertSettings(
+      barbershopId,
+      {
+        autoIssue: input.autoIssue,
+        autoEmail: input.autoEmail,
+        autoWhatsapp: input.autoWhatsapp,
+        serviceTaxes: input.serviceTaxes,
+        enabled: input.enabled ?? current?.enabled ?? true,
+        provider: input.provider ?? current?.provider ?? "SIMULATED",
+        environment: input.environment ?? current?.environment ?? "HOMOLOGATION",
+        cnpj: input.cnpj,
+        legalName: input.legalName,
+        municipalRegistration: input.municipalRegistration || null,
+        serviceCode: input.serviceCode || null,
+        ...(input.municipalServiceCode !== undefined
+          ? { municipalServiceCode: input.municipalServiceCode || null }
+          : {}),
+        ...(current && current.cnpj !== input.cnpj
+          ? {
+              notaasApiKeyEnc: null,
+              certificateEnc: null,
+              certificatePasswordEnc: null,
+              certificateFileName: null,
+              certificateExpiresAt: null,
+              certificateUploadedAt: null,
+            }
+          : {}),
+        taxRegime: input.taxRegime,
+        city: input.city || null,
+        state: input.state,
+        issRate: input.issRate,
+        // Só troca a chave quando uma nova foi informada; omitir mantém a salva.
+        ...(input.notaasApiKey ? { notaasApiKeyEnc: encrypt(input.notaasApiKey) } : {}),
+      },
+      current?.updatedAt
+    );
     return toSettingsDto(saved);
   }
 
@@ -305,8 +359,9 @@ export class InvoiceUseCases {
       return { ok: true, message: "Modo de teste (simulado): não há conexão externa a validar." };
     }
     if (!settings.notaasApiKeyEnc)
-      throw new AppError("Informe a chave da API da Notaas antes de testar.", 400);
+      throw new AppError("Vincule o projeto Notaas no painel administrativo antes de testar.", 400);
     const provider = this.providerFactory("NOTAAS");
+    if (settings.projectId) await verifyProject(settings);
     if (!provider.testConnection)
       throw new AppError("Este provedor não permite testar a conexão.", 400);
     return provider.testConnection(this.providerSettings(settings, 0));
@@ -329,30 +384,58 @@ export class InvoiceUseCases {
     if (!password) throw new AppError("Informe a senha do certificado.", 400);
 
     // Abre o PKCS#12 antes de gravar: senha errada, arquivo inválido ou vencido não salvam nada.
-    let expiresAt: Date;
+    let certificate: ReturnType<typeof readCertificate>;
     try {
-      expiresAt = readCertificate(file.buffer, password).notAfter;
+      certificate = readCertificate(file.buffer, password);
     } catch (err) {
       if (err instanceof CertificateError) throw new AppError(err.message, 400);
       log.warn({ err }, "Falha inesperada ao ler certificado A1");
       throw new AppError("Não foi possível ler o certificado. Confira o arquivo e a senha.", 400);
     }
 
-    const saved = await this.repo.saveCertificate(barbershopId, {
+    if (!certificate.cnpj || certificate.cnpj !== normalizeDocument(settings.cnpj)) {
+      throw new AppError("O certificado deve conter o mesmo CNPJ da configuração fiscal.", 400);
+    }
+    const encrypted = {
       certificateEnc: encrypt(file.buffer.toString("base64")),
       certificatePasswordEnc: encrypt(password),
       certificateFileName: file.filename.slice(0, 200),
-      certificateExpiresAt: expiresAt,
-    });
-    return toSettingsDto(saved);
+      certificateExpiresAt: certificate.notAfter,
+    };
+    if (settings.provider === "NOTAAS") {
+      await uploadNotaasCertificate(
+        barbershopId,
+        file,
+        password,
+        globalThis.fetch,
+        process.env,
+        await verifyProject(settings)
+      );
+    }
+    try {
+      const saved = await this.repo.saveCertificate(barbershopId, encrypted, {
+        cnpj: settings.cnpj,
+        provider: settings.provider,
+        updatedAt: settings.updatedAt,
+      });
+      return toSettingsDto(saved);
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2025") {
+        throw new AppError(
+          "A configuração fiscal mudou durante o upload. Confira o projeto e envie novamente.",
+          409
+        );
+      }
+      throw error;
+    }
   }
 
   async list(barbershopId: string, q: ListInvoicesQuery) {
     const cancelPendingOnly = q.status === "CANCEL_PENDING";
     const settings = await this.repo.getSettings(barbershopId);
     const { records: found, total } = await this.repo.list(barbershopId, {
-      statuses:
-        q.status && q.status !== "CANCEL_PENDING" ? STATUS_FROM_FRONT[q.status] : undefined,
+      statuses: q.status && q.status !== "CANCEL_PENDING" ? STATUS_FROM_FRONT[q.status] : undefined,
+      accounting: q.accounting === "true",
       cancelPending: cancelPendingOnly || undefined,
       createdFrom: q.from ? new Date(`${q.from.slice(0, 10)}T00:00:00.000-03:00`) : undefined,
       createdTo: q.to ? new Date(`${q.to.slice(0, 10)}T23:59:59.999-03:00`) : undefined,
@@ -361,8 +444,13 @@ export class InvoiceUseCases {
       take: q.pageSize,
     });
     // Notas assíncronas (Notaas) se atualizam aqui: a tela já consulta a lista enquanto houver "processando".
-    const records = await this.syncMany(barbershopId, found);
-    const phones = await this.repo.findAppointmentPhones(records.map((r) => r.appointmentId));
+    const records = q.accounting ? found : await this.syncMany(barbershopId, found);
+    const phones = q.accounting
+      ? new Map<string, string>()
+      : await this.repo.findAppointmentPhones(
+          barbershopId,
+          records.map((r) => r.appointmentId)
+        );
     const summary = await this.repo.summary(barbershopId, startOfMonthBrt());
     return {
       items: records.map((r) =>
@@ -390,7 +478,7 @@ export class InvoiceUseCases {
     const [settings, phones] = await Promise.all([
       this.repo.getSettings(barbershopId),
       record.appointmentId
-        ? this.repo.findAppointmentPhones([record.appointmentId])
+        ? this.repo.findAppointmentPhones(barbershopId, [record.appointmentId])
         : Promise.resolve(new Map<string, string>()),
     ]);
     return toInvoiceDto(record, {
@@ -408,8 +496,68 @@ export class InvoiceUseCases {
     const settings = await this.requireEnabledSettings(barbershopId);
     this.assertCertificateNotExpired(settings);
 
+    const appointment = input.appointmentId
+      ? await this.repo.appointment(barbershopId, input.appointmentId)
+      : null;
+    if (input.appointmentId && !appointment) throw new AppError("Agendamento não encontrado.", 404);
+    const ids = input.items.flatMap((it) => (it.serviceId ? [it.serviceId] : []));
+    if (ids.length && !(await this.repo.checkServices(barbershopId, ids)))
+      throw new AppError("Serviço inválido para este salão.", 400);
+    if (appointment) {
+      const linked = appointment.items.flatMap((r) => (r.serviceId ? [r.serviceId] : []));
+      if (!linked.length) linked.push(appointment.serviceId);
+      if (ids.some((id) => !linked.includes(id)))
+        throw new AppError("O serviço não pertence ao atendimento.", 409);
+      ids.push(...linked);
+    }
+    const rules = serviceTaxesSchema.parse(settings.serviceTaxes ?? []);
+    const taxes = (ids.length ? ids : [null]).map((id) => {
+      const rule = rules.find((r) => r.serviceId === id);
+      return {
+        serviceCode: rule?.serviceCode || settings.serviceCode,
+        municipalServiceCode: rule
+          ? (rule.municipalServiceCode ?? null)
+          : (settings.municipalServiceCode ?? null),
+        issRate: rule?.issRate ?? Number(settings.issRate),
+      };
+    });
+    if (!appointment && ids.length < input.items.length && ids.length)
+      throw new AppError("Identifique todos os serviços para aplicar a tributação.", 400);
+    if (new Set(taxes.map((t) => JSON.stringify(t))).size !== 1)
+      throw new AppError("Serviços com tributação diferente exigem notas separadas.", 400);
+    const tax = taxes[0]!;
+    const real = settings.provider === "NOTAAS";
+    if (real && !settings.projectId)
+      throw new AppError("Vincule o projeto Notaas no painel administrativo.", 409);
+    if (
+      real &&
+      (!tax.serviceCode ||
+        !isValidNationalServiceCode(tax.serviceCode) ||
+        tax.issRate < 0 ||
+        tax.issRate > 5 ||
+        (tax.municipalServiceCode && !/^\d{3}$/.test(tax.municipalServiceCode)))
+    )
+      throw new AppError("Revise a tributação do serviço.", 400);
+    if (
+      real &&
+      input.appointmentId &&
+      (await this.repo.activeAppointment(barbershopId, input.appointmentId))
+    )
+      throw new AppError(
+        "Este atendimento já possui uma nota. Consulte ou reemita a existente.",
+        409
+      );
     const totalCents = input.items.reduce((sum, it) => sum + it.quantity * it.unitAmountCents, 0);
-    const issCents = Math.round((totalCents * Number(settings.issRate)) / 100);
+    if (totalCents > 999999999999) throw new AppError("Total acima do limite.", 400);
+    if (
+      real &&
+      appointment &&
+      (appointment.status !== "COMPLETED" ||
+        appointment.finalPrice === null ||
+        Math.round(appointment.finalPrice * 100) !== totalCents)
+    )
+      throw new AppError("Confira a conclusão e o valor do atendimento.", 409);
+    const issCents = Math.round((totalCents * tax.issRate) / 100);
     const description = input.items
       .map((it) => (it.quantity > 1 ? `${it.quantity}x ${it.description}` : it.description))
       .join("; ")
@@ -420,6 +568,18 @@ export class InvoiceUseCases {
       invoice = await this.repo.create({
         barbershopId,
         appointmentId: input.appointmentId ?? null,
+        operationKey:
+          real && input.appointmentId
+            ? barbershopId + "-" + input.appointmentId.toLowerCase()
+            : null,
+        competence: input.competence ?? null,
+        fiscalSnapshot: {
+          ...tax,
+          provider: settings.provider,
+          environment: settings.environment,
+          cnpj: settings.cnpj,
+          projectId: settings.projectId ?? null,
+        },
         recipientName: input.customerName,
         recipientDoc: input.customerDocument ?? null,
         recipientEmail: input.customerEmail ?? null,
@@ -436,9 +596,11 @@ export class InvoiceUseCases {
         const existing = await this.repo.findByIdempotencyKey(barbershopId, key);
         if (existing) return toInvoiceDto(existing);
       }
+      if ((err as { code?: string }).code === "P2002")
+        throw new AppError("Já existe nota para este atendimento.", 409);
       throw err;
     }
-    return toInvoiceDto(await this.runIssue(settings, invoice));
+    return toInvoiceDto(real ? invoice : await this.runIssue(settings, invoice));
   }
 
   /** Reprocessa a emissão de uma nota que falhou, foi rejeitada ou ficou pendente. */
@@ -449,30 +611,74 @@ export class InvoiceUseCases {
     }
     const settings = await this.requireEnabledSettings(barbershopId);
 
+    const snapshot = invoice.fiscalSnapshot as Record<string, unknown> | null;
+    if (settings.provider === "NOTAAS" && !settings.projectId)
+      throw new AppError("Projeto fiscal não vinculado.", 409);
+    if (
+      snapshot &&
+      (snapshot.provider !== settings.provider ||
+        snapshot.environment !== settings.environment ||
+        snapshot.cnpj !== settings.cnpj)
+    )
+      throw new AppError("Provedor da nota foi alterado.", 409);
+    if (
+      snapshot &&
+      settings.provider === "NOTAAS" &&
+      invoice.status === "PROCESSING" &&
+      !invoice.externalId
+    )
+      return toInvoiceDto(invoice);
+    const legacy =
+      !snapshot && settings.provider === "NOTAAS"
+        ? {
+            fiscalSnapshot: {
+              provider: "NOTAAS",
+              cnpj: settings.cnpj,
+              environment: settings.environment,
+              projectId: settings.projectId,
+              serviceCode: settings.serviceCode,
+              municipalServiceCode: settings.municipalServiceCode,
+              issRate: Number(settings.issRate),
+            },
+          }
+        : {};
     if (isRealProviderInvoice(invoice)) {
+      if (settings.provider !== "NOTAAS") throw new AppError("Selecione o provedor original.", 409);
       // Ainda na fila do provedor: reemitir criaria uma segunda nota. Só consulta o andamento
       // (sincronizar não emite, então não exige certificado válido).
       if (invoice.status === "PROCESSING")
         return toInvoiceDto(await this.syncInvoice(settings, invoice));
       this.assertCertificateNotExpired(settings);
       // O provedor já concluiu essa tentativa com falha: a nova emissão precisa de uma nova chave de idempotência.
-      const next = await this.repo.update(invoice.id, {
-        status: "PROCESSING",
-        errorMessage: null,
-        externalId: null,
-        providerAttempt: { increment: 1 },
-      });
-      return toInvoiceDto(await this.runIssue(settings, next));
+      const next = await this.repo.update(
+        invoice.id,
+        {
+          status: "PROCESSING",
+          errorMessage: null,
+          externalId: null,
+          providerAttempt: { increment: 1 },
+          ...legacy,
+        },
+        { status: invoice.status, providerAttempt: invoice.providerAttempt }
+      );
+      return toInvoiceDto(next);
     }
 
     // Sem identificador do provedor (ex.: falha de rede no envio): repete a MESMA tentativa — o provedor
     // reconhece a chave de idempotência e não duplica a nota.
     this.assertCertificateNotExpired(settings);
-    const updated = await this.repo.update(invoice.id, {
-      status: "PROCESSING",
-      errorMessage: null,
-    });
-    return toInvoiceDto(await this.runIssue(settings, updated));
+    const updated = await this.repo.update(
+      invoice.id,
+      {
+        status: "PROCESSING",
+        errorMessage: null,
+        ...legacy,
+      },
+      { status: invoice.status, providerAttempt: invoice.providerAttempt }
+    );
+    return toInvoiceDto(
+      settings.provider === "NOTAAS" ? updated : await this.runIssue(settings, updated)
+    );
   }
 
   /**
@@ -495,7 +701,9 @@ export class InvoiceUseCases {
     const recipient = await this.resendRecipient(invoice, channel, to);
     // PDF antes de qualquer chamada ao provedor de envio (e antes de consumir a vaga do limite).
     const pdf = await this.resendPdf(barbershopId, invoice);
-    const simulated = !isRealProviderInvoice(invoice);
+    const simulated =
+      !isRealProviderInvoice(invoice) ||
+      (invoice.fiscalSnapshot as { environment?: string } | null)?.environment === "HOMOLOGATION";
     const fileName = `nfse-${invoice.number ?? invoice.id}.pdf`;
     // Instância aberta do salão: 409 WHATSAPP_NOT_CONNECTED antes de contar o limite.
     const instanceName =
@@ -581,8 +789,28 @@ export class InvoiceUseCases {
     return toInvoiceDto(updated, { environment: settings.environment });
   }
 
-  async getXml(barbershopId: string, id: string): Promise<string> {
+  async getXml(
+    barbershopId: string,
+    id: string,
+    type: "emission" | "cancel" = "emission"
+  ): Promise<string> {
     const invoice = await this.mustFind(barbershopId, id);
+    if (type === "cancel") {
+      if (invoice.status !== "CANCELED" || !isRealProviderInvoice(invoice)) {
+        throw new AppError("XML de cancelamento indisponível para esta nota.", 404);
+      }
+      if (invoice.cancellationXmlContent) return invoice.cancellationXmlContent;
+      const settings = await this.repo.getSettings(barbershopId);
+      const provider = this.providerFactory("NOTAAS");
+      if (!settings || !provider.fetchXml)
+        throw new AppError("XML de cancelamento indisponível.", 404);
+      const xml = await provider.fetchXml(this.providerSettings(settings, 0), {
+        externalId: invoice.externalId,
+        type,
+      });
+      await this.repo.update(invoice.id, { cancellationXmlContent: xml });
+      return xml;
+    }
     if (invoice.xmlContent) return invoice.xmlContent;
     // XML oficial ainda não guardado (o provedor pode demorar a publicá-lo): busca sob demanda.
     if (
@@ -664,7 +892,9 @@ export class InvoiceUseCases {
     let value = to?.trim() || "";
     if (!value && channel === "EMAIL") value = invoice.recipientEmail?.trim() || "";
     if (!value && channel === "WHATSAPP" && invoice.appointmentId) {
-      const phones = await this.repo.findAppointmentPhones([invoice.appointmentId]);
+      const phones = await this.repo.findAppointmentPhones(invoice.barbershopId, [
+        invoice.appointmentId,
+      ]);
       value = phones.get(invoice.appointmentId) || "";
     }
     if (!value) {
@@ -784,7 +1014,9 @@ export class InvoiceUseCases {
     } catch {
       return settings;
     }
-    const password = settings.certificatePasswordEnc ? decrypt(settings.certificatePasswordEnc) : "";
+    const password = settings.certificatePasswordEnc
+      ? decrypt(settings.certificatePasswordEnc)
+      : "";
     const expiresAt = readCertificateExpiry(buffer, password);
     if (!expiresAt) return settings;
     try {
@@ -833,6 +1065,7 @@ export class InvoiceUseCases {
       legalName: s.legalName,
       municipalRegistration: s.municipalRegistration,
       serviceCode: s.serviceCode,
+      municipalServiceCode: s.municipalServiceCode,
       issRate: Number(s.issRate),
       environment: s.environment,
       sequenceNumber,
@@ -1019,13 +1252,46 @@ export class InvoiceUseCases {
     return invoice;
   }
 
+  async processIssue(shop: string, id: string, attempt: number) {
+    const invoice = await this.mustFind(shop, id);
+    if (
+      invoice.status !== "PROCESSING" ||
+      invoice.externalId ||
+      invoice.providerAttempt !== attempt
+    )
+      return;
+    const s = await this.requireEnabledSettings(shop);
+    this.assertCertificateNotExpired(s);
+    const snap = invoice.fiscalSnapshot as Record<string, unknown> | null;
+    if (
+      !snap ||
+      snap.provider !== "NOTAAS" ||
+      s.provider !== "NOTAAS" ||
+      s.cnpj !== snap.cnpj ||
+      s.environment !== snap.environment ||
+      !s.projectId ||
+      s.projectId !== snap.projectId
+    )
+      throw new AppError("Vínculo fiscal divergente. Confira o projeto no painel.", 409);
+    await verifyProject(s);
+    return this.runIssue(s, invoice);
+  }
+
   private async runIssue(settings: TaxInvoiceSettings, invoice: TaxInvoice): Promise<TaxInvoice> {
     const provider = this.providerFactory(settings.provider);
     // A numeração sequencial é só do provedor simulado; na Notaas o número oficial vem do município.
     const sequence =
       settings.provider === "SIMULATED" ? await this.repo.reserveNumber(settings.barbershopId) : 0;
     try {
-      const result = await provider.issue(this.providerSettings(settings, sequence), {
+      const cfg = this.providerSettings(settings, sequence);
+      const snapshot = invoice.fiscalSnapshot as Record<string, unknown> | null;
+      if (snapshot) {
+        cfg.serviceCode = String(snapshot.serviceCode || "");
+        cfg.municipalServiceCode = String(snapshot.municipalServiceCode || "") || null;
+        cfg.issRate = Number(snapshot.issRate);
+      }
+      const result = await provider.issue(cfg, {
+        competence: invoice.competence,
         id: invoice.id,
         recipientName: invoice.recipientName,
         recipientDoc: invoice.recipientDoc ?? "",
@@ -1035,17 +1301,22 @@ export class InvoiceUseCases {
         issValue: Number(invoice.issValue),
         attempt: invoice.providerAttempt || 1,
       });
-      return await this.repo.update(invoice.id, {
-        status: result.status,
-        number: result.number ?? null,
-        externalId: result.externalId ?? null,
-        protocol: result.protocol ?? null,
-        xmlContent: result.xmlContent ?? null,
-        pdfUrl: result.pdfUrl ?? null,
-        errorMessage: result.errorMessage ?? null,
-        issuedAt: result.status === "AUTHORIZED" ? new Date() : null,
-      });
+      return await this.repo.update(
+        invoice.id,
+        {
+          status: result.status,
+          number: result.number ?? null,
+          externalId: result.externalId ?? null,
+          protocol: result.protocol ?? null,
+          xmlContent: result.xmlContent ?? null,
+          pdfUrl: result.pdfUrl ?? null,
+          errorMessage: result.errorMessage ?? null,
+          issuedAt: result.status === "AUTHORIZED" ? new Date() : null,
+        },
+        { status: "PROCESSING", providerAttempt: invoice.providerAttempt, externalId: null }
+      );
     } catch (err) {
+      if (settings.provider === "NOTAAS") throw err;
       const message = err instanceof Error ? err.message : "Falha ao emitir a nota.";
       return this.repo.update(invoice.id, {
         status: "ERROR",

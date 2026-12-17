@@ -8,7 +8,8 @@ import { Worker, Job } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { WhatsAppAiJobData } from "./whatsappAiQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 import { WhatsAppAiService } from "@/modules/whatsappAi/whatsappAiService";
 import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
 import { withPhoneLock } from "./phoneLock";
@@ -37,7 +38,7 @@ function createWorker(): Worker<WhatsAppAiJobData> {
   const worker = new Worker<WhatsAppAiJobData>(
     QUEUE_NAME,
     (job: Job<WhatsAppAiJobData>) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);

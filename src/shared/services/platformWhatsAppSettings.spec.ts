@@ -58,4 +58,18 @@ describe("configuração global de WhatsApp", () => {
       updatedBy: "admin-1",
     });
   });
+
+  it("uma leitura iniciada antes da invalidação não repõe o cache antigo", async () => {
+    let resolveOld!: (value: object) => void;
+    const old = new Promise<object>((resolve) => { resolveOld = resolve; });
+    mocks.findUnique
+      .mockReturnValueOnce(old)
+      .mockResolvedValueOnce({ outboundPaused: true });
+    const staleRead = getPlatformWhatsAppSettings();
+    invalidatePlatformWhatsAppSettingsCache();
+    await expect(getPlatformWhatsAppSettings()).resolves.toMatchObject({ outboundPaused: true });
+    resolveOld({ outboundPaused: false });
+    await expect(staleRead).resolves.toMatchObject({ outboundPaused: true });
+    expect(mocks.findUnique).toHaveBeenCalledTimes(2);
+  });
 });

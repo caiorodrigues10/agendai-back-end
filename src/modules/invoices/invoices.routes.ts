@@ -1,3 +1,6 @@
+import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInternalAdmin";
+import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
+import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
 import type { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
 import { authorize } from "@/shared/infra/http/middlewares/authorize";
@@ -28,6 +31,24 @@ export async function invoiceRoutes(app: FastifyInstance) {
     webhook.handle.bind(webhook)
   );
 
+  const admin = [
+    authenticate,
+    authorize(["MASTER_ADMIN"]),
+    verifyInternalAdmin,
+    setRlsContext,
+    requireInternalPermission(INTERNAL_PERMISSIONS.FINANCE_READ),
+  ];
+  app.get("/invoices/health-admin", { preHandler: admin }, c.healthAdmin.bind(c));
+  app.post(
+    "/invoices/provision",
+    { preHandler: [...admin, requireInternalPermission(INTERNAL_PERMISSIONS.ALL)] },
+    c.provision.bind(c)
+  );
+  app.get(
+    "/invoices/accounting",
+    { preHandler: ownerGuard, config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
+    c.accounting.bind(c)
+  );
   // Configuração fiscal (rotas estáticas antes das com :id)
   app.get("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.getSettings.bind(c));
   app.put("/invoices/fiscal-settings", { preHandler: ownerGuard }, c.updateSettings.bind(c));

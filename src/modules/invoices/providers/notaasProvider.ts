@@ -42,11 +42,18 @@ export function toServiceCode(serviceCode: string | null | undefined): string | 
 
 /** Corpo do POST /emitir. Sem documento do tomador a nota sai para consumidor final. */
 export function buildEmissionBody(settings: ProviderSettings, invoice: ProviderInvoiceInput): Json {
-  const doc = onlyDigits(invoice.recipientDoc);
+  const doc = (invoice.recipientDoc || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const codigo = toServiceCode(settings.serviceCode);
   const body: Json = {
     referencia: invoice.id,
-    servico: { descricao: invoice.description, ...(codigo ? { codigo } : {}) },
+    ...(invoice.competence ? { competencia: invoice.competence } : {}),
+    servico: {
+      descricao: invoice.description,
+      ...(codigo ? { codigo } : {}),
+      ...(settings.municipalServiceCode
+        ? { codigoTributacaoMunicipal: settings.municipalServiceCode }
+        : {}),
+    },
     valores: { total: round2(invoice.serviceValue), aliquotaIss: settings.issRate },
   };
   // A Notaas devolve 400 para tomador parcial: ou vai completo (documento + nome) ou não vai.
@@ -236,13 +243,17 @@ export class NotaasInvoiceProvider implements InvoiceProvider {
     return buffer;
   }
 
-  async fetchXml(settings: ProviderSettings, invoice: { externalId: string }): Promise<string> {
+  async fetchXml(
+    settings: ProviderSettings,
+    invoice: { externalId: string; type?: "emission" | "cancel" }
+  ): Promise<string> {
     const res = await this.fetchDocument(
       settings,
-      `/invoices/${encodeURIComponent(invoice.externalId)}/xml`
+      `/invoices/${encodeURIComponent(invoice.externalId)}/xml${invoice.type === "cancel" ? "?type=cancel" : ""}`
     );
     const xml = await res.text();
-    if (!xml.trim()) throw new AppError("XML da nota indisponível na Notaas.", 502);
+    if (!xml.trimStart().startsWith("<") || Buffer.byteLength(xml) > MAX_DOCUMENT_BYTES)
+      throw new AppError("XML da nota indisponível na Notaas.", 502);
     return xml;
   }
 
@@ -255,6 +266,9 @@ export class NotaasInvoiceProvider implements InvoiceProvider {
           referencia: "teste-de-conexao",
           servico: {
             descricao: "Teste de conexão",
+            ...(settings.municipalServiceCode
+              ? { codigoTributacaoMunicipal: settings.municipalServiceCode }
+              : {}),
             ...(toServiceCode(settings.serviceCode)
               ? { codigo: toServiceCode(settings.serviceCode) }
               : {}),
@@ -265,6 +279,8 @@ export class NotaasInvoiceProvider implements InvoiceProvider {
       if (!res.ok) return { ok: false, message: (await this.httpError(res)).message };
       const data = await this.json(res).catch(() => ({}) as Json);
       const ambiente = asString(data.ambiente)?.toLowerCase();
+      if (settings.environment === "HOMOLOGATION" && ambiente === "producao")
+        return { ok: false, message: "Chave de produção em homologação." };
       if (settings.environment === "PRODUCTION" && ambiente === "homologacao") {
         return {
           ok: false,

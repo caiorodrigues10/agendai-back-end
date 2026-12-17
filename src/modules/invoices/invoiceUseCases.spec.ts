@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { InvoiceUseCases, CANCEL_ANALYSIS_NOTICE, startOfMonthBrt, toInvoiceDto, toSettingsDto } from "./invoiceUseCases";
+import {
+  InvoiceUseCases,
+  CANCEL_ANALYSIS_NOTICE,
+  startOfMonthBrt,
+  toInvoiceDto,
+  toSettingsDto,
+} from "./invoiceUseCases";
 import type { InvoiceRepository } from "./invoiceRepository";
 import type { ResendChannels } from "./invoiceResendChannels";
 import { buildSimplePdf } from "./minimalPdf";
@@ -14,6 +20,7 @@ import { createTestPfx } from "./certificateTestUtils";
 import { encrypt } from "@/shared/utils/encryption";
 import { AppError } from "@/shared/errors/AppError";
 
+vi.mock("./fiscalAdmin", () => ({ verifyProject: vi.fn().mockResolvedValue("p1") }));
 vi.mock("@/libs/prismaClient", () => ({ prisma: {} }));
 
 process.env.INTEGRATION_ENCRYPTION_KEY = "a".repeat(64);
@@ -23,22 +30,58 @@ function encryptForTest(plain: string): string {
 }
 
 const settings = {
-  id: "s1", barbershopId: "b1", enabled: true, provider: "SIMULATED", environment: "HOMOLOGATION",
-  cnpj: "12345678000190", legalName: "Loja", municipalRegistration: null, serviceCode: "1.01",
-  taxRegime: "MEI", city: "São Paulo", state: "SP",
-  issRate: 5, nextNumber: 2, certificateEnc: null, certificatePasswordEnc: null,
-  certificateFileName: null, certificateUploadedAt: null, certificateExpiresAt: null,
-  notaasApiKeyEnc: null, createdAt: new Date(), updatedAt: new Date(),
+  id: "s1",
+  barbershopId: "b1",
+  enabled: true,
+  provider: "SIMULATED",
+  environment: "HOMOLOGATION",
+  cnpj: "12345678000195",
+  legalName: "Loja",
+  municipalRegistration: null,
+  serviceCode: "1.01",
+  taxRegime: "MEI",
+  city: "São Paulo",
+  state: "SP",
+  issRate: 5,
+  nextNumber: 2,
+  certificateEnc: null,
+  certificatePasswordEnc: null,
+  certificateFileName: null,
+  certificateUploadedAt: null,
+  certificateExpiresAt: null,
+  notaasApiKeyEnc: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
 };
 
 function makeInvoice(over: Record<string, unknown> = {}) {
   return {
-    id: "i1", barbershopId: "b1", appointmentId: null, number: null, externalId: null, protocol: null,
-    status: "PROCESSING", recipientName: "Ana", recipientDoc: "12345678901", recipientEmail: null,
-    description: "Corte", items: null, serviceValue: 100, issValue: 5, xmlContent: null, pdfUrl: null,
-    idempotencyKey: null, errorMessage: null, issuedAt: null, canceledAt: null, cancelReason: null,
-    cancelRequestedAt: null, providerAttempt: 1,
-    createdAt: new Date(), updatedAt: new Date(), ...over,
+    id: "i1",
+    barbershopId: "b1",
+    appointmentId: null,
+    number: null,
+    externalId: null,
+    protocol: null,
+    status: "PROCESSING",
+    recipientName: "Ana",
+    recipientDoc: "12345678901",
+    recipientEmail: null,
+    description: "Corte",
+    items: null,
+    serviceValue: 100,
+    issValue: 5,
+    xmlContent: null,
+    pdfUrl: null,
+    idempotencyKey: null,
+    errorMessage: null,
+    issuedAt: null,
+    canceledAt: null,
+    cancelReason: null,
+    cancelRequestedAt: null,
+    providerAttempt: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...over,
   };
 }
 
@@ -70,7 +113,10 @@ describe("InvoiceUseCases", () => {
       })),
       list: vi.fn().mockResolvedValue({ records: [], total: 0 }),
       summary: vi.fn().mockResolvedValue({
-        issuedMonthValue: 250.5, issuedMonthCount: 3, pendingCount: 1, rejectedCount: 2,
+        issuedMonthValue: 250.5,
+        issuedMonthCount: 3,
+        pendingCount: 1,
+        rejectedCount: 2,
       }),
       findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
       reserveResend: vi.fn().mockResolvedValue(true),
@@ -139,7 +185,9 @@ describe("InvoiceUseCases", () => {
 
   it("só cancela notas emitidas", async () => {
     repo.findById.mockResolvedValue(makeInvoice({ status: "ERROR" }));
-    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({
+      statusCode: 400,
+    });
     repo.findById.mockResolvedValue(makeInvoice({ status: "AUTHORIZED", number: "000001" }));
     const out = await uc.cancel("b1", "i1", "motivo com mais de quinze");
     expect(out.status).toBe("CANCELED");
@@ -281,7 +329,13 @@ describe("InvoiceUseCases", () => {
 
   it("listagem devolve items/total/pageSize/summary em centavos e traduz status e datas", async () => {
     repo.list.mockResolvedValue({ records: [makeInvoice({ status: "AUTHORIZED" })], total: 41 });
-    const out = await uc.list("b1", { page: 2, pageSize: 20, status: "REJECTED", from: "2026-12-01", to: "2026-12-15" });
+    const out = await uc.list("b1", {
+      page: 2,
+      pageSize: 20,
+      status: "REJECTED",
+      from: "2026-12-01",
+      to: "2026-12-15",
+    });
     const filters = repo.list.mock.calls[0][1];
     expect(filters.statuses).toEqual(["REJECTED", "ERROR"]);
     expect(filters.skip).toBe(20);
@@ -290,7 +344,10 @@ describe("InvoiceUseCases", () => {
     expect(out.items[0].status).toBe("ISSUED");
     expect(out).toMatchObject({ total: 41, page: 2, pageSize: 20 });
     expect(out.summary).toEqual({
-      issuedMonthCents: 25050, issuedMonthCount: 3, pendingCount: 1, rejectedCount: 2,
+      issuedMonthCents: 25050,
+      issuedMonthCount: 3,
+      pendingCount: 1,
+      rejectedCount: 2,
     });
   });
 
@@ -299,8 +356,34 @@ describe("InvoiceUseCases", () => {
     await expect(uc.get("b1", "x")).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it("busca e guarda o XML de cancelamento separado do XML de emissão", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "CANCELED",
+        externalId: "inv-teste",
+        xmlContent: "<NFSe/>",
+      })
+    );
+    const fetchXml = vi.fn().mockResolvedValue("<EventoCancelamento/>");
+    const useCases = new InvoiceUseCases(repo as unknown as InvoiceRepository, () => ({
+      kind: "NOTAAS",
+      issue: vi.fn(),
+      cancel: vi.fn(),
+      fetchXml,
+    }));
+    await expect(useCases.getXml("b1", "i1", "cancel")).resolves.toBe("<EventoCancelamento/>");
+    expect(fetchXml).toHaveBeenCalledWith(expect.anything(), {
+      externalId: "inv-teste",
+      type: "cancel",
+    });
+    expect(repo.update).toHaveBeenCalledWith("i1", {
+      cancellationXmlContent: "<EventoCancelamento/>",
+    });
+    await expect(useCases.getXml("b1", "i1")).resolves.toBe("<NFSe/>");
+  });
+
   it("valida o certificado: extensão, conteúdo, senha e validade antes de gravar", async () => {
-    const pfx = createTestPfx({ password: "senha-ok", algorithm: "3des" });
+    const pfx = createTestPfx({ password: "senha-ok", algorithm: "3des", cnpj: settings.cnpj });
     const upload = (filename: string, buffer: Buffer, password: string) =>
       uc.uploadCertificate("b1", { filename, buffer }, password);
 
@@ -325,6 +408,16 @@ describe("InvoiceUseCases", () => {
       message: expect.stringMatching(/vencido em \d{2}\/\d{2}\/\d{4}/),
     });
     // Nada foi gravado nas recusas acima.
+    await expect(
+      upload(
+        "outro.pfx",
+        createTestPfx({
+          password: "senha-ok",
+          cnpj: "11222333000181",
+        }),
+        "senha-ok"
+      )
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("CNPJ") });
     expect(repo.saveCertificate).not.toHaveBeenCalled();
 
     const out = await upload("a.pfx", pfx, "senha-ok");
@@ -384,23 +477,44 @@ describe("InvoiceUseCases", () => {
     const out = await uc.getSettings("b1");
     expect(out.certificateExpiresAt).toBeNull();
     expect(repo.setCertificateExpiresAt).not.toHaveBeenCalled();
-    expect(out.cnpj).toBe("12345678000190");
+    expect(out.cnpj).toBe("12345678000195");
   });
 
   it("salva configuração fiscal nova com emissão ativa e provedor simulado", async () => {
     repo.getSettings.mockResolvedValue(null);
-    const out = await uc.updateSettings("b1", fiscalSettingsSchema.parse({
-      legalName: "Barbearia X", cnpj: "12.345.678/0001-90", municipalRegistration: "123",
-      taxRegime: "MEI", serviceCode: "06.01", issRate: 2.5, city: "Diadema", state: "sp",
-    }));
+    const out = await uc.updateSettings(
+      "b1",
+      fiscalSettingsSchema.parse({
+        legalName: "Barbearia X",
+        cnpj: "12.345.678/0001-95",
+        municipalRegistration: "123",
+        taxRegime: "MEI",
+        serviceCode: "06.01",
+        issRate: 2.5,
+        city: "Diadema",
+        state: "sp",
+      })
+    );
     const saved = repo.upsertSettings.mock.calls[0][1];
-    expect(saved).toMatchObject({ enabled: true, provider: "SIMULATED", cnpj: "12345678000190", state: "SP" });
+    expect(saved).toMatchObject({
+      enabled: true,
+      provider: "SIMULATED",
+      cnpj: "12345678000195",
+      state: "SP",
+    });
     expect(out.integrationStatus).toBe("ACTIVE");
   });
 });
 
 describe("InvoiceUseCases com a Notaas", () => {
-  const notaasSettings = { ...settings, provider: "NOTAAS", notaasApiKeyEnc: encryptForTest("ntaas_chave_de_teste") };
+  const notaasSettings = {
+    ...settings,
+    projectId: "p1",
+    serviceCode: "0601",
+    cnpj: "12345678000195",
+    provider: "NOTAAS",
+    notaasApiKeyEnc: encryptForTest("ntaas_chave_de_teste"),
+  };
   let repo: Record<string, ReturnType<typeof vi.fn>>;
   let provider: Record<string, ReturnType<typeof vi.fn>>;
   let channels: Record<string, ReturnType<typeof vi.fn>>;
@@ -428,7 +542,12 @@ describe("InvoiceUseCases com a Notaas", () => {
       findById: vi.fn(),
       findByIdempotencyKey: vi.fn().mockResolvedValue(null),
       list: vi.fn().mockResolvedValue({ records: [], total: 0 }),
-      summary: vi.fn().mockResolvedValue({ issuedMonthValue: 0, issuedMonthCount: 0, pendingCount: 0, rejectedCount: 0 }),
+      summary: vi.fn().mockResolvedValue({
+        issuedMonthValue: 0,
+        issuedMonthCount: 0,
+        pendingCount: 0,
+        rejectedCount: 0,
+      }),
       findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
       reserveResend: vi.fn().mockResolvedValue(true),
     };
@@ -450,10 +569,16 @@ describe("InvoiceUseCases com a Notaas", () => {
 
   it("emite na Notaas: fica PROCESSING com o id do provedor, sem reservar número sequencial", async () => {
     const out = await uc.issue("b1", issueInput);
+    expect(provider.issue).not.toHaveBeenCalled();
+    found(makeInvoice(repo.create.mock.calls[0][0]));
+    await uc.processIssue("b1", "i1", 1);
     expect(repo.reserveNumber).not.toHaveBeenCalled();
     expect(provider.issue.mock.calls[0][0].notaasApiKey).toBe("ntaas_chave_de_teste");
     expect(provider.issue.mock.calls[0][1].attempt).toBe(1);
-    expect(repo.update.mock.calls[0][1]).toMatchObject({ status: "PROCESSING", externalId: "inv_abc123" });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({
+      status: "PROCESSING",
+      externalId: "inv_abc123",
+    });
     expect(out.status).toBe("PROCESSING");
   });
 
@@ -474,14 +599,14 @@ describe("InvoiceUseCases com a Notaas", () => {
 
   it("sem data de validade local ou com certificado futuro, a emissão segue liberada", async () => {
     await uc.issue("b1", issueInput);
-    expect(provider.issue).toHaveBeenCalledTimes(1);
+    expect(repo.create).toHaveBeenCalledTimes(1);
 
     repo.getSettings.mockResolvedValue({
       ...notaasSettings,
       certificateExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
     await uc.issue("b1", issueInput);
-    expect(provider.issue).toHaveBeenCalledTimes(2);
+    expect(repo.create).toHaveBeenCalledTimes(2);
   });
 
   it("reemitir nota com erro é bloqueada com certificado vencido (sem mudar o estado da nota)", async () => {
@@ -521,7 +646,9 @@ describe("InvoiceUseCases com a Notaas", () => {
       cancelStage: "ANALYSIS",
     });
     const inAnalysis = await uc.get("b1", "i1");
-    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({ errorMessage: CANCEL_ANALYSIS_NOTICE });
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({
+      errorMessage: CANCEL_ANALYSIS_NOTICE,
+    });
     expect(inAnalysis.cancelStage).toBe("ANALYSIS");
 
     // Provedor volta a reportar só a fila (pedido registrado): o aviso de análise é removido.
@@ -610,22 +737,30 @@ describe("InvoiceUseCases com a Notaas", () => {
     expect((await uc.get("b1", "i1")).homologationNotice).toBe(false);
   });
 
-  it("falha de rede ao emitir vira REJECTED (tela) com o motivo, sem perder a nota", async () => {
+  it("falha de rede é recuperável sem trocar a tentativa", async () => {
     provider.issue.mockRejectedValue(new Error("Não foi possível falar com a Notaas"));
     const out = await uc.issue("b1", issueInput);
-    expect(out.status).toBe("REJECTED");
-    expect(out.rejectionReason).toMatch(/Notaas/);
+    expect(out.status).toBe("PROCESSING");
+    found(makeInvoice(repo.create.mock.calls[0][0]));
+    await expect(uc.processIssue("b1", "i1", 1)).rejects.toThrow(/Notaas/);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it("get sincroniza: nota processando vira emitida com número, chave e XML", async () => {
     found(queued());
     provider.getStatus.mockResolvedValue({
-      status: "AUTHORIZED", number: "123", protocol: "CHAVE50", issuedAt: new Date("2026-12-15T12:00:00Z"),
+      status: "AUTHORIZED",
+      number: "123",
+      protocol: "CHAVE50",
+      issuedAt: new Date("2026-12-15T12:00:00Z"),
     });
     const out = await uc.get("b1", "i1");
     expect(provider.getStatus.mock.calls[0][1]).toEqual({ externalId: "inv_abc123" });
     expect(repo.update.mock.calls[0][1]).toMatchObject({
-      status: "AUTHORIZED", number: "123", protocol: "CHAVE50", xmlContent: "<xml/>",
+      status: "AUTHORIZED",
+      number: "123",
+      protocol: "CHAVE50",
+      xmlContent: "<xml/>",
     });
     expect(out.status).toBe("ISSUED");
     expect(out.number).toBe("123");
@@ -648,7 +783,10 @@ describe("InvoiceUseCases com a Notaas", () => {
 
   it("get sincroniza: rejeição do município vira REJECTED com a mensagem", async () => {
     found(queued());
-    provider.getStatus.mockResolvedValue({ status: "REJECTED", errorMessage: "E0312 - CNPJ inválido" });
+    provider.getStatus.mockResolvedValue({
+      status: "REJECTED",
+      errorMessage: "E0312 - CNPJ inválido",
+    });
     const out = await uc.get("b1", "i1");
     expect(out.status).toBe("REJECTED");
     expect(out.rejectionReason).toBe("E0312 - CNPJ inválido");
@@ -671,7 +809,10 @@ describe("InvoiceUseCases com a Notaas", () => {
   });
 
   it("listagem sincroniza as notas processando antes de calcular o resumo", async () => {
-    repo.list.mockResolvedValue({ records: [queued(), makeInvoice({ id: "i2", status: "AUTHORIZED" })], total: 2 });
+    repo.list.mockResolvedValue({
+      records: [queued(), makeInvoice({ id: "i2", status: "AUTHORIZED" })],
+      total: 2,
+    });
     provider.getStatus.mockResolvedValue({ status: "AUTHORIZED", number: "9", protocol: "C" });
     const out = await uc.list("b1", { page: 1, pageSize: 20 });
     expect(provider.getStatus).toHaveBeenCalledTimes(1);
@@ -682,7 +823,9 @@ describe("InvoiceUseCases com a Notaas", () => {
     found(makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", number: "123" }));
     const out = await uc.cancel("b1", "i1", "motivo com mais de quinze");
     expect(provider.cancel.mock.calls[0][1]).toMatchObject({ externalId: "inv_abc123" });
-    expect(repo.update.mock.calls[0][1]).toMatchObject({ cancelReason: "motivo com mais de quinze" });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({
+      cancelReason: "motivo com mais de quinze",
+    });
     expect(repo.update.mock.calls[0][1].cancelRequestedAt).toBeInstanceOf(Date);
     expect(out.status).toBe("ISSUED");
     expect(out.cancelPending).toBe(true);
@@ -692,18 +835,27 @@ describe("InvoiceUseCases com a Notaas", () => {
     found(
       makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() })
     );
-    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(uc.cancel("b1", "i1", "motivo com mais de quinze")).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 
   it("cancelamento pendente: aprovado vira CANCELED; indeferido volta ao normal com aviso", async () => {
-    const pending = makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", cancelRequestedAt: new Date() });
+    const pending = makeInvoice({
+      status: "AUTHORIZED",
+      externalId: "inv_abc123",
+      cancelRequestedAt: new Date(),
+    });
     found(pending);
     provider.getStatus.mockResolvedValue({ status: "CANCELED" });
     expect((await uc.get("b1", "i1")).status).toBe("CANCELED");
 
     provider.getStatus.mockResolvedValue({ status: "AUTHORIZED", cancelRejected: true });
     const out = await uc.get("b1", "i1");
-    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({ cancelRequestedAt: null, cancelReason: null });
+    expect(repo.update.mock.calls.at(-1)![1]).toMatchObject({
+      cancelRequestedAt: null,
+      cancelReason: null,
+    });
     expect(out.status).toBe("ISSUED");
     expect(out.cancelPending).toBe(false);
   });
@@ -719,13 +871,18 @@ describe("InvoiceUseCases com a Notaas", () => {
   it("reemitir nota que o provedor reprovou usa NOVA tentativa (nova chave de idempotência)", async () => {
     found(makeInvoice({ status: "REJECTED", externalId: "inv_abc123", providerAttempt: 1 }));
     await uc.reissue("b1", "i1");
-    expect(repo.update.mock.calls[0][1]).toMatchObject({ externalId: null, providerAttempt: { increment: 1 } });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({
+      externalId: null,
+      providerAttempt: { increment: 1 },
+    });
   });
 
   it("reemitir após falha de rede (sem id do provedor) repete a MESMA tentativa", async () => {
     found(makeInvoice({ status: "ERROR", externalId: null, providerAttempt: 2 }));
     await uc.reissue("b1", "i1");
     expect(repo.update.mock.calls[0][1]).not.toHaveProperty("providerAttempt");
+    found(makeInvoice({ ...repo.update.mock.calls[0][1], providerAttempt: 2 }));
+    await uc.processIssue("b1", "i1", 2);
     expect(provider.issue.mock.calls[0][1].attempt).toBe(2);
   });
 
@@ -739,7 +896,12 @@ describe("InvoiceUseCases com a Notaas", () => {
 
   it("PDF e XML de nota real vêm da Notaas (e o XML ausente é buscado sob demanda e guardado)", async () => {
     found(
-      makeInvoice({ status: "AUTHORIZED", externalId: "inv_abc123", protocol: "CHAVE50", xmlContent: null })
+      makeInvoice({
+        status: "AUTHORIZED",
+        externalId: "inv_abc123",
+        protocol: "CHAVE50",
+        xmlContent: null,
+      })
     );
     expect((await uc.getPdf("b1", "i1")).buffer?.toString()).toBe("%PDF-real");
     expect(await uc.getXml("b1", "i1")).toBe("<xml/>");
@@ -852,12 +1014,28 @@ describe("InvoiceUseCases com a Notaas", () => {
   });
 
   it("guarda a chave da Notaas cifrada e só troca quando uma nova é enviada", async () => {
-    repo.upsertSettings = vi.fn().mockImplementation(async (_b, d) => ({ ...notaasSettings, ...d }));
+    repo.getSettings.mockResolvedValue({ ...notaasSettings, projectId: null });
+    repo.upsertSettings = vi
+      .fn()
+      .mockImplementation(async (_b, d) => ({ ...notaasSettings, ...d }));
     const base = {
-      legalName: "Barbearia X", cnpj: "12.345.678/0001-90", municipalRegistration: "1",
-      taxRegime: "MEI", serviceCode: "06.01", issRate: 2, city: "Diadema", state: "SP",
+      legalName: "Barbearia X",
+      cnpj: "12.345.678/0001-95",
+      municipalRegistration: "1",
+      taxRegime: "MEI",
+      serviceCode: "06.01",
+      issRate: 2,
+      city: "Diadema",
+      state: "SP",
     };
-    await uc.updateSettings("b1", fiscalSettingsSchema.parse({ ...base, provider: "NOTAAS", notaasApiKey: " ntaas_nova_chave_123 " }));
+    await uc.updateSettings(
+      "b1",
+      fiscalSettingsSchema.parse({
+        ...base,
+        provider: "NOTAAS",
+        notaasApiKey: " ntaas_nova_chave_123 ",
+      })
+    );
     const saved = repo.upsertSettings.mock.calls[0][1];
     expect(saved.notaasApiKeyEnc).toBeTruthy();
     expect(saved.notaasApiKeyEnc).not.toContain("ntaas_nova");
@@ -869,9 +1047,14 @@ describe("InvoiceUseCases com a Notaas", () => {
 
   it("rejeita token de organização e chaves fora do padrão", () => {
     const base = {
-      legalName: "X", cnpj: "12345678000190", taxRegime: "MEI", state: "SP",
+      legalName: "X",
+      cnpj: "12345678000195",
+      taxRegime: "MEI",
+      state: "SP",
     };
-    expect(() => fiscalSettingsSchema.parse({ ...base, notaasApiKey: "ntaas_org_abcdefgh" })).toThrow();
+    expect(() =>
+      fiscalSettingsSchema.parse({ ...base, notaasApiKey: "ntaas_org_abcdefgh" })
+    ).toThrow();
     expect(() => fiscalSettingsSchema.parse({ ...base, notaasApiKey: "abc" })).toThrow();
     expect(fiscalSettingsSchema.parse({ ...base, notaasApiKey: "" }).notaasApiKey).toBeUndefined();
   });
@@ -881,7 +1064,11 @@ describe("contrato com o front", () => {
   it("sem configuração devolve defaults e NOT_CONFIGURED", () => {
     const dto = toSettingsDto(null);
     expect(dto).toMatchObject({
-      legalName: "", cnpj: "", integrationStatus: "NOT_CONFIGURED", certificateUploaded: false, certificateExpiresAt: null,
+      legalName: "",
+      cnpj: "",
+      integrationStatus: "NOT_CONFIGURED",
+      certificateUploaded: false,
+      certificateExpiresAt: null,
     });
   });
 
@@ -889,7 +1076,12 @@ describe("contrato com o front", () => {
     const dto = toSettingsDto({ ...settings, provider: "NOTAAS" } as never);
     expect(dto.integrationStatus).toBe("IN_REVIEW");
     expect(dto.notaasKeyConfigured).toBe(false);
-    const ready = toSettingsDto({ ...settings, provider: "NOTAAS", notaasApiKeyEnc: "x" } as never);
+    const ready = toSettingsDto({
+      ...settings,
+      provider: "NOTAAS",
+      projectId: "project",
+      notaasApiKeyEnc: "x",
+    } as never);
     expect(ready.integrationStatus).toBe("ACTIVE");
     expect(ready).not.toHaveProperty("notaasApiKeyEnc");
   });
@@ -902,17 +1094,25 @@ describe("contrato com o front", () => {
 
   it("valida o payload de emissão (documento opcional, itens em centavos)", () => {
     const ok = issueInvoiceSchema.parse({
-      customerName: "Ana", customerDocument: null, customerEmail: null,
+      customerName: "Ana",
+      customerDocument: null,
+      customerEmail: null,
       items: [{ description: "Corte", quantity: 1, unitAmountCents: 5000 }],
     });
     expect(ok.customerDocument).toBeNull();
-    expect(() => issueInvoiceSchema.parse({ ...ok, customerDocument: "123", items: ok.items })).toThrow();
+    expect(() =>
+      issueInvoiceSchema.parse({ ...ok, customerDocument: "123", items: ok.items })
+    ).toThrow();
     expect(() => issueInvoiceSchema.parse({ ...ok, items: [] })).toThrow();
   });
 
   it("início do mês é calculado no fuso de Brasília", () => {
-    expect(startOfMonthBrt(new Date("2026-12-01T01:00:00Z")).toISOString()).toBe("2026-11-01T03:00:00.000Z");
-    expect(startOfMonthBrt(new Date("2026-12-15T12:00:00Z")).toISOString()).toBe("2026-12-01T03:00:00.000Z");
+    expect(startOfMonthBrt(new Date("2026-12-01T01:00:00Z")).toISOString()).toBe(
+      "2026-11-01T03:00:00.000Z"
+    );
+    expect(startOfMonthBrt(new Date("2026-12-15T12:00:00Z")).toISOString()).toBe(
+      "2026-12-01T03:00:00.000Z"
+    );
   });
 
   it("gera PDF válido", () => {

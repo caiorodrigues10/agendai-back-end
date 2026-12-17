@@ -10,7 +10,8 @@ import { getRedisConnection } from "./redisConnection";
 import { runFileJob } from "../fileProcessing";
 import { DataExportJobData } from "./dataExportQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 import { processExportJob } from "@/modules/dataExport/exportProcessor";
 
 const logger = getModuleLogger("queue:data-export");
@@ -35,7 +36,7 @@ function createWorker(): Worker<DataExportJobData> {
   const worker = new Worker<DataExportJobData>(
     QUEUE_NAME,
     (job: Job<DataExportJobData>) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);

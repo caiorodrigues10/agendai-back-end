@@ -1167,6 +1167,7 @@ model Appointment {
   promotion              Voucher?                        @relation("AppointmentPromotion", fields: [promotionId], references: [id], onDelete: SetNull)
 
   @@index([barbershopId, staffId, date, status])
+  @@index([barbershopId, status, date], map: "appointments_shop_status_date_idx")
   @@index([barbershopId, completedAt])
   @@index([clientId])
   @@index([clientPackageId])
@@ -6422,7 +6423,26 @@ enum TaxInvoiceProviderKind {
   NOTAAS
 }
 
+model FiscalTask {
+  id String @id
+  barbershopId String @db.Uuid
+  sourceId String @db.Uuid
+  kind String
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([completedAt, availableAt])
+  @@map("fiscal_tasks")
+}
+
 model TaxInvoiceSettings {
+  autoIssue Boolean @default(false)
+  autoEmail Boolean @default(false)
+  autoWhatsapp Boolean @default(false)
+  serviceTaxes Json @default("[]")
+  projectId String? @unique @db.Uuid
+
   id                    String                 @id @default(uuid()) @db.Uuid
   barbershopId          String                 @unique @db.Uuid
   enabled               Boolean                @default(false)
@@ -6432,6 +6452,7 @@ model TaxInvoiceSettings {
   legalName             String?                @db.VarChar(200)
   municipalRegistration String?                @db.VarChar(30)
   serviceCode           String?                @db.VarChar(20)
+  municipalServiceCode  String?                @db.VarChar(20)
   taxRegime             String?                @db.VarChar(30)
   city                  String?                @db.VarChar(80)
   state                 String?                @db.VarChar(2)
@@ -6454,6 +6475,10 @@ model TaxInvoiceSettings {
 }
 
 model TaxInvoice {
+  fiscalSnapshot Json?
+  competence String? @db.VarChar(10)
+  operationKey String? @unique
+
   id              String           @id @default(uuid()) @db.Uuid
   barbershopId    String           @db.Uuid
   appointmentId   String?          @db.Uuid
@@ -6469,6 +6494,7 @@ model TaxInvoice {
   serviceValue    Decimal          @db.Decimal(12, 2)
   issValue        Decimal          @default(0) @db.Decimal(12, 2)
   xmlContent      String?          @db.Text
+  cancellationXmlContent String?   @db.Text
   pdfUrl          String?          @db.VarChar(500)
   idempotencyKey  String?          @db.VarChar(100)
   errorMessage    String?          @db.Text

@@ -30,7 +30,8 @@ import {
 import { getModuleLogger } from "@/shared/utils/logger";
 import { categoryForTemplate } from "@/modules/email/services/emailPreferenceService";
 import { prisma } from "@/libs/prismaClient";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 
 const logger = getModuleLogger('queue:email');
 
@@ -142,7 +143,7 @@ function createWorker(): Worker<EmailJobData> {
   const worker = new Worker<EmailJobData>(
     QUEUE_NAME,
     (job: Job<EmailJobData>) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);

@@ -23,6 +23,13 @@ import { createTestApp, closeTestApp } from "../helpers/createTestApp";
 import { WhatsAppAiService } from "@/modules/whatsappAi/whatsappAiService";
 import { WhatsAppAiRepository } from "@/modules/whatsappAi/whatsappAiRepository";
 import auth from "@/config/auth";
+import { startWhatsAppAiWorker, stopWhatsAppAiWorker } from "@/shared/infra/queue/whatsappAiWorker";
+import { startOwnerBotWorker, stopOwnerBotWorker } from "@/shared/infra/queue/ownerBotWorker";
+import { whatsappAiQueue } from "@/shared/infra/queue/whatsappAiQueue";
+import { ownerBotQueue } from "@/shared/infra/queue/ownerBotQueue";
+import { startWhatsAppWorker, stopWhatsAppWorker } from "@/shared/infra/queue/whatsappWorker";
+import { whatsappQueue } from "@/shared/infra/queue/whatsappQueue";
+import { closeRedisConnections, warmupApiRedis } from "@/shared/infra/queue/redisConnection";
 
 const AI_INSTANCE = "agendai-ia-test";
 const WEBHOOK_SECRET = "a".repeat(40);
@@ -30,6 +37,8 @@ const WEBHOOK_SECRET = "a".repeat(40);
 type SentMessage = { instance: string; number: string; text: string };
 
 const sentMessages: SentMessage[] = [];
+let failNextAiSend = false;
+let simulatedSendFailures = 0;
 let fakeEvolution: Server;
 let fakeEvolutionUrl: string;
 
@@ -47,6 +56,13 @@ async function startFakeEvolution(): Promise<void> {
         payload = {};
       }
       const match = req.url?.match(/^\/message\/sendText\/([^?]+)/);
+      if (failNextAiSend && match?.[1] === AI_INSTANCE) {
+        failNextAiSend = false;
+        simulatedSendFailures++;
+        res.writeHead(503);
+        res.end();
+        return;
+      }
       sentMessages.push({
         instance: match ? decodeURIComponent(match[1]) : "",
         number: payload.number ?? "",
@@ -143,6 +159,7 @@ describe("atendente de IA no WhatsApp (E2E real)", () => {
     process.env.EVOLUTION_WEBHOOK_SECRET = WEBHOOK_SECRET;
     // O store do atendente usa o Redis de verdade (com queda para memória).
     process.env.ALLOW_TEST_REDIS = "1";
+    expect(await warmupApiRedis()).toBe(true);
 
     shopA = await createShop("Unidade A");
     shopB = await createShop("Unidade B");
@@ -203,6 +220,7 @@ describe("atendente de IA no WhatsApp (E2E real)", () => {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.barbershop.deleteMany({ where: { id: { in: shopIds } } });
     await harness.stop();
+    await closeRedisConnections();
   });
 
   beforeEach(() => {
@@ -379,6 +397,66 @@ describe("atendente de IA no WhatsApp (E2E real)", () => {
 
       process.env.EVOLUTION_WEBHOOK_SECRET = previousSecret;
     } finally {
+      await closeTestApp(app);
+    }
+  });
+
+  it("entrega os dois bots pela fila e reenvia somente a resposta recusada", async () => {
+    const app = await createTestApp();
+    const previousVitest = process.env.VITEST;
+    const previousInstance = process.env.EVOLUTION_INSTANCE_NAME;
+    const previousRole = process.env.PROCESS_ROLE;
+    const ownerInstance = "agendai-owner-test";
+    process.env.EVOLUTION_INSTANCE_NAME = ownerInstance;
+    process.env.PROCESS_ROLE = "all";
+    failNextAiSend = true;
+    delete process.env.VITEST;
+    try {
+      await startWhatsAppAiWorker();
+      await startOwnerBotWorker();
+      await startWhatsAppWorker();
+      let aiMessageId = "";
+      for (const [route, instance, phone] of [
+        ["ai", AI_INSTANCE, "5511988880000"],
+        ["platform", ownerInstance, "5511977770000"],
+      ]) {
+        const messageId = randomUUID();
+        if (route === "ai") aiMessageId = messageId;
+        const request = {
+          method: "POST" as const,
+          url: `/api/webhooks/evolution/${route}`,
+          headers: { "x-webhook-secret": WEBHOOK_SECRET },
+          payload: {
+            event: "messages.upsert",
+            instance,
+            data: {
+              key: { id: messageId, remoteJid: `${phone}@s.whatsapp.net` },
+              message: { conversation: "oi" },
+            },
+          },
+        };
+        const result = await app.inject(request);
+        expect(result.statusCode).toBe(200);
+        expect(result.json()).toMatchObject({ success: true, data: { queued: true } });
+        expect((await app.inject(request)).statusCode).toBe(200);
+      }
+      await vi.waitFor(() => expect(sentMessages).toHaveLength(2), { timeout: 10_000 });
+      expect(sentMessages.map((message) => message.instance).sort()).toEqual(
+        [AI_INSTANCE, ownerInstance].sort(),
+      );
+      expect(simulatedSendFailures).toBe(1);
+      const aiJob = await whatsappAiQueue.getJob(`whatsappai-${aiMessageId}`);
+      expect(await aiJob?.getState()).toBe("completed");
+      expect(aiJob?.attemptsMade).toBe(1);
+    } finally {
+      failNextAiSend = false;
+      await Promise.all([stopOwnerBotWorker(), stopWhatsAppAiWorker(), stopWhatsAppWorker()]);
+      await Promise.allSettled([whatsappAiQueue.close(), ownerBotQueue.close(), whatsappQueue.close()]);
+      if (previousVitest !== undefined) process.env.VITEST = previousVitest;
+      if (previousInstance === undefined) delete process.env.EVOLUTION_INSTANCE_NAME;
+      else process.env.EVOLUTION_INSTANCE_NAME = previousInstance;
+      if (previousRole === undefined) delete process.env.PROCESS_ROLE;
+      else process.env.PROCESS_ROLE = previousRole;
       await closeTestApp(app);
     }
   });

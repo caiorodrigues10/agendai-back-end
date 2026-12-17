@@ -3,7 +3,6 @@ import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { normalizeWhatsAppPhone } from "@/shared/services/evolutionApiService";
 import { OwnerBotRepository } from "./ownerBotRepository";
-import { OwnerBotService } from "./ownerBotService";
 import {
   generateOwnerBotLinkCode,
   hashOwnerBotLinkCode,
@@ -39,7 +38,6 @@ const logger = getModuleLogger("owner-bot:controller");
 
 export class OwnerBotController {
   private repo = new OwnerBotRepository();
-  private service = new OwnerBotService();
 
   /** Gera um código de vínculo de 6 caracteres (10 minutos, uso único). */
   async createLinkCode(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -239,17 +237,9 @@ export class OwnerBotController {
       await enqueueOwnerBotMessage(jobData);
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
-      // Redis/fila fora: processa na hora para não perder a mensagem.
-      logger.error({ err }, "Fila do assistente indisponível — processando inline");
-      await this.service.handleIncoming({
-        messageId: event.messageId,
-        phone: event.phone,
-        text: event.text,
-        instanceName: event.instanceName,
-        ...(event.remoteJid ? { remoteJid: event.remoteJid } : {}),
-        ...(event.media ? { media: event.media } : {}),
-      });
-      reply.send({ success: true, data: { queued: false } });
+      logger.error({ err }, "Fila do assistente indisponível");
+      reply.header("Retry-After", "5");
+      throw new AppError("Fila do WhatsApp temporariamente indisponível", 503);
     }
   }
 

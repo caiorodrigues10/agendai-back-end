@@ -1,0 +1,219 @@
+import { Queue, Worker } from "bullmq";
+import { prisma } from "@/libs/prismaClient";
+import { getRedisConnection, getQueueRedisConnection } from "@/shared/infra/queue/redisConnection";
+import { runWorkerJob } from "@/shared/infra/queue/workerConcurrency";
+import { getModuleLogger } from "@/shared/utils/logger";
+import { issueInvoiceSchema } from "./invoiceSchema";
+import { InvoiceUseCases } from "./invoiceUseCases";
+import { invoiceResendChannels } from "./invoiceResendChannels";
+import type { FiscalTask } from "@prisma/client";
+
+const log = getModuleLogger("fiscal-worker");
+const name = "fiscal-v1";
+const useCases = new InvoiceUseCases();
+let worker: Worker | undefined;
+let queue: Queue | undefined;
+let timer: NodeJS.Timeout | undefined;
+let pumping = false;
+let nextExpiry = 0;
+
+async function expiryAlerts() {
+  await prisma.$executeRaw`
+ INSERT INTO fiscal_tasks(id,"barbershopId","sourceId",kind)
+ SELECT 'expiry-'||id||'-'||extract(epoch from "certificateExpiresAt")::bigint||'-'||CASE WHEN "certificateExpiresAt" <= now()+interval '7 days' THEN '7' ELSE '30' END,
+ "barbershopId",id,'expiry' FROM tax_invoice_settings WHERE enabled AND provider='NOTAAS' AND "certificateExpiresAt" BETWEEN now() AND now()+interval '30 days'
+ ON CONFLICT DO NOTHING`;
+}
+
+async function processTask(t: FiscalTask) {
+  const { barbershopId: shop, sourceId: id, kind } = t;
+  if (kind === "issue") {
+    await useCases.processIssue(shop, id, Number(t.id.split("-").at(-1)));
+    return;
+  }
+  const settings = await prisma.taxInvoiceSettings.findUnique({
+    where: { barbershopId: shop },
+    select: {
+      enabled: true,
+      provider: true,
+      autoIssue: true,
+      autoEmail: true,
+      autoWhatsapp: true,
+      certificateExpiresAt: true,
+    },
+  });
+  if (!settings?.enabled || settings.provider !== "NOTAAS") return;
+  if (kind === "paid" && settings.autoIssue) {
+    const a = await prisma.appointment.findFirst({
+      where: {
+        id,
+        barbershopId: shop,
+        status: "COMPLETED",
+        clientPackageId: null,
+        paymentMethod: { in: ["cash", "pix", "credit_card", "debit_card"] },
+      },
+      select: {
+        customerName: true,
+        finalPrice: true,
+        completedAt: true,
+        serviceId: true,
+        service: { select: { name: true } },
+        items: { where: { barbershopId: shop }, select: { name: true, kind: true } },
+        comboId: true,
+      },
+    });
+    if (!a?.finalPrice || a.finalPrice <= 0 || !a.completedAt) return;
+    if (a.comboId || a.items.some((r) => r.kind !== "SERVICE"))
+      throw new Error("Revisão fiscal de combo necessária");
+    const existing = await prisma.taxInvoice.findFirst({
+      where: {
+        appointmentId: id,
+        barbershopId: shop,
+        OR: [{ externalId: null }, { NOT: { externalId: { startsWith: "SIM-" } } }],
+      },
+      select: { id: true },
+    });
+    if (existing) return;
+    await useCases.issue(
+      shop,
+      issueInvoiceSchema.parse({
+        appointmentId: id,
+        customerName: a.customerName,
+        competence: new Date(a.completedAt.getTime() - 10800000).toISOString().slice(0, 10),
+        items: [
+          {
+            serviceId: a.serviceId,
+            description: (a.items.map((r) => r.name).join("; ") || a.service.name).slice(0, 200),
+            quantity: 1,
+            unitAmountCents: Math.round(a.finalPrice * 100),
+          },
+        ],
+      }),
+      t.id
+    );
+  }
+  if ((kind === "EMAIL" && settings.autoEmail) || (kind === "WHATSAPP" && settings.autoWhatsapp)) {
+    await useCases.resend(shop, id, kind);
+  }
+  if (kind === "expiry" && settings.certificateExpiresAt) {
+    const expiry = settings.certificateExpiresAt;
+    if (!t.id.includes("-" + Math.round(expiry.getTime() / 1000) + "-")) return;
+    const owner = await prisma.user.findFirst({
+      where: {
+        barbershopId: shop,
+        active: true,
+        role: "OWNER",
+        deletedAt: null,
+        emailVerified: true,
+      },
+      select: { email: true },
+    });
+    if (!owner) throw new Error("Responsável sem e-mail verificado");
+    const text =
+      "Seu certificado A1 vence em " +
+      expiry.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) +
+      ". Envie o novo certificado em Configurações fiscais para manter a emissão de NFS-e.";
+    const result = await invoiceResendChannels.sendEmail({
+      to: owner.email,
+      subject: "Renove o certificado fiscal A1",
+      html: "<p>" + text + "</p>",
+      text,
+      template: "invoice_resent",
+      idempotencyKey: t.id,
+    });
+    if (!result.ok) throw new Error("Falha no alerta fiscal");
+  }
+}
+
+export async function handleFiscalTask(id: string) {
+  const lease = new Date(Date.now() + 180000);
+  const claimed = await prisma.fiscalTask.updateMany({
+    where: { id, completedAt: null, attempts: { lt: 5 }, availableAt: { lte: new Date() } },
+    data: { availableAt: lease },
+  });
+  if (!claimed.count) return;
+  const t = await prisma.fiscalTask.findUniqueOrThrow({ where: { id } });
+  try {
+    await processTask(t);
+    await prisma.fiscalTask.updateMany({
+      where: { id, availableAt: lease },
+      data: { completedAt: new Date() },
+    });
+  } catch {
+    const attempts = t.attempts + 1;
+    await prisma.$transaction(async (tx) => {
+      const changed = await tx.fiscalTask.updateMany({
+        where: { id, availableAt: lease },
+        data: { attempts, availableAt: new Date(Date.now() + 30000 * 2 ** attempts) },
+      });
+      if (changed.count && attempts === 5 && t.kind === "issue") {
+        await tx.taxInvoice.updateMany({
+          where: {
+            id: t.sourceId,
+            barbershopId: t.barbershopId,
+            status: "PROCESSING",
+            externalId: null,
+            providerAttempt: Number(id.split("-").at(-1)),
+          },
+          data: {
+            status: "ERROR",
+            errorMessage:
+              "Emissão sem confirmação. Confira o vínculo, ambiente, certificado e disponibilidade da Notaas antes de tentar novamente.",
+          },
+        });
+      }
+    });
+    log.warn({ taskId: id, attempts }, "Falha na tarefa fiscal");
+  }
+}
+
+async function pump() {
+  if (pumping || !queue) return;
+  pumping = true;
+  try {
+    if (Date.now() >= nextExpiry) {
+      await expiryAlerts();
+      nextExpiry = Date.now() + 3600000;
+    }
+    const rows = await prisma.fiscalTask.findMany({
+      where: { completedAt: null, attempts: { lt: 5 }, availableAt: { lte: new Date() } },
+      orderBy: [{ availableAt: "asc" }, { id: "asc" }],
+      take: 50,
+      select: { id: true },
+    });
+    if (rows.length)
+      await queue.addBulk(
+        rows.map(({ id }) => ({
+          name: "fiscal",
+          data: { id },
+          opts: { jobId: id, removeOnFail: true, removeOnComplete: true },
+        }))
+      );
+  } catch {
+    log.error({}, "Falha ao despachar tarefas fiscais");
+  } finally {
+    pumping = false;
+  }
+}
+
+export function startFiscalWorker() {
+  if (worker) return;
+  queue = new Queue(name, { connection: getQueueRedisConnection() });
+  worker = new Worker<{ id: string }>(
+    name,
+    (job) => runWorkerJob(job.data.id, () => handleFiscalTask(job.data.id)),
+    { connection: getRedisConnection(), concurrency: 1 }
+  );
+  worker.on("error", () => log.error({}, "Falha no worker fiscal"));
+  queue.on("error", () => log.error({}, "Fila fiscal indisponível"));
+  timer = setInterval(() => void pump(), 15000);
+  timer.unref();
+  void pump();
+}
+export async function stopFiscalWorker() {
+  clearInterval(timer);
+  await worker?.close();
+  await queue?.close();
+  worker = undefined;
+  queue = undefined;
+}

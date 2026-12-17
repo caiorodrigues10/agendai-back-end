@@ -11,11 +11,7 @@ import forge from "node-forge";
  * - moderna: PBES2 + PBKDF2 + AES-256-CBC com PRF HMAC-SHA256 (padrão OpenSSL 3.x).
  */
 export type CertificateErrorCode =
-  | "INVALID_FILE"
-  | "WRONG_PASSWORD"
-  | "UNSUPPORTED"
-  | "NO_PRIVATE_KEY"
-  | "EXPIRED";
+  "INVALID_FILE" | "WRONG_PASSWORD" | "UNSUPPORTED" | "NO_PRIVATE_KEY" | "EXPIRED";
 
 export class CertificateError extends Error {
   readonly code: CertificateErrorCode;
@@ -28,10 +24,56 @@ export class CertificateError extends Error {
 }
 
 export interface CertificateInfo {
+  cnpj: string | null;
   /** Validade do certificado da chave privada (UTC). */
   notAfter: Date;
   /** Titular, ex.: "FOLHA TESTE AGENDAI" (nunca vai para log ou resposta de API). */
   subject: string;
+}
+
+/**
+ * Normaliza o documento do titular PRESERVANDO letras (maiúsculas):
+ * aceita o CNPJ alfanumérico ICP-Brasil (14 caracteres 0-9/A-Z), sem máscara.
+ * Não confere os dígitos verificadores aqui — o valor vem assinado no certificado.
+ */
+export function normalizeHolderCnpj(value: string): string | null {
+  const doc = value.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  return /^[0-9A-Z]{14}$/.test(doc) ? doc : null;
+}
+
+/** ICP-Brasil: subjectAltName.otherName com OID 2.16.76.1.3.3. */
+function holderCnpj(cert: forge.pki.Certificate): string | null {
+  const san = cert.getExtension("subjectAltName") as { value?: unknown } | null;
+  if (typeof san?.value !== "string") return null;
+  try {
+    const names = forge.asn1.fromDer(san.value).value;
+    if (!Array.isArray(names)) return null;
+    const documents = new Set<string>();
+    for (const name of names) {
+      if (
+        name.tagClass !== forge.asn1.Class.CONTEXT_SPECIFIC ||
+        name.type !== 0 ||
+        !Array.isArray(name.value)
+      )
+        continue;
+      const [oid, wrapped] = name.value;
+      if (
+        oid?.type !== forge.asn1.Type.OID ||
+        typeof oid.value !== "string" ||
+        forge.asn1.derToOid(oid.value) !== "2.16.76.1.3.3" ||
+        !wrapped ||
+        !Array.isArray(wrapped.value) ||
+        wrapped.value.length !== 1
+      )
+        continue;
+      const value = wrapped.value[0].value;
+      const doc = typeof value === "string" ? normalizeHolderCnpj(value) : null;
+      if (doc) documents.add(doc);
+    }
+    return documents.size === 1 ? [...documents][0] : null;
+  } catch {
+    return null;
+  }
 }
 
 const MESSAGE: Record<CertificateErrorCode, string> = {
@@ -131,9 +173,7 @@ function parseCertificate(buffer: Buffer, password: string): CertificateInfo {
   }
 
   // O certificado da folha é o cuja chave pública bate com a chave privada do arquivo.
-  const holder =
-    certs.find((cert) => keys.some((key) => matchesPrivateKey(cert, key))) ??
-    (certs.length === 1 ? certs[0] : undefined);
+  const holder = certs.find((cert) => keys.some((key) => matchesPrivateKey(cert, key)));
 
   if (!holder) {
     throw new CertificateError("NO_PRIVATE_KEY", MESSAGE.NO_PRIVATE_KEY);
@@ -144,7 +184,7 @@ function parseCertificate(buffer: Buffer, password: string): CertificateInfo {
     throw new CertificateError("INVALID_FILE", MESSAGE.INVALID_FILE);
   }
 
-  return { notAfter, subject: subjectOf(holder) };
+  return { notAfter, subject: subjectOf(holder), cnpj: holderCnpj(holder) };
 }
 
 /**

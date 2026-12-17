@@ -50,6 +50,19 @@ const headerOf = (init: RequestInit, name: string) =>
   (init.headers as Record<string, string>)[name];
 
 describe("NotaasInvoiceProvider — montagem do pedido", () => {
+  it("envia o código municipal ao lado do código nacional e preserva zeros", () => {
+    expect(
+      buildEmissionBody({ ...settings, municipalServiceCode: "001" }, invoice).servico
+    ).toMatchObject({ codigo: "0601", codigoTributacaoMunicipal: "001" });
+  });
+
+  it("solicita explicitamente o XML de cancelamento", async () => {
+    const { provider, fetchImpl } = build(() => new Response("<EventoCancelamento/>"));
+    await expect(
+      provider.fetchXml(settings, { externalId: "inv_test", type: "cancel" })
+    ).resolves.toBe("<EventoCancelamento/>");
+    expect(String(fetchImpl.mock.calls[0][0])).toContain("/invoices/inv_test/xml?type=cancel");
+  });
   it("monta o corpo com tomador completo, código de serviço e valores", () => {
     expect(buildEmissionBody(settings, invoice)).toEqual({
       referencia: invoice.id,

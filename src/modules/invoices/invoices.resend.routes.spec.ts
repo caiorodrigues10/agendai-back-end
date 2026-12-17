@@ -197,7 +197,7 @@ describe("POST /api/invoices/:id/resend/whatsapp", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual({ channel: "WHATSAPP", to: "5511999998888" });
     expect(mocks.appointmentFindMany).toHaveBeenCalledWith({
-      where: { id: { in: ["a1"] } },
+      where: { barbershopId: "shop", id: { in: ["a1"] } },
       select: { id: true, whatsapp: true },
     });
     expect(mocks.requireWhatsAppInstance).toHaveBeenCalledWith("shop");

@@ -16,6 +16,7 @@ export interface TestPfxOptions {
   notAfter?: Date;
   notBefore?: Date;
   commonName?: string;
+  cnpj?: string;
   /** Inclui um certificado de cadeia (CA) junto: o leitor deve escolher a folha. */
   withChain?: boolean;
 }
@@ -49,6 +50,7 @@ function makeCert(input: {
   notBefore: Date;
   notAfter: Date;
   isCa: boolean;
+  cnpj?: string;
 }): forge.pki.Certificate {
   const cert = forge.pki.createCertificate();
   cert.publicKey = input.publicKey;
@@ -66,6 +68,23 @@ function makeCert(input: {
       ...(input.isCa ? { keyCertSign: true } : {}),
     },
     { name: "subjectKeyIdentifier" },
+    ...(input.cnpj
+      ? [
+          {
+            name: "subjectAltName",
+            value: forge.asn1
+              .toDer(
+                forge.asn1.create(0, 16, true, [
+                  forge.asn1.create(128, 0, true, [
+                    forge.asn1.create(0, 6, false, forge.asn1.oidToDer("2.16.76.1.3.3").getBytes()),
+                    forge.asn1.create(128, 0, true, [forge.asn1.create(0, 4, false, input.cnpj)]),
+                  ]),
+                ])
+              )
+              .getBytes(),
+          },
+        ]
+      : []),
   ]);
   cert.sign(input.signingKey, forge.md.sha256.create());
   return cert;
@@ -73,8 +92,12 @@ function makeCert(input: {
 
 /** Monta o .pfx em memória (folha + opcionalmente a cadeia). */
 export function createTestPfx(options: TestPfxOptions): Buffer {
-  const { password, algorithm = "3des", commonName = "AGENDAI TESTE LTDA", withChain = false } =
-    options;
+  const {
+    password,
+    algorithm = "3des",
+    commonName = "AGENDAI TESTE LTDA",
+    withChain = false,
+  } = options;
   const now = Date.now();
   const notBefore = options.notBefore ?? new Date(now - DAY_MS);
   const notAfter = options.notAfter ?? new Date(now + 364 * DAY_MS);
@@ -89,6 +112,7 @@ export function createTestPfx(options: TestPfxOptions): Buffer {
     notBefore,
     notAfter,
     isCa: false,
+    cnpj: options.cnpj,
   });
 
   const chain: forge.pki.Certificate[] = [leaf];

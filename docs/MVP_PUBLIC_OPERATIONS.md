@@ -26,7 +26,10 @@ A mesma imagem do backend atende três serviços, diferenciados por ambiente:
 
 No Render, deixe o Start Command vazio para preservar o `ENTRYPOINT` da imagem.
 Worker e scheduler só devem ser liberados depois que `/ready` da API estiver
-saudável. Nunca use `PROCESS_ROLE=all` em produção.
+saudável. Em homologação com um único serviço, `PROCESS_ROLE=all` roda API,
+consumidores e crons juntos. Use uma única réplica, limite a concorrência
+com `WORKER_TOTAL_CONCURRENCY` (padrão 4 por processo) e habilite
+`RUN_MIGRATIONS=true` explicitamente se a própria instância aplicar migrations.
 
 Quando houver mais de uma instância da API, execute a etapa de migration em uma
 única instância ou job de pre-deploy e depois use `RUN_MIGRATIONS=false` nas

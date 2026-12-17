@@ -2,7 +2,7 @@
 set -eu
 
 PROCESS_ROLE="${PROCESS_ROLE:-api}"
-PROCESS_ROLE="$(printf '%s' "$PROCESS_ROLE" | tr '[:upper:]' '[:lower:]')"
+PROCESS_ROLE="$(printf '%s' "$PROCESS_ROLE" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 # A API é o único processo que pode aplicar migrations. Worker/scheduler
 # defaultam para false (nunca migrate deploy em réplica).
 if [ "$PROCESS_ROLE" = "api" ]; then
@@ -30,14 +30,14 @@ case "$RUN_MIGRATIONS" in
     ;;
 esac
 
-if [ "$PROCESS_ROLE" != "api" ] && [ "$RUN_MIGRATIONS" = "true" ]; then
+if [ "$PROCESS_ROLE" != "api" ] && [ "$PROCESS_ROLE" != "all" ] && [ "$RUN_MIGRATIONS" = "true" ]; then
   echo "Refusing to run migrations from PROCESS_ROLE=$PROCESS_ROLE." >&2
   exit 64
 fi
 
-if [ "$PROCESS_ROLE" = "api" ] && [ "$RUN_MIGRATIONS" = "true" ]; then
+if [ "$RUN_MIGRATIONS" = "true" ]; then
   echo "Applying Prisma migrations (strict mode)..."
-  npx prisma migrate deploy
+  ./node_modules/.bin/prisma migrate deploy
   echo "Prisma migrations applied successfully."
 else
   echo "Skipping Prisma migrations (PROCESS_ROLE=$PROCESS_ROLE, RUN_MIGRATIONS=$RUN_MIGRATIONS)."

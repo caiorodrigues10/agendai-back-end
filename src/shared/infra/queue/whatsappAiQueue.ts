@@ -6,7 +6,7 @@
  * worker, com retry.
  */
 import { Queue, QueueEvents } from "bullmq";
-import { getRedisConnection } from "./redisConnection";
+import { getApiRedisConnection, getRedisConnection } from "./redisConnection";
 import { toBullJobId } from "./jobId";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
@@ -27,8 +27,11 @@ let _events: QueueEvents | null = null;
 
 function getQueue(): Queue<WhatsAppAiJobData> {
   if (!_queue) {
+    const connection = getApiRedisConnection();
+    if (connection.status !== "ready") throw new Error("Redis da API ainda não está pronto");
     _queue = new Queue<WhatsAppAiJobData>(QUEUE_NAME, {
-      connection: getRedisConnection(),
+      connection,
+      skipWaitingForReady: true,
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: "exponential", delay: 2000 },
@@ -69,8 +72,6 @@ export const whatsappAiQueueEvents = new Proxy({} as QueueEvents, {
  */
 export async function enqueueWhatsAppAiMessage(data: WhatsAppAiJobData): Promise<void> {
   if (process.env.VITEST) return;
-  const { ensureWhatsAppAiWorker } = await import("./whatsappAiWorker");
-  await ensureWhatsAppAiWorker();
   const jobId = toBullJobId(`whatsappai-${data.messageId}`);
   await getQueue().add(
     "handle",

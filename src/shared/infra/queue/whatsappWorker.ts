@@ -9,7 +9,8 @@ import { sendWhatsAppMessage } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { prisma } from "@/libs/prismaClient";
 import { refreshCrmCampaignStatus } from "@/modules/crm/services/campaignStatusService";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
 
 const logger = getModuleLogger('queue:whatsapp');
@@ -34,7 +35,7 @@ function createWorker(): Worker<WhatsAppJobData> {
   const worker = new Worker<WhatsAppJobData>(
     QUEUE_NAME,
     (job: Job<WhatsAppJobData>) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);

@@ -36,8 +36,10 @@ const SAFE_SETTINGS: PlatformWhatsAppSettings = {
 const CACHE_TTL_MS = 5_000;
 let cache: { value: PlatformWhatsAppSettings; expiresAt: number } | null = null;
 let inflight: Promise<PlatformWhatsAppSettings> | null = null;
+let generation = 0;
 
 export function invalidatePlatformWhatsAppSettingsCache() {
+  generation++;
   cache = null;
   inflight = null;
 }
@@ -47,14 +49,19 @@ export async function getPlatformWhatsAppSettings(): Promise<PlatformWhatsAppSet
   if (cache && cache.expiresAt > now) return cache.value;
   // Single-flight: rajadas no mesmo tick compartilham uma leitura só.
   if (inflight) return inflight;
-  inflight = loadPlatformWhatsAppSettings().finally(() => {
-    inflight = null;
+  const currentGeneration = generation;
+  const request = loadPlatformWhatsAppSettings().then((value) => {
+    if (currentGeneration !== generation) return getPlatformWhatsAppSettings();
+    cache = { value, expiresAt: Date.now() + (value === SAFE_SETTINGS ? 1_000 : CACHE_TTL_MS) };
+    return value;
+  }).finally(() => {
+    if (inflight === request) inflight = null;
   });
-  return inflight;
+  inflight = request;
+  return request;
 }
 
 async function loadPlatformWhatsAppSettings(): Promise<PlatformWhatsAppSettings> {
-  const now = Date.now();
   try {
     let row = await prisma.platformWhatsAppSetting.findUnique({ where: { id: "global" } });
     if (!row) {
@@ -74,7 +81,6 @@ async function loadPlatformWhatsAppSettings(): Promise<PlatformWhatsAppSettings>
       updatedBy: row.updatedBy,
       updatedAt: row.updatedAt,
     };
-    cache = { value, expiresAt: now + CACHE_TTL_MS };
     return value;
   } catch (err) {
     logger.error({ err, correlationId: getCorrelationId() }, "Falha ao ler configuração global de WhatsApp — modo seguro (pausado)");

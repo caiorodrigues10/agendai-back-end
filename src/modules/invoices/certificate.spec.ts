@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  CertificateError,
-  readCertificate,
-  readCertificateExpiry,
-} from "./certificate";
+import { CertificateError, readCertificate, readCertificateExpiry } from "./certificate";
 import { createTestPfx } from "./certificateTestUtils";
 
 const PASSWORD = "senha-do-certificado";
@@ -90,6 +86,27 @@ describe("readCertificate (PKCS#12)", () => {
     const pfx = createTestPfx({ password: PASSWORD, algorithm: "3des" });
     const truncatedKey = pfx.subarray(0, Math.floor(pfx.length / 2));
     expect(() => readCertificate(truncatedKey, PASSWORD)).toThrow(CertificateError);
+  });
+
+  it("preserva o CNPJ numérico do titular no certificado", () => {
+    const pfx = createTestPfx({ password: PASSWORD, algorithm: "3des", cnpj: "12345678000195" });
+    expect(readCertificate(pfx, PASSWORD).cnpj).toBe("12345678000195");
+  });
+
+  it("preserva as letras do CNPJ alfanumérico do titular (maiúsculas)", () => {
+    const pfx = createTestPfx({ password: PASSWORD, algorithm: "3des", cnpj: "AB123456780026" });
+    expect(readCertificate(pfx, PASSWORD).cnpj).toBe("AB123456780026");
+    const lower = createTestPfx({
+      password: PASSWORD,
+      algorithm: "aes256",
+      cnpj: "ab123456780026",
+    });
+    expect(readCertificate(lower, PASSWORD).cnpj).toBe("AB123456780026");
+  });
+
+  it("sem documento do titular, cnpj é null", () => {
+    const pfx = createTestPfx({ password: PASSWORD, algorithm: "3des" });
+    expect(readCertificate(pfx, PASSWORD).cnpj).toBeNull();
   });
 
   it("readCertificateExpiry devolve null sem lançar (leitura tolerante)", () => {

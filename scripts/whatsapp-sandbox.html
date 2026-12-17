@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulador de bots · AgendAI</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #163030;
+        --muted: #4d6262;
+        --line: #cbd9d7;
+        --brand: #0b5a50;
+        --paper: #fff;
+        --wash: #eaf2ef;
+        font: 16px/1.55 system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--wash); color: var(--ink); }
+      main { max-width: 900px; margin: auto; padding: clamp(18px, 4vw, 48px); }
+      h1, h2, p { margin: 0; }
+      h1 { font-size: clamp(1.8rem, 5vw, 2.9rem); line-height: 1.13; letter-spacing: -.045em; }
+      h2 { font-size: 1.05rem; }
+      header p { color: var(--muted); margin: .55rem 0 1.35rem; }
+      .controls, .suggestions, form { display: flex; flex-wrap: wrap; gap: .55rem; }
+      .controls { margin: 0 0 .85rem; }
+      button, input { min-height: 44px; padding: .55rem .85rem; border-radius: .65rem; font: inherit; }
+      button { background: var(--paper); color: var(--ink); border: 1px solid var(--line); cursor: pointer; font-weight: 650; }
+      button:hover:not(:disabled) { border-color: var(--brand); }
+      button[aria-pressed="true"], button[type="submit"] { background: var(--brand); color: white; border-color: var(--brand); }
+      button:focus-visible, input:focus-visible, #thread:focus-visible { outline: 3px solid #267dbe; outline-offset: 3px; }
+      button:disabled { opacity: .55; cursor: wait; }
+      #reset { margin-inline-start: auto; }
+      .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; }
+      .panel-head, .compose { padding: 1rem; }
+      .panel-head { border-bottom: 1px solid var(--line); }
+      .details { color: var(--muted); font-size: .9rem; }
+      #thread { height: clamp(260px, 47vh, 550px); overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: .65rem; background: #f6f9f8; }
+      .bubble { align-self: flex-start; max-width: min(85%, 36rem); white-space: pre-wrap; overflow-wrap: anywhere; padding: .65rem .85rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
+      .bubble.me { align-self: flex-end; background: #d7eee6; }
+      .bubble.notice, .empty { color: var(--muted); font-size: .9rem; align-self: center; text-align: center; }
+      .compose { border-top: 1px solid var(--line); }
+      .suggestions { margin-bottom: .75rem; }
+      .suggestions button { font-size: .9rem; }
+      form label { flex-basis: 100%; font-weight: 650; }
+      input { flex: 1 1 12rem; min-width: 0; border: 1px solid #778f89; color: var(--ink); }
+      #status { color: var(--muted); font-size: .9rem; min-height: 1.55rem; margin-top: .4rem; }
+      @media (max-width: 470px) {
+        #reset { margin-inline-start: 0; }
+        .bubble { max-width: 94%; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Simulador de bots</h1>
+        <p>Teste os bots do AgendAI com dados fictícios. As mensagens ficam neste ambiente local.</p>
+      </header>
+      <div class="controls" role="group" aria-label="Escolha o bot">
+        <button data-bot="client" aria-pressed="true">Bot do cliente</button>
+        <button data-bot="owner" aria-pressed="false">Bot do dono</button>
+        <button id="reset">Reiniciar cenário</button>
+      </div>
+      <section class="panel" aria-labelledby="bot-title">
+        <div class="panel-head">
+          <h2 id="bot-title">Bot do cliente</h2>
+          <p class="details">Estúdio Horizonte · <span id="appointments">0 reservas simuladas</span></p>
+        </div>
+        <div id="thread" role="log" aria-label="Histórico da conversa" tabindex="0"></div>
+        <div class="compose">
+          <div class="suggestions" role="group" aria-label="Mensagens de exemplo"></div>
+          <form>
+            <label for="message">Sua mensagem</label>
+            <input id="message" maxlength="500" required autocomplete="off">
+            <button type="submit">Enviar</button>
+          </form>
+          <p id="status" role="status"></p>
+        </div>
+      </section>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id);
+      const thread = el("thread");
+      const field = el("message");
+      const status = el("status");
+      const form = document.querySelector("form");
+      const suggestions = document.querySelector(".suggestions");
+      const selectors = [...document.querySelectorAll("[data-bot]")];
+      const histories = { client: [], owner: [] };
+      const examples = {
+        client: ["Oi", "Quais os preços?", "Quero agendar", "Quero um atendente", "Voltar ao bot"],
+        owner: ["Oi", "Ajuda", "Listar serviços", "Agenda de hoje"],
+      };
+      let bot = "client";
+      let waiting = false;
+      function line(kind, content) {
+        const p = document.createElement("p");
+        p.className = kind === "empty" ? kind : "bubble " + kind;
+        p.textContent = content;
+        thread.append(p);
+      }
+      function render() {
+        selectors.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.bot === bot)));
+        el("bot-title").textContent = bot === "client" ? "Bot do cliente" : "Bot do dono";
+        thread.replaceChildren();
+        if (!histories[bot].length) line("empty", "Envie uma mensagem ou use um dos exemplos abaixo.");
+        histories[bot].forEach(([kind, content]) => line(kind, content));
+        thread.scrollTop = thread.scrollHeight;
+        suggestions.replaceChildren(...examples[bot].map((example) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = example;
+          button.onclick = () => { field.value = example; field.focus(); };
+          return button;
+        }));
+      }
+      function lock(value) {
+        waiting = value;
+        document.querySelectorAll("button").forEach((button) => { button.disabled = value; });
+        field.readOnly = value;
+      }
+      async function post(path, payload) {
+        let response;
+        try {
+          response = await fetch(path, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+          });
+        } catch {
+          throw new Error("Sem conexão com o simulador. Abra http://127.0.0.1:3344 diretamente no Chrome e tente de novo.");
+        }
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Erro ao consultar o simulador.");
+        return data;
+      }
+      selectors.forEach((button) => {
+        button.onclick = () => { bot = button.dataset.bot; field.value = ""; status.textContent = ""; render(); };
+      });
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const text = field.value.trim();
+        if (!text || waiting) return;
+        lock(true);
+        status.textContent = "Processando…";
+        try {
+          const result = await post("/chat", { bot, text });
+          histories[bot].push(["me", text]);
+          if (result.replies.length) {
+            result.replies.forEach((reply) => histories[bot].push(["bot", reply]));
+          } else {
+            histories[bot].push(["notice", result.status === "transferred_human"
+              ? "A mensagem ficou com o atendente humano."
+              : "O bot não enviou uma resposta."]);
+          }
+          el("appointments").textContent = result.appointments === 1
+            ? "1 reserva simulada" : result.appointments + " reservas simuladas";
+          field.value = "";
+          render();
+          status.textContent = "Mensagem processada.";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          lock(false);
+          field.focus();
+        }
+      };
+      el("reset").onclick = async () => {
+        if (waiting) return;
+        lock(true);
+        try {
+          await post("/reset", {});
+          histories.client = [];
+          histories.owner = [];
+          field.value = "";
+          el("appointments").textContent = "0 reservas simuladas";
+          render();
+          status.textContent = "Cenário reiniciado.";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          lock(false);
+          field.focus();
+        }
+      };
+      render();
+    </script>
+  </body>
+</html>

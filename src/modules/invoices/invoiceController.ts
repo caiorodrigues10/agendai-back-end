@@ -1,3 +1,6 @@
+import { createAuditLog } from "@/shared/services/auditLogService";
+import { z } from "zod";
+import { health, provision } from "./fiscalAdmin";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
 import { resolveBarbershopId } from "@/shared/utils/barbershopScope";
@@ -6,6 +9,7 @@ import {
   cancelInvoiceSchema,
   fiscalSettingsSchema,
   issueInvoiceSchema,
+  invoiceXmlQuerySchema,
   listInvoicesQuerySchema,
   resendEmailSchema,
   resendWhatsAppSchema,
@@ -16,8 +20,39 @@ function shopId(request: FastifyRequest): string {
   return resolveBarbershopId(request.user!, query?.barbershopId);
 }
 
+async function audit(request: FastifyRequest, action: string, details?: object) {
+  await createAuditLog({
+    userId: request.user!.id,
+    action,
+    resource: "tax_invoice_settings",
+    barbershopId: shopId(request),
+    details: details ? JSON.stringify(details) : undefined,
+  });
+}
 export class InvoiceController {
   private useCases = new InvoiceUseCases();
+
+  async accounting(request: FastifyRequest, reply: FastifyReply) {
+    const { month } = z
+      .object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
+      .parse(request.query);
+    const { accountingZip, accountingZipFileName } = await import("./accounting");
+    const stream = await accountingZip(shopId(request), month, this.useCases);
+    return reply
+      .type("application/zip")
+      .header("Cache-Control", "no-store")
+      .header("Content-Disposition", 'attachment; filename="' + accountingZipFileName(month) + '"')
+      .send(stream);
+  }
+  async healthAdmin(request: FastifyRequest) {
+    const { cursor } = z.object({ cursor: z.string().uuid().optional() }).parse(request.query);
+    return { success: true, data: await health(cursor) };
+  }
+  async provision(request: FastifyRequest) {
+    const data = await provision(z.string().uuid().parse(shopId(request)), request.body);
+    await audit(request, "FISCAL_PROJECT_BOUND", data);
+    return { success: true, data };
+  }
 
   async list(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const query = listInvoicesQuerySchema.parse(request.query);
@@ -32,6 +67,8 @@ export class InvoiceController {
   async issue(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const body = issueInvoiceSchema.parse(request.body);
     const key = request.headers["idempotency-key"];
+    if (typeof key !== "string" || !key.trim() || key.length > 100)
+      throw new AppError("Informe Idempotency-Key com até 100 caracteres.", 400);
     const data = await this.useCases.issue(
       shopId(request),
       body,
@@ -82,10 +119,14 @@ export class InvoiceController {
 
   async xml(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { id } = request.params as { id: string };
-    const xml = await this.useCases.getXml(shopId(request), id);
+    const { type } = invoiceXmlQuerySchema.parse(request.query ?? {});
+    const xml = await this.useCases.getXml(shopId(request), id, type);
     reply
       .header("Content-Type", "application/xml; charset=utf-8")
-      .header("Content-Disposition", `attachment; filename="nfse-${id}.xml"`)
+      .header(
+        "Content-Disposition",
+        `attachment; filename="nfse-${id}${type === "cancel" ? "-cancelamento" : ""}.xml"`
+      )
       .send(xml);
   }
 
@@ -95,7 +136,19 @@ export class InvoiceController {
 
   async updateSettings(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const body = fiscalSettingsSchema.parse(request.body);
-    reply.send({ success: true, data: await this.useCases.updateSettings(shopId(request), body) });
+    const data = await this.useCases.updateSettings(shopId(request), body);
+    await audit(request, "FISCAL_SETTINGS_UPDATED", {
+      enabled: data.enabled,
+      provider: data.provider,
+      environment: data.environment,
+      autoIssue: data.autoIssue,
+      autoEmail: data.autoEmail,
+      autoWhatsapp: data.autoWhatsapp,
+      issRate: data.issRate,
+      serviceCode: data.serviceCode,
+      municipalServiceCode: data.municipalServiceCode,
+    });
+    reply.send({ success: true, data });
   }
 
   async testConnection(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -106,7 +159,9 @@ export class InvoiceController {
     let file: { filename: string; buffer: Buffer } | null = null;
     let password = "";
     // `parts()` e não `file()`: os campos de texto podem chegar antes ou depois do arquivo.
-    for await (const part of request.parts()) {
+    for await (const part of request.parts({
+      limits: { files: 1, fields: 1, fileSize: 512 * 1024 },
+    })) {
       if (part.type === "file") {
         file = { filename: part.filename, buffer: await part.toBuffer() };
       } else if (part.fieldname === "password") {
@@ -114,9 +169,8 @@ export class InvoiceController {
       }
     }
     if (!file) throw new AppError("Envie o arquivo do certificado (.pfx ou .p12).", 400);
-    reply.send({
-      success: true,
-      data: await this.useCases.uploadCertificate(shopId(request), file, password),
-    });
+    const data = await this.useCases.uploadCertificate(shopId(request), file, password);
+    await audit(request, "FISCAL_CERTIFICATE_UPLOADED");
+    reply.send({ success: true, data });
   }
 }

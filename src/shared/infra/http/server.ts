@@ -5,7 +5,6 @@ import { env } from "@/config/env";
 import "@/shared/container";
 import authConfig from "@/config/auth";
 import { assertWebhookConfig } from "@/config/webhooks";
-import { buildApp } from "./app";
 import type { FastifyInstance } from "fastify";
 import { getTasks as listCronTasks } from "node-cron";
 import { prisma } from "@/libs/prismaClient";
@@ -22,6 +21,7 @@ import { scheduleSessionsCleanup } from "@/shared/infra/cron/sessionsCleanup.cro
 import { scheduleDailyWeatherLog } from "@/shared/infra/cron/dailyWeatherLog.cron";
 import { scheduleCleanupExpiredPix } from "@/shared/infra/cron/cleanupExpiredPix.cron";
 import { scheduleRefundReconciliation } from "@/shared/infra/cron/refundReconciliation.cron";
+import {startFiscalWorker,stopFiscalWorker} from "@/modules/invoices/fiscalWorker";
 import { scheduleInvoiceSync } from "@/shared/infra/cron/invoiceSync.cron";
 import { scheduleDepositExpiration } from "@/modules/deposits/jobs/depositExpirationJob";
 import { scheduleWaitlistExpiration } from "@/modules/waitlist/jobs/waitlistExpirationJob";
@@ -76,6 +76,7 @@ const serverLogger = getModuleLogger('server');
 const FORCE_EXIT_EXTRA_MS = 4_000;
 
 const WORKER_STOPS: Array<[string, () => Promise<void>]> = [
+  ['fiscal worker',stopFiscalWorker],
   ['email worker', stopEmailWorker],
   ['whatsapp worker', stopWhatsAppWorker],
   ['notification worker', stopNotificationWorker],
@@ -238,6 +239,7 @@ async function start() {
   warnMissingWhatsAppAiConfig(serverLogger);
 
   if (shouldRunWorkers(role)) {
+    startFiscalWorker();
     await startEmailWorker();
     await startWhatsAppWorker();
     await startNotificationWorker();
@@ -260,6 +262,7 @@ async function start() {
     return;
   }
 
+    const { buildApp } = await import("./app");
     const app = await buildApp();
     currentApp = app;
     try {

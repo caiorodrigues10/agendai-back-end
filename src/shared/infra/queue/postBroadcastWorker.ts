@@ -8,7 +8,8 @@ import { getRedisConnection } from "./redisConnection";
 import { PostBroadcastJobData } from "./postBroadcastQueue";
 import { sendWhatsAppMedia, sendWhatsAppMessage } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 
 const logger = getModuleLogger("queue:postBroadcast");
 
@@ -32,7 +33,7 @@ function createWorker(): Worker<PostBroadcastJobData> {
   const worker = new Worker<PostBroadcastJobData>(
     QUEUE_NAME,
     (job: Job<PostBroadcastJobData>) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           if (_idleTimer) clearTimeout(_idleTimer);

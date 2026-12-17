@@ -17,6 +17,7 @@ RUN npm run build
 # versionado no repositório (dezenas de MB por idioma); em runtime o
 # tesseract.js lê ${OCR_TESSDATA_PATH}/<lang>.traineddata do disco.
 RUN npm run ocr:tessdata
+RUN npm prune --omit=dev
 
 # Production stage
 FROM node:22-alpine AS runner
@@ -29,17 +30,16 @@ RUN apk add --no-cache openssl ca-certificates wget font-noto && \
 
 WORKDIR /app
 
-COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/scripts/backfillUserActivity.cjs ./scripts/backfillUserActivity.cjs
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/.tesseract-cache ./.tesseract-cache
-COPY --from=builder /app/tsconfig.json ./tsconfig.json
+COPY --chown=nodejs:nodejs --from=builder /app/package*.json ./
+COPY --chown=nodejs:nodejs --from=builder /app/node_modules ./node_modules
+COPY --chown=nodejs:nodejs --from=builder /app/dist ./dist
+COPY --chown=nodejs:nodejs --from=builder /app/scripts/backfillUserActivity.cjs ./scripts/backfillUserActivity.cjs
+COPY --chown=nodejs:nodejs --from=builder /app/prisma ./prisma
+COPY --chown=nodejs:nodejs --from=builder /app/.tesseract-cache ./.tesseract-cache
+COPY --chown=nodejs:nodejs --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN chmod +x docker-entrypoint.sh
-RUN chown -R nodejs:nodejs /app
 USER nodejs
 
 EXPOSE 3333

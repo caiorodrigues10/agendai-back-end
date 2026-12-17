@@ -3,6 +3,7 @@ export interface ProviderSettings {
   legalName: string | null;
   municipalRegistration: string | null;
   serviceCode: string | null;
+  municipalServiceCode?: string | null;
   issRate: number;
   environment: "HOMOLOGATION" | "PRODUCTION";
   /** Número sequencial reservado para esta emissão (provedor simulado). */
@@ -14,6 +15,7 @@ export interface ProviderSettings {
 }
 
 export interface ProviderInvoiceInput {
+  competence?: string | null;
   id: string;
   recipientName: string;
   recipientDoc: string;
@@ -90,7 +92,10 @@ export interface InvoiceProvider {
   /** Baixa o PDF oficial (DANFSe) quando o provedor o hospeda. */
   fetchPdf?(settings: ProviderSettings, invoice: { externalId: string }): Promise<Buffer>;
   /** Baixa o XML oficial quando o provedor o hospeda. */
-  fetchXml?(settings: ProviderSettings, invoice: { externalId: string }): Promise<string>;
+  fetchXml?(
+    settings: ProviderSettings,
+    invoice: { externalId: string; type?: "emission" | "cancel" }
+  ): Promise<string>;
   /** Valida credenciais e cadastro do prestador sem emitir nada. */
   testConnection?(settings: ProviderSettings): Promise<{ ok: boolean; message: string }>;
 }

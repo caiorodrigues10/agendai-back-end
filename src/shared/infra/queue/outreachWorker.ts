@@ -9,7 +9,8 @@ import { container } from "tsyringe";
 import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessOutreachTickUseCase";
 import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
+import { jobCorrelationId } from "@/shared/utils/correlationContext";
+import { runWorkerJob } from "./workerConcurrency";
 import { shouldRunWorkers } from "@/shared/config/processRole";
 
 const logger = getModuleLogger("queue:outreach");
@@ -20,7 +21,7 @@ function createWorker(): Worker<OutreachJobData> {
   const worker = new Worker<OutreachJobData>(
     OUTREACH_QUEUE_NAME,
     (job: Job<OutreachJobData>, token?: string) =>
-      runWithCorrelationId(
+      runWorkerJob(
         jobCorrelationId(OUTREACH_QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           let result: OutreachTickResult;

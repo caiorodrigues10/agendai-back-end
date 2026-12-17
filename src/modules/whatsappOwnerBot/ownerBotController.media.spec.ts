@@ -2,8 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Item 1 da rodada de correções: o webhook do assistente precisa levar
- * `media` e `remoteJid` até o serviço — tanto pelo caminho enfileirado
- * quanto pelo fallback inline (fila fora do ar).
+ * `media` e `remoteJid` até o consumidor da fila.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -117,22 +116,14 @@ describe("webhook do assistente — mídia e remoteJid", () => {
     );
   });
 
-  it("processa inline com mídia e remoteJid quando a fila falha", async () => {
+  it("responde 503 sem baixar mídia quando a fila falha", async () => {
     mocks.enqueue.mockRejectedValueOnce(new Error("redis fora"));
     const controller = new OwnerBotController();
 
-    await controller.handleEvolutionWebhook(
+    await expect(controller.handleEvolutionWebhook(
       buildRequest(payloadComMidia),
-      { send: () => undefined } as never
-    );
-
-    expect(mocks.handleIncoming).toHaveBeenCalledTimes(1);
-    expect(mocks.handleIncoming).toHaveBeenCalledWith(
-      expect.objectContaining({
-        messageId: "MSG-MEDIA",
-        remoteJid: "551199999999@s.whatsapp.net",
-        media: expect.objectContaining({ type: "document" }),
-      })
-    );
+      { header: vi.fn(), send: vi.fn() } as never
+    )).rejects.toMatchObject({ statusCode: 503 });
+    expect(mocks.handleIncoming).not.toHaveBeenCalled();
   });
 });

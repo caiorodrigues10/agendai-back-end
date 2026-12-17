@@ -1,3 +1,4 @@
+import { accountingFilter } from "./accountingFilter";
 import { prisma } from "@/libs/prismaClient";
 import type { Prisma, TaxInvoiceStatus } from "@prisma/client";
 
@@ -6,6 +7,7 @@ export interface InvoiceListFilters {
   statuses?: TaxInvoiceStatus[];
   /** Só notas com pedido de cancelamento pendente de decisão (filtro da lista). */
   cancelPending?: boolean;
+  accounting?: boolean;
   createdFrom?: Date;
   createdTo?: Date;
   search?: string;
@@ -19,19 +21,49 @@ export const RESEND_LIMIT_PER_CHANNEL = 5;
 export const RESEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export class InvoiceRepository {
+  appointment(barbershopId: string, id: string) {
+    return prisma.appointment.findFirst({
+      where: { barbershopId, id },
+      select: {
+        serviceId: true,
+        status: true,
+        finalPrice: true,
+        items: { where: { barbershopId }, select: { serviceId: true } },
+      },
+    });
+  }
+  async checkServices(barbershopId: string, ids: string[]) {
+    const distinct = [...new Set(ids)];
+    return (
+      (await prisma.service.count({ where: { barbershopId, id: { in: distinct } } })) ===
+      distinct.length
+    );
+  }
+  activeAppointment(barbershopId: string, appointmentId: string) {
+    return prisma.taxInvoice.findFirst({
+      where: {
+        barbershopId,
+        appointmentId,
+        status: { not: "CANCELED" },
+        OR: [{ externalId: null }, { NOT: { externalId: { startsWith: "SIM-" } } }],
+      },
+    });
+  }
   getSettings(barbershopId: string) {
     return prisma.taxInvoiceSettings.findUnique({ where: { barbershopId } });
   }
 
   upsertSettings(
     barbershopId: string,
-    data: Omit<Prisma.TaxInvoiceSettingsUncheckedCreateInput, "barbershopId">
+    data: Omit<Prisma.TaxInvoiceSettingsUncheckedCreateInput, "barbershopId">,
+    expected?: Date
   ) {
-    return prisma.taxInvoiceSettings.upsert({
-      where: { barbershopId },
-      create: { ...data, barbershopId },
-      update: data,
-    });
+    if (expected)
+      return prisma.taxInvoiceSettings.update({
+        where: { barbershopId, updatedAt: expected },
+        data,
+      });
+    return prisma.taxInvoiceSettings.create({ data: { ...data, barbershopId } });
   }
 
   saveCertificate(
@@ -41,10 +73,11 @@ export class InvoiceRepository {
       certificatePasswordEnc: string;
       certificateFileName: string;
       certificateExpiresAt: Date;
-    }
+    },
+    expected: { cnpj: string; provider: "SIMULATED" | "NOTAAS"; updatedAt: Date }
   ) {
     return prisma.taxInvoiceSettings.update({
-      where: { barbershopId },
+      where: { barbershopId, ...expected },
       data: { ...data, certificateUploadedAt: new Date() },
     });
   }
@@ -97,10 +130,7 @@ export class InvoiceRepository {
         NOT: { externalId: { startsWith: "SIM-" } },
         updatedAt: { lt: olderThan },
         ...(afterId ? { id: { gt: afterId } } : {}),
-        OR: [
-          { status: "PROCESSING" },
-          { status: "AUTHORIZED", cancelRequestedAt: { not: null } },
-        ],
+        OR: [{ status: "PROCESSING" }, { status: "AUTHORIZED", cancelRequestedAt: { not: null } }],
       },
       orderBy: { id: "asc" },
       take,
@@ -115,19 +145,26 @@ export class InvoiceRepository {
     return prisma.taxInvoice.findFirst({ where: { id, barbershopId } });
   }
 
-  update(id: string, data: Prisma.TaxInvoiceUncheckedUpdateInput) {
-    return prisma.taxInvoice.update({ where: { id }, data });
+  update(
+    id: string,
+    data: Prisma.TaxInvoiceUncheckedUpdateInput,
+    expected?: { status: TaxInvoiceStatus; providerAttempt: number; externalId?: null }
+  ) {
+    return prisma.taxInvoice.update({ where: { ...expected, id }, data });
   }
 
   /**
    * Telefone do cliente dos agendamentos ligados às notas — origem do destinatário
    * padrão do reenvio por WhatsApp (a nota não guarda telefone).
    */
-  async findAppointmentPhones(appointmentIds: Array<string | null>): Promise<Map<string, string>> {
+  async findAppointmentPhones(
+    barbershopId: string,
+    appointmentIds: Array<string | null>
+  ): Promise<Map<string, string>> {
     const ids = [...new Set(appointmentIds.filter((v): v is string => Boolean(v)))];
     if (ids.length === 0) return new Map();
     const rows = await prisma.appointment.findMany({
-      where: { id: { in: ids } },
+      where: { barbershopId, id: { in: ids } },
       select: { id: true, whatsapp: true },
     });
     return new Map(
@@ -170,14 +207,19 @@ export class InvoiceRepository {
       where.status = "AUTHORIZED";
       where.cancelRequestedAt = { not: null };
     } else if (f.statuses?.length) where.status = { in: f.statuses };
-    if (f.createdFrom || f.createdTo) {
+    if (f.accounting && f.createdFrom && f.createdTo && !f.search) {
+      Object.assign(
+        where,
+        accountingFilter(barbershopId, f.createdFrom, new Date(f.createdTo.getTime() + 1))
+      );
+    } else if (f.createdFrom || f.createdTo) {
       where.createdAt = {
         ...(f.createdFrom ? { gte: f.createdFrom } : {}),
         ...(f.createdTo ? { lte: f.createdTo } : {}),
       };
     }
     if (f.search) {
-      const digits = f.search.replace(/\D/g, "");
+      const digits = f.search.toUpperCase().replace(/[^A-Z0-9]/g, "");
       where.OR = [
         { recipientName: { contains: f.search, mode: "insensitive" } },
         { number: { contains: f.search } },
@@ -185,7 +227,12 @@ export class InvoiceRepository {
       ];
     }
     const [records, total] = await Promise.all([
-      prisma.taxInvoice.findMany({ where, orderBy: { createdAt: "desc" }, skip: f.skip, take: f.take }),
+      prisma.taxInvoice.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: f.skip,
+        take: f.take,
+      }),
       prisma.taxInvoice.count({ where }),
     ]);
     return { records, total };
@@ -195,11 +242,19 @@ export class InvoiceRepository {
   async summary(barbershopId: string, monthStart: Date) {
     const [issued, pendingCount, rejectedCount] = await Promise.all([
       prisma.taxInvoice.aggregate({
-        where: { barbershopId, status: "AUTHORIZED", issuedAt: { gte: monthStart } },
+        where: {
+          barbershopId,
+          status: "AUTHORIZED",
+          NOT: { externalId: { startsWith: "SIM-" } },
+          fiscalSnapshot: { path: ["environment"], equals: "PRODUCTION" },
+          issuedAt: { gte: monthStart },
+        },
         _sum: { serviceValue: true },
         _count: { _all: true },
       }),
-      prisma.taxInvoice.count({ where: { barbershopId, status: { in: ["PENDING", "PROCESSING"] } } }),
+      prisma.taxInvoice.count({
+        where: { barbershopId, status: { in: ["PENDING", "PROCESSING"] } },
+      }),
       prisma.taxInvoice.count({ where: { barbershopId, status: { in: ["REJECTED", "ERROR"] } } }),
     ]);
     return {
