@@ -4,7 +4,7 @@ import { getRedisConnection, getQueueRedisConnection } from "@/shared/infra/queu
 import { runWorkerJob } from "@/shared/infra/queue/workerConcurrency";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { issueInvoiceSchema } from "./invoiceSchema";
-import { InvoiceUseCases } from "./invoiceUseCases";
+import { InvoiceUseCases, readAutoStatus, withAutoStatus } from "./invoiceUseCases";
 import { invoiceResendChannels } from "./invoiceResendChannels";
 import type { FiscalTask } from "@prisma/client";
 
@@ -42,6 +42,18 @@ async function processTask(t: FiscalTask) {
       certificateExpiresAt: true,
     },
   });
+  // Envio automático: fora do limite de reenvio manual e ANTES do gate de emissão —
+  // o que manda aqui é o toggle do canal. Sem ele (ou com a emissão desativada),
+  // limpa o PENDING da nota e conclui a tarefa sem enviar.
+  if (kind === "EMAIL" || kind === "WHATSAPP") {
+    const toggle = kind === "EMAIL" ? settings?.autoEmail : settings?.autoWhatsapp;
+    if (!settings?.enabled || settings.provider !== "NOTAAS" || !toggle) {
+      await clearAutoPending(shop, id, kind);
+      return;
+    }
+    await useCases.autoResend(shop, id, kind);
+    return;
+  }
   if (!settings?.enabled || settings.provider !== "NOTAAS") return;
   if (kind === "paid" && settings.autoIssue) {
     const a = await prisma.appointment.findFirst({
@@ -92,9 +104,6 @@ async function processTask(t: FiscalTask) {
       t.id
     );
   }
-  if ((kind === "EMAIL" && settings.autoEmail) || (kind === "WHATSAPP" && settings.autoWhatsapp)) {
-    await useCases.resend(shop, id, kind);
-  }
   if (kind === "expiry" && settings.certificateExpiresAt) {
     const expiry = settings.certificateExpiresAt;
     if (!t.id.includes("-" + Math.round(expiry.getTime() / 1000) + "-")) return;
@@ -141,12 +150,34 @@ export async function handleFiscalTask(id: string) {
     });
   } catch {
     const attempts = t.attempts + 1;
+    // Envio automático espaça em HORAS: WhatsApp desconectado ou PDF indisponível
+    // não pode esgotar as 5 tentativas em minutos. Emissão mantém o backoff curto.
+    const automatic = t.kind === "EMAIL" || t.kind === "WHATSAPP";
+    const nextIn = automatic ? 3600000 * attempts : 30000 * 2 ** attempts;
+    let definitive = false;
     await prisma.$transaction(async (tx) => {
       const changed = await tx.fiscalTask.updateMany({
         where: { id, availableAt: lease },
-        data: { attempts, availableAt: new Date(Date.now() + 30000 * 2 ** attempts) },
+        data: { attempts, availableAt: new Date(Date.now() + nextIn) },
       });
-      if (changed.count && attempts === 5 && t.kind === "issue") {
+      if (!changed.count) return;
+      if (attempts === 5 && automatic) {
+        // Falha definitiva do envio automático: grava o estado para a tela
+        // (pendente → falhou) e deixa o aviso ao dono pronto — uma única vez.
+        const channel = t.kind as "EMAIL" | "WHATSAPP";
+        const invoice = await tx.taxInvoice.findFirst({
+          where: { id: t.sourceId, barbershopId: t.barbershopId },
+          select: { autoDelivery: true },
+        });
+        if (invoice && readAutoStatus(invoice, channel) !== "SENT") {
+          await tx.taxInvoice.update({
+            where: { id: t.sourceId },
+            data: { autoDelivery: withAutoStatus(invoice, channel, "FAILED") },
+          });
+          definitive = true;
+        }
+      }
+      if (attempts === 5 && t.kind === "issue") {
         await tx.taxInvoice.updateMany({
           where: {
             id: t.sourceId,
@@ -163,7 +194,71 @@ export async function handleFiscalTask(id: string) {
         });
       }
     });
+    // A 5ª falha não é mais reprocessada (o claim exige attempts < 5): o aviso
+    // roda exatamente uma vez por tarefa, com a chave de idempotência dela.
+    if (definitive) await notifyAutoSendFailure(t);
     log.warn({ taskId: id, attempts }, "Falha na tarefa fiscal");
+  }
+}
+
+/**
+ * Toggle desligado/emissão desativada: não há envio a fazer. Remove o PENDING do
+ * canal para a tela não prometer um envio que não vai acontecer (o SENT/FAILED
+ * já gravado é preservado) e a tarefa conclui sem disparar nada.
+ */
+async function clearAutoPending(
+  shop: string,
+  invoiceId: string,
+  channel: "EMAIL" | "WHATSAPP"
+) {
+  const invoice = await prisma.taxInvoice.findFirst({
+    where: { id: invoiceId, barbershopId: shop },
+    select: { autoDelivery: true },
+  });
+  if (readAutoStatus(invoice, channel) !== "PENDING") return;
+  await prisma.taxInvoice.update({
+    where: { id: invoiceId },
+    data: { autoDelivery: withAutoStatus(invoice, channel, null) },
+  });
+}
+
+/**
+ * Aviso único ao dono quando o envio automático desiste (5ª falha): mensagem
+ * genérica, sem detalhes internos, pelo mesmo mecanismo do alerta de certificado
+ * (e-mail do dono verificado, com a chave de idempotência da tarefa).
+ */
+async function notifyAutoSendFailure(t: FiscalTask) {
+  try {
+    const owner = await prisma.user.findFirst({
+      where: {
+        barbershopId: t.barbershopId,
+        active: true,
+        role: "OWNER",
+        deletedAt: null,
+        emailVerified: true,
+      },
+      select: { email: true },
+    });
+    if (!owner) {
+      log.warn({ taskId: t.id }, "Sem e-mail verificado do dono para avisar da falha automática");
+      return;
+    }
+    const canal = t.kind === "EMAIL" ? "e-mail" : "WhatsApp";
+    const text =
+      `Não foi possível enviar a nota fiscal por ${canal} automaticamente após cinco tentativas. ` +
+      "Confira a conexão do WhatsApp do salão, o e-mail e o telefone do cliente e a disponibilidade " +
+      "do PDF em Faturas. Quando quiser, reenvie a nota manualmente.";
+    const result = await invoiceResendChannels.sendEmail({
+      to: owner.email,
+      subject: "Envio automático da nota fiscal falhou",
+      html: "<p>" + text + "</p>",
+      text,
+      template: "invoice_resent",
+      idempotencyKey: t.id,
+    });
+    if (!result.ok) log.warn({ taskId: t.id }, "Aviso de falha automática não enviado");
+  } catch {
+    log.warn({ taskId: t.id }, "Aviso de falha automática não enviado");
   }
 }
 

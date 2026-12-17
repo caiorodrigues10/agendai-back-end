@@ -210,6 +210,9 @@ export function toInvoiceDto(
       (!isRealProviderInvoice(i) ||
         ((i.fiscalSnapshot as { environment?: string } | null)?.environment ??
           extra.environment) === "HOMOLOGATION"),
+    // Estado do envio automático por canal (o detalhe mostra pendente/enviado/falhou).
+    autoEmailStatus: readAutoStatus(i, "EMAIL"),
+    autoWhatsappStatus: readAutoStatus(i, "WHATSAPP"),
   };
 }
 
@@ -217,12 +220,73 @@ export function toInvoiceDto(
 const isRealProviderInvoice = (i: TaxInvoice): i is TaxInvoice & { externalId: string } =>
   Boolean(i.externalId) && !i.externalId!.startsWith("SIM-");
 
-/** Legenda do WhatsApp no reenvio — nota simulada sempre avisa "sem valor fiscal". */
-function resendCaption(invoice: TaxInvoice, simulated: boolean): string {
-  const numberLabel = invoice.number ? `nº ${invoice.number}` : "";
-  return simulated
-    ? `Nota fiscal SIMULADA${numberLabel ? ` (${numberLabel})` : ""} - sem valor fiscal. Documento em anexo.`
-    : `Nota fiscal${numberLabel ? ` ${numberLabel}` : ""} - ${invoice.recipientName}. Documento em anexo.`;
+/** Estados do envio automático por canal gravados em `tax_invoices.autoDelivery`. */
+export type AutoSendStatus = "PENDING" | "SENT" | "FAILED";
+
+/**
+ * Estado do envio automático de um canal na nota (JSON `autoDelivery`).
+ * Registro ausente ou valor fora do padrão vira `null` (nada pendente a exibir).
+ */
+export function readAutoStatus(
+  invoice: { autoDelivery: unknown } | null,
+  channel: "EMAIL" | "WHATSAPP"
+): AutoSendStatus | null {
+  const entry = (invoice?.autoDelivery as Record<string, { status?: unknown }> | null)?.[channel];
+  const status = entry?.status;
+  return status === "PENDING" || status === "SENT" || status === "FAILED" ? status : null;
+}
+
+/**
+ * Novo valor de `autoDelivery` com o estado do canal gravado (`null` remove o
+ * registro). Os demais canais são preservados — os dois estados vivem no mesmo JSON.
+ */
+export function withAutoStatus(
+  invoice: { autoDelivery: unknown } | null,
+  channel: "EMAIL" | "WHATSAPP",
+  status: AutoSendStatus | null
+): Record<string, unknown> {
+  const current: Record<string, unknown> = {
+    ...((invoice?.autoDelivery as Record<string, unknown> | null) ?? {}),
+  };
+  if (status) current[channel] = { status, updatedAt: new Date().toISOString() };
+  else delete current[channel];
+  return current;
+}
+
+/**
+ * Legenda do WhatsApp no reenvio (manual e automático): nome do salão, cliente,
+ * número, serviço, valor, emissão no fuso America/Sao_Paulo, competência e
+ * protocolo — só o que existe é exibido. NUNCA inclui CPF/CNPJ. Nota simulada
+ * ou emitida em homologação é marcada como "sem valor fiscal"; o PDF vai anexado.
+ */
+function resendCaption(invoice: TaxInvoice, simulated: boolean, salonName: string | null): string {
+  const lines: string[] = [];
+  if (salonName) lines.push(salonName);
+  const head = invoice.number ? `Nota fiscal nº ${invoice.number}` : "Nota fiscal";
+  lines.push(simulated ? `${head} — sem valor fiscal.` : `${head}.`);
+  lines.push(`Cliente: ${invoice.recipientName}`);
+  if (invoice.description) lines.push(`Serviço: ${invoice.description}`);
+  lines.push(
+    `Valor: R$ ${Number(invoice.serviceValue).toLocaleString("pt-BR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`
+  );
+  if (invoice.issuedAt)
+    lines.push(
+      `Emissão: ${invoice.issuedAt.toLocaleString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`
+    );
+  if (invoice.competence) lines.push(`Competência: ${invoice.competence}`);
+  if (invoice.protocol) lines.push(`Protocolo: ${invoice.protocol}`);
+  lines.push("PDF da nota em anexo.");
+  return lines.join("\n");
 }
 
 /** E-mail do reenvio com o PDF anexado. Assunto e corpo marcam nota simulada como sem valor fiscal. */
@@ -698,16 +762,8 @@ export class InvoiceUseCases {
       );
     }
 
-    const recipient = await this.resendRecipient(invoice, channel, to);
-    // PDF antes de qualquer chamada ao provedor de envio (e antes de consumir a vaga do limite).
-    const pdf = await this.resendPdf(barbershopId, invoice);
-    const simulated =
-      !isRealProviderInvoice(invoice) ||
-      (invoice.fiscalSnapshot as { environment?: string } | null)?.environment === "HOMOLOGATION";
-    const fileName = `nfse-${invoice.number ?? invoice.id}.pdf`;
-    // Instância aberta do salão: 409 WHATSAPP_NOT_CONNECTED antes de contar o limite.
-    const instanceName =
-      channel === "WHATSAPP" ? await this.channels.requireWhatsAppInstance(barbershopId) : null;
+    // Tudo preparado (destinatário, PDF, instância) ANTES de consumir a vaga do limite.
+    const prepared = await this.prepareResend(barbershopId, invoice, channel, to);
 
     const granted = await this.repo.reserveResend(barbershopId, id, channel);
     if (!granted) {
@@ -717,15 +773,7 @@ export class InvoiceUseCases {
       );
     }
 
-    const outcome = await this.dispatchResend({
-      invoice,
-      channel,
-      recipient,
-      pdf,
-      simulated,
-      fileName,
-      instanceName,
-    });
+    const outcome = await this.dispatchResend({ invoice, channel, ...prepared });
     log.info(
       { invoiceId: id, channel, result: outcome.ok ? "sent" : "failed" },
       "Reenvio de nota fiscal"
@@ -747,7 +795,47 @@ export class InvoiceUseCases {
         502
       );
     }
-    return { channel, to: recipient };
+    return { channel, to: prepared.recipient };
+  }
+
+  /**
+   * Envio automático disparado pelo worker fiscal.
+   *
+   * NÃO chama `reserveResend` (o limite de 24 h é só do reenvio manual) e é
+   * deduplicado pelo estado persistido em `autoDelivery`: mensagem já `SENT`
+   * nunca sai de novo numa nova tentativa. Sucesso grava `SENT`; falha propaga
+   * para o worker reagendar (tentativas espaçadas em horas).
+   */
+  async autoResend(barbershopId: string, id: string, channel: "EMAIL" | "WHATSAPP") {
+    const invoice = await this.mustFind(barbershopId, id);
+    const status = readAutoStatus(invoice, channel);
+    if (status === "SENT") {
+      log.info({ invoiceId: id, channel }, "Envio automático já confirmado: sem novo envio");
+      return { channel, sent: false };
+    }
+    if (invoice.status !== "AUTHORIZED") {
+      // Nota saiu de circulação com o envio pendente: limpa o estado para a tela.
+      if (status === "PENDING")
+        await this.repo.update(invoice.id, withAutoStatus(invoice, channel, null));
+      return { channel, sent: false };
+    }
+    const prepared = await this.prepareResend(barbershopId, invoice, channel);
+    const outcome = await this.dispatchResend({ invoice, channel, ...prepared });
+    log.info(
+      { invoiceId: id, channel, result: outcome.ok ? "sent" : "failed" },
+      "Envio automático de nota fiscal"
+    );
+    if (!outcome.ok) {
+      // Falha tratada como transitória: o worker tenta de novo (em horas) até a 5ª.
+      throw new AppError(
+        channel === "EMAIL"
+          ? "Não foi possível enviar o e-mail agora."
+          : "Não foi possível enviar a nota por WhatsApp agora.",
+        502
+      );
+    }
+    await this.repo.update(invoice.id, withAutoStatus(invoice, channel, "SENT"));
+    return { channel, sent: true, to: prepared.recipient };
   }
 
   async cancel(barbershopId: string, id: string, reason: string) {
@@ -918,6 +1006,31 @@ export class InvoiceUseCases {
   }
 
   /**
+   * Preparação comum do envio (manual e automático): destinatário validado, PDF
+   * (nota simulada usa o auxiliar marcado; real exige o oficial), instância aberta
+   * do WhatsApp e nome do salão para a legenda. Nada aqui consome a vaga do limite.
+   */
+  private async prepareResend(
+    barbershopId: string,
+    invoice: TaxInvoice,
+    channel: "EMAIL" | "WHATSAPP",
+    to?: string
+  ) {
+    const recipient = await this.resendRecipient(invoice, channel, to);
+    // PDF antes de qualquer chamada ao provedor de envio.
+    const pdf = await this.resendPdf(barbershopId, invoice);
+    const simulated =
+      !isRealProviderInvoice(invoice) ||
+      (invoice.fiscalSnapshot as { environment?: string } | null)?.environment === "HOMOLOGATION";
+    const fileName = `nfse-${invoice.number ?? invoice.id}.pdf`;
+    // Instância aberta do salão: 409 WHATSAPP_NOT_CONNECTED.
+    const instanceName =
+      channel === "WHATSAPP" ? await this.channels.requireWhatsAppInstance(barbershopId) : null;
+    const salonName = await this.repo.getShopName(barbershopId);
+    return { recipient, pdf, simulated, fileName, instanceName, salonName };
+  }
+
+  /**
    * PDF anexado no reenvio. Nota simulada: auxiliar gerado pelo sistema com a marca
    * visível de "sem valor fiscal". Nota real: só o PDF oficial (DANFSe) — o auxiliar
    * genérico nunca é usado; sem ele → 422 com mensagem clara.
@@ -971,8 +1084,10 @@ export class InvoiceUseCases {
     simulated: boolean;
     fileName: string;
     instanceName: string | null;
+    salonName: string | null;
   }): Promise<{ ok: boolean; errorCode?: string }> {
-    const { invoice, channel, recipient, pdf, simulated, fileName, instanceName } = params;
+    const { invoice, channel, recipient, pdf, simulated, fileName, instanceName, salonName } =
+      params;
     try {
       if (channel === "EMAIL") {
         const sent = await this.channels.sendEmail(
@@ -984,7 +1099,7 @@ export class InvoiceUseCases {
         instanceName: instanceName ?? "",
         phone: recipient,
         pdf,
-        caption: resendCaption(invoice, simulated),
+        caption: resendCaption(invoice, simulated, salonName),
         fileName,
       });
     } catch (err) {

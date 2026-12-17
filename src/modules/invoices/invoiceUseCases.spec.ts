@@ -119,6 +119,7 @@ describe("InvoiceUseCases", () => {
         rejectedCount: 2,
       }),
       findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
+      getShopName: vi.fn().mockResolvedValue("Barbearia Central"),
       reserveResend: vi.fn().mockResolvedValue(true),
     };
     channels = {
@@ -325,6 +326,136 @@ describe("InvoiceUseCases", () => {
     await expect(uc.resend("b1", "i1", "WHATSAPP")).rejects.toMatchObject({ statusCode: 409 });
     expect(repo.reserveResend).not.toHaveBeenCalled();
     expect(channels.sendWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it("legenda do WhatsApp completa: salão, cliente, número, serviço, valor, emissão, competência e protocolo", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "AUTHORIZED",
+        number: "000042",
+        externalId: "inv_1",
+        pdfUrl: "https://pdf.example/nota.pdf",
+        protocol: "987654",
+        appointmentId: "a1",
+        // Nunca aparece na mensagem.
+        recipientDoc: "12345678901",
+        description: "Corte de cabelo",
+        serviceValue: 40,
+        // 12:30 UTC = 09:30 em America/Sao_Paulo.
+        issuedAt: new Date("2026-12-22T12:30:00Z"),
+        competence: "2026-12",
+        fiscalSnapshot: { provider: "NOTAAS", environment: "PRODUCTION" },
+      })
+    );
+    repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "(11) 99999-8888"]]));
+    channels.fetchPdf.mockResolvedValue(Buffer.from("%PDF-1.4 oficial"));
+
+    await uc.resend("b1", "i1", "WHATSAPP");
+
+    const caption = channels.sendWhatsApp.mock.calls[0][0].caption as string;
+    expect(caption).toContain("Barbearia Central");
+    expect(caption).toContain("Nota fiscal nº 000042");
+    expect(caption).toContain("Cliente: Ana");
+    expect(caption).toContain("Serviço: Corte de cabelo");
+    expect(caption).toMatch(/Valor: R\$ 40,00/);
+    expect(caption).toMatch(/Emissão: 22\/12\/2026 09:30/);
+    expect(caption).toContain("Competência: 2026-12");
+    expect(caption).toContain("Protocolo: 987654");
+    expect(caption).toContain("PDF da nota em anexo");
+    expect(caption).not.toContain("12345678901");
+    expect(caption).not.toMatch(/sem valor fiscal/i);
+  });
+
+  it("legenda omite campos vazios e marca nota simulada como sem valor fiscal", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "AUTHORIZED",
+        appointmentId: "a1",
+        recipientDoc: "12345678901",
+        description: "",
+        issuedAt: null,
+        number: null,
+        protocol: null,
+        competence: null,
+      })
+    );
+    repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "11999998888"]]));
+
+    await uc.resend("b1", "i1", "WHATSAPP");
+
+    const caption = channels.sendWhatsApp.mock.calls[0][0].caption as string;
+    expect(caption).toContain("Nota fiscal — sem valor fiscal.");
+    expect(caption).toContain("Cliente: Ana");
+    expect(caption).toContain("PDF da nota em anexo");
+    expect(caption).not.toMatch(/Protocolo:/);
+    expect(caption).not.toMatch(/Competência:/);
+    expect(caption).not.toMatch(/Emissão:/);
+    expect(caption).not.toMatch(/Serviço:/);
+    expect(caption).not.toContain("12345678901");
+  });
+
+  it("envio automático não consome o limite de reenvio e grava SENT na nota", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", number: "000001", recipientEmail: "a@b.com" })
+    );
+
+    const out = await uc.autoResend("b1", "i1", "EMAIL");
+
+    expect(out).toEqual({ channel: "EMAIL", sent: true, to: "a@b.com" });
+    expect(repo.reserveResend).not.toHaveBeenCalled();
+    expect(channels.sendEmail).toHaveBeenCalledTimes(1);
+    expect(repo.update).toHaveBeenCalledWith(
+      "i1",
+      expect.objectContaining({
+        autoDelivery: expect.objectContaining({
+          EMAIL: expect.objectContaining({ status: "SENT" }),
+        }),
+      })
+    );
+  });
+
+  it("não duplica mensagem já confirmada como SENT em nova tentativa", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "AUTHORIZED",
+        recipientEmail: "a@b.com",
+        autoDelivery: { EMAIL: { status: "SENT", updatedAt: "2026-12-22T12:00:00Z" } },
+      })
+    );
+
+    const out = await uc.autoResend("b1", "i1", "EMAIL");
+
+    expect(out).toEqual({ channel: "EMAIL", sent: false });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+    expect(repo.reserveResend).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("falha do envio automático propaga para o worker tentar de novo (sem gravar SENT)", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" })
+    );
+    channels.sendEmail.mockResolvedValueOnce({ ok: false });
+
+    await expect(uc.autoResend("b1", "i1", "EMAIL")).rejects.toMatchObject({ statusCode: 502 });
+    expect(repo.reserveResend).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it("nota fora de circulação com envio pendente limpa o PENDING sem enviar", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "CANCELED",
+        recipientEmail: "a@b.com",
+        autoDelivery: { EMAIL: { status: "PENDING" } },
+      })
+    );
+
+    const out = await uc.autoResend("b1", "i1", "EMAIL");
+
+    expect(out).toEqual({ channel: "EMAIL", sent: false });
+    expect(channels.sendEmail).not.toHaveBeenCalled();
+    expect(repo.update).toHaveBeenCalledWith("i1", expect.objectContaining({ autoDelivery: {} }));
   });
 
   it("listagem devolve items/total/pageSize/summary em centavos e traduz status e datas", async () => {
@@ -549,6 +680,7 @@ describe("InvoiceUseCases com a Notaas", () => {
         rejectedCount: 0,
       }),
       findAppointmentPhones: vi.fn().mockResolvedValue(new Map<string, string>()),
+      getShopName: vi.fn().mockResolvedValue("Barbearia Central"),
       reserveResend: vi.fn().mockResolvedValue(true),
     };
     uc = new InvoiceUseCases(
@@ -1090,6 +1222,21 @@ describe("contrato com o front", () => {
     const dto = toInvoiceDto(makeInvoice({ status: "AUTHORIZED" }) as never);
     expect(dto.items).toEqual([{ description: "Corte", quantity: 1, unitAmountCents: 10000 }]);
     expect(dto.pdfUrl).toBe("/api/invoices/i1/pdf");
+  });
+
+  it("DTO expõe o estado do envio automático por canal para o detalhe da nota", () => {
+    const dto = toInvoiceDto(
+      makeInvoice({
+        status: "AUTHORIZED",
+        autoDelivery: { EMAIL: { status: "FAILED" }, WHATSAPP: { status: "SENT" } },
+      }) as never
+    );
+    expect(dto.autoEmailStatus).toBe("FAILED");
+    expect(dto.autoWhatsappStatus).toBe("SENT");
+
+    const empty = toInvoiceDto(makeInvoice({ status: "AUTHORIZED" }) as never);
+    expect(empty.autoEmailStatus).toBeNull();
+    expect(empty.autoWhatsappStatus).toBeNull();
   });
 
   it("valida o payload de emissão (documento opcional, itens em centavos)", () => {

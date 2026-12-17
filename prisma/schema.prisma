@@ -6509,6 +6509,8 @@ model TaxInvoice {
   resendEmailCount Int             @default(0)
   resendWhatsAppCount Int          @default(0)
   resendWindowStartedAt DateTime?
+  /// Estado do envio automático por canal (EMAIL/WHATSAPP): PENDING/SENDING/SENT/FAILED.
+  autoDelivery    Json?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 

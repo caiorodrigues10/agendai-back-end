@@ -120,9 +120,16 @@ it("pagamento, deduplicação, ambiente e retry em fila com Notaas simulada", as
   expect(JSON.parse(send.mock.calls[4][1].body).servico.codigoTributacaoMunicipal).toBe("003");
   send.mockResolvedValueOnce(Response.json({ status: "validated", ambiente: "homologacao" }));
   await uc.get(shop, invoice.id);
-  expect(await prisma.fiscalTask.count({ where: { barbershopId: shop, kind: "WHATSAPP" } })).toBe(
-    0
-  );
+  // Homologação também cria a tarefa de envio, com o estado PENDING registrado na nota.
+  expect(
+    await prisma.fiscalTask.count({
+      where: { barbershopId: shop, kind: "WHATSAPP", sourceId: invoice.id },
+    })
+  ).toBe(1);
+  const autoDelivery = (
+    await prisma.taxInvoice.findUniqueOrThrow({ where: { id: invoice.id } })
+  ).autoDelivery as Record<string, { status: string }>;
+  expect(autoDelivery.WHATSAPP?.status).toBe("PENDING");
   expect((await health()).shops.find((r) => r.barbershopId === shop)?.authorized).toBe(1);
   send.mockResolvedValueOnce(Response.json({}, { status: 202 }));
   await uc.cancel(shop, invoice.id, "Cancelamento de teste local");
@@ -155,7 +162,11 @@ it("pagamento, deduplicação, ambiente e retry em fila com Notaas simulada", as
   });
   expect(
     await prisma.fiscalTask.count({
-      where: { barbershopId: shop, kind: { in: ["WHATSAPP", "EMAIL"] } },
+      where: {
+        barbershopId: shop,
+        sourceId: production.id,
+        kind: { in: ["WHATSAPP", "EMAIL"] },
+      },
     })
   ).toBe(2);
   const report = await uc.list(shop, {

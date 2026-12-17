@@ -34,6 +34,7 @@ vi.mock("@/libs/prismaClient", () => ({
   prisma: {
     taxInvoice: { findFirst: mocks.findFirst, updateMany: mocks.updateMany },
     appointment: { findMany: mocks.appointmentFindMany },
+    barbershop: { findUnique: vi.fn().mockResolvedValue({ name: "Salão Teste" }) },
   },
 }));
 vi.mock("./invoiceResendChannels", () => ({

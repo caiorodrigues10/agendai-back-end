@@ -173,6 +173,18 @@ export class InvoiceRepository {
   }
 
   /**
+   * Nome do salão (primeira linha da legenda do WhatsApp). Sem nome a linha é
+   * simplesmente omitida na mensagem.
+   */
+  async getShopName(barbershopId: string): Promise<string | null> {
+    const shop = await prisma.barbershop.findUnique({
+      where: { id: barbershopId },
+      select: { name: true },
+    });
+    return shop?.name?.trim() || null;
+  }
+
+  /**
    * Consome uma vaga de reenvio do canal na janela de 24 h. Chamado ANTES do envio
    * para não disparar em excesso; devolve false quando o limite foi atingido (429).
    * Janela expirada zera os contadores; cada sentença é atômica no Postgres.
