@@ -1,5 +1,6 @@
 import type { BusinessSegment } from "@prisma/client";
 import { normalizeText } from "../dateParser";
+import { ownerBotRuntimeEnabled } from "./runtime";
 import type { OwnerBotCommand, OwnerBotRiskClass } from "./types";
 
 /**
@@ -35,7 +36,9 @@ export function matchOwnerBotCommand(
   const text = normalizeText(rawText).replace(/\s+/g, " ");
   if (!text) return { alternatives: [] };
 
-  const applicable = commands.filter((command) => commandApplies(command, segment));
+  const applicable = commands.filter(
+    (command) => ownerBotRuntimeEnabled(command) && commandApplies(command, segment)
+  );
   const exact: OwnerBotCommandMatch[] = [];
 
   for (const command of applicable) {
@@ -53,24 +56,42 @@ export function matchOwnerBotCommand(
   }
 
   if (exact.length) {
-    exact.sort((a, b) => b.score - a.score);
+    exact.sort(compareMatches);
     const best = exact[0];
     if (best.score >= EXACT_THRESHOLD) {
+      // Empate exato: dois comandos casam igual → ambiguidade (nunca o
+      // primeiro "por acaso"). O dono escolhe por número.
+      const tied = exact.filter((item) => item.score === best.score);
+      if (tied.length > 1) {
+        return { alternatives: tied.slice(0, 4) };
+      }
       return { best, alternatives: exact.slice(1, 4) };
     }
     // empate perto: devolve alternativas para o dono escolher
-    const tied = exact.filter((item) => best.score - item.score <= 2);
-    if (tied.length > 1) {
-      return { alternatives: tied.slice(0, 4) };
+    const close = exact.filter((item) => best.score - item.score <= 2);
+    if (close.length > 1) {
+      return { alternatives: close.slice(0, 4) };
     }
   }
 
   const fuzzy = fuzzyMatches(text, applicable);
   if (fuzzy.length && fuzzy[0].score >= FUZZY_THRESHOLD) {
-    return { best: fuzzy[0], alternatives: fuzzy.slice(1, 4) };
+    const best = fuzzy[0];
+    const tied = fuzzy.filter((item) => Math.abs(item.score - best.score) < 1e-9);
+    if (tied.length > 1) {
+      return { alternatives: tied.slice(0, 4) };
+    }
+    return { best, alternatives: fuzzy.slice(1, 4) };
   }
 
   return { alternatives: fuzzy.slice(0, 4) };
+}
+
+/** Ordena por score e, em empate, pelo id canônico do comando. */
+function compareMatches(a: OwnerBotCommandMatch, b: OwnerBotCommandMatch): number {
+  const scoreDifference = b.score - a.score;
+  if (Math.abs(scoreDifference) > 1e-9) return scoreDifference;
+  return a.command.id.localeCompare(b.command.id, "en");
 }
 
 /**
@@ -103,22 +124,31 @@ function fuzzyMatches(text: string, commands: OwnerBotCommand[]): OwnerBotComman
 
     let matched = 0;
     let strong = 0;
+    let similarityTotal = 0;
     for (const token of tokens) {
+      // O fallback deve usar o MELHOR keyword de cada token. `Math.min`
+      // escolhia a pior coincidência e tornava o matcher fuzzy inoperante.
       const best = keywords.reduce(
-        (acc, keyword) => Math.min(acc, similarity(token, keyword)),
-        1
+        (acc, keyword) => Math.max(acc, similarity(token, keyword)),
+        0
       );
       if (best >= FUZZY_THRESHOLD) {
         matched += 1;
+        similarityTotal += best;
         if (token.length >= 4) strong += 1;
       }
     }
     const coverage = matched / tokens.length;
     if (!strong) continue;
-    results.push({ command, score: coverage });
+    const averageSimilarity = similarityTotal / matched;
+    // Cobertura mede quantos tokens foram entendidos; similaridade mede o
+    // quão próximo cada um está. O score final usa os dois, sem tratar
+    // 0,67 e 1,00 como a mesma evidência.
+    const score = coverage * 0.4 + averageSimilarity * 0.6;
+    results.push({ command, score });
   }
 
-  results.sort((a, b) => b.score - a.score);
+  results.sort(compareMatches);
   return results;
 }
 

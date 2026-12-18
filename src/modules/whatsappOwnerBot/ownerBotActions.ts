@@ -77,9 +77,11 @@ import type { ISalonClientResponseDTO } from "@/modules/clients/dtos/ISalonClien
 function stripCaseData(
   appointment: IAppointmentResponseDTO
 ): IAppointmentResponseDTO {
-  const { caseId: _caseId, caseName: _caseName, practiceArea: _practiceArea, ...rest } =
-    appointment;
-  return rest as IAppointmentResponseDTO;
+  const rest: Record<string, unknown> = { ...appointment };
+  delete rest.caseId;
+  delete rest.caseName;
+  delete rest.practiceArea;
+  return rest as unknown as IAppointmentResponseDTO;
 }
 
 /**
@@ -433,6 +435,7 @@ export interface OwnerBotActions {
       paymentMethod?: string | null;
       description?: string | null;
       occurredAt?: Date;
+      idempotencyKey?: string;
     }
   ): Promise<unknown>;
   closeCashDay(
@@ -591,7 +594,7 @@ export interface OwnerBotActions {
     barbershopId: string,
     recipients: Array<{ phone: string; name?: string; clientId?: string | null; optedIn?: boolean }>,
     message: string,
-    options?: { respectOptOut?: boolean; type?: string }
+    options?: { type?: string }
   ): Promise<{ sent: number; failed: number; skipped: number }>;
   requestTimeOff(
     barbershopId: string,
@@ -858,7 +861,7 @@ export function createOwnerBotActions(): OwnerBotActions {
       );
     },
 
-    async joinQueue(input, actor) {
+    async joinQueue(input, _actor) {
       return container.resolve(JoinQueueUseCase).execute({
         barbershopId: input.barbershopId,
         serviceId: input.serviceId,
@@ -1377,28 +1380,32 @@ export function createOwnerBotActions(): OwnerBotActions {
         return { sent: 0, failed: 0, skipped: recipients.length };
       }
 
-      // Opt-out: pula quem recusou marketing (coluna marketingOptIn do cliente).
-      let skipPhones = new Set<string>();
-      if (options?.respectOptOut) {
-        const phones = recipients
-          .map((recipient) => recipient.phone.replace(/\D/g, ""))
-          .filter(Boolean);
-        if (phones.length) {
-          const { prisma } = await import("@/libs/prismaClient");
-          const clients = await prisma.salonClient.findMany({
-            where: { barbershopId, whatsapp: { in: phones } },
-            select: { whatsapp: true, marketingOptIn: true },
-          });
-          skipPhones = new Set(
-            clients
-              .filter((client) => client.marketingOptIn === false)
-              .map((client) => client.whatsapp.replace(/\D/g, ""))
-          );
+      // Marketing exige consentimento explícito: somente clientes com
+      // `marketingOptIn === true` entram. Ausência do registro também não
+      // autoriza o envio; a fonte é sempre o cadastro do próprio salão.
+      const phones = [
+        ...new Set(
+          recipients
+            .map((recipient) => recipient.phone.replace(/\D/g, ""))
+            .filter(Boolean)
+        ),
+      ];
+      const optedInPhones = new Set<string>();
+      if (phones.length) {
+        const { prisma } = await import("@/libs/prismaClient");
+        const clients = await prisma.salonClient.findMany({
+          where: { barbershopId, whatsapp: { in: phones } },
+          select: { whatsapp: true, marketingOptIn: true },
+        });
+        for (const client of clients) {
+          if (client.marketingOptIn === true) {
+            optedInPhones.add(client.whatsapp.replace(/\D/g, ""));
+          }
         }
       }
 
-      const eligible = recipients.filter(
-        (recipient) => !skipPhones.has(recipient.phone.replace(/\D/g, ""))
+      const eligible = recipients.filter((recipient) =>
+        optedInPhones.has(recipient.phone.replace(/\D/g, ""))
       );
       const skipped = recipients.length - eligible.length;
       const campaign = await repo

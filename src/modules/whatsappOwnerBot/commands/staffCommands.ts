@@ -1,6 +1,13 @@
 import { formatBRL } from "./money";
 import { ownerBotToday } from "./periods";
-import { findByName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
+import {
+  findById,
+  findByName,
+  numberedList,
+  periodOrDefault,
+  suggestionsLine,
+  writeSummary,
+} from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -69,7 +76,7 @@ export const staffCommands: OwnerBotCommand[] = [
     category: "EQUIPE",
     risk: "READ",
     triggers: [
-      /\b(ranking|quem (vence|mais vende|mais produz)|melhor (profissional|colaborador))\b/,
+      /\b(ranking|quem (vence|mais vende|mais produ\w*)|melhor (profissional|colaborador))\b/,
       /\b(produtividade|desempenho)\b/,
     ],
     keywords: ["ranking", "profissional", "produtividade"],
@@ -103,10 +110,7 @@ export const staffCommands: OwnerBotCommand[] = [
     id: "team.commission",
     category: "EQUIPE",
     risk: "READ",
-    triggers: [
-      /\bcomissao (do|da)\b/,
-      /\bquanto (o|a) \w+ tem (a receber|ganhar)\b/,
-    ],
+    triggers: [/\bcomissao (do|da)\b/, /\bquanto (o|a) \w+ tem (a receber|ganhar)\b/],
     keywords: ["comissao", "profissional", "receber"],
     description: "Comissão de um profissional",
     examples: ["comissão da Ana", "quanto o João tem a receber"],
@@ -165,7 +169,9 @@ export const staffCommands: OwnerBotCommand[] = [
         staff.find((member) => member.id === staffId)?.name ?? "profissional";
 
       const lines = entries.slice(0, 10).map((entry, index) => {
-        const start = new Date(entry.startAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
+        const start = new Date(entry.startAt).toLocaleDateString("pt-BR", {
+          timeZone: ctx.timezone,
+        });
         const end = new Date(entry.endAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
         return `${index + 1}. ${nameOf(entry.staffId)} — ${start} até ${end}${
           entry.reason ? ` (${entry.reason})` : ""
@@ -192,11 +198,21 @@ export const staffCommands: OwnerBotCommand[] = [
     examples: ["folga da Ana sexta", "lançar folga do João na sexta"],
     async run(ctx, entities) {
       const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
-      const match = findByName(staff, entities.staffName, (item) => item.name);
+      const match = entities.staffId
+        ? findById(staff, entities.staffId)
+        : findByName(staff, entities.staffName, (item) => item.name);
       if (!match) {
         return {
           text: `De quem é a folga?\n${numberedList(staff.map((item) => ({ label: item.name })))}`,
-          list: { kind: "STAFF", items: staff.map((item) => ({ id: item.id, label: item.name })) },
+          list: {
+            kind: "STAFF",
+            items: staff.map((item) => ({ id: item.id, label: item.name })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "team.timeoff.create",
+              entityKey: "staffId",
+            },
+          },
           suggestions: [],
         };
       }
@@ -215,7 +231,7 @@ export const staffCommands: OwnerBotCommand[] = [
         };
       }
 
-      const summary = `Lançar folga de ${match.item.name} em ${date}`;
+      const summary = writeSummary("Lançar folga", match.item.name, [`Data: ${date}`]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,

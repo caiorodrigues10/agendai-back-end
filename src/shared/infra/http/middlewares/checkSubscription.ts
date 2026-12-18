@@ -1,28 +1,22 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
-import {
-  SUBSCRIPTION_STATUS_CONFIG,
-  SUBSCRIPTION_MESSAGES,
-} from "@/shared/constants/subscriptionMessages";
+import { SUBSCRIPTION_MESSAGES } from "@/shared/constants/subscriptionMessages";
 import { blockOwnerCpfs } from "@/modules/subscriptions/utils/checkBarbershopAccess";
 import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
-import {
-  getCachedAccess,
-  setCachedAccess,
-} from "./subscriptionAccessCache";
-import { TRIAL_DAYS } from "@/shared/constants/subscription";
+import { evaluateSubscriptionAccess, accessError } from "@/shared/services/accessPolicy";
+import { getCachedAccess, setCachedAccess } from "./subscriptionAccessCache";
 import { getAvailablePlans } from "@/shared/utils/planUtils";
-import {
-  shouldBlockOwnerCpfsOnDeniedAccess,
-  subscriptionGrantsAccess,
-} from "@/shared/utils/subscriptionAccess";
 
 export { invalidateSubscriptionCache } from "./subscriptionAccessCache";
 
 /**
  * Middleware que verifica se a barbearia do usuário autenticado
  * possui acesso ativo (trial de 30 dias sem cartão, ou assinatura paga).
+ *
+ * Adaptador: a regra mora em `shared/services/accessPolicy`
+ * (`evaluateSubscriptionAccess`), a mesma que o assistente de WhatsApp
+ * aplica — aqui só a traduzimos para `AppError` no padrão da API.
  */
 export async function checkSubscription(
   request: FastifyRequest,
@@ -59,76 +53,36 @@ export async function checkSubscription(
     );
   }
 
-  const barbershop = await prisma.barbershop.findUnique({
-    where: { id: user.barbershopId },
-    select: {
-      id: true,
-      createdAt: true,
-      active: true,
-      adminPlanGrant: {
-        select: { revokedAt: true },
-      },
-      subscriptions: {
-        select: {
-          status: true,
-          endDate: true,
-          cancelDate: true,
-          asaasCreditCardToken: true,
-          plan: { select: { name: true } },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-
-  if (!barbershop || !barbershop.active) {
-    await setCachedAccess(user.barbershopId, false);
-    throw new AppError("Salão inativo ou não encontrado", 403);
-  }
-
-  if (barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt) {
-    await setCachedAccess(user.barbershopId, true);
-    return;
-  }
-
-  const now = new Date();
-  const trialEnd = new Date(barbershop.createdAt);
-  trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
-
-  const subscription = barbershop.subscriptions[0];
-  const access = subscriptionGrantsAccess(subscription, now, trialEnd);
-
-  if (access.allowed) {
+  const decision = await evaluateSubscriptionAccess(user.barbershopId);
+  if (decision.allowed) {
     await setCachedAccess(user.barbershopId, true);
     return;
   }
 
   await setCachedAccess(user.barbershopId, false);
 
-  const plans = await getAvailablePlans();
+  if (decision.code !== "SUBSCRIPTION_REQUIRED") {
+    // Salão inativo/não encontrado: mesmo 403 simples de sempre.
+    throw accessError(decision);
+  }
 
-  if (shouldBlockOwnerCpfsOnDeniedAccess(subscription?.status)) {
+  if (decision.details?.shouldBlockOwnerCpfs) {
     blockOwnerCpfs(user.barbershopId).catch((err) =>
       request.log.warn({ err }, "checkSubscription: falha ao bloquear CPFs dos owners")
     );
   }
 
-  const statusMessage = subscription
-    ? SUBSCRIPTION_STATUS_CONFIG[subscription.status]?.message
-    : undefined;
+  const plans = await getAvailablePlans();
 
   throw new AppError(
     JSON.stringify({
       code: "SUBSCRIPTION_REQUIRED",
-      message:
-        statusMessage ??
-        (subscription
-          ? SUBSCRIPTION_MESSAGES.NO_SUBSCRIPTION
-          : SUBSCRIPTION_MESSAGES.TRIAL_EXPIRED),
+      message: decision.message,
       plans,
       barbershopId: user.barbershopId,
-      ...(subscription ? { subscriptionStatus: subscription.status } : {}),
+      ...(decision.details?.subscriptionStatus
+        ? { subscriptionStatus: decision.details.subscriptionStatus }
+        : {}),
     }),
     402
   );

@@ -1,6 +1,6 @@
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
-import { findByName, numberedList, suggestionsLine } from "./helpers";
+import { findById, findByName, numberedList, suggestionsLine, writeSummary } from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -15,8 +15,10 @@ export const marketingCommands: OwnerBotCommand[] = [
     category: "MARKETING",
     risk: "READ",
     triggers: [
-      /\b(nota media|nota média|reputacao|reputação|avaliacao media|como estou avaliado)\b/,
-      /\b(quanto|qual) (minha )?(nota|avaliacao)\b/,
+      // "nota fiscal"/"nota do caixa" NÃO são reputação: olhar à frente
+      // evita roubar gatilhos de `invoice.*` e do financeiro.
+      /\b(nota(?! (fiscal|nfs)) media|nota média|reputacao|reputação|avaliacao media|como estou avaliado)\b/,
+      /\b(quanto|qual) (minha )?(nota|avaliacao)(?!\s*(fiscal|nfs|da |do |de ))\b/,
     ],
     keywords: ["nota", "reputacao", "avaliacao"],
     description: "Nota média e reputação",
@@ -97,7 +99,9 @@ export const marketingCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 8,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
+      const match = entities.clientId
+        ? findById(clients, entities.clientId)
+        : findByName(clients, entities.clientName, (item) => item.name);
       if (!match) {
         return {
           text: `Para qual ${ctx.labels.client}?\n${numberedList(
@@ -106,12 +110,19 @@ export const marketingCommands: OwnerBotCommand[] = [
           list: {
             kind: "CLIENTS",
             items: clients.map((item) => ({ id: item.id, label: item.name })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "rep.request",
+              entityKey: "clientId",
+            },
           },
           suggestions: [],
         };
       }
 
-      const summary = `Pedir avaliação para ${match.item.name} (${maskPhone(match.item.whatsapp)})`;
+      const summary = writeSummary("Pedir avaliação", match.item.name, [
+        `WhatsApp: ${maskPhone(match.item.whatsapp)}`,
+      ]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -123,12 +134,18 @@ export const marketingCommands: OwnerBotCommand[] = [
         ctx.actor.barbershopId,
         match.item.whatsapp,
         `Olá ${match.item.name}! Ficou tudo bem com seu último atendimento? Deixa uma avaliação? Obrigado!`,
-        { clientId: match.item.id, type: "REVIEW_REQUEST" }
+        {
+          clientId: match.item.id,
+          type: "REVIEW_REQUEST",
+          idempotencyKey: ctx.operationId
+            ? `ownerbot:review-request:${ctx.operationId}`
+            : undefined,
+        }
       );
 
       if (!sent.ok) {
         return {
-          text: `Não consegui enviar agora: ${sent.error ?? "WhatsApp indisponível"}.`,
+          text: "Não consegui enviar o pedido de avaliação agora. Tente de novo em instantes.",
           suggestions: ["avaliações pendentes"],
         };
       }
@@ -145,6 +162,7 @@ export const marketingCommands: OwnerBotCommand[] = [
     id: "campaign.inactive",
     category: "MARKETING",
     risk: "SENSITIVE",
+    broadcast: true,
     triggers: [
       /\b(campanha|mensagem em massa|aviso em massa)\b.*\b(sumidos|inativos|clientes)\b/,
       /\b(mandar|enviar)\b.*\b(tudo|todos os clientes|clientes sumidos)\b/,
@@ -159,11 +177,14 @@ export const marketingCommands: OwnerBotCommand[] = [
         return {
           text: "Nenhum cliente sumido nos últimos 90 dias — não há campanha para fazer.",
           suggestions: ["clientes sumidos", "faturamento do mês"],
+          sideEffectCompleted: false,
         };
       }
 
       const message = `Oi! Passando para saber como você está. Gostaria de agendar um horário com a gente? 😊`;
-      const summary = `Enviar campanha para ${inactive.length} clientes sumidos: "${message}"`;
+      const summary = writeSummary("Enviar campanha", `${inactive.length} clientes sumidos`, [
+        `Mensagem: "${message}"`,
+      ]);
 
       if (!ctx.confirmed) {
         return {
@@ -178,14 +199,20 @@ export const marketingCommands: OwnerBotCommand[] = [
         ctx.actor.barbershopId,
         inactive.map((client) => ({ phone: client.whatsapp, name: client.customerName })),
         message,
-        { type: "CAMPAIGN", respectOptOut: true }
+        { type: "CAMPAIGN" }
       );
 
+      const hadExternalEffect = sent.sent > 0 || sent.failed > 0;
       return {
-        text: `Campanha disparada: ${sent.sent} de ${inactive.length} mensagens enviadas.${
-          sent.failed ? ` ${sent.failed} falharam.` : ""
-        }`,
+        text: sent.sent
+          ? `Campanha disparada: ${sent.sent} de ${inactive.length} mensagens enviadas.${
+              sent.failed ? ` ${sent.failed} falharam.` : ""
+            }`
+          : sent.failed
+            ? `Nenhuma mensagem foi enviada; ${sent.failed} envios falharam.`
+            : "Nenhum destinatário elegível recebeu a campanha.",
         suggestions: ["clientes sumidos", "faturamento do mês"],
+        sideEffectCompleted: hadExternalEffect,
       };
     },
   },

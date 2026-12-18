@@ -6,6 +6,7 @@ import type {
   OwnerBotLinkContext,
   OwnerBotListItem,
   OwnerBotListKind,
+  OwnerBotListResume,
 } from "../types";
 import type { OwnerBotPreferences } from "../ownerBotPreferences";
 
@@ -58,10 +59,17 @@ export type OwnerBotEntities = {
   serviceName?: string;
   staffId?: string;
   staffName?: string;
+  /** Fiado escolhido pela continuação de uma lista. */
+  fiadoId?: string;
   /** Texto livre do pedido (ex.: "produto", "clientes sumidos"). */
   subject?: string;
   /** Mensagem original normalizada. */
   raw: string;
+  /**
+   * Campos genéricos da etapa FIELD (`field.key` dinâmico, ex.: `note`,
+   * `code`). Chaves já tipadas acima continuam com o próprio tipo.
+   */
+  [fieldKey: string]: unknown;
 };
 
 export type OwnerBotCommandContext = {
@@ -101,12 +109,45 @@ export type OwnerBotCommandContext = {
   };
   /** true quando o dono já confirmou a ação (2ª execução do comando). */
   confirmed: boolean;
+  /**
+   * Id estável da operação em andamento: gerado uma vez por operação lógica
+   * e mantido nas etapas AMOUNT/TEXT/lista. Comandos podem usá-lo como
+   * chave de idempotência ao reexecutar após a confirmação.
+   */
+  operationId?: string;
 };
+
+/**
+ * Falha de execução com informação explícita sobre o efeito externo.
+ * `sideEffectCompleted: false` autoriza liberar a reserva da operação e a
+ * cota de campanha; uma exceção comum significa "efeito desconhecido" e
+ * portanto falha fechada.
+ */
+export class OwnerBotCommandExecutionError extends Error {
+  readonly sideEffectCompleted: boolean;
+
+  constructor(message: string, sideEffectCompleted: boolean) {
+    super(message);
+    this.name = "OwnerBotCommandExecutionError";
+    this.sideEffectCompleted = sideEffectCompleted;
+  }
+}
 
 export type OwnerBotCommandOutcome = {
   text: string;
   /** Lista exibida (para escolha por número). */
-  list?: { kind: OwnerBotListKind; items: OwnerBotListItem[] };
+  list?: {
+    kind: OwnerBotListKind;
+    items: OwnerBotListItem[];
+    /** Continuação: o que fazer quando o dono responde com um número. */
+    resume?: OwnerBotListResume;
+    /** Id estável da operação que originou a lista. */
+    operationId?: string;
+    /** Frase original que originou a lista. */
+    raw?: string;
+    /** Entidades já extraídas, preservadas para a continuação da lista. */
+    entities?: Record<string, unknown>;
+  };
   /** Sugestões curtas para o próximo passo. */
   suggestions?: string[];
   /** Resumo de confirmação — presente em comandos de escrita não confirmados. */
@@ -115,6 +156,12 @@ export type OwnerBotCommandOutcome = {
   flow?: OwnerBotFlow;
   /** Ids afetados pela ação (auditoria). */
   affectedIds?: string[];
+  /**
+   * Informa se o comando concluiu o efeito externo. `false` libera recursos
+   * reservados pela confirmação (por exemplo, a cota diária de campanha);
+   * quando ausente, o serviço presume que o efeito pode ter ocorrido.
+   */
+  sideEffectCompleted?: boolean;
 };
 
 export type OwnerBotCommand = {
@@ -131,9 +178,11 @@ export type OwnerBotCommand = {
   description: string;
   /** Exemplos reais de frases (menu "ajuda" por segmento). */
   examples: string[];
+  /**
+   * Dispara mensagem em massa (campanha/postagem): além da confirmação,
+   * passa pelo teto diário de campanha por salão (`store.allowCampaign`).
+   */
+  broadcast?: boolean;
   /** Handler fino — chama use cases do app. */
-  run: (
-    ctx: OwnerBotCommandContext,
-    entities: OwnerBotEntities
-  ) => Promise<OwnerBotCommandOutcome>;
+  run: (ctx: OwnerBotCommandContext, entities: OwnerBotEntities) => Promise<OwnerBotCommandOutcome>;
 };

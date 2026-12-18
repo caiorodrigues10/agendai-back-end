@@ -1,6 +1,6 @@
 import { maskPhone } from "../messages";
 import { ownerBotToday } from "./periods";
-import { numberedList, suggestionsLine } from "./helpers";
+import { numberedList, suggestionsLine, writeSummary } from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -52,10 +52,10 @@ export const operationCommands: OwnerBotCommand[] = [
     description: "Abrir a loja hoje",
     examples: ["abrir a loja"],
     async run(ctx) {
-      const summary = "Abrir a loja agora (modo manual)";
+      const summary = writeSummary("Abrir a loja", "hoje", ["Modo: manual"]);
       if (!ctx.confirmed) {
         return {
-          text: `${summary}?\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }
@@ -82,10 +82,10 @@ export const operationCommands: OwnerBotCommand[] = [
     description: "Fechar a loja hoje",
     examples: ["fechar a loja"],
     async run(ctx) {
-      const summary = "Fechar a loja agora (modo manual)";
+      const summary = writeSummary("Fechar a loja", "hoje", ["Modo: manual"]);
       if (!ctx.confirmed) {
         return {
-          text: `${summary}?\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }
@@ -115,11 +115,14 @@ export const operationCommands: OwnerBotCommand[] = [
     async run(ctx) {
       const status = await ctx.actions.shopStatus(ctx.actor.barbershopId);
       const alreadyPaused = Boolean(status.queueClosed);
-      const summary = alreadyPaused ? "Reabrir a fila e os agendamentos online" : "Pausar a fila e os agendamentos online";
+      const summary = writeSummary(
+        alreadyPaused ? "Reabrir" : "Pausar",
+        "fila e agendamentos online"
+      );
 
       if (!ctx.confirmed) {
         return {
-          text: `${summary}?\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }
@@ -165,7 +168,10 @@ export const operationCommands: OwnerBotCommand[] = [
       ).getUTCDay();
       const current = schedule.find((day) => day.dayOfWeek === weekday);
 
-      const summary = `Mudar o horário de hoje para ${current?.openTime ?? ""}–${time}`;
+      const summary = writeSummary("Alterar horário de hoje", undefined, [
+        `Abertura: ${current?.openTime ?? "não informada"}`,
+        `Fechamento: ${time}`,
+      ]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -188,7 +194,8 @@ export const operationCommands: OwnerBotCommand[] = [
   {
     id: "op.notify.today",
     category: "OPERACAO",
-    risk: "WRITE",
+    risk: "SENSITIVE",
+    broadcast: true,
     triggers: [
       /\b(avisar|avisa|mandar mensagem|comunicar)\b.*\b(clientes de hoje|clientes do dia|todos de hoje)\b/,
       /\b(atrasaremos|atraso|demoraremos|demora)\b.*\b(clientes|hoje)\b/,
@@ -207,12 +214,15 @@ export const operationCommands: OwnerBotCommand[] = [
         return {
           text: "Não há clientes confirmados com WhatsApp para avisar hoje.",
           suggestions: ["agenda de hoje"],
+          sideEffectCompleted: false,
         };
       }
 
       const message =
         "Oi! Informamos que hoje todos os atendimentos podem atrasar cerca de 20 minutos. Pedimos desculpas pelo transtorno!";
-      const summary = `Avisar ${pending.length} clientes de hoje: "${message}"`;
+      const summary = writeSummary("Avisar clientes de hoje", `${pending.length} clientes`, [
+        `Mensagem: "${message}"`,
+      ]);
 
       if (!ctx.confirmed) {
         return {
@@ -230,11 +240,17 @@ export const operationCommands: OwnerBotCommand[] = [
         { type: "TODAY_DELAY" }
       );
 
+      const hadExternalEffect = sent.sent > 0 || sent.failed > 0;
       return {
-        text: `Aviso enviado para ${sent.sent} de ${pending.length} clientes.${
-          sent.failed ? ` ${sent.failed} falharam.` : ""
-        }`,
+        text: sent.sent
+          ? `Aviso enviado para ${sent.sent} de ${pending.length} clientes.${
+              sent.failed ? ` ${sent.failed} falharam.` : ""
+            }`
+          : sent.failed
+            ? `Nenhum aviso foi enviado; ${sent.failed} envios falharam.`
+            : "Nenhum cliente elegível recebeu o aviso.",
         suggestions: ["agenda de hoje", "clientes atrasados"],
+        sideEffectCompleted: hadExternalEffect,
       };
     },
   },

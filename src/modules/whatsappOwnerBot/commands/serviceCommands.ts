@@ -1,5 +1,5 @@
 import { formatBRL } from "./money";
-import { findByName, numberedList, suggestionsLine } from "./helpers";
+import { findById, findByName, numberedList, suggestionsLine, writeSummary } from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -60,17 +60,21 @@ export const serviceCommands: OwnerBotCommand[] = [
   {
     id: "service.price",
     category: "SERVICOS",
-    risk: "WRITE",
+    risk: "SENSITIVE",
     triggers: [
       /\b(mudar|alterar|corrigir|ajustar|atualizar)\b.*\b(preco|preço|valor)\b/,
       /\bpreco (do|da)\b/,
+      // "deixar o corte 45 reais" — valor direto, sem a palavra "preço".
+      /\b(deixar|colocar|definir)\b.*\b(reais|real)\b/,
     ],
     keywords: ["preco", "mudar", "valor"],
     description: "Alterar preço ou duração de um serviço",
     examples: ["mudar o preço do corte para 55", "deixar o corte 45 reais"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = findByName(services, entities.serviceName, (item) => item.name);
+      const match = entities.serviceId
+        ? findById(services, entities.serviceId)
+        : findByName(services, entities.serviceName, (item) => item.name);
       if (!match) {
         return {
           text: `Qual ${ctx.labels.service}?\n${numberedList(
@@ -79,6 +83,11 @@ export const serviceCommands: OwnerBotCommand[] = [
           list: {
             kind: "SERVICES",
             items: services.map((service) => ({ id: service.id, label: service.name })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "service.price",
+              entityKey: "serviceId",
+            },
           },
           suggestions: [],
         };
@@ -98,13 +107,16 @@ export const serviceCommands: OwnerBotCommand[] = [
         };
       }
 
-      const summary = `Mudar o preço do ${match.item.name} de ${formatBRL(
-        match.item.price
-      )} para ${formatBRL(amount)}`;
+      const summary = writeSummary("Alterar preço", match.item.name, [
+        `De: ${formatBRL(match.item.price)}`,
+        `Para: ${formatBRL(amount)}`,
+      ]);
       if (!ctx.confirmed) {
         return {
-          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
-          confirmation: { summary },
+          text:
+            `${summary}\n\n⚠️ O preço é exibido para os clientes.\n` +
+            "Para confirmar, digite CONFIRMAR.",
+          confirmation: { summary, strong: true },
         };
       }
 
@@ -130,7 +142,9 @@ export const serviceCommands: OwnerBotCommand[] = [
     examples: ["desativar o serviço coloração"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = findByName(services, entities.serviceName, (item) => item.name);
+      const match = entities.serviceId
+        ? findById(services, entities.serviceId)
+        : findByName(services, entities.serviceName, (item) => item.name);
       if (!match) {
         return {
           text: `Qual ${ctx.labels.service}?\n${numberedList(
@@ -139,16 +153,24 @@ export const serviceCommands: OwnerBotCommand[] = [
           list: {
             kind: "SERVICES",
             items: services.map((service) => ({ id: service.id, label: service.name })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "service.toggle",
+              entityKey: "serviceId",
+            },
           },
           suggestions: [],
         };
       }
 
-      const activate = /ativar|ativa|ligar/.test(entities.raw) && !/desativar|desativa/.test(entities.raw);
-      const summary = `${activate ? "Ativar" : "Desativar"} o ${ctx.labels.service} ${match.item.name}`;
+      const activate =
+        /ativar|ativa|ligar/.test(entities.raw) && !/desativar|desativa/.test(entities.raw);
+      const summary = writeSummary(activate ? "Ativar" : "Desativar", match.item.name, [
+        `Tipo: ${ctx.labels.service}`,
+      ]);
       if (!ctx.confirmed) {
         return {
-          text: `${summary}?\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }
@@ -166,9 +188,7 @@ export const serviceCommands: OwnerBotCommand[] = [
     id: "service.create",
     category: "SERVICOS",
     risk: "WRITE",
-    triggers: [
-      /\b(criar|cadastrar|adicionar|novo)\b.*\b(servico|serviço|atendimento)\b/,
-    ],
+    triggers: [/\b(criar|cadastrar|adicionar|novo)\b.*\b(servico|serviço|atendimento)\b/],
     keywords: ["criar", "servico", "novo"],
     description: "Criar um serviço novo",
     examples: ["criar serviço escova 55 40min"],
@@ -178,12 +198,19 @@ export const serviceCommands: OwnerBotCommand[] = [
       if (!name || !amount) {
         return {
           text: `Para criar o ${ctx.labels.service}, me diga o nome e o preço. Ex.: "criar serviço escova 55".`,
-          flow: { kind: "COMMAND", step: "AMOUNT", commandId: "service.create" },
+          flow: {
+            kind: "COMMAND",
+            step: "AMOUNT",
+            commandId: "service.create",
+            ...(name ? { entities: { serviceName: name } } : {}),
+          },
           suggestions: [],
         };
       }
 
-      const summary = `Criar ${ctx.labels.service} "${name}" por ${formatBRL(amount)}`;
+      const summary = writeSummary(`Criar ${ctx.labels.service}`, name, [
+        `Preço: ${formatBRL(amount)}`,
+      ]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -191,10 +218,7 @@ export const serviceCommands: OwnerBotCommand[] = [
         };
       }
 
-      const created = await ctx.actions.createService(
-        { name, price: amount },
-        ctx.actor
-      );
+      const created = await ctx.actions.createService({ name, price: amount }, ctx.actor);
       return {
         text: `${created.name} criado — ${formatBRL(created.price)}.`,
         affectedIds: [created.id],
@@ -207,9 +231,7 @@ export const serviceCommands: OwnerBotCommand[] = [
     id: "service.packages",
     category: "SERVICOS",
     risk: "READ",
-    triggers: [
-      /\b(pacotes?|combos?)\b/,
-    ],
+    triggers: [/\b(pacotes?|combos?)\b/],
     keywords: ["pacotes", "combos"],
     description: "Pacotes e combos",
     examples: ["pacotes", "quais combos eu tenho"],

@@ -1,5 +1,10 @@
 import { prisma } from "@/libs/prismaClient";
 import type { OwnerBotActionStatus } from "@prisma/client";
+import {
+  maskOwnerBotPhone,
+  sanitizeOwnerBotText,
+  sanitizeOwnerBotValue,
+} from "./privacy";
 
 /**
  * Acesso a dados do assistente. Fica isolado aqui para que o serviço de
@@ -263,15 +268,17 @@ export class OwnerBotRepository {
       data: {
         barbershopId: data.barbershopId,
         userId: data.userId ?? null,
-        phoneMasked: data.phoneMasked ?? null,
+        phoneMasked: data.phoneMasked ? maskOwnerBotPhone(data.phoneMasked) : null,
         action: data.action,
         status: data.status ?? "SUCCESS",
-        request: (data.request ?? {}) as object,
-        result: (data.result ?? null) as never,
-        errorMessage: data.errorMessage?.slice(0, 300) ?? null,
+        request: sanitizeOwnerBotValue(data.request ?? {}) as object,
+        result: sanitizeOwnerBotValue(data.result ?? null) as never,
+        errorMessage: data.errorMessage
+          ? sanitizeOwnerBotText(data.errorMessage).slice(0, 300)
+          : null,
         commandId: data.commandId ?? null,
         riskClass: data.riskClass ?? null,
-        affectedIds: data.affectedIds ?? [],
+        affectedIds: sanitizeOwnerBotValue(data.affectedIds ?? []) as string[],
         canUndo: data.canUndo ?? false,
       },
       select: { id: true },
@@ -291,7 +298,7 @@ export class OwnerBotRepository {
     } = {}
   ) {
     const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
-    return prisma.ownerBotActionLog.findMany({
+    const logs = await prisma.ownerBotActionLog.findMany({
       where: {
         barbershopId,
         ...(filters.from || filters.to
@@ -324,6 +331,17 @@ export class OwnerBotRepository {
         undoneAt: true,
       },
     });
+
+    // Proteção de leitura: registros históricos podem ter sido gravados
+    // antes da política atual. A API nunca devolve PII completa.
+    return logs.map((log) => ({
+      ...log,
+      phoneMasked: log.phoneMasked ? maskOwnerBotPhone(log.phoneMasked) : null,
+      request: sanitizeOwnerBotValue(log.request),
+      result: sanitizeOwnerBotValue(log.result),
+      affectedIds: sanitizeOwnerBotValue(log.affectedIds) as string[],
+      errorMessage: log.errorMessage ? sanitizeOwnerBotText(log.errorMessage) : null,
+    }));
   }
 
   /** Marca a ação como desfeita (janela de 2 minutos após uma escrita). */

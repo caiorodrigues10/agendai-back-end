@@ -1,7 +1,14 @@
 import { maskPhone } from "../messages";
 import { formatBRL, formatBRLShort, formatPercent } from "./money";
 import { ownerBotToday } from "./periods";
-import { findByName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
+import {
+  findById,
+  findByName,
+  numberedList,
+  periodOrDefault,
+  suggestionsLine,
+  writeSummary,
+} from "./helpers";
 import { shopDateKey } from "@/modules/financial/ledger/shopTime";
 import type { OwnerBotCommand, OwnerBotEntities, OwnerBotPeriod } from "./types";
 
@@ -33,7 +40,7 @@ export const financialCommands: OwnerBotCommand[] = [
     examples: ["faturamento de hoje", "quanto fiz este mês", "faturamento de outubro"],
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "day");
-      const text = await revenueForPeriod(ctx, period, entities);
+      const text = await revenueForPeriod(ctx, period);
       return {
         text,
         suggestions: ["caixa de hoje", "despesas do mês", "lucro do mês"],
@@ -49,6 +56,8 @@ export const financialCommands: OwnerBotCommand[] = [
       /\bticket (medio|médio)\b/,
       /\bquanto (media|media) (cada|por)\b/,
       /\bvalor medio\b/,
+      // "quanto dá em média" — pergunta sem a palavra "ticket".
+      /\bquanto (da|daria|fica) em (media|medio)\b/,
     ],
     keywords: ["ticket", "medio", "valor"],
     description: "Ticket médio",
@@ -56,7 +65,10 @@ export const financialCommands: OwnerBotCommand[] = [
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "month");
       if (period.kind === "month" && period.monthKey) {
-        const profit = await ctx.actions.computePeriodProfit(ctx.actor.barbershopId, period.monthKey);
+        const profit = await ctx.actions.computePeriodProfit(
+          ctx.actor.barbershopId,
+          period.monthKey
+        );
         const { totalRevenue, totalAppointments } = profit.summary;
         if (!totalAppointments) {
           return {
@@ -166,6 +178,8 @@ export const financialCommands: OwnerBotCommand[] = [
     triggers: [
       /\b(despesas|gastos|gastei|contas a pagar|contas do mes|despesa)\b/,
       /\b(onde|para que)\b.*\b(gastei|dinheiro)\b/,
+      // "quanto gastei" é PERGUNTA (consulta), não lançamento de despesa.
+      /\bquanto (eu )?(gastei|gastou|gasto|paguei)\b/,
     ],
     keywords: ["despesas", "gastos", "contas"],
     description: "Despesas do período por categoria",
@@ -234,7 +248,10 @@ export const financialCommands: OwnerBotCommand[] = [
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "month");
       if (period.kind === "month" && period.monthKey) {
-        const profit = await ctx.actions.computePeriodProfit(ctx.actor.barbershopId, period.monthKey);
+        const profit = await ctx.actions.computePeriodProfit(
+          ctx.actor.barbershopId,
+          period.monthKey
+        );
         const summary = profit.summary;
         const lines = [
           `Lucro de ${period.label}:`,
@@ -333,6 +350,8 @@ export const financialCommands: OwnerBotCommand[] = [
       /\b(fiados?|fiado)\b/,
       /\bquem (deve|esta devendo|tem (algo )?a pagar)\b/,
       /\b(dividas?|devedores)\b/,
+      // "quanto tenho de fiado" — sem roubar o gatilho do estoque.
+      /\bquanto (eu )?(tenho|tem|devo|recebo) (de |em )?fiado\b/,
     ],
     keywords: ["fiado", "deve", "divida"],
     description: "Fiado em aberto e vencido",
@@ -380,10 +399,7 @@ export const financialCommands: OwnerBotCommand[] = [
     id: "fin.goals",
     category: "FINANCEIRO",
     risk: "READ",
-    triggers: [
-      /\b(meta|metas|objetivo|objetivos)\b/,
-      /\b(quanto falta|progresso)\b/,
-    ],
+    triggers: [/\b(meta|metas|objetivo|objetivos)\b/, /\b(quanto falta|progresso)\b/],
     keywords: ["meta", "metas", "progresso"],
     description: "Metas do salão e progresso",
     examples: ["como está minha meta", "progresso da meta do mês"],
@@ -421,6 +437,8 @@ export const financialCommands: OwnerBotCommand[] = [
       /\b(comparar|comparacao|comparação|vs|contra)\b/,
       /\b(em relacao|comparado)\b.*\b(mes|mes anterior|semana)\b/,
       /\bcomo foi (esse mes|esse) (comparado|em relacao)\b/,
+      // "faturamento vs mês passado" — o "vs" solto precisa do período.
+      /\b(vs|contra|comparado com|em relacao a)\b.*\b(mes|semana|ano|anterior|passado)\b/,
     ],
     keywords: ["comparar", "comparacao", "mes"],
     description: "Comparativo com o período anterior",
@@ -464,7 +482,7 @@ export const financialCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(melhor (dia|servico|serviço|horario|horário)|servico que mais rende|horario mais cheio|qual servico mais vende)\b/,
-      /\b(o que|qual) (mais rende|mais vende|mais lucra)\b/,
+      /\b(o que|qual)( \w+)? (mais rende|mais vende|mais lucra)\b/,
     ],
     keywords: ["melhor", "servico", "dia", "horario"],
     description: "Melhor dia, serviço e horário",
@@ -485,7 +503,9 @@ export const financialCommands: OwnerBotCommand[] = [
               topService.count === 1 ? ctx.labels.ticketUnit : `${ctx.labels.ticketUnit}s`
             }`
           : null,
-        topStaff ? `• Melhor ${ctx.labels.professional}: ${topStaff.name} — ${formatBRL(topStaff.revenue)}` : null,
+        topStaff
+          ? `• Melhor ${ctx.labels.professional}: ${topStaff.name} — ${formatBRL(topStaff.revenue)}`
+          : null,
         bestDay ? `• Melhor dia: ${bestDay.label} — ${formatBRL(bestDay.revenue)}` : null,
         bestHour ? `• Horário mais cheio: ${bestHour.label} (${bestHour.volume})` : null,
       ].filter(Boolean) as string[];
@@ -542,9 +562,7 @@ export const financialCommands: OwnerBotCommand[] = [
     id: "fin.vouchers",
     category: "FINANCEIRO",
     risk: "READ",
-    triggers: [
-      /\b(vouchers?|cupons?|cupom)\b/,
-    ],
+    triggers: [/\b(vouchers?|cupons?|cupom)\b/],
     keywords: ["voucher", "cupom"],
     description: "Vouchers e cupons",
     examples: ["quais vouchers tenho"],
@@ -580,7 +598,9 @@ export const financialCommands: OwnerBotCommand[] = [
     risk: "WRITE",
     triggers: [
       /\b(lancar|lance|registrar|anotar)\b.*\b(despesa|gasto|conta)\b/,
-      /\b(gastei|paguei|gasto de|comprei)\b/,
+      // "comprei" é ambíguo (despesa ou pedido de compra): vira lista
+      // numerada no serviço — ver `matchAmbiguousAction`.
+      /\b(gastei|paguei|gasto de)\b/,
       /\bdespesa de\b/,
     ],
     keywords: ["gastei", "despesa", "lancar", "paguei"],
@@ -597,7 +617,7 @@ export const financialCommands: OwnerBotCommand[] = [
       }
 
       const title = expenseTitle(entities);
-      const summary = `Lançar despesa de ${formatBRL(amount)} — ${title}`;
+      const summary = writeSummary("Lançar despesa", title, [`Valor: ${formatBRL(amount)}`]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -627,7 +647,9 @@ export const financialCommands: OwnerBotCommand[] = [
   {
     id: "fin.cash.movement",
     category: "FINANCEIRO",
-    risk: "WRITE",
+    // Entrada/saída manual altera o saldo do caixa: é ajuste de saldo e
+    // exige a confirmação estrita de ação sensível.
+    risk: "SENSITIVE",
     triggers: [
       /\b(lancar|lance|registrar)\b.*\b(entrada|saida|saída)\b.*\b(caixa|no caixa)\b/,
       /\b(entrada|saida) de (dinheiro|caixa)\b/,
@@ -647,13 +669,21 @@ export const financialCommands: OwnerBotCommand[] = [
 
       const isExpense = /saida|saída|gasto|pagamento/.test(entities.raw);
       const type = isExpense ? "EXPENSE" : "OTHER_INCOME";
-      const description = isExpense ? "Saída de caixa (lançamento manual)" : "Entrada de caixa (lançamento manual)";
-      const summary = `${isExpense ? "Registrar saída" : "Registrar entrada"} de ${formatBRL(amount)} no caixa`;
+      const description = isExpense
+        ? "Saída de caixa (lançamento manual)"
+        : "Entrada de caixa (lançamento manual)";
+      const summary = writeSummary(
+        isExpense ? "Registrar saída" : "Registrar entrada",
+        "no caixa",
+        [`Valor: ${formatBRL(amount)}`]
+      );
 
       if (!ctx.confirmed) {
         return {
-          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
-          confirmation: { summary },
+          text:
+            `${summary}\n\n⚠️ Este lançamento altera o saldo do caixa.\n` +
+            "Para confirmar, digite CONFIRMAR.",
+          confirmation: { summary, strong: true },
         };
       }
 
@@ -663,6 +693,9 @@ export const financialCommands: OwnerBotCommand[] = [
         paymentMethod: "cash",
         description,
         occurredAt: ctx.now,
+        idempotencyKey: ctx.operationId
+          ? `ownerbot:cash-movement:${ctx.operationId}`
+          : undefined,
       });
 
       return {
@@ -688,22 +721,33 @@ export const financialCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(fiados, entities.clientName, (item) => item.customerName);
+      const match = entities.fiadoId
+        ? findById(fiados, entities.fiadoId)
+        : findByName(fiados, entities.clientName, (item) => item.customerName);
       if (!match) {
         return {
           text: `Não encontrei o fiado de ${entities.clientName ?? "esse cliente"}. Quem é?\n${numberedList(
-            fiados.map((item) => ({ label: `${item.customerName} — ${formatBRL(item.remainingAmount)}` }))
+            fiados.map((item) => ({
+              label: `${item.customerName} — ${formatBRL(item.remainingAmount)}`,
+            }))
           )}`,
           list: {
             kind: "FIADOS",
             items: fiados.map((item) => ({ id: item.id, label: item.customerName })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "fin.fiado.payment",
+              entityKey: "fiadoId",
+            },
           },
           suggestions: [],
         };
       }
 
       const amount = entities.amount ?? match.item.remainingAmount;
-      const summary = `Registrar pagamento de ${formatBRL(amount)} do fiado de ${match.item.customerName}`;
+      const summary = writeSummary("Registrar pagamento", `fiado de ${match.item.customerName}`, [
+        `Valor: ${formatBRL(amount)}`,
+      ]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -742,7 +786,9 @@ export const financialCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(fiados, entities.clientName, (item) => item.customerName);
+      const match = entities.fiadoId
+        ? findById(fiados, entities.fiadoId)
+        : findByName(fiados, entities.clientName, (item) => item.customerName);
       if (!match) {
         return {
           text: `Não encontrei o fiado de ${entities.clientName ?? "esse cliente"}.`,
@@ -750,9 +796,10 @@ export const financialCommands: OwnerBotCommand[] = [
         };
       }
 
-      const summary = `Enviar cobrança de ${formatBRL(match.item.remainingAmount)} para ${
-        match.item.customerName
-      } (${maskPhone(match.item.whatsapp)})`;
+      const summary = writeSummary("Enviar cobrança", match.item.customerName, [
+        `Valor: ${formatBRL(match.item.remainingAmount)}`,
+        `WhatsApp: ${maskPhone(match.item.whatsapp)}`,
+      ]);
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -774,9 +821,7 @@ export const financialCommands: OwnerBotCommand[] = [
     id: "fin.cash.close",
     category: "FINANCEIRO",
     risk: "SENSITIVE",
-    triggers: [
-      /\b(fechar (o )?caixa|fechamento (do )?caixa|encerrar (o )?caixa)\b/,
-    ],
+    triggers: [/\b(fechar (o )?caixa|fechamento (do )?caixa|encerrar (o )?caixa)\b/],
     keywords: ["fechar", "caixa", "fechamento"],
     description: "Fechar o caixa do dia",
     examples: ["fechar o caixa de hoje"],
@@ -785,9 +830,11 @@ export const financialCommands: OwnerBotCommand[] = [
         ctx.actor.barbershopId,
         ownerBotToday(ctx.timezone, ctx.now)
       );
-      const summary = `Fechar o caixa de hoje (dinheiro ${formatBRL(
-        figures.cashReceived
-      )}, pix ${formatBRL(figures.pixReceived)}, cartão ${formatBRL(figures.cardReceived)})`;
+      const summary = writeSummary("Fechar o caixa de hoje", undefined, [
+        `Dinheiro: ${formatBRL(figures.cashReceived)}`,
+        `Pix: ${formatBRL(figures.pixReceived)}`,
+        `Cartão: ${formatBRL(figures.cardReceived)}`,
+      ]);
 
       if (!ctx.confirmed) {
         return {
@@ -826,15 +873,12 @@ export const financialCommands: OwnerBotCommand[] = [
 /** Revenue by period — same source as the app screens. */
 async function revenueForPeriod(
   ctx: Parameters<OwnerBotCommand["run"]>[0],
-  period: OwnerBotPeriod,
-  entities: OwnerBotEntities
+  period: OwnerBotPeriod
 ): Promise<string> {
   if (period.kind === "month" && period.monthKey) {
     const profit = await ctx.actions.computePeriodProfit(ctx.actor.barbershopId, period.monthKey);
     const summary = profit.summary;
-    const ticket = summary.totalAppointments
-      ? summary.totalRevenue / summary.totalAppointments
-      : 0;
+    const ticket = summary.totalAppointments ? summary.totalRevenue / summary.totalAppointments : 0;
     return [
       `Faturamento de ${period.label}: ${formatBRL(summary.totalRevenue)}`,
       `• ${ctx.labels.servicePlural[0].toUpperCase()}${ctx.labels.servicePlural.slice(1)}: ${formatBRL(
@@ -884,7 +928,10 @@ async function revenueForPeriod(
 function expenseTitle(entities: OwnerBotEntities): string {
   const raw = entities.raw
     .replace(/r\$?\s*\d+(?:[.,]\d+)?/gi, "")
-    .replace(/\b(gastei|paguei|lancar|lance|registrar|anotar|despesa|de|do|da|em|com|para)\b/gi, " ")
+    .replace(
+      /\b(gastei|paguei|lancar|lance|registrar|anotar|despesa|de|do|da|em|com|para)\b/gi,
+      " "
+    )
     .replace(/\s+/g, " ")
     .trim();
   return raw.length >= 3 ? raw.slice(0, 80) : "Despesa";

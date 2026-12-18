@@ -31,6 +31,17 @@ export function suggestionsLine(suggestions: string[] | undefined): string {
   return `\n\n${suggestions.map((suggestion) => `• ${suggestion}`).join("\n")}`;
 }
 
+/**
+ * Resumo padronizado de ação de escrita: `"Ação — sujeito"` + detalhes em
+ * lista. É o texto que vira `confirmation.summary` e aparece no resultado —
+ * todo comando de escrita (inclusive os das Fases 3 a 5) usa este formato.
+ */
+export function writeSummary(action: string, subject?: string, details?: string[]): string {
+  const head = subject ? `${action} — ${subject}` : action;
+  if (!details?.length) return head;
+  return [head, ...details.map((detail) => `• ${detail}`)].join("\n");
+}
+
 /** Normaliza nome para comparação. */
 export function normalizeName(value: string): string {
   return normalizeText(value).replace(/\s+/g, " ").trim();
@@ -68,11 +79,18 @@ export function findByName<T>(
   return best;
 }
 
+/** Encontra um item pelo id devolvido por uma lista numerada. */
+export function findById<T extends { id: string }>(
+  items: T[],
+  id: string | undefined
+): { item: T; score: number } | undefined {
+  if (!id) return undefined;
+  const item = items.find((candidate) => candidate.id === id);
+  return item ? { item, score: 1 } : undefined;
+}
+
 /** Divide uma lista em linhas numeradas (máx. N itens). */
-export function numberedList(
-  items: Array<{ label: string }>,
-  max = 10
-): string {
+export function numberedList(items: Array<{ label: string }>, max = 10): string {
   return items
     .slice(0, max)
     .map((item, index) => `${index + 1}. ${item.label}`)
@@ -87,6 +105,6 @@ export function shortDate(isoDate: string): string {
 }
 
 /** Converte "YYYY-MM-DD" em Date no fuso do salão (meia-noite local). */
-export function isoDateToLocalDate(isoDate: string, timezone: string): Date {
+export function isoDateToLocalDate(isoDate: string, _timezone: string): Date {
   return new Date(`${isoDate}T00:00:00.000Z`);
 }

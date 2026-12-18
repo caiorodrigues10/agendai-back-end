@@ -1,4 +1,3 @@
-import { botJobOptions } from "./botRetry";
 /**
  * Fila BullMQ das mensagens recebidas pelo assistente de WhatsApp.
  *
@@ -15,6 +14,8 @@ export interface OwnerBotJobData {
   messageId: string;
   phone: string;
   text: string;
+  /** Telefone citado pelo dono, separado do texto livre sanitizado. */
+  mentionedPhone?: string;
   instanceName?: string;
   correlationId?: string;
   media?: { type: "image" | "document" | "audio" | "video"; mimetype?: string; fileName?: string; fileLength?: number };
@@ -34,7 +35,12 @@ function getQueue(): Queue<OwnerBotJobData> {
     _queue = new Queue<OwnerBotJobData>(QUEUE_NAME, {
       connection,
       skipWaitingForReady: true,
-      defaultJobOptions: botJobOptions,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        removeOnComplete: { age: 3600 },
+        removeOnFail: { age: 86400 },
+      },
     });
   }
   return _queue;

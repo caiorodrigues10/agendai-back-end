@@ -1,7 +1,7 @@
 import { normalizeText } from "../dateParser";
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
-import { findByName, numberedList, suggestionsLine } from "./helpers";
+import { findById, findByName, numberedList, suggestionsLine, writeSummary } from "./helpers";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import type { OwnerBotCommand } from "./types";
 
@@ -21,6 +21,10 @@ export const clientCommands: OwnerBotCommand[] = [
       /\b(quem e|qual e|sobre|info|informacoes|ficha)\b.*\b(cliente|paciente|aluno|tutor)\b/,
       /\bcliente\b.*\b(quem e|qual e)\b/,
       /\b(consultar|buscar|procurar)\b.*\bcliente\b/,
+      // Nome próprio citado direto: "quem é a Maria?", "ficha do João".
+      // O lookahead evita roubar "quem é o próximo" (agenda.next).
+      /\bquem e (o|a|os|as) (?!proxim\w*|dono|dona|que|voce|isso|melhor|pior|novo|nova)\w+\b/,
+      /\bficha (do|da|dos|das) \w+\b/,
     ],
     keywords: ["cliente", "quem", "ficha"],
     description: "Buscar um cliente",
@@ -80,6 +84,8 @@ export const clientCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(historico|historico)\b.*\b(cliente|paciente|aluno|tutor)\b/,
+      // "histórico da Maria" — pessoa citada no lugar da palavra "cliente".
+      /\bhistorico (do|da|dos|das) \w+\b/,
       /\b(quantas vezes|quantas vezes veio|visitas)\b/,
       /\bultima visita\b/,
       /\bquantos atendimentos\b/,
@@ -130,7 +136,7 @@ export const clientCommands: OwnerBotCommand[] = [
     category: "CLIENTES",
     risk: "READ",
     triggers: [
-      /\b(clientes? sumid|sumid|sumiram|nao vem(em)?|pararam de vir|inativos|faz tempo que nao)\b/,
+      /\b(clientes? sumid\w*|sumid\w*|sumiram|nao vem(em)?|pararam de vir|inativos|faz tempo que nao)\b/,
       /\bclientes?\b.*\b(30|45|60) dias\b/,
     ],
     keywords: ["clientes", "sumidos", "inativos"],
@@ -172,6 +178,7 @@ export const clientCommands: OwnerBotCommand[] = [
     triggers: [
       /\b(melhores clientes|clientes que mais gastam|top (de )?clientes|clientes valiosos|clientes frequentes)\b/,
       /\branking de clientes\b/,
+      /\bquem (mais|menos) (gasta|gastou|comprou|consome)\b/,
     ],
     keywords: ["melhores", "clientes", "gastam"],
     description: "Melhores clientes",
@@ -191,8 +198,10 @@ export const clientCommands: OwnerBotCommand[] = [
       }
 
       const lines = clients.map((client, index) => {
-        const spend = typeof client.totalSpend === "number" ? ` — ${formatBRL(client.totalSpend)}` : "";
-        const visits = typeof client.totalVisits === "number" ? ` (${client.totalVisits} visitas)` : "";
+        const spend =
+          typeof client.totalSpend === "number" ? ` — ${formatBRL(client.totalSpend)}` : "";
+        const visits =
+          typeof client.totalVisits === "number" ? ` (${client.totalVisits} visitas)` : "";
         return `${index + 1}. ${client.name}${visits}${spend}`;
       });
 
@@ -223,7 +232,9 @@ export const clientCommands: OwnerBotCommand[] = [
 
       if (!match) {
         const open = await ctx.actions.listFiados(ctx.actor.barbershopId, { limit: 50 });
-        const pending = open.filter((item) => item.status === "PENDING" || item.status === "PARTIAL");
+        const pending = open.filter(
+          (item) => item.status === "PENDING" || item.status === "PARTIAL"
+        );
         if (!pending.length) {
           return {
             text: "Nenhum fiado em aberto.",
@@ -282,7 +293,10 @@ export const clientCommands: OwnerBotCommand[] = [
       });
       const match = findByName(clients, entities.clientName, (item) => item.name);
       if (!match) {
-        return { text: `Não encontrei esse ${ctx.labels.client}.`, suggestions: ["buscar cliente"] };
+        return {
+          text: `Não encontrei esse ${ctx.labels.client}.`,
+          suggestions: ["buscar cliente"],
+        };
       }
 
       const packages = await ctx.actions.listClientPackages(ctx.actor.barbershopId, match.item.id);
@@ -324,14 +338,35 @@ export const clientCommands: OwnerBotCommand[] = [
       if (!name) {
         return {
           text: `Qual o nome do ${ctx.labels.client}?`,
-          flow: { kind: "CLIENT_MESSAGE", step: "CLIENT_NAME" },
+          flow: { kind: "CLIENT_CREATE", step: "CLIENT_NAME" },
           suggestions: [],
+        };
+      }
+
+      if (entities.phone) {
+        const summary = writeSummary(`Cadastrar ${ctx.labels.client}`, name, [
+          `WhatsApp: ${maskPhone(entities.phone)}`,
+        ]);
+        if (!ctx.confirmed) {
+          return {
+            text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+            confirmation: { summary },
+          };
+        }
+        const created = await ctx.actions.createClient(
+          { name, whatsapp: entities.phone },
+          ctx.actor
+        );
+        return {
+          text: `${ctx.labels.client} ${created.name} cadastrado.`,
+          affectedIds: [created.id],
+          suggestions: ["ficha do cliente"],
         };
       }
 
       return {
         text: `Vou cadastrar ${name}. Qual o WhatsApp dele? (DDD + número)`,
-        flow: { kind: "CLIENT_MESSAGE", step: "CLIENT_PHONE", clientName: name },
+        flow: { kind: "CLIENT_CREATE", step: "CLIENT_PHONE", clientName: name },
         suggestions: [],
       };
     },
@@ -353,7 +388,9 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
+      const match = entities.clientId
+        ? findById(clients, entities.clientId)
+        : findByName(clients, entities.clientName, (item) => item.name);
       if (!match) {
         return {
           text: `Não encontrei esse ${ctx.labels.client}.`,
@@ -366,7 +403,7 @@ export const clientCommands: OwnerBotCommand[] = [
         return {
           text: `Qual o novo WhatsApp de ${match.item.name}? (DDD + número)`,
           flow: {
-            kind: "CLIENT_MESSAGE",
+            kind: "CLIENT_UPDATE",
             step: "CLIENT_PHONE",
             clientId: match.item.id,
             clientName: match.item.name,
@@ -375,11 +412,15 @@ export const clientCommands: OwnerBotCommand[] = [
         };
       }
 
-      const summary = `Trocar o WhatsApp de ${match.item.name} (${maskPhone(
-        match.item.whatsapp
-      )}) para ${maskPhone(phone)}?`;
+      const summary = writeSummary("Atualizar WhatsApp", match.item.name, [
+        `De: ${maskPhone(match.item.whatsapp)}`,
+        `Para: ${maskPhone(phone)}`,
+      ]);
       if (!ctx.confirmed) {
-        return { text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`, confirmation: { summary } };
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
       }
 
       await ctx.actions.updateClient(match.item.id, { whatsapp: phone }, ctx.actor);
@@ -396,7 +437,7 @@ export const clientCommands: OwnerBotCommand[] = [
     category: "CLIENTES",
     risk: "WRITE",
     triggers: [
-      /\b(mandar|enviar|conversar|falar)\b.*\b(mensagem|msg)\b.*\b(cliente|paciente|aluno|tutor)\b/,
+      /\b(mandar|manda|enviar|envia|conversar|falar)\b.*\b(mensagem|msg)\b/,
       /\b(estou a caminho|esta pronto|está pronto|pode vir)\b/,
       /\bavisar (o|a|ao|à)\b/,
     ],
@@ -408,7 +449,9 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 8,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
+      const match = entities.clientId
+        ? findById(clients, entities.clientId)
+        : findByName(clients, entities.clientName, (item) => item.name);
 
       if (!match) {
         return {
@@ -418,6 +461,11 @@ export const clientCommands: OwnerBotCommand[] = [
           list: {
             kind: "CLIENTS",
             items: clients.map((item) => ({ id: item.id, label: item.name })),
+            resume: {
+              mode: "ENTITY",
+              commandId: "client.message",
+              entityKey: "clientId",
+            },
           },
           suggestions: [],
         };

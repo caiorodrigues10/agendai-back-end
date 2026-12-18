@@ -121,6 +121,7 @@ export function extractOwnerBotPersonName(raw: string): string | undefined {
     /\b(?:quem e|qual e|sobre)\s+(?:o|a|ao|da|do)?\s*([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha| esse| essa| esse| esse))?$/,
     /\b(?:do|da|de|para|pra)\s+([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha))?$/,
     /\bcliente\s+([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha))?$/,
+    /\b(?:cadastrar|cadastre|criar)\s+(?:cliente|paciente|aluno|tutor)\s+([a-z][a-z\s]{1,40}?)(?=\s+\d|$)/,
     /\b([a-z]+(?:\s+[a-z]+)?)\s+(?:veio|falou|pagou|quer|cancelou|agendou)\b/,
   ];
   for (const pattern of patterns) {

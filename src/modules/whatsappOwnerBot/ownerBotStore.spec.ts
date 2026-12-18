@@ -12,6 +12,7 @@ const redis = vi.hoisted(() => ({
   del: vi.fn(),
   incr: vi.fn(),
   expire: vi.fn(),
+  eval: vi.fn(),
 }));
 
 vi.mock("@/shared/infra/queue/redisConnection", () => ({
@@ -80,6 +81,82 @@ describe("ownerBotStore — processamento (begin/complete/release)", () => {
     const store = new InMemoryOwnerBotStore();
     expect(await store.consumeOperation("op-1")).toBe(true);
     expect(await store.consumeOperation("op-1")).toBe(false);
+  });
+
+  it("reserva de operação expira junto com o estado", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new InMemoryOwnerBotStore();
+      expect(await store.consumeOperation("op-ttl")).toBe(true);
+      expect(await store.consumeOperation("op-ttl")).toBe(false);
+
+      vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+      expect(await store.consumeOperation("op-ttl")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("informa ao caller quando o Redis não confirma o release da operação", async () => {
+    redis.eval.mockRejectedValueOnce(new Error("redis indisponível"));
+    const store = new RedisOwnerBotStore(redis as never);
+
+    await expect(store.releaseOperation("op-release")).rejects.toThrow("redis indisponível");
+  });
+
+  it("cota de campanha expira e pode ser liberada antes do disparo", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new InMemoryOwnerBotStore();
+      expect(await store.allowCampaign("shop-1")).toBe(true);
+      expect(await store.allowCampaign("shop-1")).toBe(false);
+
+      await store.releaseCampaign("shop-1");
+      expect(await store.allowCampaign("shop-1")).toBe(true);
+
+      vi.setSystemTime(Date.now() + 27 * 60 * 60 * 1000);
+      expect(await store.allowCampaign("shop-1")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("bloqueia campanha quando o Redis não consegue coordenar a cota", async () => {
+    redis.set.mockRejectedValueOnce(new Error("redis indisponível"));
+    const store = new RedisOwnerBotStore(redis as never);
+
+    await expect(store.allowCampaign("shop-1")).rejects.toThrow("redis indisponível");
+  });
+
+  it("sincroniza no Redis o estado mais novo gravado durante a queda", async () => {
+    const store = new RedisOwnerBotStore(redis as never);
+    redis.set.mockRejectedValueOnce(new Error("redis indisponível"));
+    await store.setState("5511", { updatedAt: 200 });
+
+    redis.get.mockResolvedValueOnce(JSON.stringify({ updatedAt: 100 }));
+    redis.set.mockResolvedValueOnce("OK");
+
+    const state = await store.getState("5511");
+
+    expect(state?.updatedAt).toBe(200);
+    expect(redis.set).toHaveBeenLastCalledWith(
+      "ownerbot:state:5511",
+      JSON.stringify({ updatedAt: 200 }),
+      "EX",
+      15 * 60
+    );
+  });
+
+  it("não ressuscita no Redis um estado limpo durante a queda", async () => {
+    const store = new RedisOwnerBotStore(redis as never);
+    redis.del.mockRejectedValueOnce(new Error("redis indisponível"));
+    await store.clearState("5511");
+
+    redis.get.mockResolvedValueOnce(JSON.stringify({ updatedAt: 100 }));
+    redis.del.mockResolvedValueOnce(1);
+
+    expect(await store.getState("5511")).toBeNull();
+    expect(redis.del).toHaveBeenLastCalledWith("ownerbot:state:5511");
   });
 
   it("estado do fallback em memória expira pelo TTL de gravação", async () => {

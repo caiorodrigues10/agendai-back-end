@@ -1,7 +1,10 @@
 import type { BusinessSegment } from "@prisma/client";
 import { getOwnerBotSegmentProfile } from "../segmentProfiles";
 import { commandApplies } from "./matcher";
+import { ownerBotRuntimeEnabled } from "./runtime";
 import type { OwnerBotCommand, OwnerBotCommandCategory, OwnerBotRiskClass } from "./types";
+
+export { ownerBotRuntimeEnabled } from "./runtime";
 
 /**
  * Catálogo de comandos do assistente — usado no menu, na ajuda e na seção
@@ -65,10 +68,11 @@ export function buildOwnerBotCommandCatalog(
   examplesByCommand?: Record<string, string[]>,
   descriptionsByCommand?: Record<string, string>
 ): OwnerBotCommandCatalog {
+  const enabled = commands.filter(ownerBotRuntimeEnabled);
   const categories = OWNER_BOT_CATEGORY_ORDER.map((category) => ({
     id: category,
     label: OWNER_BOT_CATEGORY_LABELS[category],
-    commands: commands
+    commands: enabled
       .filter((command) => command.category === category)
       .map((command) => ({
         id: command.id,
@@ -83,7 +87,7 @@ export function buildOwnerBotCommandCatalog(
 
   return {
     categories,
-    total: commands.length,
+    total: enabled.length,
   };
 }
 
@@ -115,6 +119,7 @@ export function ownerBotCommandsForSegment(
   const profile = getOwnerBotSegmentProfile(segment);
   return commands.filter(
     (command) =>
+      ownerBotRuntimeEnabled(command) &&
       commandApplies(command, segment) &&
       profile.categories.includes(command.category) &&
       !profile.hiddenCommands?.includes(command.id)

@@ -110,6 +110,7 @@ export const caseCommands: OwnerBotCommand[] = [
     segments: ["LAW_FIRM"],
     triggers: [
       /\b(processos|casos)\b.*\b(quantos|resumo|situacao|status|andamento)\b/,
+      /\b(quantos|resumo|situacao|status|andamento) (do|da|dos|das) (processos|casos)\b/,
       /\bquantos (processos|casos)\b/,
       /\bquadro\b.*\b(processos|casos)\b/,
     ],
@@ -162,10 +163,9 @@ export const caseCommands: OwnerBotCommand[] = [
     description: "Ver as intimações que aguardam triagem",
     examples: ["quais intimações chegaram", "intimações do tribunal"],
     async run(ctx) {
-      const intimations = await ctx.actions.listPendingIntimations(
-        ctx.actor.barbershopId,
-        { limit: 10 }
-      );
+      const intimations = await ctx.actions.listPendingIntimations(ctx.actor.barbershopId, {
+        limit: 10,
+      });
 
       if (!intimations.length) {
         return {

@@ -19,6 +19,8 @@ export const agendaCommands: OwnerBotCommand[] = [
     triggers: [
       /\b(agenda|horarios|atendimentos|servicos|consultas|banhos|ordens|aulas|lavagens|sessoes|audiencias)\b.*\b(hoje|de hoje|de hj)\b/,
       /\b(hoje|de hoje|de hj)\b.*\b(agenda|horarios|atendimentos|clientes|pacientes|tutores|alunos|audiencias)\b/,
+      // "o que tenho hoje" — a pergunta direta do dono sem palavra de agenda.
+      /\bo que (eu )?tenho (de |para )?(hoje|de hoje|de hj)\b/,
       /\bver (a )?agenda\b/,
       /\bminha agenda\b/,
       /^agenda$/,
@@ -26,8 +28,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     keywords: ["agenda", "horarios", "hoje"],
     description: "Ver a agenda do dia",
     examples: ["agenda de hoje", "o que tenho hoje"],
-    async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "day");
+    async run(ctx) {
       const today = ownerBotToday(ctx.timezone, ctx.now);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);
       const active = appointments.filter((item) => item.status !== "CANCELLED");
@@ -101,7 +102,10 @@ export const agendaCommands: OwnerBotCommand[] = [
       const blocks = [...byDate.entries()].map(([date, items]) => {
         const lines = items
           .sort((a, b) => a.time.localeCompare(b.time))
-          .map((item) => `• ${item.time} ${item.customerName} (${item.serviceName ?? ctx.labels.service})`);
+          .map(
+            (item) =>
+              `• ${item.time} ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+          );
         return `${shortDate(date)}:\n${lines.join("\n")}`;
       });
 
@@ -159,10 +163,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "agenda.late",
     category: "AGENDA",
     risk: "READ",
-    triggers: [
-      /\b(atrasad|nao chegou|nao apareceram|atraso)\b/,
-      /\bclientes?\b.*\batrasad/,
-    ],
+    triggers: [/\b(atrasad|nao chegou|nao apareceram|atraso)\b/, /\bclientes?\b.*\batrasad/],
     keywords: ["atrasados", "clientes", "atraso"],
     description: "Clientes atrasados de hoje",
     examples: ["clientes atrasados", "quem ainda não chegou"],
@@ -265,8 +266,9 @@ export const agendaCommands: OwnerBotCommand[] = [
 
       const lines = mine
         .sort((a, b) => a.time.localeCompare(b.time))
-        .map((item, index) =>
-          `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+        .map(
+          (item, index) =>
+            `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
         );
       return {
         text: truncateAgenda(`Agenda de ${match.item.name} hoje:\n${lines.join("\n")}`),
@@ -329,10 +331,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "waitlist.list",
     category: "AGENDA",
     risk: "READ",
-    triggers: [
-      /\b(lista de espera|espera)\b/,
-      /\bquem (esta|ta) na espera\b/,
-    ],
+    triggers: [/\b(lista de espera|espera)\b/, /\bquem (esta|ta) (esperando|na espera)\b/],
     keywords: ["lista", "espera"],
     description: "Ver a lista de espera",
     examples: ["lista de espera", "quem está esperando"],
@@ -452,9 +451,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     async run(ctx) {
       const today = ownerBotToday(ctx.timezone, ctx.now);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);
-      const pending = appointments.filter(
-        (item) => item.status === "CONFIRMED" && item.whatsapp
-      );
+      const pending = appointments.filter((item) => item.status === "CONFIRMED" && item.whatsapp);
 
       if (!pending.length) {
         return {
@@ -488,7 +485,9 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.schedule",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(agendar|agende|marcar (um )?(horario|atendimento)|novo horario)\b/],
+    triggers: [
+      /\b(agendar|agende|marcar (um )?(horario|atendimento|corte|servico)|novo horario)\b/,
+    ],
     keywords: ["agendar", "horario", "marcar"],
     description: "Agendar um novo horário",
     examples: ["agendar um horário", "marcar corte amanhã às 10h"],
@@ -524,7 +523,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.checkin",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(check ?in|registrar (a )?chegada|chegou)\b/],
+    triggers: [/\b(check[- ]?in|registrar (a )?chegada|chegou)\b/],
     keywords: ["checkin", "chegada"],
     description: "Fazer check-in de quem chegou",
     examples: ["check-in da Maria", "a Maria chegou"],
@@ -536,7 +535,9 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.complete",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(encerrar|finalizar|terminar|concluir)\b.*\b(atendimento|servico|consulta|sessao)\b/],
+    triggers: [
+      /\b(encerr\w*|finaliz\w*|termin\w*|conclu\w*)\b.*\b(atendimento|servico|corte|consulta|sessao|horario)\b/,
+    ],
     keywords: ["encerrar", "finalizar", "atendimento"],
     description: "Encerrar atendimento e chamar o próximo",
     examples: ["encerrar atendimento", "finalizei o corte do João"],

@@ -55,6 +55,7 @@ vi.mock("@/modules/dataImport/utils/fileValidation", () => ({
 }));
 
 import { AppError } from "@/shared/errors/AppError";
+import { ACCESS_ALLOWED } from "@/shared/services/accessPolicy";
 import { OwnerBotService } from "./ownerBotService";
 import { InMemoryOwnerBotStore } from "./ownerBotStore";
 
@@ -85,10 +86,12 @@ function makeLink(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function buildService(options: {
-  links?: unknown[];
-  hasAccess?: boolean;
-} = {}) {
+function buildService(
+  options: {
+    links?: unknown[];
+    hasAccess?: boolean;
+  } = {}
+) {
   const sent: string[] = [];
   const repo = {
     findActiveLinksByPhone: vi.fn(async () => options.links ?? [makeLink()]),
@@ -109,13 +112,25 @@ function buildService(options: {
       }),
     },
     hasAccess,
+    // Gate de política de acesso (compartilhado com os middlewares):
+    // permissivo aqui — as recusas de assinatura/papel são testadas via hasAccess.
+    access: {
+      cpf: async () => ACCESS_ALLOWED,
+      dashboard: async () => ACCESS_ALLOWED,
+      products: async () => ACCESS_ALLOWED,
+    },
   });
   return { service, sent, repo, store, hasAccess };
 }
 
 async function sendMedia(
   service: ReturnType<typeof buildService>["service"],
-  media: { type: "image" | "document" | "audio" | "video"; mimetype?: string; fileName?: string; fileLength?: number } = MEDIA_DOCUMENT
+  media: {
+    type: "image" | "document" | "audio" | "video";
+    mimetype?: string;
+    fileName?: string;
+    fileLength?: number;
+  } = MEDIA_DOCUMENT
 ) {
   await service.handleIncoming({
     messageId: `msg-${Math.random()}`,
@@ -150,8 +165,12 @@ describe("importação por mídia — log de ações", () => {
     await sendMedia(service);
 
     const acoes = vi.mocked(repo.logAction).mock.calls.map((c) => c[0]);
-    expect(acoes.some((a) => a.action === "IMPORT_MEDIA_RECEIVED" && a.status === "SUCCESS")).toBe(true);
-    expect(acoes.some((a) => a.action === "IMPORT_MEDIA_CREATED" && a.status === "SUCCESS")).toBe(true);
+    expect(acoes.some((a) => a.action === "IMPORT_MEDIA_RECEIVED" && a.status === "SUCCESS")).toBe(
+      true
+    );
+    expect(acoes.some((a) => a.action === "IMPORT_MEDIA_CREATED" && a.status === "SUCCESS")).toBe(
+      true
+    );
   });
 
   it("grava a recusa com status BLOCKED e o motivo", async () => {
@@ -175,7 +194,9 @@ describe("importação por mídia — log de ações", () => {
 
     expect(repo.logAction).not.toHaveBeenCalled();
     const acoes = vi.mocked(repo.logAction).mock.calls.map((c) => c[0]);
-    expect(acoes.some((a) => a.barbershopId === "00000000-0000-0000-0000-000000000000")).toBe(false);
+    expect(acoes.some((a) => a.barbershopId === "00000000-0000-0000-0000-000000000000")).toBe(
+      false
+    );
   });
 });
 
@@ -241,9 +262,9 @@ describe("importação por mídia — escolha de salão", () => {
 
     expect(mocks.upload).toHaveBeenCalledTimes(1);
     expect(mocks.upload).toHaveBeenCalledWith(expect.objectContaining({ barbershopId: "shop-2" }));
-    expect(
-      vi.mocked(mocks.upload).mock.calls.some((c) => c[0].barbershopId === "shop-1")
-    ).toBe(false);
+    expect(vi.mocked(mocks.upload).mock.calls.some((c) => c[0].barbershopId === "shop-1")).toBe(
+      false
+    );
   });
 
   it("resposta não numérica é inválida: repete a lista uma vez", async () => {

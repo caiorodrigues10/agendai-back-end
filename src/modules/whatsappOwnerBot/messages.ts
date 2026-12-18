@@ -1,4 +1,5 @@
 import type { OwnerBotSegmentProfile } from "./types";
+import { maskOwnerBotPhone } from "./privacy";
 
 /**
  * Textos do assistente. Tudo em texto simples (WhatsApp), sem markdown —
@@ -172,17 +173,7 @@ export function formatRelativeDateLabel(isoDate: string, todayIso: string): stri
   return formatDateLabel(isoDate);
 }
 
-/** Máscara de telefone para exibição: (11) 99999-9999. */
+/** Máscara canônica de telefone: preserva apenas os quatro últimos dígitos. */
 export function maskPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length === 11) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-  }
-  if (digits.length === 10) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-  }
-  if (digits.length > 4) {
-    return `***${digits.slice(-4)}`;
-  }
-  return "***";
+  return maskOwnerBotPhone(phone);
 }

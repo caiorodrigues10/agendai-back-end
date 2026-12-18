@@ -120,6 +120,33 @@ describe("webhook da Evolution do assistente do dono", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("sanitiza o texto livre e mantém o telefone em campo estruturado", async () => {
+    const controller = new OwnerBotController();
+    const reply = { send: vi.fn() } as never;
+    const payloadWithPhone = {
+      ...payload,
+      data: {
+        ...payload.data,
+        message: { conversation: "ligar para 11 99999 8888" },
+      },
+    };
+
+    await controller.handleEvolutionWebhook(
+      buildRequest(
+        { "x-webhook-secret": process.env.EVOLUTION_WEBHOOK_SECRET! },
+        payloadWithPhone
+      ),
+      reply
+    );
+
+    expect(mocks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "ligar para ***8888",
+        mentionedPhone: "5511999998888",
+      })
+    );
+  });
+
   it("ignora mensagem de outra instância", async () => {
     const controller = new OwnerBotController();
     const sent: unknown[] = [];

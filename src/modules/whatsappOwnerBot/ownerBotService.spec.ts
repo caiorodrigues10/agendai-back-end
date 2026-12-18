@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnerBotService } from "./ownerBotService";
+import { ACCESS_ALLOWED } from "@/shared/services/accessPolicy";
 import { InMemoryOwnerBotStore } from "./ownerBotStore";
 import { hashOwnerBotLinkCode } from "./linkCode";
 import type { OwnerBotActions } from "./ownerBotActions";
@@ -65,7 +66,12 @@ function makeRepo(overrides: Record<string, unknown> = {}) {
       whatsapp: SHOP_PHONE,
       active: true,
     })),
-    findUser: vi.fn(async () => ({ id: "user-1", name: "Dona Marina", role: "OWNER", active: true })),
+    findUser: vi.fn(async () => ({
+      id: "user-1",
+      name: "Dona Marina",
+      role: "OWNER",
+      active: true,
+    })),
     findActiveLinkByPhoneAndShop: vi.fn(async () => null),
     revokeLinksOfOtherUsers: vi.fn(async () => 0),
     createLink: vi.fn(async () => ({ id: "link-1" })),
@@ -73,7 +79,13 @@ function makeRepo(overrides: Record<string, unknown> = {}) {
     touchLink: vi.fn(async () => undefined),
     revokeLink: vi.fn(async () => undefined),
     findActiveLinksByUser: vi.fn(async () => [
-      { id: "link-1", barbershopId: "shop-1", normalizedPhone: OWNER_PHONE, linkedAt: new Date(), barbershop: makeLink().barbershop },
+      {
+        id: "link-1",
+        barbershopId: "shop-1",
+        normalizedPhone: OWNER_PHONE,
+        linkedAt: new Date(),
+        barbershop: makeLink().barbershop,
+      },
     ]),
     getPreferences: vi.fn(async () => null),
     upsertPreferences: vi.fn(async () => ({})),
@@ -110,23 +122,34 @@ function makeActions(overrides: Partial<OwnerBotActions> = {}): OwnerBotActions 
       updatedAt: new Date(),
     })),
     cancelAppointment: vi.fn(async () => undefined),
-    rescheduleAppointment: vi.fn(async () => ({} as never)),
+    rescheduleAppointment: vi.fn(async () => ({}) as never),
     checkIn: vi.fn(async () => ({ queueItemId: "queue-1" })),
     completeAppointment: vi.fn(async () => ({})),
     markNoShow: vi.fn(async () => ({})),
-    joinQueue: vi.fn(async () => ({} as never)),
+    joinQueue: vi.fn(async () => ({}) as never),
     listWaitlist: vi.fn(async () => []),
     offerWaitlistSlot: vi.fn(async () => ({})),
     removeWaitlistEntry: vi.fn(async () => undefined),
     listClients: vi.fn(async () => []),
-    getClient: vi.fn(async () => ({ id: "client-1", name: "Joana", whatsapp: OTHER_PHONE }) as never),
-    createClient: vi.fn(async () => ({} as never)),
-    updateClient: vi.fn(async () => ({} as never)),
+    getClient: vi.fn(
+      async () => ({ id: "client-1", name: "Joana", whatsapp: OTHER_PHONE }) as never
+    ),
+    createClient: vi.fn(async () => ({}) as never),
+    updateClient: vi.fn(async () => ({}) as never),
     listCrmClients: vi.fn(async () => []),
     getCrmClient: vi.fn(async () => ({})),
     insights: vi.fn(async () => emptyInsights()),
     periodProfit: vi.fn(async () => ({
-      totals: { revenue: 0, directCosts: 0, overheadCosts: 0, operationalCosts: 0, taxAmount: 0, commissionAmt: 0, netProfit: 0, marginPercent: 0 },
+      totals: {
+        revenue: 0,
+        directCosts: 0,
+        overheadCosts: 0,
+        operationalCosts: 0,
+        taxAmount: 0,
+        commissionAmt: 0,
+        netProfit: 0,
+        marginPercent: 0,
+      },
       byService: [],
       byStaff: [],
     })),
@@ -164,27 +187,34 @@ function makeActions(overrides: Partial<OwnerBotActions> = {}): OwnerBotActions 
     closeout: vi.fn(async () => ({})),
     listExpenses: vi.fn(async () => []),
     expenseSummary: vi.fn(async () => ({ total: 0, byCategory: [] }) as never),
-    createExpense: vi.fn(async () => ({
-      id: "expense-1",
-      title: "produto",
-      amount: 80,
-      barbershopId: "shop-1",
-    }) as never),
+    createExpense: vi.fn(
+      async () =>
+        ({
+          id: "expense-1",
+          title: "produto",
+          amount: 80,
+          barbershopId: "shop-1",
+        }) as never
+    ),
     deleteExpense: vi.fn(async () => undefined),
     listFiados: vi.fn(async () => []),
     fiadoSummary: vi.fn(async () => ({}) as never),
     addFiadoPayment: vi.fn(async () => ({})),
     chargeFiado: vi.fn(async () => ({})),
     commissions: vi.fn(async () => ({ data: [], total: 0 })),
-    commissionSummary: vi.fn(async () => ({ grossTotal: 0, commissionTotal: 0, byProfessional: [] })),
+    commissionSummary: vi.fn(async () => ({
+      grossTotal: 0,
+      commissionTotal: 0,
+      byProfessional: [],
+    })),
     goals: vi.fn(async () => []),
     goalProgress: vi.fn(async () => ({})),
     registerCashMovement: vi.fn(async () => ({})),
     closeCashDay: vi.fn(async () => ({ cashDiscrepancy: 0 })),
     listStaff: vi.fn(async () => []),
     listTimeOff: vi.fn(async () => []),
-    updateService: vi.fn(async () => ({} as never)),
-    createService: vi.fn(async () => ({} as never)),
+    updateService: vi.fn(async () => ({}) as never),
+    createService: vi.fn(async () => ({}) as never),
     listServicePackages: vi.fn(async () => []),
     listClientPackages: vi.fn(async () => []),
     listVouchers: vi.fn(async () => []),
@@ -244,6 +274,13 @@ function buildService(options: {
     messenger,
     actions: options.actions,
     hasAccess: async () => options.hasAccess ?? true,
+    // Gate de política de acesso (compartilhado com os middlewares): permissivo
+    // aqui — os testes de regra ficam nos próprios specs da política.
+    access: {
+      cpf: async () => ACCESS_ALLOWED,
+      dashboard: async () => ACCESS_ALLOWED,
+      products: async () => ACCESS_ALLOWED,
+    },
     now: () => new Date("2026-10-27T12:00:00Z"),
     isPaused: async () => false,
   });
@@ -448,8 +485,11 @@ describe("OwnerBotService", () => {
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "cancelar" });
+    // "cancelar" sem objeto: lista dos alvos canceláveis (Fase 2).
+    expect(sent.join(" ")).toContain("O que você quer cancelar?");
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
     await service.handleIncoming({ messageId: "m3", phone: OWNER_PHONE, text: "1" });
+    await service.handleIncoming({ messageId: "m4", phone: OWNER_PHONE, text: "1" });
 
     expect(actions.cancelAppointment).toHaveBeenCalledWith(
       "appt-1",
@@ -481,7 +521,11 @@ describe("OwnerBotService", () => {
     });
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "encerrar atendimento" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "encerrar atendimento",
+    });
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
 
     expect(sent.join(" ")).toContain("Qual o valor do atendimento");
@@ -492,6 +536,12 @@ describe("OwnerBotService", () => {
     expect(actions.completeAppointment).not.toHaveBeenCalled();
 
     await service.handleIncoming({ messageId: "m4", phone: OWNER_PHONE, text: "pix" });
+
+    expect(sent.join(" ")).toContain("Encerrar atendimento");
+    expect(sent.join(" ")).toContain("Confirma");
+    expect(actions.completeAppointment).not.toHaveBeenCalled();
+
+    await service.handleIncoming({ messageId: "m5", phone: OWNER_PHONE, text: "1" });
 
     expect(actions.completeAppointment).toHaveBeenCalledWith(
       "appt-1",
@@ -523,7 +573,11 @@ describe("OwnerBotService", () => {
     });
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "encerrar atendimento" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "encerrar atendimento",
+    });
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
 
     expect(sent.join(" ")).not.toContain("Qual o valor do atendimento");
@@ -543,7 +597,11 @@ describe("OwnerBotService", () => {
     const actions = makeActions();
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "gastei 80 de produto" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 de produto",
+    });
     expect(actions.createExpense).not.toHaveBeenCalled();
     expect(sent.join(" ")).toContain("Confirma?");
 
@@ -559,7 +617,11 @@ describe("OwnerBotService", () => {
     const actions = makeActions();
     const { service } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "gastei 80 de produto" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 de produto",
+    });
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "2" });
 
     expect(actions.createExpense).not.toHaveBeenCalled();
@@ -569,7 +631,11 @@ describe("OwnerBotService", () => {
     const actions = makeActions();
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "fechar o caixa de hoje" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "fechar o caixa de hoje",
+    });
     expect(sent.join(" ")).toContain("CONFIRMAR");
     expect(actions.closeCashDay).not.toHaveBeenCalled();
 
@@ -607,7 +673,11 @@ describe("OwnerBotService", () => {
     const actions = makeActions();
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "faturamento da semana" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "faturamento da semana",
+    });
 
     expect(sent.join(" ")).toContain("R$");
     expect(actions.insights).toHaveBeenCalled();
@@ -617,7 +687,11 @@ describe("OwnerBotService", () => {
     const actions = makeActions();
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "gastei 80 de produto" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 de produto",
+    });
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
     expect(actions.createExpense).toHaveBeenCalled();
 
@@ -688,17 +762,18 @@ describe("OwnerBotService", () => {
 
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "2" });
 
-    expect(actions.listAppointments).toHaveBeenCalledWith(
-      "shop-2",
-      expect.any(String)
-    );
+    expect(actions.listAppointments).toHaveBeenCalledWith("shop-2", expect.any(String));
   });
 
   it("segunda confirmação da mesma operação não executa de novo", async () => {
     const actions = makeActions();
     const { service } = buildService({ repo: makeRepo(), actions });
 
-    await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "gastei 80 de produto" });
+    await service.handleIncoming({
+      messageId: "m1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 de produto",
+    });
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
     await service.handleIncoming({ messageId: "m3", phone: OWNER_PHONE, text: "1" });
 
