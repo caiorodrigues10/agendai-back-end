@@ -1,5 +1,6 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { IBarbershopRepository } from "../../repositories/IBarbershopRepository";
 import { invalidateSubscriptionCache } from "@/shared/infra/http/middlewares/subscriptionAccessCache";
 
@@ -10,7 +11,7 @@ export class DeleteBarbershopUseCase {
     private barbershopRepository: IBarbershopRepository
   ) {}
   async execute(id: string): Promise<void> {
-    await prisma.$transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await tx.refreshToken.deleteMany({
         where: { user: { barbershopId: id } },
       });

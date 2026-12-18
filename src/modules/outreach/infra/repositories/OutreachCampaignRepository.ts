@@ -153,13 +153,13 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
   }
 
   async markRecipientInvalidNumber(recipientId: string, leadId: string): Promise<void> {
-    await prisma.$transaction([
-      prisma.outreachCampaignRecipient.update({
+    await prisma.$transaction(async (tx) => {
+      await tx.outreachCampaignRecipient.update({
         where: { id: recipientId },
         data: { status: "SKIPPED", error: "Número sem WhatsApp" },
-      }),
-      prisma.outreachLead.update({ where: { id: leadId }, data: { status: "INVALID" } }),
-    ]);
+      });
+      await tx.outreachLead.update({ where: { id: leadId }, data: { status: "INVALID" } });
+    });
   }
 
   async markRecipientSent(params: {
@@ -169,19 +169,19 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
     sentAt: Date;
     leadWasNew: boolean;
   }): Promise<void> {
-    await prisma.$transaction([
-      prisma.outreachCampaignRecipient.update({
+    await prisma.$transaction(async (tx) => {
+      await tx.outreachCampaignRecipient.update({
         where: { id: params.recipientId },
         data: { status: "SENT", sentAt: params.sentAt, providerId: params.providerId, error: null },
-      }),
-      prisma.outreachLead.update({
+      });
+      await tx.outreachLead.update({
         where: { id: params.leadId },
         data: {
           lastContactedAt: params.sentAt,
           ...(params.leadWasNew ? { status: "SENT" as const } : {}),
         },
-      }),
-    ]);
+      });
+    });
   }
 
   async markRecipientFailed(recipientId: string, error: string): Promise<void> {

@@ -1,7 +1,9 @@
+import { queryRows } from "@/shared/infra/persistence/transactions";
+import { adminEngagementBillingControllerRepository } from "@/modules/admin/infra/persistence/adminEngagementBillingControllerRepository";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { prisma } from "@/libs/prismaClient";
+
 import { spMonthStartOffset } from "@/modules/admin/utils/billingPeriod";
 
 export const engagementBillingQuerySchema = z.object({
@@ -23,7 +25,7 @@ type PaidInvoiceGroup = {
 export function paidMonthsEquivalent(
   groups: Array<{ planId: string | null; _count: { _all: number } }>,
   cycles: Map<string, string>,
-  currentCycle: string,
+  currentCycle: string
 ): number {
   return groups.reduce((total, group) => {
     const cycle = (group.planId && cycles.get(group.planId)) || currentCycle;
@@ -50,20 +52,23 @@ export class AdminEngagementBillingController {
               : {}),
     };
 
-    const [registered, matching, subscriptionStatuses, paying, paid30d, overdue, monthlyRows, shopsPage] = await Promise.all([
-      prisma.barbershop.count(),
-      prisma.barbershop.count({ where }),
-      prisma.subscription.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.subscription.count({ where: { status: "ACTIVE", invoices: { some: { status: "PAID" } } } }),
-      prisma.invoice.aggregate({
-        where: { status: "PAID", paidAt: { gte: new Date(now.getTime() - 30 * 86_400_000), lte: now } },
-        _sum: { amount: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: now } }] },
-        _sum: { amount: true },
-      }),
-      prisma.$queryRaw<Array<{ month: Date; amount: number; invoices: number; shops: number }>>`
+    const [
+      registered,
+      matching,
+      subscriptionStatuses,
+      paying,
+      paid30d,
+      overdue,
+      monthlyRows,
+      shopsPage,
+    ] = await Promise.all([
+      adminEngagementBillingControllerRepository.countRegistered(),
+      adminEngagementBillingControllerRepository.countMatching(where),
+      adminEngagementBillingControllerRepository.groupSubscriptionForSummary(),
+      adminEngagementBillingControllerRepository.countSubscriptionForSummary(),
+      adminEngagementBillingControllerRepository.aggregatePaid30d(now),
+      adminEngagementBillingControllerRepository.aggregateOverdue(now),
+      queryRows<Array<{ month: Date; amount: number; invoices: number; shops: number }>>`
         SELECT date_trunc('month', (i."paidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Sao_Paulo')::date AS month,
                COALESCE(SUM(i."amount"), 0)::double precision AS amount,
                COUNT(*)::integer AS invoices,
@@ -73,26 +78,11 @@ export class AdminEngagementBillingController {
         WHERE i."status" = 'PAID' AND i."paidAt" >= ${periodStart}::timestamp AND i."paidAt" < ${nextMonth}::timestamp
         GROUP BY 1 ORDER BY 1
       `,
-      prisma.barbershop.findMany({
+      adminEngagementBillingControllerRepository.listBarbershopForSummary({
         where,
         orderBy: [{ name: "asc" }, { id: "asc" }],
         take: PAGE_SIZE + 1,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        select: {
-          id: true,
-          name: true,
-          active: true,
-          createdAt: true,
-          subscriptions: {
-            take: 1,
-            select: {
-              id: true,
-              status: true,
-              endDate: true,
-              plan: { select: { name: true, billingCycle: true } },
-            },
-          },
-        },
+        cursor,
       }),
     ]);
 
@@ -100,34 +90,25 @@ export class AdminEngagementBillingController {
     const subscriptionIds = page.flatMap((shop) => shop.subscriptions.map((sub) => sub.id));
     const [paidGroups, overdueGroups, nextDueGroups] = subscriptionIds.length
       ? await Promise.all([
-          prisma.invoice.groupBy({
-            by: ["subscriptionId", "planId"],
-            where: { subscriptionId: { in: subscriptionIds }, status: "PAID" },
-            _count: { _all: true }, _sum: { amount: true }, _max: { paidAt: true },
-          }),
-          prisma.invoice.groupBy({
-            by: ["subscriptionId"],
-            where: {
-              subscriptionId: { in: subscriptionIds },
-              OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: now } }],
-            },
-            _sum: { amount: true },
-          }),
-          prisma.invoice.groupBy({
-            by: ["subscriptionId"],
-            where: { subscriptionId: { in: subscriptionIds }, status: "PENDING", dueDate: { gte: now } },
-            _min: { dueDate: true },
-          }),
+          adminEngagementBillingControllerRepository.groupPaidGroups(subscriptionIds),
+          adminEngagementBillingControllerRepository.groupOverdueGroups(subscriptionIds, now),
+          adminEngagementBillingControllerRepository.groupNextDueGroups(subscriptionIds, now),
         ])
-      : [[], [], []] as const;
+      : ([[], [], []] as const);
 
-    const cycleIds = [...new Set(paidGroups.map((row) => row.planId).filter((id): id is string => Boolean(id)))];
+    const cycleIds = [
+      ...new Set(paidGroups.map((row) => row.planId).filter((id): id is string => Boolean(id))),
+    ];
     const paidPlans = cycleIds.length
-      ? await prisma.plan.findMany({ where: { id: { in: cycleIds } }, select: { id: true, billingCycle: true } })
+      ? await adminEngagementBillingControllerRepository.listPlanForSummary(cycleIds)
       : [];
     const cycles = new Map(paidPlans.map((plan) => [plan.id, plan.billingCycle]));
-    const overdueBySubscription = new Map(overdueGroups.map((row) => [row.subscriptionId, row._sum.amount ?? 0]));
-    const dueBySubscription = new Map(nextDueGroups.map((row) => [row.subscriptionId, row._min.dueDate]));
+    const overdueBySubscription = new Map(
+      overdueGroups.map((row) => [row.subscriptionId, row._sum.amount ?? 0])
+    );
+    const dueBySubscription = new Map(
+      nextDueGroups.map((row) => [row.subscriptionId, row._min.dueDate])
+    );
     const paidBySubscription = new Map<string, PaidInvoiceGroup[]>();
     for (const row of paidGroups) {
       const current = paidBySubscription.get(row.subscriptionId) ?? [];
@@ -142,7 +123,12 @@ export class AdminEngagementBillingController {
       const date = spMonthStartOffset(now, index - 11);
       const key = date.toISOString().slice(0, 7);
       const row = monthMap.get(key);
-      return { month: key, amount: row?.amount ?? 0, invoices: row?.invoices ?? 0, shops: row?.shops ?? 0 };
+      return {
+        month: key,
+        amount: row?.amount ?? 0,
+        invoices: row?.invoices ?? 0,
+        shops: row?.shops ?? 0,
+      };
     });
 
     return reply.status(200).send({
@@ -164,7 +150,7 @@ export class AdminEngagementBillingController {
         monthly,
         shops: page.map((shop) => {
           const subscription = shop.subscriptions[0] ?? null;
-          const paid = subscription ? paidBySubscription.get(subscription.id) ?? [] : [];
+          const paid = subscription ? (paidBySubscription.get(subscription.id) ?? []) : [];
           const paidInvoices = paid.reduce((sum, group) => sum + group._count._all, 0);
           const lastPaidAt = paid.reduce<Date | null>((latest, group) => {
             const value = group._max.paidAt;
@@ -185,8 +171,8 @@ export class AdminEngagementBillingController {
               : 0,
             totalPaid: paid.reduce((sum, group) => sum + (group._sum.amount ?? 0), 0),
             lastPaidAt,
-            overdueAmount: subscription ? overdueBySubscription.get(subscription.id) ?? 0 : 0,
-            nextDueAt: subscription ? dueBySubscription.get(subscription.id) ?? null : null,
+            overdueAmount: subscription ? (overdueBySubscription.get(subscription.id) ?? 0) : 0,
+            nextDueAt: subscription ? (dueBySubscription.get(subscription.id) ?? null) : null,
           };
         }),
         matching,

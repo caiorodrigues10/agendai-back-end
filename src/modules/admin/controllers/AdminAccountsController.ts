@@ -1,8 +1,9 @@
+import { adminAccountsControllerRepository } from "@/modules/admin/infra/persistence/adminAccountsControllerRepository";
 import type { Prisma, BusinessSegment } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
-import { accountAccessSummary } from '../utils/accountAccessSummary';
+import { accountAccessSummary } from "../utils/accountAccessSummary";
 import {
   adminAccountsQuerySchema,
   adminAccountIdParamsSchema,
@@ -46,8 +47,9 @@ function accountWhere(query: {
 
 export class AdminAccountsController {
   async list(request: FastifyRequest, reply: FastifyReply) {
-    const { page, limit, search, status, approval, segment, sort } =
-      adminAccountsQuerySchema.parse(request.query);
+    const { page, limit, search, status, approval, segment, sort } = adminAccountsQuerySchema.parse(
+      request.query
+    );
 
     const where = accountWhere({ search, status, approval, segment });
     const orderBy =
@@ -57,47 +59,19 @@ export class AdminAccountsController {
           ? { createdAt: "asc" as const }
           : { createdAt: "desc" as const };
 
-    const [accounts, total, activeCount, inactiveCount, pendingApproval] =
-      await Promise.all([
-        prisma.barbershop.findMany({
-          where,
-          skip: (page - 1) * limit,
-          take: limit,
-          orderBy,
-          select: {
-            id: true,
-            name: true,
-            whatsapp: true,
-            cnpj: true,
-            address: true,
-            city: true,
-            active: true,
-            approvalStatus: true,
-            businessSegment: true,
-            createdAt: true,
-            _count: {
-              select: { users: true, appointments: true, tickets: true, queue: true },
-            },
-            subscriptions: {
-              where: { status: { in: [...ACTIVE_SUBSCRIPTION_STATUSES] } },
-              take: 1,
-              orderBy: { createdAt: "desc" },
-              select: {
-                status: true,
-                startDate: true,
-                endDate: true,
-                plan: { select: { id: true, name: true, price: true, billingCycle: true } },
-              },
-            },
-          },
-        }),
-        prisma.barbershop.count({ where }),
-        prisma.barbershop.count({ where: { ...where, active: true } }),
-        prisma.barbershop.count({ where: { ...where, active: false } }),
-        prisma.barbershop.count({
-          where: { ...where, approvalStatus: "PENDING" },
-        }),
-      ]);
+    const [accounts, total, activeCount, inactiveCount, pendingApproval] = await Promise.all([
+      adminAccountsControllerRepository.listBarbershopForList({
+        where,
+        page,
+        limit,
+        orderBy,
+        ACTIVE_SUBSCRIPTION_STATUSES,
+      }),
+      adminAccountsControllerRepository.countTotal(where),
+      adminAccountsControllerRepository.countActive(where),
+      adminAccountsControllerRepository.countInactive(where),
+      adminAccountsControllerRepository.countPendingApproval(where),
+    ]);
 
     const data = accounts.map(
       (account: {
@@ -131,7 +105,7 @@ export class AdminAccountsController {
         createdAt: account.createdAt,
         counts: account._count,
         subscription: account.subscriptions[0] ?? null,
-      }),
+      })
     );
 
     return reply.status(200).send({
@@ -150,27 +124,7 @@ export class AdminAccountsController {
   async getAccount(request: FastifyRequest, reply: FastifyReply) {
     const { id } = adminAccountIdParamsSchema.parse(request.params);
 
-    const shop = await prisma.barbershop.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        whatsapp: true,
-        cnpj: true,
-        address: true,
-        city: true,
-        active: true,
-        approvalStatus: true,
-        rejectionReason: true,
-        createdAt: true,
-        updatedAt: true,
-        operationMode: true,
-        businessSegment: true,
-        onboardingCompletedAt: true,
-        onboardingCurrentStep: true,
-        organizationId: true,
-      },
-    });
+    const shop = await adminAccountsControllerRepository.findBarbershopForGetAccount(id);
 
     if (!shop) throw new AppError("Conta não encontrada", 404);
 
@@ -198,69 +152,24 @@ export class AdminAccountsController {
       ownerInvite,
       adminPlanGrant,
     ] = await Promise.all([
-      prisma.user.groupBy({
-        by: ["role"],
-        where: { barbershopId: id, deletedAt: null },
-        _count: { _all: true },
-      }),
-      prisma.user.count({ where: { barbershopId: id, deletedAt: null, active: true } }),
-      prisma.appointment.count({ where: { barbershopId: id } }),
-      prisma.appointment.count({ where: { barbershopId: id, createdAt: { gte: since30d } } }),
-      prisma.appointment.count({
-        where: { barbershopId: id, status: "COMPLETED", createdAt: { gte: since30d } },
-      }),
-      prisma.queueItem.count({ where: { barbershopId: id } }),
-      prisma.ticket.count({ where: { barbershopId: id } }),
-      prisma.service.count({ where: { barbershopId: id, active: true } }),
-      prisma.product.count({ where: { barbershopId: id, active: true } }),
-      prisma.salonClient.count({ where: { barbershopId: id } }),
-      prisma.subscription.findUnique({
-        where: { barbershopId: id },
-        select: {
-          id: true,
-          status: true,
-          startDate: true,
-          endDate: true,
-          cancelDate: true,
-          cancelReason: true,
-          createdAt: true,
-          plan: { select: { id: true, name: true, price: true, billingCycle: true } },
-        },
-      }),
-      prisma.invoice.count({ where: { subscription: { barbershopId: id } } }),
-      prisma.invoice.aggregate({
-        where: { subscription: { barbershopId: id }, status: "PAID" },
-        _count: { _all: true },
-        _sum: { amount: true },
-      }),
-      prisma.invoice.count({ where: { subscription: { barbershopId: id }, status: "OVERDUE" } }),
-      prisma.invoice.count({ where: { subscription: { barbershopId: id }, status: "PENDING" } }),
-      prisma.appointment.findFirst({
-        where: { barbershopId: id },
-        orderBy: [{ date: "desc" }, { time: "desc" }],
-        select: { id: true, date: true, time: true, status: true },
-      }),
-      prisma.ownerInvite.findFirst({
-        where: { barbershopId: id },
-        orderBy: { createdAt: "desc" },
-        select: {
-          email: true,
-          status: true,
-          expiresAt: true,
-          acceptedAt: true,
-          createdAt: true,
-        },
-      }),
-      prisma.adminPlanGrant.findUnique({
-        where: { barbershopId: id },
-        select: {
-          planId: true,
-          reason: true,
-          grantedAt: true,
-          revokedAt: true,
-          plan: { select: { name: true, price: true, billingCycle: true, hasDashboard: true } },
-        },
-      }),
+      adminAccountsControllerRepository.groupUserForGetAccount(id),
+      adminAccountsControllerRepository.countUserForGetAccount(id),
+      adminAccountsControllerRepository.countAppointmentsTotal(id),
+      adminAccountsControllerRepository.countAppointments30d(id, since30d),
+      adminAccountsControllerRepository.countCompleted30d(id, since30d),
+      adminAccountsControllerRepository.countQueueItemForGetAccount(id),
+      adminAccountsControllerRepository.countTicketForGetAccount(id),
+      adminAccountsControllerRepository.countServiceForGetAccount(id),
+      adminAccountsControllerRepository.countProductForGetAccount(id),
+      adminAccountsControllerRepository.countSalonClientForGetAccount(id),
+      adminAccountsControllerRepository.findSubscriptionForGetAccount(id),
+      adminAccountsControllerRepository.countInvoicesTotal(id),
+      adminAccountsControllerRepository.aggregateInvoiceForGetAccount(id),
+      adminAccountsControllerRepository.countInvoicesOverdue(id),
+      adminAccountsControllerRepository.countInvoicesPending(id),
+      adminAccountsControllerRepository.findAppointmentForGetAccount(id),
+      adminAccountsControllerRepository.findOwnerInviteForGetAccount(id),
+      adminAccountsControllerRepository.findAdminPlanGrantForGetAccount(id),
     ]);
 
     const membersByRole: Record<string, number> = {};
@@ -270,7 +179,7 @@ export class AdminAccountsController {
 
     const membersTotal = roleGroups.reduce(
       (sum: number, row: { _count: { _all: number } }) => sum + row._count._all,
-      0,
+      0
     );
 
     const owners = membersByRole.OWNER ?? 0;
@@ -330,7 +239,10 @@ export class AdminAccountsController {
         to: "/master/accounts",
       });
     }
-    if (appointmentsTotal > 0 && (!lastAppointment || lastAppointment.date.getTime() < since14d.getTime())) {
+    if (
+      appointmentsTotal > 0 &&
+      (!lastAppointment || lastAppointment.date.getTime() < since14d.getTime())
+    ) {
       attention.push({
         id: "inactive-14d",
         severity: "warning",

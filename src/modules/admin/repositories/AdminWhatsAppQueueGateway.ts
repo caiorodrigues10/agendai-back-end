@@ -199,6 +199,11 @@ export class AdminWhatsAppQueueGateway implements IAdminWhatsAppQueueGateway {
   async retry(queue: WhatsAppQueueName, jobId: string): Promise<void> {
     const job = await this.client(queue).getJob(jobId);
     if (!job) throw new Error("Job não encontrado");
+    if (queue === "owner-bot" || queue === "whatsapp-ai") {
+      // Mantém o ID da mensagem e o controle de idempotência do serviço.
+      await job.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+      return;
+    }
     await job.retry();
   }
 

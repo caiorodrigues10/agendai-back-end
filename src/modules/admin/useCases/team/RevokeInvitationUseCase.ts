@@ -1,14 +1,12 @@
+import { revokeInvitationRepository } from "@/modules/admin/infra/persistence/revokeInvitationRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 export class RevokeInvitationUseCase {
   async execute(data: { invitationId: string; performedById: string }) {
     const { invitationId } = data;
 
-    const invitation = await prisma.internalInvitation.findUnique({
-      where: { id: invitationId },
-      select: { id: true, status: true },
-    });
+    const invitation =
+      await revokeInvitationRepository.findInternalInvitationForInvitation(invitationId);
 
     if (!invitation) {
       throw new AppError("Convite não encontrado", 404);
@@ -18,10 +16,7 @@ export class RevokeInvitationUseCase {
       throw new AppError("Apenas convites pendentes podem ser revogados", 409);
     }
 
-    await prisma.internalInvitation.update({
-      where: { id: invitationId },
-      data: { status: "REVOKED", revokedAt: new Date() },
-    });
+    await revokeInvitationRepository.updateInternalInvitation(invitationId);
 
     return { success: true };
   }

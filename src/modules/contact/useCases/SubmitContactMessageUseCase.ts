@@ -1,6 +1,7 @@
-import { BRAND_NAME } from '@/config/brand';
+import { submitContactMessageRepository } from "@/modules/contact/infra/persistence/submitContactMessageRepository";
+import { BRAND_NAME } from "@/config/brand";
 import { injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import type { SubmitContactInput } from "../schemas/contactSchema";
 
@@ -26,23 +27,18 @@ export class SubmitContactMessageUseCase {
       .filter(Boolean)
       .join("\n");
 
-    const notification = await prisma.adminNotification.create({
-      data: {
-        type: "CONTACT_MESSAGE",
-        title: title.slice(0, 200),
+    const notification =
+      await submitContactMessageRepository.createAdminNotificationForNotification({
+        title,
         message,
-        metadata: JSON.stringify({
-          name: input.name,
-          email: input.email,
-          phone: input.phone ?? null,
-          topic: input.topic,
-        }),
-      },
-    });
+        inputName: input.name,
+        inputEmail: input.email,
+        inputPhone: input.phone,
+        input,
+      });
 
     const alertPhone =
-      process.env.CONTACT_WHATSAPP?.trim() ||
-      process.env.PLATFORM_WHATSAPP?.trim();
+      process.env.CONTACT_WHATSAPP?.trim() || process.env.PLATFORM_WHATSAPP?.trim();
 
     if (alertPhone) {
       try {

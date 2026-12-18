@@ -1,7 +1,8 @@
-import { injectable } from 'tsyringe';
-import { prisma } from '@/libs/prismaClient';
-import { AppError } from '@/shared/errors/AppError';
-import { getSegmentConfig } from '@/shared/segments';
+import { getOnboardingRepository } from "@/modules/barbershops/infra/persistence/getOnboardingRepository";
+import { injectable } from "tsyringe";
+
+import { AppError } from "@/shared/errors/AppError";
+import { getSegmentConfig } from "@/shared/segments";
 
 interface OnboardingStep {
   key: string;
@@ -17,14 +18,54 @@ const ONBOARDING_STEPS: Array<{
   field: string;
   required: boolean;
 }> = [
-  { key: 'PROFILE', label: (l) => `Revisar dados do ${l.shopNoun}`, field: 'profileConfirmedAt', required: true },
-  { key: 'SEGMENT', label: (l) => `Escolher o tipo do ${l.shopNoun}`, field: 'segmentConfirmedAt', required: true },
-  { key: 'SCHEDULE', label: () => 'Revisar horários', field: 'scheduleConfirmedAt', required: true },
-  { key: 'SERVICES', label: (l) => `Revisar ${l.servicePlural} sugeridos`, field: 'servicesConfirmedAt', required: true },
-  { key: 'OPERATION_MODE', label: () => 'Escolher modo de atendimento', field: 'operationModeConfirmedAt', required: true },
-  { key: 'PUBLIC_LINK', label: () => 'Abrir e validar o link público', field: 'publicLinkValidatedAt', required: true },
-  { key: 'WHATSAPP', label: () => 'Configurar WhatsApp', field: 'whatsappConfiguredAt', required: false },
-  { key: 'FIRST_SERVICE', label: (l) => `Registrar primeiro ${l.service}`, field: 'firstServiceCompletedAt', required: false },
+  {
+    key: "PROFILE",
+    label: (l) => `Revisar dados do ${l.shopNoun}`,
+    field: "profileConfirmedAt",
+    required: true,
+  },
+  {
+    key: "SEGMENT",
+    label: (l) => `Escolher o tipo do ${l.shopNoun}`,
+    field: "segmentConfirmedAt",
+    required: true,
+  },
+  {
+    key: "SCHEDULE",
+    label: () => "Revisar horários",
+    field: "scheduleConfirmedAt",
+    required: true,
+  },
+  {
+    key: "SERVICES",
+    label: (l) => `Revisar ${l.servicePlural} sugeridos`,
+    field: "servicesConfirmedAt",
+    required: true,
+  },
+  {
+    key: "OPERATION_MODE",
+    label: () => "Escolher modo de atendimento",
+    field: "operationModeConfirmedAt",
+    required: true,
+  },
+  {
+    key: "PUBLIC_LINK",
+    label: () => "Abrir e validar o link público",
+    field: "publicLinkValidatedAt",
+    required: true,
+  },
+  {
+    key: "WHATSAPP",
+    label: () => "Configurar WhatsApp",
+    field: "whatsappConfiguredAt",
+    required: false,
+  },
+  {
+    key: "FIRST_SERVICE",
+    label: (l) => `Registrar primeiro ${l.service}`,
+    field: "firstServiceCompletedAt",
+    required: false,
+  },
 ];
 
 interface OnboardingLabels {
@@ -39,45 +80,36 @@ export class GetOnboardingUseCase {
     barbershopId: string,
     requestingUserId: string,
     requestingUserRole: string,
-    requestingUserBarbershopId?: string,
+    requestingUserBarbershopId?: string
   ) {
-    if (requestingUserRole !== 'MASTER_ADMIN' && requestingUserRole !== 'OWNER') {
-      throw new AppError('Acesso negado', 403);
+    if (requestingUserRole !== "MASTER_ADMIN" && requestingUserRole !== "OWNER") {
+      throw new AppError("Acesso negado", 403);
     }
-    if (requestingUserRole !== 'MASTER_ADMIN' && requestingUserBarbershopId !== barbershopId) {
-      throw new AppError('Acesso negado', 403);
+    if (requestingUserRole !== "MASTER_ADMIN" && requestingUserBarbershopId !== barbershopId) {
+      throw new AppError("Acesso negado", 403);
     }
 
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { id: true },
-    });
-    if (!barbershop) throw new AppError('Salão não encontrado', 404);
+    const barbershop = await getOnboardingRepository.findBarbershop(barbershopId);
+    if (!barbershop) throw new AppError("Salão não encontrado", 404);
 
-    let onboarding = await prisma.barbershopOnboarding.findUnique({
-      where: { barbershopId },
-    });
+    let onboarding =
+      await getOnboardingRepository.findBarbershopOnboardingForOnboarding(barbershopId);
 
     if (!onboarding) {
-      onboarding = await prisma.barbershopOnboarding.create({
-        data: { barbershopId },
-      });
+      onboarding = await getOnboardingRepository.createBarbershopOnboarding(barbershopId);
     }
 
     const [openDays, activeServices, shop] = await Promise.all([
-      prisma.schedule.count({ where: { barbershopId, isOpen: true } }),
-      prisma.service.count({ where: { barbershopId, active: true } }),
-      prisma.barbershop.findUnique({
-        where: { id: barbershopId },
-        select: { name: true, city: true, businessSegment: true },
-      }),
+      getOnboardingRepository.countSchedule(barbershopId),
+      getOnboardingRepository.countService(barbershopId),
+      getOnboardingRepository.findShop(barbershopId),
     ]);
 
     const realOk: Record<string, boolean> = {
       PROFILE: Boolean(shop?.name?.trim() && shop?.city?.trim()),
       SCHEDULE: openDays > 0,
       SERVICES: activeServices > 0,
-      SEGMENT: shop ? shop.businessSegment !== 'OTHER' : false,
+      SEGMENT: shop ? shop.businessSegment !== "OTHER" : false,
       OPERATION_MODE: false,
       PUBLIC_LINK: false,
       WHATSAPP: false,
@@ -91,7 +123,7 @@ export class GetOnboardingUseCase {
       servicePlural: segmentConfig.labels.servicePlural,
     };
 
-    const steps: OnboardingStep[] = ONBOARDING_STEPS.map(step => {
+    const steps: OnboardingStep[] = ONBOARDING_STEPS.map((step) => {
       const flagged = onboarding[step.field as keyof typeof onboarding] !== null;
       return {
         key: step.key,
@@ -102,12 +134,12 @@ export class GetOnboardingUseCase {
       };
     });
 
-    const completedRequired = steps.filter(s => s.required && s.completed).length;
-    const totalRequired = steps.filter(s => s.required).length;
+    const completedRequired = steps.filter((s) => s.required && s.completed).length;
+    const totalRequired = steps.filter((s) => s.required).length;
     const progress = totalRequired > 0 ? Math.round((completedRequired / totalRequired) * 100) : 0;
 
-    const nextStep = steps.find(s => !s.completed && s.required);
-    const allRequiredDone = steps.filter(s => s.required).every(s => s.completed);
+    const nextStep = steps.find((s) => !s.completed && s.required);
+    const allRequiredDone = steps.filter((s) => s.required).every((s) => s.completed);
 
     return {
       steps,

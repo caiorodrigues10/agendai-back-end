@@ -1,4 +1,4 @@
-import { prisma } from "@/libs/prismaClient";
+import { getWorkSummaryRepository } from "@/modules/admin/infra/persistence/getWorkSummaryRepository";
 
 export class GetWorkSummaryUseCase {
   async execute(userId: string) {
@@ -7,149 +7,32 @@ export class GetWorkSummaryUseCase {
     const tomorrowStart = new Date(todayStart);
     tomorrowStart.setDate(tomorrowStart.getDate() + 1);
 
-    const [
-      myOpenTickets,
-      myOverdueTasks,
-      myTodayTasks,
-      unassignedTickets,
-      recentActivity,
-    ] = await Promise.all([
-      // My open tickets
-      prisma.ticket.findMany({
-        where: {
-          assignedToId: userId,
-          status: { in: ["OPEN", "IN_PROGRESS", "WAITING_SHOP"] },
-        },
-        select: {
-          id: true,
-          protocol: true,
-          title: true,
-          priority: true,
-          status: true,
-          createdAt: true,
-          barbershop: { select: { name: true } },
-        },
-        orderBy: [
-          { priority: "desc" },
-          { createdAt: "asc" },
-        ],
-        take: 10,
-      }),
+    const [myOpenTickets, myOverdueTasks, myTodayTasks, unassignedTickets, recentActivity] =
+      await Promise.all([
+        // My open tickets
+        getWorkSummaryRepository.listMyOpenTickets(userId),
 
-      // My overdue tasks
-      prisma.task.findMany({
-        where: {
-          assignedToId: userId,
-          status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] },
-          dueDate: { lt: now },
-        },
-        select: {
-          id: true,
-          title: true,
-          priority: true,
-          status: true,
-          dueDate: true,
-          barbershop: { select: { name: true } },
-        },
-        orderBy: [
-          { priority: "desc" },
-          { dueDate: "asc" },
-        ],
-        take: 10,
-      }),
+        // My overdue tasks
+        getWorkSummaryRepository.listMyOverdueTasks(userId, now),
 
-      // My tasks due today
-      prisma.task.findMany({
-        where: {
-          assignedToId: userId,
-          status: { in: ["TODO", "IN_PROGRESS"] },
-          dueDate: { gte: todayStart, lt: tomorrowStart },
-        },
-        select: {
-          id: true,
-          title: true,
-          priority: true,
-          status: true,
-          dueDate: true,
-        },
-        orderBy: [
-          { priority: "desc" },
-          { dueDate: "asc" },
-        ],
-        take: 10,
-      }),
+        // My tasks due today
+        getWorkSummaryRepository.listMyTodayTasks({ userId, todayStart, tomorrowStart }),
 
-      // Unassigned open tickets
-      prisma.ticket.findMany({
-        where: {
-          status: { in: ["OPEN", "WAITING_SHOP"] },
-          assignedToId: null,
-        },
-        select: {
-          id: true,
-          protocol: true,
-          title: true,
-          priority: true,
-          status: true,
-          channel: true,
-          createdAt: true,
-          barbershop: { select: { name: true } },
-        },
-        orderBy: [
-          { priority: "desc" },
-          { createdAt: "asc" },
-        ],
-        take: 10,
-      }),
+        // Unassigned open tickets
+        getWorkSummaryRepository.listUnassignedTickets(),
 
-      // Recent activity related to this user
-      prisma.ticketHistory.findMany({
-        where: {
-          ticket: {
-            OR: [
-              { assignedToId: userId },
-              { createdById: userId },
-            ],
-          },
-        },
-        select: {
-          id: true,
-          field: true,
-          oldValue: true,
-          newValue: true,
-          createdAt: true,
-          actor: { select: { name: true } },
-          ticket: { select: { protocol: true, title: true } },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 15,
-      }),
-    ]);
+        // Recent activity related to this user
+        getWorkSummaryRepository.listTicketHistory(userId),
+      ]);
 
     // Counts
-    const [
-      totalOpenTickets,
-      totalInProgressTickets,
-      myActiveTasks,
-      myCompletedToday,
-    ] = await Promise.all([
-      prisma.ticket.count({
-        where: { assignedToId: userId, status: { in: ["OPEN", "IN_PROGRESS", "WAITING_SHOP"] } },
-      }),
-      prisma.ticket.count({
-        where: { assignedToId: userId, status: "IN_PROGRESS" },
-      }),
-      prisma.task.count({
-        where: { assignedToId: userId, status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] } },
-      }),
-      prisma.task.count({
-        where: {
-          assignedToId: userId,
-          status: "DONE",
-          completedAt: { gte: todayStart },
-        },
-      }),
-    ]);
+    const [totalOpenTickets, totalInProgressTickets, myActiveTasks, myCompletedToday] =
+      await Promise.all([
+        getWorkSummaryRepository.countTotalOpenTickets(userId),
+        getWorkSummaryRepository.countTotalInProgressTickets(userId),
+        getWorkSummaryRepository.countMyActiveTasks(userId),
+        getWorkSummaryRepository.countMyCompletedToday(userId, todayStart),
+      ]);
 
     return {
       summary: {

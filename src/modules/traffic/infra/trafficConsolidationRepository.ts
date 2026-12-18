@@ -151,11 +151,11 @@ export class PrismaTrafficConsolidationRepository implements ITrafficConsolidati
    */
   async purgeOlderThan(cutoffDayKey: string): Promise<number> {
     const cutoff = civilDayToDate(cutoffDayKey);
-    const removed = await prisma.$transaction([
-      prisma.salonTrafficDaily.deleteMany({ where: { day: { lt: cutoff } } }),
-      prisma.salonTrafficHourly.deleteMany({ where: { day: { lt: cutoff } } }),
-      prisma.salonTrafficSectionDaily.deleteMany({ where: { day: { lt: cutoff } } }),
-      prisma.salonTrafficOriginDaily.deleteMany({ where: { day: { lt: cutoff } } }),
+    const removed = await prisma.$transaction(async (tx) => [
+      await tx.salonTrafficDaily.deleteMany({ where: { day: { lt: cutoff } } }),
+      await tx.salonTrafficHourly.deleteMany({ where: { day: { lt: cutoff } } }),
+      await tx.salonTrafficSectionDaily.deleteMany({ where: { day: { lt: cutoff } } }),
+      await tx.salonTrafficOriginDaily.deleteMany({ where: { day: { lt: cutoff } } }),
     ]);
     return removed.reduce((total, result) => total + result.count, 0);
   }

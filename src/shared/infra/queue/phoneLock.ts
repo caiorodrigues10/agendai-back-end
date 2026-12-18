@@ -1,3 +1,4 @@
+import { ConversationLockError } from "./botRetry";
 import { RedisDistributedLock } from "@/shared/infra/redis/distributedLock";
 import { getApiRedisConnection } from "./redisConnection";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -12,8 +13,8 @@ const LOCK_TTL_MS = 120_000;
  * então confirmações concorrentes não executam duas vezes.
  *
  * Sem o lock adquirido, lança erro para o BullMQ reagendar com backoff.
- * Se o Redis estiver indisponível, segue sem lock (o dedupe por mensagem
- * continua valendo) em vez de travar o atendimento.
+ * Falhas de conexão também devem reagendar. Mensagens distintas da mesma
+ * conversa não são protegidas pela deduplicação por ID.
  */
 export async function withPhoneLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   let ownerId: string | null = null;
@@ -21,12 +22,12 @@ export async function withPhoneLock<T>(key: string, fn: () => Promise<T>): Promi
   try {
     lock = new RedisDistributedLock(getApiRedisConnection());
     ownerId = await lock.acquire(key, LOCK_TTL_MS);
-  } catch (err) {
-    logger.warn({ err, key }, "Lock por conversa indisponível — processando sem lock");
-    return fn();
+  } catch {
+    logger.warn("Lock por conversa indisponível. Operação adiada.");
+    throw new ConversationLockError("Não foi possível reservar a conversa para processamento");
   }
   if (!ownerId) {
-    throw new Error("Conversa ocupada — nova tentativa agendada");
+    throw new ConversationLockError("Conversa ocupada — nova tentativa agendada");
   }
   try {
     return await fn();

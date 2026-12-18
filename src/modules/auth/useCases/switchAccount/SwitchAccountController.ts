@@ -1,3 +1,4 @@
+import { switchAccountControllerRepository } from "@/modules/auth/infra/persistence/switchAccountControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { verify, sign, Secret, SignOptions, JsonWebTokenError } from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
@@ -5,7 +6,7 @@ import { container } from "tsyringe";
 import { validateSchema } from "@/shared/utils/zodValidation";
 import { switchAccountSchema } from "../../schemas/authSchemas";
 import auth from "@/config/auth";
-import { prisma } from "@/libs/prismaClient";
+
 import type { IUserRepository } from "@/modules/users/repositories/IUserRepository";
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { getAuthCookieSecurityOptions } from "../../utils/authCookieOptions";
@@ -53,7 +54,7 @@ export class SwitchAccountController {
       const { record: tokenRecord } = await findUsableRefreshToken(
         savedRefreshToken,
         userId,
-        "remembered_device",
+        "remembered_device"
       );
       if (!tokenRecord) {
         return reply.status(401).send({ message: "Sessão salva expirada ou inválida" });
@@ -69,30 +70,33 @@ export class SwitchAccountController {
       // 5. Gerar novo token de sessão (purpose: 'session') — uma NOVA sessão
       // (novo `sid`), pois é um login completo sem senha neste dispositivo.
       const sid = newSessionId();
-      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
+      const accessOpts: SignOptions = {
+        subject: user.id,
+        expiresIn: auth.expiresIn as SignOptions["expiresIn"],
+      };
       const accessToken = sign(
         { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
         auth.secret as Secret,
-        accessOpts,
+        accessOpts
       );
 
       const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
-      const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
+      const refreshOpts: SignOptions = {
+        expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
+      };
       const newSessionToken = sign(
         { sub: user.id, jti: randomUUID(), persistent: true, purpose: "session", sid },
         auth.refreshSecret as Secret,
-        refreshOpts,
+        refreshOpts
       );
 
       // 6. Criar nova sessão (sem apagar sessões de outros dispositivos)
-      const sessionTokenRow = await prisma.refreshToken.create({
-        data: {
-          token: newSessionToken,
+      const sessionTokenRow =
+        await switchAccountControllerRepository.createRefreshTokenForSessionTokenRow({
+          newSessionToken,
           userId,
-          purpose: "session",
-          expiresAt: new Date(Date.now() + refreshExpiresMs),
-        },
-      });
+          refreshExpiresMs,
+        });
 
       await createUserSession({
         id: sid,

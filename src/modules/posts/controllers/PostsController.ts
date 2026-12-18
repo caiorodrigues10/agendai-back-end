@@ -1,6 +1,7 @@
+import { postsControllerRepository } from "@/modules/posts/infra/persistence/postsControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { createHash } from "node:crypto";
-import { prisma } from "@/libs/prismaClient";
+
 import { Prisma, type BusinessSegment } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { FEED_TYPE_MAP } from "@/modules/feed/schemas/feedSchemas";
@@ -64,41 +65,6 @@ const ENUM_TO_INPUT = {
   HAIRCUT: "haircut",
   BEARD: "beard",
   ANNOUNCEMENT: "announcement",
-} as const;
-
-const postSelect = {
-  id: true,
-  barbershopId: true,
-  type: true,
-  title: true,
-  content: true,
-  imageUrl: true,
-  videoUrl: true,
-  likes: true,
-  createdAt: true,
-  status: true,
-  scheduledFor: true,
-  publishedAt: true,
-  postMode: true,
-  ctaText: true,
-  templateKey: true,
-  format: true,
-  paletteKey: true,
-  designOptions: true,
-  designKey: true,
-  designVersion: true,
-  designOverrides: true,
-  designContent: true,
-  primaryMediaId: true,
-  secondaryMediaId: true,
-  author: { select: { name: true } },
-  barbershop: {
-    select: {
-      businessSegment: true,
-      name: true,
-      whatsapp: true,
-    },
-  },
 } as const;
 
 type PostRow = {
@@ -176,10 +142,7 @@ function toPostResponse(post: PostRow) {
 }
 
 /** Garante que o staff autenticado pode operar posts desta barbearia. */
-function assertSameBarbershop(
-  user: { role: string; barbershopId?: string },
-  barbershopId: string
-) {
+function assertSameBarbershop(user: { role: string; barbershopId?: string }, barbershopId: string) {
   if (user.role === "MASTER_ADMIN") return;
   if (user.barbershopId !== barbershopId) {
     throw new AppError("Acesso negado: post não pertence ao seu salão", 403);
@@ -196,26 +159,18 @@ function assertSameBarbershop(
 function assertNoLegacyPostFields(body: unknown): void {
   const field = legacyPostField(body);
   if (!field) return;
-  throw new AppError(
-    `O campo legado "${field}" foi removido; use o editor de Design v3.`,
-    400
-  );
+  throw new AppError(`O campo legado "${field}" foi removido; use o editor de Design v3.`, 400);
 }
 
 async function assertShopWhatsAppConnected(barbershopId: string): Promise<void> {
-  const shop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: { evolutionInstanceName: true },
-  });
+  const shop =
+    await postsControllerRepository.findBarbershopForAssertShopWhatsAppConnected(barbershopId);
   if (!shop?.evolutionInstanceName?.trim()) throw whatsAppNotConnectedError();
 }
 
 /** Carrega o contexto do salão usado na arte (identidade + contato). */
 async function loadPostContext(barbershopId: string) {
-  const barbershop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: { id: true, name: true, logoUrl: true, whatsapp: true, businessSegment: true },
-  });
+  const barbershop = await postsControllerRepository.findBarbershopForLoadPostContext(barbershopId);
   if (!barbershop) throw new AppError("Barbearia não encontrada", 404);
   return { barbershop };
 }
@@ -225,10 +180,10 @@ async function loadMediaDataUrl(
   barbershopId: string
 ): Promise<string | null> {
   if (!mediaId) return null;
-  const media = await prisma.postMedia.findFirst({
-    where: { id: mediaId, barbershopId },
-    select: { url: true },
-  });
+  const media = await postsControllerRepository.findPostMediaForLoadMediaDataUrl(
+    mediaId,
+    barbershopId
+  );
   if (!media?.url) throw new AppError("Imagem não encontrada na biblioteca deste salão", 404);
   try {
     const result = await loadSecureExternalImage(media.url);
@@ -260,7 +215,7 @@ async function loadExternalImageUrl(
         host: safeImageHost(url),
         reason: secureImageFailureReason(error),
       },
-      "Logo não pôde ser carregada; render seguirá sem logo",
+      "Logo não pôde ser carregada; render seguirá sem logo"
     );
     return null;
   }
@@ -299,10 +254,8 @@ type DesignSelection = { key: string; version: number };
  * famílias `draft` nunca entram por este caminho.
  */
 async function resolveDefaultDesignSelection(barbershopId: string): Promise<DesignSelection> {
-  const shop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: { businessSegment: true },
-  });
+  const shop =
+    await postsControllerRepository.findBarbershopForResolveDefaultDesignSelection(barbershopId);
   if (!shop) throw new AppError("Barbearia não encontrada", 404);
   const segment = shop.businessSegment as DesignSegment;
   const design = defaultDesignForSegment(segment, {
@@ -344,10 +297,8 @@ async function assertDesignAllowedForShop(
   barbershopId: string,
   selection: DesignSelection
 ): Promise<{ advertisingRestricted: boolean }> {
-  const shop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: { businessSegment: true },
-  });
+  const shop =
+    await postsControllerRepository.findBarbershopForAssertDesignAllowedForShop(barbershopId);
   if (!shop) throw new AppError("Barbearia não encontrada", 404);
   const design = findDesign(selection.key, selection.version);
   if (!design) throw new AppError("Design não encontrado no catálogo", 400);
@@ -368,13 +319,20 @@ async function assertDesignAllowedForShop(
   return policy;
 }
 
-async function assertRequiredPostMedia(post: { barbershopId: string; templateKey: string; primaryMediaId: string | null; secondaryMediaId: string | null }) {
+async function assertRequiredPostMedia(post: {
+  barbershopId: string;
+  templateKey: string;
+  primaryMediaId: string | null;
+  secondaryMediaId: string | null;
+}) {
   // Um post antigo pode guardar uma chave que saiu do catálogo (por exemplo,
   // `price-split`). Ele continua publicável/agendável e as mídias vinculadas
   // continuam sendo validadas; a chave legada não pode publicar arte nova.
   const requiredMedia = legacyRequiredMedia(post.templateKey);
-  if (requiredMedia > 0 && !post.primaryMediaId) throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
-  if (requiredMedia > 1 && !post.secondaryMediaId) throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
+  if (requiredMedia > 0 && !post.primaryMediaId)
+    throw new AppError("Adicione uma foto própria para publicar este modelo", 400);
+  if (requiredMedia > 1 && !post.secondaryMediaId)
+    throw new AppError("Adicione as fotos de antes e depois para publicar este modelo", 400);
   await Promise.all([
     loadMediaDataUrl(post.primaryMediaId, post.barbershopId),
     loadMediaDataUrl(post.secondaryMediaId, post.barbershopId),
@@ -461,14 +419,14 @@ async function buildDesignPostImage(
     businessName: content.businessName ?? ctx.barbershop.name,
     // null explícito suprime o fallback; a ausência do campo o mantém.
     whatsapp: hasDesignField(content, "whatsapp")
-      ? content.whatsapp ?? null
-      : ctx.barbershop.whatsapp ?? null,
+      ? (content.whatsapp ?? null)
+      : (ctx.barbershop.whatsapp ?? null),
     photoUrl: hasDesignField(content, "photoUrl")
-      ? content.photoUrl ?? null
-      : primaryImageUrl ?? undefined,
+      ? (content.photoUrl ?? null)
+      : (primaryImageUrl ?? undefined),
     logoUrl: hasDesignField(content, "logoUrl")
-      ? content.logoUrl ?? null
-      : logoDataUrl ?? undefined,
+      ? (content.logoUrl ?? null)
+      : (logoDataUrl ?? undefined),
   });
   const overrides = opts.designOverrides
     ? publicDesignOverridesSchema.parse(opts.designOverrides)
@@ -496,10 +454,7 @@ export class PostsController {
     const query = listDesignsQuerySchema.parse(request.query);
     assertSameBarbershop(request.user!, query.barbershopId);
 
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: query.barbershopId },
-      select: { businessSegment: true },
-    });
+    const shop = await postsControllerRepository.findBarbershopForDesigns(query.barbershopId);
     if (!shop) throw new AppError("Barbearia não encontrada", 404);
 
     const segment = shop.businessSegment as DesignSegment;
@@ -509,7 +464,7 @@ export class PostsController {
     });
 
     const skin = getSkin(segment);
-    const payload = designs.map(design => ({
+    const payload = designs.map((design) => ({
       key: design.key,
       version: design.version,
       layoutId: design.layoutId,
@@ -559,21 +514,14 @@ export class PostsController {
     if (!thumbnail) throw new AppError("Miniatura não encontrada", 404);
     // Miniatura acompanha o gate do catálogo: famílias em revisão (`draft`)
     // não são servidas, mesmo que o nome do arquivo seja conhecido.
-    const thumbnailDesign = findDesign(
-      thumbnail.entry.designKey,
-      thumbnail.entry.version,
-    );
+    const thumbnailDesign = findDesign(thumbnail.entry.designKey, thumbnail.entry.version);
     if (!thumbnailDesign || thumbnailDesign.status !== "active") {
       throw new AppError("Miniatura não encontrada", 404);
     }
     const etag = `"${thumbnail.entry.sha256}"`;
     const cacheControl = "public, max-age=31536000, immutable";
     if (request.headers["if-none-match"] === etag) {
-      return reply
-        .status(304)
-        .header("Cache-Control", cacheControl)
-        .header("ETag", etag)
-        .send();
+      return reply.status(304).header("Cache-Control", cacheControl).header("ETag", etag).send();
     }
     return reply
       .status(200)
@@ -594,10 +542,7 @@ export class PostsController {
     const selection = resolveDesignSelection(body.designKey, body.designVersion);
     await assertDesignAllowedForShop(body.barbershopId, selection);
 
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: body.barbershopId },
-      select: { businessSegment: true, name: true, logoUrl: true, whatsapp: true },
-    });
+    const shop = await postsControllerRepository.findBarbershopForDesignPreview(body.barbershopId);
     if (!shop) throw new AppError("Barbearia não encontrada", 404);
 
     const bodyData = body.data ? designDataSchema.parse(body.data) : {};
@@ -613,11 +558,11 @@ export class PostsController {
       ...bodyData,
       businessName: bodyData.businessName ?? shop.name,
       whatsapp: hasDesignField(bodyData, "whatsapp")
-        ? bodyData.whatsapp ?? null
-        : shop.whatsapp ?? null,
+        ? (bodyData.whatsapp ?? null)
+        : (shop.whatsapp ?? null),
       logoUrl: hasDesignField(bodyData, "logoUrl")
-        ? bodyData.logoUrl ?? null
-        : logoDataUrl ?? undefined,
+        ? (bodyData.logoUrl ?? null)
+        : (logoDataUrl ?? undefined),
     });
     const { result, warnings, suggestions } = await renderDesign({
       designKey: selection.key,
@@ -671,22 +616,20 @@ export class PostsController {
 
     assertOwnedPostVideo(body.videoUrl, body.barbershopId);
 
-    const parsedScheduledFor = body.scheduledFor
-      ? new Date(body.scheduledFor)
-      : null;
+    const parsedScheduledFor = body.scheduledFor ? new Date(body.scheduledFor) : null;
     if (parsedScheduledFor && parsedScheduledFor.getTime() <= Date.now()) {
       throw new AppError("O agendamento precisa estar no futuro", 400);
     }
 
-    const status =
-      parsedScheduledFor !== null
-        ? ("SCHEDULED" as const)
-        : ("DRAFT" as const);
+    const status = parsedScheduledFor !== null ? ("SCHEDULED" as const) : ("DRAFT" as const);
 
-    if (parsedScheduledFor) await assertRequiredPostMedia({
-      barbershopId: body.barbershopId, templateKey: "agenda-aberta",
-      primaryMediaId: body.primaryMediaId ?? null, secondaryMediaId: body.secondaryMediaId ?? null,
-    });
+    if (parsedScheduledFor)
+      await assertRequiredPostMedia({
+        barbershopId: body.barbershopId,
+        templateKey: "agenda-aberta",
+        primaryMediaId: body.primaryMediaId ?? null,
+        secondaryMediaId: body.secondaryMediaId ?? null,
+      });
 
     // Arte: o Design v3 é o único caminho de persistência da imagem.
     const effectiveFormat = body.format ?? "portrait";
@@ -694,7 +637,11 @@ export class PostsController {
     const [primaryImageUrl, logoDataUrl] = await Promise.all([
       loadMediaDataUrl(body.primaryMediaId, body.barbershopId),
       ctx.barbershop.logoUrl &&
-      !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
+      !(
+        effectiveDesignContent &&
+        hasDesignField(effectiveDesignContent, "logoUrl") &&
+        effectiveDesignContent.logoUrl === null
+      )
         ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
             barbershopId: body.barbershopId,
             source: "barbershop-logo",
@@ -721,38 +668,35 @@ export class PostsController {
 
     let post;
     try {
-      post = await prisma.feedPost.create({
-        data: {
-          barbershopId: body.barbershopId,
-          authorId: user.id,
-          type: FEED_TYPE_MAP[body.type],
-          // `title`/`ctaText` guardam o que o dono digitou — nunca um texto
-          // sintético. A leitura pública usa `designContent` como fallback
-          // quando a coluna está vazia.
-          title: body.title ?? null,
-          content: body.content,
-          imageUrl: art.imageUrl,
-          imageAssetName: art.imageAssetName,
-          videoUrl: body.videoUrl ?? null,
-          status,
-          postMode: POST_MODE_MAP[body.postMode],
-          ctaText: body.ctaText ?? null,
-          // Colunas legadas preservadas por compatibilidade de leitura.
-          templateKey: "agenda-aberta",
-          format: effectiveFormat.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
-          paletteKey: "brand",
-          designOptions: Prisma.JsonNull,
-          // Design v3: versão imutável + overrides e conteúdo do dono.
-          designKey: designSelection.key,
-          designVersion: designSelection.version,
-          designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-          designContent: (effectiveDesignContent ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-          primaryMediaId: body.primaryMediaId ?? null,
-          secondaryMediaId: body.secondaryMediaId ?? null,
-          scheduledFor: parsedScheduledFor,
-          publishedAt: null,
-        },
-        select: postSelect,
+      post = await postsControllerRepository.createFeedPostForCreate({
+        barbershopId: body.barbershopId,
+        authorId: user.id,
+        type: FEED_TYPE_MAP[body.type],
+        // `title`/`ctaText` guardam o que o dono digitou — nunca um texto
+        // sintético. A leitura pública usa `designContent` como fallback
+        // quando a coluna está vazia.
+        title: body.title ?? null,
+        content: body.content,
+        imageUrl: art.imageUrl,
+        imageAssetName: art.imageAssetName,
+        videoUrl: body.videoUrl ?? null,
+        status,
+        postMode: POST_MODE_MAP[body.postMode],
+        ctaText: body.ctaText ?? null,
+        // Colunas legadas preservadas por compatibilidade de leitura.
+        templateKey: "agenda-aberta",
+        format: effectiveFormat.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
+        paletteKey: "brand",
+        designOptions: Prisma.JsonNull,
+        // Design v3: versão imutável + overrides e conteúdo do dono.
+        designKey: designSelection.key,
+        designVersion: designSelection.version,
+        designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        designContent: (effectiveDesignContent ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        primaryMediaId: body.primaryMediaId ?? null,
+        secondaryMediaId: body.secondaryMediaId ?? null,
+        scheduledFor: parsedScheduledFor,
+        publishedAt: null,
       });
     } catch (err) {
       // Compensação: arte subiu mas o post não foi gravado — remove o asset
@@ -775,48 +719,15 @@ export class PostsController {
     const body = updatePostSchema.parse(request.body);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        barbershopId: true,
-        status: true,
-        title: true,
-        ctaText: true,
-        postMode: true,
-        templateKey: true,
-        format: true,
-        paletteKey: true,
-        designOptions: true,
-        designKey: true,
-        designVersion: true,
-        designOverrides: true,
-        designContent: true,
-        primaryMediaId: true,
-        secondaryMediaId: true,
-        imageAssetName: true,
-        barbershop: {
-          select: {
-            businessSegment: true,
-            name: true,
-            whatsapp: true,
-          },
-        },
-      },
-    });
+    const existing = await postsControllerRepository.findFeedPostForUpdate(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     assertSameBarbershop(user, existing.barbershopId);
-    if (
-      body.designVersion !== undefined &&
-      body.designKey === undefined &&
-      !existing.designKey
-    ) {
+    if (body.designVersion !== undefined && body.designKey === undefined && !existing.designKey) {
       throw new AppError("designKey é obrigatório para informar designVersion", 400);
     }
     const effectiveDesignKey = body.designKey ?? existing.designKey ?? undefined;
-    const designKeyChanged =
-      body.designKey !== undefined && body.designKey !== existing.designKey;
+    const designKeyChanged = body.designKey !== undefined && body.designKey !== existing.designKey;
     const visualChanged =
       body.title !== undefined ||
       body.ctaText !== undefined ||
@@ -913,21 +824,29 @@ export class PostsController {
 
     assertOwnedPostVideo(body.videoUrl, existing.barbershopId);
 
-    if (existing.status === "PUBLISHED" || existing.status === "SCHEDULED") await assertRequiredPostMedia({
-      barbershopId: existing.barbershopId, templateKey: existing.templateKey,
-      primaryMediaId: body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
-      secondaryMediaId: body.secondaryMediaId !== undefined ? body.secondaryMediaId : existing.secondaryMediaId,
-    });
+    if (existing.status === "PUBLISHED" || existing.status === "SCHEDULED")
+      await assertRequiredPostMedia({
+        barbershopId: existing.barbershopId,
+        templateKey: existing.templateKey,
+        primaryMediaId:
+          body.primaryMediaId !== undefined ? body.primaryMediaId : existing.primaryMediaId,
+        secondaryMediaId:
+          body.secondaryMediaId !== undefined ? body.secondaryMediaId : existing.secondaryMediaId,
+      });
 
     let art: PersistedPostImage | undefined;
     if (visualChanged) {
-      const formatEnumToInput: Record<"SQUARE" | "PORTRAIT" | "STORY", "square" | "portrait" | "story"> = {
+      const formatEnumToInput: Record<
+        "SQUARE" | "PORTRAIT" | "STORY",
+        "square" | "portrait" | "story"
+      > = {
         SQUARE: "square",
         PORTRAIT: "portrait",
         STORY: "story",
       };
       const effectiveFormat =
-        body.format ?? formatEnumToInput[(existing.format ?? "SQUARE") as "SQUARE" | "PORTRAIT" | "STORY"];
+        body.format ??
+        formatEnumToInput[(existing.format ?? "SQUARE") as "SQUARE" | "PORTRAIT" | "STORY"];
       if (!designSelection) {
         throw new AppError("Não foi possível resolver o design do post", 400);
       }
@@ -938,12 +857,16 @@ export class PostsController {
           existing.barbershopId
         ),
         ctx.barbershop.logoUrl &&
-      !(effectiveDesignContent && hasDesignField(effectiveDesignContent, "logoUrl") && effectiveDesignContent.logoUrl === null)
-        ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
-            barbershopId: existing.barbershopId,
-            source: "barbershop-logo",
-          })
-        : Promise.resolve(null),
+        !(
+          effectiveDesignContent &&
+          hasDesignField(effectiveDesignContent, "logoUrl") &&
+          effectiveDesignContent.logoUrl === null
+        )
+          ? loadExternalImageUrl(ctx.barbershop.logoUrl, {
+              barbershopId: existing.barbershopId,
+              source: "barbershop-logo",
+            })
+          : Promise.resolve(null),
       ]);
       art = await persistPostImage(
         existing.barbershopId,
@@ -953,7 +876,9 @@ export class PostsController {
             designKey: designSelection.key,
             designVersion: designSelection.version,
             designOverrides:
-              body.designOverrides !== undefined ? body.designOverrides : existing.designOverrides ?? undefined,
+              body.designOverrides !== undefined
+                ? body.designOverrides
+                : (existing.designOverrides ?? undefined),
             format: effectiveFormat,
             designContent: effectiveDesignContent,
             primaryMediaId:
@@ -968,7 +893,7 @@ export class PostsController {
 
     let post;
     try {
-      post = await prisma.feedPost.update({
+      post = await postsControllerRepository.updateFeedPostForUpdate({
         where: { id },
         data: {
           ...(body.title !== undefined && { title: body.title }),
@@ -976,27 +901,33 @@ export class PostsController {
           ...(body.content !== undefined && { content: body.content }),
           ...(body.videoUrl !== undefined && { videoUrl: body.videoUrl }),
           ...(body.postMode && { postMode: POST_MODE_MAP[body.postMode] }),
-          ...(body.format && { format: body.format.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY" }),
-          ...(designSelection && (!existing.designKey || body.designKey !== undefined || body.designVersion !== undefined || designIdentityChanged)
+          ...(body.format && {
+            format: body.format.toUpperCase() as "SQUARE" | "PORTRAIT" | "STORY",
+          }),
+          ...(designSelection &&
+          (!existing.designKey ||
+            body.designKey !== undefined ||
+            body.designVersion !== undefined ||
+            designIdentityChanged)
             ? {
                 designKey: designSelection.key,
                 designVersion: designSelection.version,
               }
             : {}),
           ...(body.designOverrides !== undefined
-            ? { designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue }
+            ? {
+                designOverrides: (body.designOverrides ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+              }
             : {}),
           ...(shouldPersistDesignContent
             ? {
-                designContent: (effectiveDesignContent ??
-                  Prisma.JsonNull) as Prisma.InputJsonValue,
+                designContent: (effectiveDesignContent ?? Prisma.JsonNull) as Prisma.InputJsonValue,
               }
             : {}),
           ...(body.primaryMediaId !== undefined && { primaryMediaId: body.primaryMediaId }),
           ...(body.secondaryMediaId !== undefined && { secondaryMediaId: body.secondaryMediaId }),
           ...(art && { imageUrl: art.imageUrl, imageAssetName: art.imageAssetName }),
         },
-        select: postSelect,
       });
     } catch (err) {
       // Compensação: arte subiu mas a gravação falhou — remove o asset novo
@@ -1007,7 +938,11 @@ export class PostsController {
 
     // Arte nova gravada com sucesso: remove o asset anterior, se era nosso.
     // `imageAssetName` nulo (legado base64/URL externa) não destrói nada.
-    if (art?.imageAssetName && existing.imageAssetName && existing.imageAssetName !== art.imageAssetName) {
+    if (
+      art?.imageAssetName &&
+      existing.imageAssetName &&
+      existing.imageAssetName !== art.imageAssetName
+    ) {
       await deletePostImage(existing.imageAssetName);
     }
 
@@ -1023,24 +958,18 @@ export class PostsController {
     const { id } = postParamsSchema.parse(request.params);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, status: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
-    });
+    const existing = await postsControllerRepository.findExisting(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
     await assertRequiredPostMedia(existing);
 
-    const result = await prisma.feedPost.updateMany({
-      where: { id, status: { in: ["DRAFT", "SCHEDULED"] } },
-      data: { status: "PUBLISHED", publishedAt: new Date(), scheduledFor: null },
-    });
+    const result = await postsControllerRepository.updateAllFeedPostForPublish(id);
     if (result.count === 0) {
       throw new AppError("Este post já está publicado", 409);
     }
 
-    const post = await prisma.feedPost.findUnique({ where: { id }, select: postSelect });
+    const post = await postsControllerRepository.findPost({ id });
     return reply.status(200).send({ success: true, data: toPostResponse(post!) });
   }
 
@@ -1050,10 +979,7 @@ export class PostsController {
     const body = schedulePostSchema.parse(request.body);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, status: true, templateKey: true, primaryMediaId: true, secondaryMediaId: true },
-    });
+    const existing = await postsControllerRepository.findFeedPostForSchedule(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
@@ -1064,10 +990,9 @@ export class PostsController {
       throw new AppError("O agendamento precisa estar no futuro", 400);
     }
 
-    const post = await prisma.feedPost.update({
+    const post = await postsControllerRepository.updateFeedPostForSchedule({
       where: { id },
       data: { status: "SCHEDULED", scheduledFor: when, publishedAt: null },
-      select: postSelect,
     });
 
     return reply.status(200).send({ success: true, data: toPostResponse(post) });
@@ -1078,10 +1003,7 @@ export class PostsController {
     const { id } = postParamsSchema.parse(request.params);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, status: true },
-    });
+    const existing = await postsControllerRepository.findFeedPostForCancelSchedule(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
@@ -1089,10 +1011,9 @@ export class PostsController {
       throw new AppError("Este post não está agendado", 400);
     }
 
-    const post = await prisma.feedPost.update({
+    const post = await postsControllerRepository.updateFeedPostForCancelSchedule({
       where: { id },
       data: { status: "DRAFT", scheduledFor: null },
-      select: postSelect,
     });
 
     return reply.status(200).send({ success: true, data: toPostResponse(post) });
@@ -1106,17 +1027,7 @@ export class PostsController {
     const { id } = postParamsSchema.parse(request.params);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        barbershopId: true,
-        status: true,
-        title: true,
-        ctaText: true,
-        imageUrl: true,
-      },
-    });
+    const existing = await postsControllerRepository.findFeedPostForSendWhatsapp(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
@@ -1130,10 +1041,7 @@ export class PostsController {
     const lockKey = `posts:whatsapp:lock:${existing.id}`;
     const acquired = await redis.set(lockKey, "1", "EX", 3600, "NX");
     if (!acquired) {
-      throw new AppError(
-        "Este post já foi enviado pelo WhatsApp recentemente",
-        409
-      );
+      throw new AppError("Este post já foi enviado pelo WhatsApp recentemente", 409);
     }
 
     try {
@@ -1156,21 +1064,17 @@ export class PostsController {
     const { id } = postParamsSchema.parse(request.params);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, status: true },
-    });
+    const existing = await postsControllerRepository.findFeedPostForWhatsappAudience(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
     assertSameBarbershop(user, existing.barbershopId);
 
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: existing.barbershopId },
-      select: { evolutionInstanceName: true },
-    });
+    const shop = await postsControllerRepository.findBarbershopForWhatsappAudience(
+      existing.barbershopId
+    );
 
-    const eligible = await prisma.salonClient.count({
-      where: { barbershopId: existing.barbershopId, whatsapp: { not: "" } },
-    });
+    const eligible = await postsControllerRepository.countSalonClientForWhatsappAudience(
+      existing.barbershopId
+    );
 
     return reply.status(200).send({
       success: true,
@@ -1197,16 +1101,13 @@ export class PostsController {
     };
 
     const [posts, total] = await Promise.all([
-      prisma.feedPost.findMany({
+      postsControllerRepository.listFeedPostForList({
         where,
-        select: postSelect,
-        orderBy: query.status === "scheduled"
-          ? { scheduledFor: "asc" }
-          : { createdAt: "desc" },
+        orderBy: query.status === "scheduled" ? { scheduledFor: "asc" } : { createdAt: "desc" },
         skip: (query.page - 1) * query.limit,
         take: query.limit,
       }),
-      prisma.feedPost.count({ where }),
+      postsControllerRepository.countFeedPostForList(where),
     ]);
 
     return reply.status(200).send({
@@ -1223,15 +1124,12 @@ export class PostsController {
 
     assertSameBarbershop(user, barbershopId);
 
-    const posts = await prisma.feedPost.findMany({
-      where: { barbershopId, status: { in: ["DRAFT", "SCHEDULED"] } },
-      select: postSelect,
-      orderBy: { scheduledFor: "asc" },
+    const posts = await postsControllerRepository.listFeedPostForListScheduled({
+      barbershopId,
+      status: { in: ["DRAFT", "SCHEDULED"] },
     });
 
-    return reply
-      .status(200)
-      .send({ success: true, data: posts.map(toPostResponse) });
+    return reply.status(200).send({ success: true, data: posts.map(toPostResponse) });
   }
 
   async getConfig(request: FastifyRequest, reply: FastifyReply) {
@@ -1240,10 +1138,7 @@ export class PostsController {
 
     assertSameBarbershop(user, barbershopId);
 
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { autoPostEnabled: true },
-    });
+    const barbershop = await postsControllerRepository.findBarbershopForGetConfig(barbershopId);
     if (!barbershop) throw new AppError("Barbearia não encontrada", 404);
 
     return reply
@@ -1257,11 +1152,10 @@ export class PostsController {
 
     assertSameBarbershop(user, body.barbershopId);
 
-    const barbershop = await prisma.barbershop.update({
-      where: { id: body.barbershopId },
-      data: { autoPostEnabled: body.autoPostEnabled },
-      select: { autoPostEnabled: true },
-    });
+    const barbershop = await postsControllerRepository.updateBarbershopForSaveConfig(
+      body.barbershopId,
+      body.autoPostEnabled
+    );
 
     return reply
       .status(200)
@@ -1273,27 +1167,19 @@ export class PostsController {
     const { id } = postParamsSchema.parse(request.params);
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, status: true, imageAssetName: true },
-    });
+    const existing = await postsControllerRepository.findFeedPostForDelete(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     assertSameBarbershop(user, existing.barbershopId);
 
     if (existing.status === "PUBLISHED") {
-      throw new AppError(
-        "Posts publicados não podem ser removidos por aqui; use o feed",
-        400
-      );
+      throw new AppError("Posts publicados não podem ser removidos por aqui; use o feed", 400);
     }
 
-    await prisma.feedPost.delete({ where: { id } });
+    await postsControllerRepository.deleteFeedPostForDelete(id);
     // Limpeza best-effort do asset (nulo no legado base64 = no-op).
     if (existing.imageAssetName) await deletePostImage(existing.imageAssetName);
 
-    return reply
-      .status(200)
-      .send({ success: true, message: "Rascunho removido com sucesso" });
+    return reply.status(200).send({ success: true, message: "Rascunho removido com sucesso" });
   }
 }

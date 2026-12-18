@@ -1,10 +1,11 @@
+import { fiadoUseCasesRepository } from "@/modules/fiado/infra/persistence/fiadoUseCasesRepository";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { IFiadoRepository } from "../repositories/IFiadoRepository";
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
 import { recordFiadoCreated, recordFiadoPayment } from "@/modules/crm/services/crmLedger";
-import { prisma } from "@/libs/prismaClient";
+
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import {
   ICreateFiadoDTO,
@@ -24,7 +25,7 @@ export class CreateFiadoUseCase {
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository,
     @inject("SalonClientRepository") private clients?: ISalonClientRepository
-  ) { }
+  ) {}
 
   async execute(
     data: ICreateFiadoDTO,
@@ -39,7 +40,11 @@ export class CreateFiadoUseCase {
 
     let clientId = data.clientId ?? null;
     if (!clientId) {
-      const client = await this.clients?.upsertFromVisit(data.barbershopId, data.customerName, data.whatsapp);
+      const client = await this.clients?.upsertFromVisit(
+        data.barbershopId,
+        data.customerName,
+        data.whatsapp
+      );
       clientId = client?.id ?? null;
     }
     const created = await this.fiadoRepository.create({ ...data, clientId });
@@ -55,7 +60,7 @@ export class GetFiadoUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     id: string,
@@ -82,7 +87,7 @@ export class ListFiadosUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     query: IFiadoListQuery & { barbershopId: string },
@@ -106,7 +111,7 @@ export class UpdateFiadoUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     id: string,
@@ -138,7 +143,7 @@ export class DeleteFiadoUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     id: string,
@@ -155,9 +160,7 @@ export class DeleteFiadoUseCase {
     }
 
     await this.fiadoRepository.delete(id);
-    await prisma.crmFinancialEvent.deleteMany({
-      where: { sourceType: "fiado", sourceId: id },
-    }).catch(() => {});
+    await fiadoUseCasesRepository.deleteAllCrmFinancialEvent(id).catch(() => {});
   }
 }
 
@@ -168,7 +171,7 @@ export class AddFiadoPaymentUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     data: ICreateFiadoPaymentDTO,
@@ -268,16 +271,13 @@ export class GetFiadoSummaryUseCase {
   constructor(
     @inject("FiadoRepository")
     private fiadoRepository: IFiadoRepository
-  ) { }
+  ) {}
 
   async execute(
     barbershopId: string,
     requestingUser: { role: string; barbershopId?: string }
   ): Promise<IFiadoSummary> {
-    if (
-      requestingUser.role !== "MASTER_ADMIN" &&
-      barbershopId !== requestingUser.barbershopId
-    ) {
+    if (requestingUser.role !== "MASTER_ADMIN" && barbershopId !== requestingUser.barbershopId) {
       throw new AppError("Acesso negado: você não pertence a este salão", 403);
     }
 

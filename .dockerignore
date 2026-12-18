@@ -15,4 +15,7 @@ agendai-render-*
 graphify-out
 **/graphify-out
 *.log
+.opencode-*-task.md
+**/*.pfx
+**/*.p12
 src/**/graphify-out

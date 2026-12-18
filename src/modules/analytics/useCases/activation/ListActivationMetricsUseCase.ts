@@ -1,17 +1,16 @@
-import { injectable } from 'tsyringe';
-import { prisma } from '@/libs/prismaClient';
-import { AppError } from '@/shared/errors/AppError';
+import { listActivationMetricsRepository } from "@/modules/analytics/infra/persistence/listActivationMetricsRepository";
+import { injectable } from "tsyringe";
+
+import { AppError } from "@/shared/errors/AppError";
 
 @injectable()
 export class ListActivationMetricsUseCase {
   async execute(barbershopId: string) {
-    const barbershop = await prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { id: true } });
-    if (!barbershop) throw new AppError('Salão não encontrado', 404);
+    const barbershop = await listActivationMetricsRepository.findBarbershop(barbershopId);
+    if (!barbershop) throw new AppError("Salão não encontrado", 404);
 
-    const metrics = await prisma.activationMetric.findMany({
-      where: { barbershopId },
-      orderBy: { createdAt: 'desc' },
-    });
+    const metrics =
+      await listActivationMetricsRepository.listActivationMetricForMetrics(barbershopId);
 
     return metrics;
   }

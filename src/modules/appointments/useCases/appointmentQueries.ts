@@ -1,6 +1,7 @@
+import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
+
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
 import { previousWeekday, serviceWindowsForDate } from "@/modules/barbershops/utils/shopOpenState";
 import { shopDateTimeInstant, DEFAULT_SHOP_TIMEZONE } from "@/modules/financial/ledger/shopTime";
@@ -98,26 +99,12 @@ export class GetAvailabilityUseCase {
 @injectable()
 export class GetAvailableSlotsUseCase {
   async execute(barbershopId: string, serviceId: string, date: string, staffId?: string) {
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        timezone: true,
-        active: true,
-        operationMode: true,
-        manualStatus: true,
-        manualStatusSetAt: true,
-        openingMode: true,
-        queueClosedAt: true,
-      },
-    });
+    const shop = await appointmentQueriesRepository.findBarbershopForShop(barbershopId);
     await assertOperationEnabled(barbershopId, "appointments", shop);
     const day = new Date(`${date}T00:00:00Z`);
     const next = new Date(day);
     next.setUTCDate(next.getUTCDate() + 1);
-    const service = await prisma.service.findFirst({
-      where: { id: serviceId, barbershopId, active: true },
-      select: { avgTimeMinutes: true, publicBookable: true },
-    });
+    const service = await appointmentQueriesRepository.findService(serviceId, barbershopId);
     if (!service) throw new AppError("Serviço inválido para este estabelecimento", 400);
     // Serviço interno (audiência, diligência, despacho) não oferece horário
     // no portal público.
@@ -132,8 +119,9 @@ export class GetAvailableSlotsUseCase {
     const dateYmd = date.slice(0, 10);
     const { getShopOpenState } = await import("@/modules/barbershops/utils/getShopOpenState");
     const dayOfWeek = day.getUTCDay();
-    const scheduleRows = await prisma.schedule.findMany({
-      where: { barbershopId, dayOfWeek: { in: [dayOfWeek, previousWeekday(dayOfWeek)] } },
+    const scheduleRows = await appointmentQueriesRepository.listSchedule({
+      barbershopId,
+      dayOfWeek: { in: [dayOfWeek, previousWeekday(dayOfWeek)] },
     });
     const dayState = await getShopOpenState(
       barbershopId,
@@ -141,41 +129,13 @@ export class GetAvailableSlotsUseCase {
       shop ? { shop, schedules: scheduleRows } : undefined
     );
     if (!dayState.open) return [];
-    const staff = await prisma.user.findMany({
-      where: {
-        barbershopId,
-        active: true,
-        role: { in: ["OWNER", "EMPLOYEE"] },
-        ...(staffId ? { id: staffId } : {}),
-      },
-      select: { id: true },
-      orderBy: { id: "asc" },
-    });
+    const staff = await appointmentQueriesRepository.listUserForStaff(barbershopId, staffId);
     if (!staff.length)
       throw new AppError("Nenhum profissional disponível neste estabelecimento", 409);
     const [appointments, blocks, policy] = await Promise.all([
-      prisma.appointment.findMany({
-        where: {
-          barbershopId,
-          date: { gte: day, lt: next },
-          status: "CONFIRMED",
-          ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}),
-        },
-        select: { time: true, staffId: true, service: { select: { avgTimeMinutes: true } } },
-      }),
-      prisma.calendarBlock.findMany({
-        where: {
-          barbershopId,
-          startAt: { lt: next },
-          endAt: { gt: day },
-          ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}),
-        },
-        select: { staffId: true, startAt: true, endAt: true },
-      }),
-      prisma.appointmentPolicy.findUnique({
-        where: { barbershopId },
-        select: { bookingNoticeMinutes: true },
-      }),
+      appointmentQueriesRepository.listAppointment({ barbershopId, day, next, staffId }),
+      appointmentQueriesRepository.listCalendarBlock({ barbershopId, next, day, staffId }),
+      appointmentQueriesRepository.findAppointmentPolicy(barbershopId),
     ]);
     // Hoje + ontem: expediente que passa da meia-noite (ex.: 09:00–01:00) continua na madrugada do dia seguinte.
     const schedule = scheduleRows.find((row: { dayOfWeek: number }) => row.dayOfWeek === dayOfWeek);

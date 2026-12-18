@@ -391,16 +391,12 @@ Todas as rotas operacionais de barbearias (fila, agendamentos, serviços, fiado,
 
 ### Health Check
 
-#### `GET /health`
-Verifica se o servidor está de pé.
-
-- **Auth:** Não requerida
-- **URL:** `http://localhost:3333/health` *(sem prefixo /api)*
-
-**Resposta 200:**
-```json
-{ "status": "ok" }
-```
+| Rota | Finalidade |
+|---|---|
+| `GET /live` | Verifica se o processo responde, sem acessar dependências. |
+| `GET /ready` e `GET /api/health` | Retornam 200 com PostgreSQL e Redis disponíveis ou 503 na falha. Compartilham cache de 2,5 segundos. |
+| `GET /health` | Diagnóstico legado. Retorna 200 mesmo com estado `degraded`. |
+| `GET /internal/health` | Diagnóstico protegido, incluindo os sinais de atividade do worker e do agendador. |
 
 ---
 

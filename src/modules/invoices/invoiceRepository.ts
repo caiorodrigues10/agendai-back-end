@@ -241,7 +241,7 @@ export class InvoiceRepository {
     const [records, total] = await Promise.all([
       prisma.taxInvoice.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: f.skip,
         take: f.take,
       }),

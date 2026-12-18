@@ -1,5 +1,6 @@
+import { exportUserDataRepository } from "@/modules/users/infra/persistence/exportUserDataRepository";
 import { injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 
 export interface IExportUserDataDTO {
@@ -10,125 +11,29 @@ export interface IExportUserDataDTO {
 @injectable()
 export class ExportUserDataUseCase {
   async execute(data: IExportUserDataDTO) {
-    const user = await prisma.user.findUnique({
-      where: { id: data.userId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        cpf: true,
-        emailVerified: true,
-        createdAt: true,
-        updatedAt: true,
-        barbershopId: true,
-        termsVersion: true,
-        termsAcceptedAt: true,
-        marketingOptIn: true,
-        marketingOptInAt: true,
-        lgpdConsentAt: true,
-      },
-    });
+    const user = await exportUserDataRepository.findUser(data.userId);
 
     if (!user) {
       throw new AppError("Usuário não encontrado", 404);
     }
 
     const barbershop = user.barbershopId
-      ? await prisma.barbershop.findUnique({
-          where: { id: user.barbershopId },
-          select: { id: true, name: true, whatsapp: true, cnpj: true },
-        })
+      ? await exportUserDataRepository.findBarbershop(user.barbershopId)
       : null;
 
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        OR: [
-          { staffId: user.id },
-        ],
-      },
-      select: {
-        id: true,
-        date: true,
-        time: true,
-        status: true,
-        service: { select: { name: true, price: true } },
-        staff: { select: { name: true } },
-        client: { select: { name: true, whatsapp: true } },
-        createdAt: true,
-      },
-      orderBy: { date: "desc" },
-      take: 2_000,
-    });
+    const appointments = await exportUserDataRepository.listAppointment(user.id);
 
     const payments = user.barbershopId
-      ? await prisma.payment.findMany({
-          where: { barbershopId: user.barbershopId },
-          select: {
-            id: true,
-            status: true,
-            paymentMethod: true,
-            transactionAmount: true,
-            currency: true,
-            description: true,
-            createdAt: true,
-            serviceId: true,
-          },
-          orderBy: { createdAt: "desc" },
-          take: 2_000,
-        })
+      ? await exportUserDataRepository.listPayment(user.barbershopId)
       : [];
 
     const subscriptions = user.barbershopId
-      ? await prisma.subscription.findMany({
-          where: { barbershopId: user.barbershopId },
-          select: {
-            id: true,
-            status: true,
-            startDate: true,
-            endDate: true,
-            cancelDate: true,
-            cancelReason: true,
-            referralCreditDays: true,
-            plan: { select: { name: true, price: true, billingCycle: true } },
-            createdAt: true,
-          },
-          orderBy: { createdAt: "desc" },
-        })
+      ? await exportUserDataRepository.listSubscription(user.barbershopId)
       : [];
 
-    const referrals = await prisma.referral.findMany({
-      where: {
-        OR: [
-          { referrerUserId: user.id },
-          { refereeUserId: user.id },
-        ],
-      },
-      select: {
-        id: true,
-        status: true,
-        rewardDays: true,
-        qualifiedAt: true,
-        rewardedAt: true,
-        referrerUser: { select: { name: true, email: true } },
-        refereeUser: { select: { name: true, email: true } },
-        referrerBarbershop: { select: { name: true } },
-        refereeBarbershop: { select: { name: true } },
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const referrals = await exportUserDataRepository.listReferral(user.id);
 
-    const feedback = await prisma.feedback.findMany({
-      where: { userId: user.id },
-      select: {
-        id: true,
-        rating: true,
-        comment: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const feedback = await exportUserDataRepository.listFeedback(user.id);
 
     const exportData = {
       profile: {
@@ -150,7 +55,12 @@ export class ExportUserDataUseCase {
     return exportData;
   }
 
-  private convertToCSV(data: any): string {
+  private convertToCSV(
+    data: { profile: Record<string, unknown> } & Record<
+      "appointments" | "payments" | "subscriptions" | "referrals" | "feedback",
+      Record<string, unknown>[]
+    >
+  ): string {
     const sections = [
       { name: "profile", data: [data.profile] },
       { name: "appointments", data: data.appointments },

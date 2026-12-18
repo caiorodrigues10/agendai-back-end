@@ -1,5 +1,6 @@
+import { authSessionControllerRepository } from "@/modules/auth/infra/persistence/authSessionControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import {
   revokeOtherSessionsForUser,
@@ -24,22 +25,6 @@ type OwnSessionRow = {
   rememberedTokenId: string | null;
 };
 
-const ownSelect = {
-  id: true,
-  userId: true,
-  barbershopId: true,
-  deviceLabel: true,
-  ipAddress: true,
-  userAgent: true,
-  createdAt: true,
-  lastSeenAt: true,
-  expiresAt: true,
-  revokedAt: true,
-  revokedReason: true,
-  refreshTokenId: true,
-  rememberedTokenId: true,
-} as const;
-
 /**
  * IP parcialmente mascarado p/ exibição no DTO de listagem
  * (LGPD: o valor completo fica só no banco e na auditoria).
@@ -60,11 +45,8 @@ export function maskIpForDisplay(ip: string | null): string | null {
 /** "Meus dispositivos" — listar e encerrar sessões do próprio usuário. */
 export class AuthSessionController {
   async list(request: FastifyRequest, reply: FastifyReply) {
-    const rows: OwnSessionRow[] = await prisma.userSession.findMany({
-      where: { userId: request.user!.id },
-      orderBy: { lastSeenAt: "desc" },
-      take: 50,
-      select: ownSelect,
+    const rows: OwnSessionRow[] = await authSessionControllerRepository.listUserSessionForList({
+      userId: request.user!.id,
     });
 
     return reply.status(200).send({
@@ -89,10 +71,7 @@ export class AuthSessionController {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { reason?: string; confirmSelf?: boolean };
 
-    const row = await prisma.userSession.findUnique({
-      where: { id },
-      select: ownSelect,
-    });
+    const row = await authSessionControllerRepository.findUserSessionForRevoke({ id });
     if (!row || row.userId !== request.user!.id) {
       throw new AppError("Sessão não encontrada", 404);
     }
@@ -104,24 +83,22 @@ export class AuthSessionController {
         "Você está encerrando a sessão atual deste navegador — confirme explicitamente para prosseguir",
         400,
         undefined,
-        "CONFIRM_SELF_REQUIRED",
+        "CONFIRM_SELF_REQUIRED"
       );
     }
 
     const reason = body.reason?.trim() || "encerrada pelo próprio usuário";
     await revokeSessionRow(row, { reason });
 
-    await prisma.auditLog
-      .create({
-        data: {
-          userId: request.user!.id,
-          action: "SESSION_REVOKE_SELF",
-          resource: "Session",
-          resourceId: row.id,
-          details: JSON.stringify({ reason, current: isCurrent }),
-          ipAddress: request.ip,
-          barbershopId: row.barbershopId,
-        },
+    await authSessionControllerRepository
+      .createAuditLogForRevoke({
+        userId: request.user!.id,
+        action: "SESSION_REVOKE_SELF",
+        resource: "Session",
+        resourceId: row.id,
+        details: JSON.stringify({ reason, current: isCurrent }),
+        ipAddress: request.ip,
+        barbershopId: row.barbershopId,
       })
       .catch(() => undefined);
 
@@ -147,21 +124,27 @@ export class AuthSessionController {
     const body = (request.body ?? {}) as { reason?: string };
     const reason = body.reason?.trim() || "todas as outras sessões encerradas pelo próprio usuário";
 
-    const { sessions } = await revokeOtherSessionsForUser(request.user!.id, request.user!.sid ?? null, {
-      reason,
-    });
+    const { sessions } = await revokeOtherSessionsForUser(
+      request.user!.id,
+      request.user!.sid ?? null,
+      {
+        reason,
+      }
+    );
 
-    await prisma.auditLog
-      .create({
-        data: {
-          userId: request.user!.id,
-          action: "SESSION_REVOKE_OTHERS",
-          resource: "Session",
-          resourceId: request.user!.sid ?? null,
-          details: JSON.stringify({ reason, revoked: sessions, keptCurrent: Boolean(request.user!.sid) }),
-          ipAddress: request.ip,
-          barbershopId: null,
-        },
+    await authSessionControllerRepository
+      .createAuditLogForRevokeOthers({
+        userId: request.user!.id,
+        action: "SESSION_REVOKE_OTHERS",
+        resource: "Session",
+        resourceId: request.user!.sid ?? null,
+        details: JSON.stringify({
+          reason,
+          revoked: sessions,
+          keptCurrent: Boolean(request.user!.sid),
+        }),
+        ipAddress: request.ip,
+        barbershopId: null,
       })
       .catch(() => undefined);
 

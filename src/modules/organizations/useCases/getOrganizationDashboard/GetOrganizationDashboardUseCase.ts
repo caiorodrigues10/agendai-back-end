@@ -1,5 +1,6 @@
+import { getOrganizationDashboardRepository } from "@/modules/organizations/infra/persistence/getOrganizationDashboardRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
+
 import { OrganizationRepository } from "../../organizationRepository";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { utcDateFromYmd } from "@/modules/barbershops/utils/getShopOpenState";
@@ -196,15 +197,12 @@ export class GetOrganizationDashboardUseCase {
       return acessos;
     }
 
-    const owners = await prisma.user.findMany({
-      where: {
-        id: userId,
-        barbershopId: { in: shops.map((shop) => shop.id) },
-        role: "OWNER",
-        active: true,
-        deletedAt: null,
-      },
-      select: { barbershopId: true },
+    const owners = await getOrganizationDashboardRepository.listUserForResolveAcessos({
+      id: userId,
+      barbershopId: { in: shops.map((shop) => shop.id) },
+      role: "OWNER",
+      active: true,
+      deletedAt: null,
     });
     const donoDe = new Set(
       owners.map((owner) => owner.barbershopId).filter((id): id is string => Boolean(id))
@@ -265,7 +263,9 @@ export class GetOrganizationDashboardUseCase {
     now: Date
   ): Promise<DadosDoLote> {
     const ids = calendarios.map((cal) => cal.shop.id);
-    const datasDeHoje = [...new Map(calendarios.map((cal) => [cal.todayDate.getTime(), cal.todayDate])).values()];
+    const datasDeHoje = [
+      ...new Map(calendarios.map((cal) => [cal.todayDate.getTime(), cal.todayDate])).values(),
+    ];
     // Inclui o dia anterior: expediente que passa da meia-noite (ex.: 09:00–01:00)
     // ainda vale na madrugada do dia seguinte.
     const diasDaSemana = [
@@ -282,51 +282,15 @@ export class GetOrganizationDashboardUseCase {
 
     const [filaRows, agendaRows, escalaRows, concluidaRows] = await noContextoVazio(() =>
       Promise.all([
-        prisma.queueItem.findMany({
-          where: {
-            barbershopId: { in: ids },
-            status: { in: ["WAITING", "IN_CHAIR"] },
-            joinedAt: { gte: menorInicioDoDia },
-          },
-          select: { barbershopId: true, joinedAt: true, status: true },
-        }),
-        prisma.appointment.findMany({
-          where: {
-            barbershopId: { in: ids },
-            status: "CONFIRMED",
-            date: { in: datasDeHoje },
-          },
-          select: {
-            barbershopId: true,
-            date: true,
-            time: true,
-            service: { select: { avgTimeMinutes: true } },
-          },
-        }),
-        prisma.schedule.findMany({
-          where: { barbershopId: { in: ids }, dayOfWeek: { in: diasDaSemana } },
-          select: {
-            barbershopId: true,
-            dayOfWeek: true,
-            isOpen: true,
-            openTime: true,
-            closeTime: true,
-          },
-        }),
+        getOrganizationDashboardRepository.listFila(ids, menorInicioDoDia),
+        getOrganizationDashboardRepository.listAppointmentForLoadLote(ids, datasDeHoje),
+        getOrganizationDashboardRepository.listScheduleForLoadLote(ids, diasDaSemana),
         // Faturamento é dado sensível: só os salões com acesso FULL têm as linhas lidas.
         fullIds.length > 0 && menorRangeStart
-          ? prisma.queueItem.findMany({
-              where: {
-                barbershopId: { in: fullIds },
-                status: "COMPLETED",
-                completedAt: { gte: menorRangeStart, lte: now },
-              },
-              select: {
-                barbershopId: true,
-                completedAt: true,
-                finalPrice: true,
-                service: { select: { price: true } },
-              },
+          ? getOrganizationDashboardRepository.listConcluida({
+              fullIds,
+              menorRangeStart,
+              now,
             })
           : Promise.resolve([]),
       ])

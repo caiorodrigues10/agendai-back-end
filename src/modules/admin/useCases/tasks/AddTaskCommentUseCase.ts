@@ -1,31 +1,20 @@
+import { addTaskCommentRepository } from "@/modules/admin/infra/persistence/addTaskCommentRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 export class AddTaskCommentUseCase {
-  async execute(data: {
-    taskId: string;
-    authorId: string;
-    text: string;
-  }) {
+  async execute(data: { taskId: string; authorId: string; text: string }) {
     const { taskId, authorId, text } = data;
 
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { id: true },
-    });
+    const task = await addTaskCommentRepository.findTask(taskId);
 
     if (!task) {
       throw new AppError("Tarefa não encontrada", 404);
     }
 
-    const comment = await prisma.taskComment.create({
-      data: { taskId, authorId, text },
-      select: {
-        id: true,
-        text: true,
-        createdAt: true,
-        author: { select: { id: true, name: true, avatarUrl: true } },
-      },
+    const comment = await addTaskCommentRepository.createTaskCommentForComment({
+      taskId,
+      authorId,
+      text,
     });
 
     return comment;

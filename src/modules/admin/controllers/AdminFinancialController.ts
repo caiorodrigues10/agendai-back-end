@@ -1,5 +1,6 @@
+import { adminFinancialControllerRepository } from "@/modules/admin/infra/persistence/adminFinancialControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 
 type ExpenseRow = {
@@ -62,12 +63,13 @@ export class AdminFinancialController {
     const fromDate = from ? new Date(from) : undefined;
     const toDate = to ? new Date(to) : undefined;
 
-    const dateFilter = fromDate || toDate
-      ? {
-        ...(fromDate && { gte: fromDate }),
-        ...(toDate && { lte: toDate }),
-      }
-      : undefined;
+    const dateFilter =
+      fromDate || toDate
+        ? {
+            ...(fromDate && { gte: fromDate }),
+            ...(toDate && { lte: toDate }),
+          }
+        : undefined;
 
     const shopFilter = barbershopId ? { barbershopId } : {};
 
@@ -77,36 +79,9 @@ export class AdminFinancialController {
     };
 
     const [expenses, fiadosRaw, overdueCount] = await Promise.all([
-      prisma.expense.findMany({
-        where: expenseWhere,
-        select: {
-          amount: true,
-          paidAt: true,
-          type: true,
-          barbershopId: true,
-          inventoryReceiptId: true,
-        },
-      }),
-      prisma.fiado.findMany({
-        where: {
-          ...shopFilter,
-          status: { in: ["PENDING", "PARTIAL"] },
-        },
-        select: {
-          originalAmount: true,
-          paidAmount: true,
-          creditAdjustedAmount: true,
-          dueDate: true,
-          barbershopId: true,
-        },
-      }),
-      prisma.fiado.count({
-        where: {
-          ...shopFilter,
-          status: { in: ["PENDING", "PARTIAL"] },
-          dueDate: { lt: new Date() },
-        },
-      }),
+      adminFinancialControllerRepository.listExpenseForSummary(expenseWhere),
+      adminFinancialControllerRepository.listFiadoForSummary(shopFilter),
+      adminFinancialControllerRepository.countFiadoForSummary(shopFilter),
     ]);
 
     const operationalExpenses = expenses.filter((e: ExpenseRow) => !e.inventoryReceiptId);
@@ -169,61 +144,25 @@ export class AdminFinancialController {
     const skip = (Number(page) - 1) * Number(limit);
     const take = Math.min(Number(limit), 100);
 
-    const barbershops = await prisma.barbershop.findMany({
-      where: { active: true },
-      skip,
-      take,
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        name: true,
-        whatsapp: true,
-        active: true,
-        approvalStatus: true,
-        createdAt: true,
-        _count: {
-          select: {
-            expenses: true,
-            fiados: true,
-          },
-        },
-      },
-    });
+    const barbershops = await adminFinancialControllerRepository.listBarbershop(skip, take);
 
-    const total = await prisma.barbershop.count({ where: { active: true } });
+    const total = await adminFinancialControllerRepository.countBarbershop();
 
-    type BarbershopRow = typeof barbershops[number];
+    type BarbershopRow = (typeof barbershops)[number];
 
     // 2 consultas para a página inteira — antes eram 3 POR salão (aggregate + findMany +
     // count), ou seja, ~62 queries numa página de 20. Os três números por salão saem do
     // groupBy de despesas e do findMany de fiados agrupado em memória, reaplicando por
     // salão exatamente os filtros que iam para o WHERE individual (mesmo status, mesmo
     // `inventoryReceiptId: null` e o mesmo `dueDate < agora` do count de vencidos).
-    const gastoPorSalao = new Map<
-      string,
-      { total: number; count: number }
-    >();
+    const gastoPorSalao = new Map<string, { total: number; count: number }>();
     const fiadosPorSalao = new Map<string, FiadoSummaryRow[]>();
 
     if (barbershops.length > 0) {
       const ids = barbershops.map((shop: BarbershopRow) => shop.id);
       const [expenseAggs, fiadoRows] = await Promise.all([
-        prisma.expense.groupBy({
-          by: ["barbershopId"],
-          where: { barbershopId: { in: ids }, inventoryReceiptId: null },
-          _sum: { amount: true },
-          _count: { _all: true },
-        }),
-        prisma.fiado.findMany({
-          where: { barbershopId: { in: ids }, status: { in: ["PENDING", "PARTIAL"] } },
-          select: {
-            barbershopId: true,
-            originalAmount: true,
-            paidAmount: true,
-            creditAdjustedAmount: true,
-            dueDate: true,
-          },
-        }),
+        adminFinancialControllerRepository.groupExpenseForByBarbershop(ids),
+        adminFinancialControllerRepository.listFiadoForByBarbershop(ids),
       ]);
 
       for (const row of expenseAggs) {
@@ -239,11 +178,14 @@ export class AdminFinancialController {
       }
     }
 
-    const enriched: EnrichedBarbershop[] = barbershops.map((shop: BarbershopRow): EnrichedBarbershop => {
+    const enriched: EnrichedBarbershop[] = barbershops.map(
+      (shop: BarbershopRow): EnrichedBarbershop => {
         const expenses = gastoPorSalao.get(shop.id) ?? { total: 0, count: 0 };
         const fiadoAgg = fiadosPorSalao.get(shop.id) ?? [];
         const agora = new Date();
-        const overdueCount = fiadoAgg.filter((f: FiadoSummaryRow) => f.dueDate && f.dueDate < agora).length;
+        const overdueCount = fiadoAgg.filter(
+          (f: FiadoSummaryRow) => f.dueDate && f.dueDate < agora
+        ).length;
 
         const totalDebt = fiadoAgg.reduce(
           (s: number, f: FiadoSummaryRow) => s + remainingFiado(f),
@@ -270,11 +212,11 @@ export class AdminFinancialController {
       }
     );
 
-      if (sort === "debt") {
-        enriched.sort((a, b) => b.fiados.totalDebt - a.fiados.totalDebt);
-      } else if (sort === "expenses") {
-        enriched.sort((a, b) => b.expenses.total - a.expenses.total);
-      }
+    if (sort === "debt") {
+      enriched.sort((a, b) => b.fiados.totalDebt - a.fiados.totalDebt);
+    } else if (sort === "expenses") {
+      enriched.sort((a, b) => b.expenses.total - a.expenses.total);
+    }
 
     return reply.send({
       success: true,
@@ -295,107 +237,43 @@ export class AdminFinancialController {
     const fromDate = from ? new Date(from) : undefined;
     const toDate = to ? new Date(to) : undefined;
 
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        id: true,
-        name: true,
-        whatsapp: true,
-        active: true,
-        approvalStatus: true,
-        createdAt: true,
-        subscriptions: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: {
-            status: true,
-            endDate: true,
-            plan: { select: { name: true, price: true } },
-          },
-        },
-      },
-    });
+    const barbershop = await adminFinancialControllerRepository.findBarbershop(barbershopId);
 
     if (!barbershop) {
       throw new AppError("Salão não encontrado", 404);
     }
 
-    const dateFilter = fromDate || toDate
-      ? {
-        ...(fromDate && { gte: fromDate }),
-        ...(toDate && { lte: toDate }),
-      }
-      : undefined;
+    const dateFilter =
+      fromDate || toDate
+        ? {
+            ...(fromDate && { gte: fromDate }),
+            ...(toDate && { lte: toDate }),
+          }
+        : undefined;
 
-    const [expenses, fiados, overdueCount, invoiceRows, invoiceStatusAggs, paymentAgg, refundAgg] = await Promise.all([
-      prisma.expense.findMany({
-        where: {
+    const [expenses, fiados, overdueCount, invoiceRows, invoiceStatusAggs, paymentAgg, refundAgg] =
+      await Promise.all([
+        adminFinancialControllerRepository.listExpenseForBarbershopDetail({
           barbershopId,
           inventoryReceiptId: null,
           ...(dateFilter && { referenceDate: dateFilter }),
-        },
-        include: { category: { select: { name: true } } },
-        orderBy: { referenceDate: "desc" },
-        take: 50,
-      }),
-      prisma.fiado.findMany({
-        where: {
-          barbershopId,
-          status: { in: ["PENDING", "PARTIAL"] },
-        },
-        include: {
-          payments: { orderBy: { createdAt: "asc" } },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-      }),
-      prisma.fiado.count({
-        where: {
-          barbershopId,
-          status: { in: ["PENDING", "PARTIAL"] },
-          dueDate: { lt: new Date() },
-        },
-      }),
-      prisma.invoice.findMany({
-        where: { subscription: { barbershopId } },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-        select: {
-          id: true,
-          amount: true,
-          status: true,
-          dueDate: true,
-          paidAt: true,
-          createdAt: true,
-          plan: { select: { name: true } },
-        },
-      }),
-      prisma.invoice.groupBy({
-        by: ["status"],
-        where: { subscription: { barbershopId } },
-        _count: { _all: true },
-        _sum: { amount: true },
-      }),
-      prisma.payment.aggregate({
-        where: {
+        }),
+        adminFinancialControllerRepository.listFiadoForBarbershopDetail(barbershopId),
+        adminFinancialControllerRepository.countFiadoForBarbershopDetail(barbershopId),
+        adminFinancialControllerRepository.listInvoiceForBarbershopDetail(barbershopId),
+        adminFinancialControllerRepository.groupInvoiceForBarbershopDetail(barbershopId),
+        adminFinancialControllerRepository.aggregatePaymentForBarbershopDetail({
           barbershopId,
           ...(dateFilter && { createdAt: dateFilter }),
-        },
-        _count: { _all: true },
-        _sum: { transactionAmount: true },
-      }),
-      prisma.refund.aggregate({
-        where: {
+        }),
+        adminFinancialControllerRepository.aggregateRefundForBarbershopDetail({
           barbershopId,
           ...(dateFilter && { createdAt: dateFilter }),
-        },
-        _count: { _all: true },
-        _sum: { amount: true },
-      }),
-    ]);
+        }),
+      ]);
 
-    type ExpenseDetail = typeof expenses[number];
-    type FiadoDetail = typeof fiados[number];
+    type ExpenseDetail = (typeof expenses)[number];
+    type FiadoDetail = (typeof fiados)[number];
 
     const totalExpenses = expenses.reduce((s: number, e: ExpenseDetail) => s + e.amount, 0);
     const totalExpPaid = expenses
@@ -545,38 +423,18 @@ export class AdminFinancialController {
       totalFiadosOverdue,
       barbershopsWithDebt,
     ] = await Promise.all([
-      prisma.expense.aggregate({
-        where: {
-          referenceDate: { gte: startOfMonth },
-          inventoryReceiptId: null,
-        },
-        _sum: { amount: true },
-      }),
-      prisma.expense.aggregate({
-        where: { inventoryReceiptId: null },
-        _sum: { amount: true },
-        _count: { id: true },
-      }),
-      prisma.fiado.findMany({
-        where: { status: { in: ["PENDING", "PARTIAL"] } },
-        select: { originalAmount: true, paidAmount: true, creditAdjustedAmount: true },
-      }),
-      prisma.fiado.count({
-        where: {
-          status: { in: ["PENDING", "PARTIAL"] },
-          dueDate: { lt: now },
-        },
-      }),
-      prisma.fiado.groupBy({
-        by: ["barbershopId"],
-        where: { status: { in: ["PENDING", "PARTIAL"] } },
-        _count: { id: true },
-      }),
+      adminFinancialControllerRepository.aggregateTotalExpensesMonth(startOfMonth),
+      adminFinancialControllerRepository.aggregateTotalExpensesAll(),
+      adminFinancialControllerRepository.listFiadoForOverview(),
+      adminFinancialControllerRepository.countFiadoForOverview(now),
+      adminFinancialControllerRepository.groupFiadoForOverview(),
     ]);
 
     const totalDebtActive = fiadosActiveRows.reduce(
-      (s: number, f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }) =>
-        s + remainingFiado(f),
+      (
+        s: number,
+        f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }
+      ) => s + remainingFiado(f),
       0
     );
     const activeDebtors = fiadosActiveRows.length;

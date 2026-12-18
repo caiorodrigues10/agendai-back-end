@@ -1,8 +1,10 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { registerGoogleRepository } from "@/modules/auth/infra/persistence/registerGoogleRepository";
 import { inject, injectable } from "tsyringe";
 import { randomBytes } from "crypto";
 import { FastifyReply } from "fastify";
 import { OAuth2Client } from "google-auth-library";
-import { prisma } from "@/libs/prismaClient";
+
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { AppError } from "@/shared/errors/AppError";
 import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
@@ -18,7 +20,11 @@ import {
 import { validateEmail } from "@/shared/services/emailValidationService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { seedBarbershopDefaults } from "@/shared/utils/seedBarbershopDefaults";
-import { getSegmentConfig, resolveAudienceForSegment, normalizeSegmentOther } from "@/shared/segments";
+import {
+  getSegmentConfig,
+  resolveAudienceForSegment,
+  normalizeSegmentOther,
+} from "@/shared/segments";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import type { BusinessSegment, TargetAudience } from "@prisma/client";
 import { geocodeCity } from "@/shared/services/geocodeCity";
@@ -88,24 +94,19 @@ export class RegisterGoogleUseCase {
       throw new AppError("CPF inválido", 400);
     }
 
-    const existingEmail = await prisma.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" } },
-    });
+    const existingEmail = await registerGoogleRepository.findUserForExistingEmail(email);
     if (existingEmail) {
       throw new AppError("E-mail já cadastrado", 400);
     }
 
     if (googleSub) {
-      const existingGoogle = await prisma.user.findFirst({
-        where: { googleSub },
-        select: { id: true },
-      });
+      const existingGoogle = await registerGoogleRepository.findUserForExistingGoogle(googleSub);
       if (existingGoogle) {
         throw new AppError("Esta conta Google já está cadastrada", 400);
       }
     }
 
-    const existingCpf = await prisma.user.findFirst({ where: { cpf: normalizedCpf } });
+    const existingCpf = await registerGoogleRepository.findUserForExistingCpf(normalizedCpf);
     if (existingCpf) {
       throw new AppError("CPF já cadastrado", 409);
     }
@@ -114,10 +115,8 @@ export class RegisterGoogleUseCase {
 
     const normalizedCnpj = data.cnpj?.replace(/\D/g, "") || undefined;
     if (normalizedCnpj) {
-      const existingShop = await prisma.barbershop.findFirst({
-        where: { cnpj: normalizedCnpj },
-        select: { id: true },
-      });
+      const existingShop =
+        await registerGoogleRepository.findBarbershopForExistingShop(normalizedCnpj);
       if (existingShop) {
         throw new AppError(SUBSCRIPTION_MESSAGES.CNPJ_DUPLICATE, 400);
       }
@@ -148,7 +147,7 @@ export class RegisterGoogleUseCase {
 
     let user;
     try {
-      user = await prisma.$transaction(async (tx) => {
+      user = await runTransaction(async (tx) => {
         const targetAudience = resolveAudienceForSegment(segment, data.targetAudience);
         const segmentOther = normalizeSegmentOther(data.businessSegment, data.businessSegmentOther);
 

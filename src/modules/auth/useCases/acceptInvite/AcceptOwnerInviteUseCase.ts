@@ -1,5 +1,7 @@
+import { runTransaction, type AppTx } from "@/shared/infra/persistence/transactions";
+import { acceptOwnerInviteRepository } from "@/modules/auth/infra/persistence/acceptOwnerInviteRepository";
 import { inject, injectable } from "tsyringe";
-import { prisma, type AppTx } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { hashInviteToken } from "@/shared/utils/tokenHash";
@@ -11,13 +13,13 @@ const INVALID_MESSAGE = "Link inválido ou expirado. Solicite um novo convite.";
 export class AcceptOwnerInviteUseCase {
   constructor(
     @inject("HashProvider")
-    private hashProvider: IHashProvider,
+    private hashProvider: IHashProvider
   ) {}
 
   async execute(token: string, newPassword: string): Promise<{ message: string }> {
     const tokenHash = hashInviteToken(token);
 
-    const invite = await prisma.ownerInvite.findUnique({ where: { tokenHash } });
+    const invite = await acceptOwnerInviteRepository.findOwnerInviteForInvite(tokenHash);
     if (!invite || invite.status !== "PENDING" || invite.expiresAt < new Date()) {
       throw new AppError(INVALID_MESSAGE, 400, undefined, "INVITE_INVALID");
     }
@@ -26,7 +28,7 @@ export class AcceptOwnerInviteUseCase {
 
     // Uso único atômico: a revogação/aceite acontece dentro da transação junto
     // com a troca de senha; se falhar, tudo é desfeito (invite continua PENDING).
-    const ownerId = await prisma.$transaction(async (tx: AppTx) => {
+    const ownerId = await runTransaction(async (tx: AppTx) => {
       const claimed = await tx.ownerInvite.updateMany({
         where: {
           id: invite.id,
@@ -60,15 +62,10 @@ export class AcceptOwnerInviteUseCase {
     });
 
     try {
-      await prisma.auditLog.create({
-        data: {
-          userId: ownerId,
-          action: "OWNER_INVITE_ACCEPT",
-          resource: "OwnerInvite",
-          resourceId: invite.id,
-          details: JSON.stringify({ barbershopId: invite.barbershopId }),
-          barbershopId: invite.barbershopId,
-        },
+      await acceptOwnerInviteRepository.createAuditLog({
+        ownerId,
+        inviteId: invite.id,
+        inviteBarbershopId: invite.barbershopId,
       });
     } catch {
       // Aceite já concluído: falha de auditoria não vira erro para o usuário.

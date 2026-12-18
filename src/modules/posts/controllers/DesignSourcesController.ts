@@ -1,14 +1,12 @@
+import { designSourcesControllerRepository } from "@/modules/posts/infra/persistence/designSourcesControllerRepository";
 import type { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import { toCents, fromCents } from "@/modules/pricingEngine/money";
 
 /** Garante que o staff autenticado pode operar posts desta barbearia. */
-function assertSameBarbershop(
-  user: { role: string; barbershopId?: string },
-  barbershopId: string
-) {
+function assertSameBarbershop(user: { role: string; barbershopId?: string }, barbershopId: string) {
   if (user.role === "MASTER_ADMIN") return;
   if (user.barbershopId !== barbershopId) {
     throw new AppError("Acesso negado: post não pertence ao seu salão", 403);
@@ -32,68 +30,18 @@ export class DesignSourcesController {
     if (!barbershopId) throw new AppError("barbershopId é obrigatório", 400);
     assertSameBarbershop(request.user!, barbershopId);
 
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { businessSegment: true },
-    });
+    const shop = await designSourcesControllerRepository.findBarbershopForList(barbershopId);
     if (!shop) throw new AppError("Barbearia não encontrada", 404);
     const advertisingRestricted = isAdvertisingRestricted(shop.businessSegment);
 
     const [services, combos, promotions] = await Promise.all([
-      prisma.service.findMany({
-        where: { barbershopId, active: true },
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          avgTimeMinutes: true,
-          icon: true,
-        },
-        orderBy: { name: "asc" },
-        take: 50,
-      }),
+      designSourcesControllerRepository.listServiceForList(barbershopId),
       advertisingRestricted
         ? Promise.resolve([])
-        : prisma.serviceCombo.findMany({
-            where: { barbershopId, deletedAt: null, isActive: true },
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              comboPrice: true,
-              discountPercent: true,
-              validUntil: true,
-              items: {
-                select: {
-                  service: { select: { id: true, name: true, price: true } },
-                },
-                orderBy: { sortOrder: "asc" },
-              },
-            },
-            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-            take: 30,
-          }),
+        : designSourcesControllerRepository.listServiceComboForList(barbershopId),
       advertisingRestricted
         ? Promise.resolve([])
-        : prisma.voucher.findMany({
-            where: {
-              barbershopId,
-              deletedAt: null,
-              isActive: true,
-              OR: [{ state: "ACTIVE" }, { state: null }],
-            },
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              code: true,
-              type: true,
-              value: true,
-              endAt: true,
-            },
-            orderBy: { createdAt: "desc" },
-            take: 30,
-          }),
+        : designSourcesControllerRepository.listVoucherForList(barbershopId),
     ]);
 
     const now = new Date();

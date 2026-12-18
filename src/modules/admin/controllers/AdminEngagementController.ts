@@ -1,6 +1,7 @@
+import { adminEngagementControllerRepository } from "@/modules/admin/infra/persistence/adminEngagementControllerRepository";
 import { FastifyReply, FastifyRequest } from "fastify";
 import type { SubscriptionStatus, TicketStatus } from "@prisma/client";
-import { prisma } from "@/libs/prismaClient";
+
 import { npsSummary, NpsSummary } from "@/modules/nps/services/npsService";
 
 const DAY_MS = 86_400_000;
@@ -85,64 +86,24 @@ export class AdminEngagementController {
       trialEnding,
       shops,
     ] = await Promise.all([
-      prisma.barbershop.count({ where: shopWhere }),
-      prisma.barbershop.count({
-        where: { ...shopWhere, onboardingCompletedAt: { not: null } },
-      }),
-      prisma.service.groupBy({ by: ["barbershopId"] }),
-      prisma.product.groupBy({ by: ["barbershopId"], where: { active: true } }),
-      prisma.appointment.groupBy({ by: ["barbershopId"] }),
-      prisma.appointment.groupBy({
-        by: ["barbershopId"],
-        where: { createdAt: { gte: since30d } },
-      }),
-      prisma.appointment.groupBy({
-        by: ["barbershopId"],
-        where: { createdAt: { gte: since7d } },
-      }),
-      prisma.queueItem.groupBy({
-        by: ["barbershopId"],
-        where: { joinedAt: { gte: since30d } },
-      }),
-      prisma.queueItem.groupBy({
-        by: ["barbershopId"],
-        where: { joinedAt: { gte: since7d } },
-      }),
-      prisma.retailSale.groupBy({
-        by: ["barbershopId"],
-        where: { soldAt: { gte: since30d } },
-      }),
-      prisma.fiado.groupBy({
-        by: ["barbershopId"],
-        where: { createdAt: { gte: since30d } },
-      }),
-      prisma.ticket.findMany({
-        where: {
-          OR: [{ createdAt: { gte: since30d } }, { resolvedAt: { gte: since30d } }],
-        },
-        select: { id: true, createdAt: true, resolvedAt: true },
-      }),
-      prisma.ticketComment.groupBy({
-        by: ["ticketId"],
-        where: { createdAt: { gte: since30d } },
-        _min: { createdAt: true },
-      }),
-      prisma.ticket.count({ where: { status: { in: OPEN_TICKET_STATUSES } } }),
-      prisma.ticket.count({
-        where: { status: { in: OPEN_TICKET_STATUSES }, createdAt: { lt: overdue24h } },
-      }),
-      prisma.subscription.findMany({
-        where: { status: { in: RISK_SUBSCRIPTION_STATUSES } },
-        select: { barbershopId: true },
-      }),
-      prisma.subscription.findMany({
-        where: { status: "TRIALING", endDate: { not: null, lte: trialEndsAt } },
-        select: { barbershopId: true },
-      }),
-      prisma.barbershop.findMany({
-        where: shopWhere,
-        select: { id: true, name: true, createdAt: true },
-      }),
+      adminEngagementControllerRepository.countShopsTotal(shopWhere),
+      adminEngagementControllerRepository.countShopsOnboarded(shopWhere),
+      adminEngagementControllerRepository.groupServiceForSummary(),
+      adminEngagementControllerRepository.groupProductForSummary(),
+      adminEngagementControllerRepository.groupAppointmentsAll(),
+      adminEngagementControllerRepository.groupAppointments30d(since30d),
+      adminEngagementControllerRepository.groupAppointments7d(since7d),
+      adminEngagementControllerRepository.groupQueue30d(since30d),
+      adminEngagementControllerRepository.groupQueue7d(since7d),
+      adminEngagementControllerRepository.groupRetailSaleForSummary(since30d),
+      adminEngagementControllerRepository.groupFiadoForSummary(since30d),
+      adminEngagementControllerRepository.listTicketForSummary(since30d),
+      adminEngagementControllerRepository.groupTicketCommentForSummary(since30d),
+      adminEngagementControllerRepository.countOpenBacklog(OPEN_TICKET_STATUSES),
+      adminEngagementControllerRepository.countOpenOver24h(OPEN_TICKET_STATUSES, overdue24h),
+      adminEngagementControllerRepository.listLateSubs(RISK_SUBSCRIPTION_STATUSES),
+      adminEngagementControllerRepository.listTrialEnding(trialEndsAt),
+      adminEngagementControllerRepository.listBarbershopForSummary(shopWhere),
     ]);
 
     const active7d = new Set([...shopIds(appointments7d), ...shopIds(queue7d)]);
@@ -150,10 +111,18 @@ export class AdminEngagementController {
 
     const funnelSpecs: Array<{ key: string; label: string; count: number }> = [
       { key: "total", label: "Salões ativos", count: shopsTotal },
-      { key: "services", label: "Com serviços cadastrados", count: shopIds(shopsWithServices).size },
+      {
+        key: "services",
+        label: "Com serviços cadastrados",
+        count: shopIds(shopsWithServices).size,
+      },
       { key: "catalog", label: "Com catálogo de produtos", count: shopIds(shopsWithCatalog).size },
       { key: "onboarding", label: "Onboarding concluído", count: shopsOnboarded },
-      { key: "firstAppointment", label: "Com ao menos 1 atendimento", count: shopIds(appointmentsAll).size },
+      {
+        key: "firstAppointment",
+        label: "Com ao menos 1 atendimento",
+        count: shopIds(appointmentsAll).size,
+      },
       { key: "active7d", label: "Ativos nos últimos 7 dias", count: active7d.size },
     ];
     const funnel = funnelSpecs.map((step: { key: string; label: string; count: number }) => ({
@@ -177,10 +146,10 @@ export class AdminEngagementController {
     const nps: NpsSummary = await npsSummary();
 
     const resolvedInWindow = ticketsWindow.filter(
-      (ticket: TicketRow) => ticket.resolvedAt !== null && ticket.resolvedAt >= since30d,
+      (ticket: TicketRow) => ticket.resolvedAt !== null && ticket.resolvedAt >= since30d
     );
-    const resolutionDiffs = resolvedInWindow.map((ticket: TicketRow) =>
-      (ticket.resolvedAt as Date).getTime() - ticket.createdAt.getTime(),
+    const resolutionDiffs = resolvedInWindow.map(
+      (ticket: TicketRow) => (ticket.resolvedAt as Date).getTime() - ticket.createdAt.getTime()
     );
 
     const firstCommentByTicket = new Map<string, Date>();
@@ -193,12 +162,8 @@ export class AdminEngagementController {
       if (first) firstResponseDiffs.push(first.getTime() - ticket.createdAt.getTime());
     });
 
-    const lateIds = new Set(
-      lateSubs.map((row: SubscriptionRiskRow) => row.barbershopId),
-    );
-    const trialIds = new Set(
-      trialEnding.map((row: SubscriptionRiskRow) => row.barbershopId),
-    );
+    const lateIds = new Set(lateSubs.map((row: SubscriptionRiskRow) => row.barbershopId));
+    const trialIds = new Set(trialEnding.map((row: SubscriptionRiskRow) => row.barbershopId));
     const churnRisk: EngagementChurnRisk[] = [];
     shops.forEach((shop: ShopRow) => {
       const reasons: string[] = [];
@@ -213,7 +178,7 @@ export class AdminEngagementController {
     });
     churnRisk.sort(
       (a: EngagementChurnRisk, b: EngagementChurnRisk) =>
-        b.score - a.score || a.name.localeCompare(b.name),
+        b.score - a.score || a.name.localeCompare(b.name)
     );
 
     return reply.status(200).send({

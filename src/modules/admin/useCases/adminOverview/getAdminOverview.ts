@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { getAdminOverviewRepository } from "@/modules/admin/infra/persistence/getAdminOverviewRepository";
+
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import type { OverviewPeriod } from "../../schemas/adminOverviewSchemas";
 import { overviewCache, readThrough } from "./overviewCache";
@@ -252,152 +253,52 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
     planChanges,
     latencyRow,
   ] = await Promise.all([
-    prisma.plan.findMany({ select: { id: true, name: true, price: true, billingCycle: true } }),
-    prisma.subscription.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.subscription.groupBy({ by: ["planId", "status"], _count: { _all: true } }),
-    prisma.subscription.count({
-      where: { status: "TRIALING", endDate: { gte: now, lte: in3d } },
-    }),
-    prisma.subscription.count({
-      where: { status: "TRIALING", endDate: { gte: now, lte: in7d } },
-    }),
-    prisma.invoice.aggregate({
-      where: { status: "PAID", paidAt: { gte: from, lt: to } },
-      _sum: { amount: true },
-      _count: { _all: true },
-    }),
-    prisma.invoice.aggregate({
-      where: { status: "PAID", paidAt: { gte: prevFrom, lt: prevTo } },
-      _sum: { amount: true },
-    }),
-    prisma.invoice.groupBy({
-      by: ["planId"],
-      where: { status: "PAID", paidAt: { gte: from, lt: to } },
-      _sum: { amount: true },
-      _count: { _all: true },
-    }),
-    prisma.subscription.count({ where: { createdAt: { gte: from, lt: to } } }),
-    prisma.subscription.count({ where: { createdAt: { gte: prevFrom, lt: prevTo } } }),
-    prisma.subscription.groupBy({
-      by: ["planId"],
-      where: { status: "CANCELED", cancelDate: { gte: from, lt: to } },
-      _count: { _all: true },
-    }),
-    prisma.subscription.count({ where: { createdAt: { gte: from, lt: to } } }),
-    prisma.subscription.count({
-      where: {
-        createdAt: { gte: from, lt: to },
-        status: "ACTIVE",
-        invoices: { some: { status: "PAID" } },
-      },
-    }),
-    prisma.barbershop.count({ where: { createdAt: { gte: from, lt: to } } }),
-    prisma.barbershop.count({ where: { createdAt: { gte: prevFrom, lt: prevTo } } }),
-    prisma.barbershop.count({ where: { active: true } }),
-    prisma.barbershop.count({ where: { approvalStatus: "PENDING" } }),
-    prisma.barbershop.count({
-      where: {
-        active: true,
-        approvalStatus: "APPROVED",
-        appointments: { none: { createdAt: { gte: in14d } } },
-        queue: { none: { joinedAt: { gte: in14d } } },
-      },
-    }),
-    prisma.appointment.count({ where: { createdAt: { gte: from, lt: to } } }),
-    prisma.appointment.count({
-      where: { status: "COMPLETED", completedAt: { gte: from, lt: to } },
-    }),
-    prisma.payment.aggregate({
-      where: {
-        status: "approved",
-        createdAt: { gte: from, lt: to },
-        OR: [
-          { serviceId: { not: null } },
-          { appointmentId: { not: null } },
-          { queueItemId: { not: null } },
-        ],
-      },
-      _sum: { transactionAmount: true },
-    }),
-    prisma.salonClient.count({ where: { createdAt: { gte: from, lt: to } } }),
-    prisma.notificationDelivery.count({
-      where: {
-        channel: "WHATSAPP",
-        status: { in: ["SENT", "DELIVERED", "READ"] },
-        sentAt: { gte: from, lt: to },
-      },
-    }),
-    prisma.notificationDelivery.count({
-      where: {
-        channel: "WHATSAPP",
-        status: { in: ["DELIVERED", "READ"] },
-        sentAt: { gte: from, lt: to },
-      },
-    }),
-    prisma.notificationDelivery.count({
-      where: {
-        channel: "EMAIL",
-        status: { in: ["SENT", "DELIVERED", "READ"] },
-        sentAt: { gte: from, lt: to },
-      },
-    }),
-    prisma.clientReview.aggregate({
-      where: { createdAt: { gte: from, lt: to } },
-      _avg: { rating: true },
-      _count: { _all: true },
-    }),
-    prisma.errorLog.count({ where: { statusCode: { gte: 500 }, createdAt: { gte: in24h } } }),
-    prisma.errorLog.count({ where: { statusCode: { gte: 500 }, createdAt: { gte: in1h } } }),
-    prisma.cronRun.count({ where: { status: "FAILED", startedAt: { gte: in24h } } }),
-    prisma.notificationOutbox.count({
-      where: {
-        OR: [
-          { status: "FAILED" },
-          { status: "PUBLISHING", lockedAt: { lt: in10min } },
-          { status: "PENDING", nextAttemptAt: { lt: in15min } },
-        ],
-      },
-    }),
-    prisma.notificationDelivery.count({
-      where: {
-        channel: "WHATSAPP",
-        status: { in: ["FAILED", "BOUNCED"] },
-        createdAt: { gte: in24h },
-      },
-    }),
-    prisma.notificationDelivery.count({
-      where: {
-        channel: "EMAIL",
-        status: { in: ["FAILED", "BOUNCED"] },
-        createdAt: { gte: in24h },
-      },
-    }),
-    prisma.invoice.count({ where: { status: "OVERDUE", dueDate: { lt: now } } }),
-    prisma.ticket.count({
-      where: {
-        status: { in: ["OPEN", "IN_PROGRESS", "WAITING_SHOP"] },
-        createdAt: { lt: in48h },
-      },
-    }),
-    prisma.barbershop.count({ where: { onboardingCompletedAt: { gte: from, lt: to } } }),
-    prisma.barbershop.count({
-      where: { createdAt: { lt: to }, appointments: { some: { createdAt: { lt: to } } } },
-    }),
-    prisma.subscription.count({
-      where: { createdAt: { lt: to }, invoices: { some: { status: "PAID", createdAt: { lt: to } } } },
-    }),
+    getAdminOverviewRepository.listPlanForBuildOverview(),
+    getAdminOverviewRepository.groupSubStatus(),
+    getAdminOverviewRepository.groupSubByPlan(),
+    getAdminOverviewRepository.countTrialingExpiring3d(now, in3d),
+    getAdminOverviewRepository.countTrialingExpiring7d(now, in7d),
+    getAdminOverviewRepository.aggregatePeriodRevenue(from, to),
+    getAdminOverviewRepository.aggregatePrevRevenue(prevFrom, prevTo),
+    getAdminOverviewRepository.groupInvoiceForBuildOverview(from, to),
+    getAdminOverviewRepository.countNewInPeriod(from, to),
+    getAdminOverviewRepository.countNewInPrevPeriod(prevFrom, prevTo),
+    getAdminOverviewRepository.groupCanceledByPlan(from, to),
+    getAdminOverviewRepository.countTrialStarted(from, to),
+    getAdminOverviewRepository.countTrialPaid(from, to),
+    getAdminOverviewRepository.countNewShops(from, to),
+    getAdminOverviewRepository.countNewShopsPrev(prevFrom, prevTo),
+    getAdminOverviewRepository.countActiveShops(),
+    getAdminOverviewRepository.countPendingApprovals(),
+    getAdminOverviewRepository.countInactiveShops14d(in14d),
+    getAdminOverviewRepository.countAppointmentsCreated(from, to),
+    getAdminOverviewRepository.countCompletedAppointments(from, to),
+    getAdminOverviewRepository.aggregatePaymentForBuildOverview(from, to),
+    getAdminOverviewRepository.countSalonClientForBuildOverview(from, to),
+    getAdminOverviewRepository.countWhatsappSent(from, to),
+    getAdminOverviewRepository.countWhatsappDelivered(from, to),
+    getAdminOverviewRepository.countEmailSent(from, to),
+    getAdminOverviewRepository.aggregateClientReviewForBuildOverview(from, to),
+    getAdminOverviewRepository.countErrors5xx24h(in24h),
+    getAdminOverviewRepository.countErrors5xxLastHour(in1h),
+    getAdminOverviewRepository.countCronRunForBuildOverview(in24h),
+    getAdminOverviewRepository.countNotificationOutboxForBuildOverview(in10min, in15min),
+    getAdminOverviewRepository.countWhatsappFailed24h(in24h),
+    getAdminOverviewRepository.countEmailFailed24h(in24h),
+    getAdminOverviewRepository.countInvoiceForBuildOverview(now),
+    getAdminOverviewRepository.countTicketForBuildOverview(in48h),
+    getAdminOverviewRepository.countFunnelOnboarding(from, to),
+    getAdminOverviewRepository.countFunnelWithAppointment(to),
+    getAdminOverviewRepository.countFunnelPaid(to),
     countPlanChanges(from, to),
     avgDeliveryLatency(from),
   ]);
 
   const statusCount = (status: string): number =>
-    subStatus.find(
-        (row: { status: string; _count: { _all: number } }) => row.status === status,
-      )?._count._all ?? 0;
+    subStatus.find((row: { status: string; _count: { _all: number } }) => row.status === status)
+      ?._count._all ?? 0;
 
-  const planById = new Map<string, PlanInfo>(
-    plans.map((plan: PlanInfo) => [plan.id, plan]),
-  );
+  const planById = new Map<string, PlanInfo>(plans.map((plan: PlanInfo) => [plan.id, plan]));
   const monthlyPrice = (planId: string): number => {
     const plan = planById.get(planId);
     if (!plan) return 0;
@@ -419,11 +320,16 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
 
   const revenueByPlanMap = new Map<string, { amount: number; invoices: number }>(
     revenueByPlan.map(
-      (row: { planId: string | null; _sum: { amount: number | null }; _count: { _all: number } }) => [
-      row.planId ?? "none",
+      (row: {
+        planId: string | null;
+        _sum: { amount: number | null };
+        _count: { _all: number };
+      }) => [
+        row.planId ?? "none",
         { amount: round2(row._sum.amount ?? 0), invoices: row._count._all },
-      ]),
-    );
+      ]
+    )
+  );
 
   const byPlan: OverviewPlanRow[] = plans
     .map((plan: PlanInfo) => {
@@ -431,7 +337,7 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
       const activeSubscriptions = subByPlan
         .filter(
           (row: SubPlanRow) =>
-            row.planId === plan.id && ["ACTIVE", "TRIALING", "PAST_DUE"].includes(row.status),
+            row.planId === plan.id && ["ACTIVE", "TRIALING", "PAST_DUE"].includes(row.status)
         )
         .reduce((total: number, row: SubPlanRow) => total + row._count._all, 0);
 
@@ -447,7 +353,7 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
     })
     .sort(
       (a: OverviewPlanRow, b: OverviewPlanRow) =>
-        b.periodRevenue - a.periodRevenue || b.activeSubscriptions - a.activeSubscriptions,
+        b.periodRevenue - a.periodRevenue || b.activeSubscriptions - a.activeSubscriptions
     );
 
   const orphanRevenue = revenueByPlanMap.get("none");
@@ -463,15 +369,12 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
     });
   }
 
-  const churnShops = canceledByPlan.reduce(
-    (total: number, row) => total + row._count._all,
-    0,
-  );
+  const churnShops = canceledByPlan.reduce((total: number, row) => total + row._count._all, 0);
   const churnRevenue = round2(
     canceledByPlan.reduce(
       (total: number, row) => total + monthlyPrice(row.planId) * row._count._all,
-      0,
-    ),
+      0
+    )
   );
 
   const attentionCandidates: AttentionItem[] = [
@@ -644,13 +547,27 @@ async function buildOverview(period: OverviewPeriod): Promise<AdminOverviewPaylo
       avgDeliveryLatencyMs: round2(latencyRow?.ms ?? 0),
     },
     attention,
-    charts: series ? { ...series, funnel } : { series: [], newShops: [], revenue: [], appointmentsCreated: [], appointmentsCompleted: [], mrr: [], funnel },
+    charts: series
+      ? { ...series, funnel }
+      : {
+          series: [],
+          newShops: [],
+          revenue: [],
+          appointmentsCreated: [],
+          appointmentsCompleted: [],
+          mrr: [],
+          funnel,
+        },
   };
 }
 
-async function countPlanChanges(from: Date, to: Date): Promise<{ upgrades: number; downgrades: number }> {
-  const rows = await rlsTransaction(async (tx) =>
-    tx.$queryRaw<Array<{ upgrades: number; downgrades: number }>>`
+async function countPlanChanges(
+  from: Date,
+  to: Date
+): Promise<{ upgrades: number; downgrades: number }> {
+  const rows = await rlsTransaction(
+    async (tx) =>
+      tx.$queryRaw<Array<{ upgrades: number; downgrades: number }>>`
       WITH ranked AS (
         SELECT
           i.id,
@@ -678,7 +595,7 @@ async function countPlanChanges(from: Date, to: Date): Promise<{ upgrades: numbe
         AND r."createdAt" < ${to}::timestamp
         AND r.prev_plan_id IS NOT NULL
         AND r."planId" <> r.prev_plan_id
-    `,
+    `
   );
 
   return {
@@ -688,8 +605,9 @@ async function countPlanChanges(from: Date, to: Date): Promise<{ upgrades: numbe
 }
 
 async function avgDeliveryLatency(from: Date): Promise<{ ms: number } | null> {
-  const rows = await rlsTransaction(async (tx) =>
-    tx.$queryRaw<Array<{ ms: number | null }>>`
+  const rows = await rlsTransaction(
+    async (tx) =>
+      tx.$queryRaw<Array<{ ms: number | null }>>`
       SELECT COALESCE(
         avg(EXTRACT(EPOCH FROM (d."sentAt" - d."queuedAt")) * 1000),
         0
@@ -698,7 +616,7 @@ async function avgDeliveryLatency(from: Date): Promise<{ ms: number } | null> {
       WHERE d."sentAt" >= ${from}::timestamp
         AND d."sentAt" IS NOT NULL
         AND d."queuedAt" IS NOT NULL
-    `,
+    `
   );
 
   return rows[0] ? { ms: rows[0].ms ?? 0 } : null;
@@ -717,7 +635,7 @@ async function buildSeries(
   from: Date,
   to: Date,
   bucket: OverviewBucket,
-  step: string,
+  step: string
 ): Promise<SeriesCharts | null> {
   const bucketSql = bucket;
   const stepSql = step;
@@ -803,13 +721,15 @@ async function buildSeries(
       `;
 
       return [mrr, shops, revenue, created, completed] as const;
-    },
+    }
   );
 
   const denseKeys: string[] = mrrRows.map((row: { date: string }) => row.date);
   if (denseKeys.length === 0) return null;
 
-  const index = new Map<string, number>(denseKeys.map((key: string, position: number) => [key, position]));
+  const index = new Map<string, number>(
+    denseKeys.map((key: string, position: number) => [key, position])
+  );
   const fill = (rows: Array<{ date: string; value: number }>): number[] => {
     const values = new Array(denseKeys.length).fill(0);
     for (const row of rows) {

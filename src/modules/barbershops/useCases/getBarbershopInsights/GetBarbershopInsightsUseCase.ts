@@ -1,5 +1,6 @@
+import { getBarbershopInsightsRepository } from "@/modules/barbershops/infra/persistence/getBarbershopInsightsRepository";
 import dayjs from "dayjs";
-import { prisma } from "@/libs/prismaClient";
+
 import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 
 export type InsightsPeriod = "7d" | "30d" | "90d" | "1y";
@@ -86,91 +87,24 @@ export class GetBarbershopInsightsUseCase {
     const from = dayjs(to).tz(timezone).subtract(days, "day").startOf("day").toDate();
     const inactiveCutoff = dayjs(to).tz(timezone).subtract(30, "day").toDate();
 
-    const [
-      queueItems,
-      appointments,
-      expenses,
-      fiadosOpen,
-      staffUsers,
-      services,
-    ] = await Promise.all([
-      prisma.queueItem.findMany({
-        where: {
-          barbershopId,
-          OR: [
-            { completedAt: { gte: from, lte: to } },
-            { joinedAt: { gte: from, lte: to } },
-          ],
-        },
-        select: {
-          id: true,
-          serviceId: true,
-          customerName: true,
-          whatsapp: true,
-          joinedAt: true,
-          calledAt: true,
-          completedAt: true,
-          completedBy: true,
-          finalPrice: true,
-          status: true,
-        },
-      }),
-      prisma.appointment.findMany({
-        where: {
-          barbershopId,
-          OR: [
-            { completedAt: { gte: from, lte: to } },
-            { AND: [{ completedAt: null }, { date: { gte: from, lte: to } }] },
-          ],
-        },
-        select: {
-          status: true,
-          staffId: true,
-          serviceId: true,
-          date: true,
-          completedAt: true,
-          finalPrice: true,
-        },
-      }),
-      prisma.expense.findMany({
-        where: {
-          barbershopId,
-          referenceDate: { gte: from, lte: to },
-          inventoryReceiptId: null,
-        },
-        select: { amount: true },
-      }),
-      prisma.fiado.findMany({
-        where: {
-          barbershopId,
-          status: { in: ["PENDING", "PARTIAL"] },
-        },
-        select: {
-          originalAmount: true,
-          paidAmount: true,
-          creditAdjustedAmount: true,
-          dueDate: true,
-        },
-      }),
-      prisma.user.findMany({
-        where: { barbershopId, active: true },
-        select: { id: true, name: true },
-      }),
-      prisma.service.findMany({
-        where: { barbershopId },
-        select: { id: true, name: true, price: true },
-      }),
-    ]);
+    const [queueItems, appointments, expenses, fiadosOpen, staffUsers, services] =
+      await Promise.all([
+        getBarbershopInsightsRepository.listQueueItem({ barbershopId, from, to }),
+        getBarbershopInsightsRepository.listAppointment({ barbershopId, from, to }),
+        getBarbershopInsightsRepository.listExpense({ barbershopId, from, to }),
+        getBarbershopInsightsRepository.listFiado(barbershopId),
+        getBarbershopInsightsRepository.listUser(barbershopId),
+        getBarbershopInsightsRepository.listService(barbershopId),
+      ]);
 
-    const serviceMap = new Map<string, { id: string; name: string; price: number }>(services.map((s) => [s.id, s]));
+    const serviceMap = new Map<string, { id: string; name: string; price: number }>(
+      services.map((s) => [s.id, s])
+    );
     const staffMap = new Map<string, string>(staffUsers.map((u) => [u.id, u.name]));
 
     const completed = queueItems.filter(
       (q: { status: string; completedAt: Date | null; joinedAt: Date }) =>
-        q.status === "COMPLETED" &&
-        q.completedAt &&
-        q.completedAt >= from &&
-        q.completedAt <= to
+        q.status === "COMPLETED" && q.completedAt && q.completedAt >= from && q.completedAt <= to
     );
     const joinedInPeriod = queueItems.filter(
       (q: { joinedAt: Date }) => q.joinedAt >= from && q.joinedAt <= to
@@ -212,7 +146,10 @@ export class GetBarbershopInsightsUseCase {
 
     const waitSamples = completed
       .filter((q: { calledAt?: Date | null; joinedAt: Date }) => q.calledAt && q.joinedAt)
-      .map((q: { calledAt: Date | null; joinedAt: Date }) => ((q.calledAt as Date).getTime() - q.joinedAt.getTime()) / 60000)
+      .map(
+        (q: { calledAt: Date | null; joinedAt: Date }) =>
+          ((q.calledAt as Date).getTime() - q.joinedAt.getTime()) / 60000
+      )
       .filter((m: number) => m >= 0 && m < 24 * 60);
 
     const avgWaitMinutes =
@@ -222,21 +159,25 @@ export class GetBarbershopInsightsUseCase {
 
     const queueDenom = joinedInPeriod.length || 1;
     const queueCancelRate = round2(
-      (joinedInPeriod.filter((q: { status: string }) => q.status === "CANCELLED").length / queueDenom) * 100
+      (joinedInPeriod.filter((q: { status: string }) => q.status === "CANCELLED").length /
+        queueDenom) *
+        100
     );
 
     const apptTotal = appointments.length;
-    const apptCancelled = appointments.filter((a: { status: string }) => a.status === "CANCELLED").length;
-    const apptCompleted = appointments.filter((a: { status: string }) => a.status === "COMPLETED").length;
-    const apptConfirmed = appointments.filter((a: { status: string }) => a.status === "CONFIRMED").length;
-    const appointmentCancelRate =
-      apptTotal > 0 ? round2((apptCancelled / apptTotal) * 100) : 0;
+    const apptCancelled = appointments.filter(
+      (a: { status: string }) => a.status === "CANCELLED"
+    ).length;
+    const apptCompleted = appointments.filter(
+      (a: { status: string }) => a.status === "COMPLETED"
+    ).length;
+    const apptConfirmed = appointments.filter(
+      (a: { status: string }) => a.status === "CONFIRMED"
+    ).length;
+    const appointmentCancelRate = apptTotal > 0 ? round2((apptCancelled / apptTotal) * 100) : 0;
 
     // Clientes por WhatsApp
-    const byCustomer = new Map<
-      string,
-      { name: string; visits: number; lastVisit: Date }
-    >();
+    const byCustomer = new Map<string, { name: string; visits: number; lastVisit: Date }>();
     for (const q of completed) {
       const key = normalizeWhatsapp(q.whatsapp) || q.whatsapp;
       if (!key) continue;
@@ -260,16 +201,34 @@ export class GetBarbershopInsightsUseCase {
 
     const totalExpenses = expenses.reduce((s: number, e: { amount: number }) => s + e.amount, 0);
     const now = new Date();
-    const remainingOf = (f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }) =>
-      Math.max(0, f.originalAmount - f.paidAmount - (f.creditAdjustedAmount ?? 0));
+    const remainingOf = (f: {
+      originalAmount: number;
+      paidAmount: number;
+      creditAdjustedAmount?: number;
+    }) => Math.max(0, f.originalAmount - f.paidAmount - (f.creditAdjustedAmount ?? 0));
     const openFiado = fiadosOpen.reduce(
-      (s: number, f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }) =>
-        s + remainingOf(f),
+      (
+        s: number,
+        f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }
+      ) => s + remainingOf(f),
       0
     );
     const overdueFiado = fiadosOpen
-      .filter((f: { dueDate: Date | null; originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }) => f.dueDate && f.dueDate < now)
-      .reduce((s: number, f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }) => s + remainingOf(f), 0);
+      .filter(
+        (f: {
+          dueDate: Date | null;
+          originalAmount: number;
+          paidAmount: number;
+          creditAdjustedAmount?: number;
+        }) => f.dueDate && f.dueDate < now
+      )
+      .reduce(
+        (
+          s: number,
+          f: { originalAmount: number; paidAmount: number; creditAdjustedAmount?: number }
+        ) => s + remainingOf(f),
+        0
+      );
 
     const byWeekday = WEEKDAY_LABELS.map((label, day) => ({
       day: String(day),
@@ -333,16 +292,27 @@ export class GetBarbershopInsightsUseCase {
         whatsapp,
         customerName: c.name,
         lastVisitAt: c.lastVisit.toISOString(),
-        daysSince: Math.floor(
-          (now.getTime() - c.lastVisit.getTime()) / (1000 * 60 * 60 * 24)
-        ),
+        daysSince: Math.floor((now.getTime() - c.lastVisit.getTime()) / (1000 * 60 * 60 * 24)),
         visits: c.visits,
       }))
       .sort((a, b) => b.daysSince - a.daysSince)
       .slice(0, 10);
 
     // ── byMonth (agrupamento mensal) ──
-    const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+    const MONTH_LABELS = [
+      "Jan",
+      "Fev",
+      "Mar",
+      "Abr",
+      "Mai",
+      "Jun",
+      "Jul",
+      "Ago",
+      "Set",
+      "Out",
+      "Nov",
+      "Dez",
+    ];
     const monthMap = new Map<string, { volume: number; revenue: number }>();
 
     for (const visit of visits) {
@@ -412,9 +382,7 @@ export class GetBarbershopInsightsUseCase {
         );
       }
       if (overdueFiado > 0) {
-        highlights.push(
-          `Há R$ ${overdueFiado.toFixed(0)} em fiado vencido — priorize cobrança.`
-        );
+        highlights.push(`Há R$ ${overdueFiado.toFixed(0)} em fiado vencido — priorize cobrança.`);
       }
       if (avgWaitMinutes != null && avgWaitMinutes > 45) {
         highlights.push(

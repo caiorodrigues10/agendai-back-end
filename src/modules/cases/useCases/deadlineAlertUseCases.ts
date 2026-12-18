@@ -1,9 +1,10 @@
+import { deadlineAlertUseCasesRepository } from "@/modules/cases/infra/persistence/deadlineAlertUseCasesRepository";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { businessDaysUntil, toDateKey } from "@/shared/utils/businessDays";
-import { prisma } from "@/libs/prismaClient";
+
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
 import {
   getOwnerBotPreferences,
@@ -77,10 +78,9 @@ export class RunDeadlineAlertsUseCase {
       // alertas mudos não recebem alerta de prazo.
       let alertAllowed = alertAllowedByShop.get(deadline.barbershopId);
       if (alertAllowed === undefined) {
-        const prefs = await getOwnerBotPreferences(
-          ownerBotRepository,
-          deadline.barbershopId
-        ).catch(() => null);
+        const prefs = await getOwnerBotPreferences(ownerBotRepository, deadline.barbershopId).catch(
+          () => null
+        );
         alertAllowed = prefs ? shouldSendOwnerAlert(prefs) : true;
         alertAllowedByShop.set(deadline.barbershopId, alertAllowed);
       }
@@ -88,19 +88,16 @@ export class RunDeadlineAlertsUseCase {
 
       let instanceName = instanceByShop.get(deadline.barbershopId);
       if (instanceName === undefined) {
-        const shop = await prisma.barbershop.findUnique({
-          where: { id: deadline.barbershopId },
-          select: { evolutionInstanceName: true },
-        });
+        const shop = await deadlineAlertUseCasesRepository.findBarbershopForShop(
+          deadline.barbershopId
+        );
         instanceName = shop?.evolutionInstanceName?.trim() || null;
         instanceByShop.set(deadline.barbershopId, instanceName);
       }
 
       let ownerPhones = phonesByShop.get(deadline.barbershopId);
       if (!ownerPhones) {
-        ownerPhones = await ownerBotRepository.findActiveOwnerPhonesByShop(
-          deadline.barbershopId
-        );
+        ownerPhones = await ownerBotRepository.findActiveOwnerPhonesByShop(deadline.barbershopId);
         if (!ownerPhones.length && deadline.barbershopWhatsapp?.trim()) {
           ownerPhones = [deadline.barbershopWhatsapp.trim()];
         }
@@ -179,14 +176,10 @@ export class RunDeadlineAlertsUseCase {
         } catch (error) {
           await this.repository.updateDeadlineAlert(alert.id, {
             status: "FAILED",
-            errorMessage:
-              error instanceof Error ? error.message : "Falha no envio do alerta",
+            errorMessage: error instanceof Error ? error.message : "Falha no envio do alerta",
           });
           failed += 1;
-          logger.warn(
-            { err: error, deadlineId: deadline.id },
-            "Falha ao enviar alerta de prazo"
-          );
+          logger.warn({ err: error, deadlineId: deadline.id }, "Falha ao enviar alerta de prazo");
         }
       }
     }
@@ -195,13 +188,8 @@ export class RunDeadlineAlertsUseCase {
   }
 
   /** Feriados do escritório (suspensões forenses) para a contagem. */
-  private async officeHolidays(
-    barbershopId: string
-  ): Promise<Array<{ date: Date }>> {
-    const rows = await prisma.officeHoliday.findMany({
-      where: { barbershopId },
-      select: { date: true },
-    });
+  private async officeHolidays(barbershopId: string): Promise<Array<{ date: Date }>> {
+    const rows = await deadlineAlertUseCasesRepository.listOfficeHoliday(barbershopId);
     return rows;
   }
 }
@@ -220,16 +208,10 @@ export class ListDeadlineAlertsUseCase {
     filters: { status?: "PENDING" | "SENT" | "FAILED" | "CANCELED"; limit?: number }
   ): Promise<IDeadlineAlertDTO[]> {
     if (!STAFF_ROLES.includes(user.role)) {
-      throw new AppError(
-        "Apenas profissionais do escritório podem ver alertas de prazo",
-        403
-      );
+      throw new AppError("Apenas profissionais do escritório podem ver alertas de prazo", 403);
     }
     if (user.role !== "MASTER_ADMIN" && user.barbershopId !== barbershopId) {
-      throw new AppError(
-        "Acesso negado: você não pertence a este escritório",
-        403
-      );
+      throw new AppError("Acesso negado: você não pertence a este escritório", 403);
     }
     return this.repository.listDeadlineAlerts(barbershopId, filters);
   }
@@ -261,7 +243,12 @@ export class ListClientPortalCasesUseCase {
       label: string;
       status: string;
       practiceArea: string | null;
-      nextAppointment: { id: string; scheduledAt: Date; time: string | null; serviceName: string | null } | null;
+      nextAppointment: {
+        id: string;
+        scheduledAt: Date;
+        time: string | null;
+        serviceName: string | null;
+      } | null;
       sharedEvents: Array<{
         id: string;
         type: string;

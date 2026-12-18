@@ -1,8 +1,10 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { registerRepository } from "@/modules/auth/infra/persistence/registerRepository";
 import { inject, injectable } from "tsyringe";
 import { sign, Secret, SignOptions } from "jsonwebtoken";
 import { randomBytes, randomUUID } from "crypto";
 import { FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import auth from "@/config/auth";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { AppError } from "@/shared/errors/AppError";
@@ -23,7 +25,11 @@ import { validateEmail } from "@/shared/services/emailValidationService";
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { seedBarbershopDefaults } from "@/shared/utils/seedBarbershopDefaults";
-import { getSegmentConfig, resolveAudienceForSegment, normalizeSegmentOther } from "@/shared/segments";
+import {
+  getSegmentConfig,
+  resolveAudienceForSegment,
+  normalizeSegmentOther,
+} from "@/shared/segments";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import type { BusinessSegment, TargetAudience } from "@prisma/client";
 import { geocodeCity } from "@/shared/services/geocodeCity";
@@ -65,7 +71,7 @@ export class RegisterUseCase {
     @inject("HashProvider")
     private hashProvider: IHashProvider,
     @inject("CpfNameVerifier")
-    private cpfNameVerifier: ICpfNameVerifier,
+    private cpfNameVerifier: ICpfNameVerifier
   ) {}
 
   async execute(data: IRegisterDTO, reply?: FastifyReply, context?: SessionContext) {
@@ -80,14 +86,12 @@ export class RegisterUseCase {
       throw new AppError("CPF inválido", 400);
     }
 
-    const existingEmail = await prisma.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" } },
-    });
+    const existingEmail = await registerRepository.findUserForExistingEmail(email);
     if (existingEmail) {
       throw new AppError("E-mail já cadastrado", 400);
     }
 
-    const existingCpf = await prisma.user.findFirst({ where: { cpf: normalizedCpf } });
+    const existingCpf = await registerRepository.findUserForExistingCpf(normalizedCpf);
     if (existingCpf) {
       throw new AppError("CPF já cadastrado", 409);
     }
@@ -111,17 +115,14 @@ export class RegisterUseCase {
             cpf: maskCpfForLogs(normalizedCpf),
             name: maskNameForLogs(data.ownerName),
           },
-          "CPF e nome do titular não conferem (modo warn: cadastro não bloqueado)",
+          "CPF e nome do titular não conferem (modo warn: cadastro não bloqueado)"
         );
       }
     }
 
     const normalizedCnpj = data.cnpj?.replace(/\D/g, "") || undefined;
     if (normalizedCnpj) {
-      const existingShop = await prisma.barbershop.findFirst({
-        where: { cnpj: normalizedCnpj },
-        select: { id: true },
-      });
+      const existingShop = await registerRepository.findBarbershopForExistingShop(normalizedCnpj);
       if (existingShop) {
         throw new AppError(SUBSCRIPTION_MESSAGES.CNPJ_DUPLICATE, 400);
       }
@@ -153,7 +154,7 @@ export class RegisterUseCase {
 
     let user;
     try {
-      user = await prisma.$transaction(async (tx) => {
+      user = await runTransaction(async (tx) => {
         // Público normalizado no backend: PETSHOP zera, o resto cai no
         // sugerido do segmento quando o usuário não escolheu.
         const targetAudience = resolveAudienceForSegment(segment, data.targetAudience);
@@ -223,7 +224,10 @@ export class RegisterUseCase {
 
     const sid = newSessionId();
 
-    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
+    const accessOpts: SignOptions = {
+      subject: user.id,
+      expiresIn: auth.expiresIn as SignOptions["expiresIn"],
+    };
     const accessToken = sign(
       { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
       auth.secret as Secret,
@@ -231,19 +235,21 @@ export class RegisterUseCase {
     );
 
     const expiresAt = new Date(Date.now() + parseDuration(auth.refreshExpiresIn));
-    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
+    const refreshOpts: SignOptions = {
+      expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
+    };
     const refreshToken = sign(
       { sub: user.id, jti: randomUUID(), sid },
       auth.refreshSecret as Secret,
       refreshOpts
     );
 
-    await prisma.refreshToken.deleteMany({
-      where: { userId: user.id, expiresAt: { lt: new Date() } },
-    });
+    await registerRepository.deleteAllRefreshToken(user.id);
 
-    const refreshTokenRow = await prisma.refreshToken.create({
-      data: { token: refreshToken, userId: user.id, expiresAt },
+    const refreshTokenRow = await registerRepository.createRefreshToken({
+      refreshToken,
+      inputUserId: user.id,
+      expiresAt,
     });
 
     await createUserSession({
@@ -301,7 +307,7 @@ export class RegisterUseCase {
     });
 
     if (reply) {
-      reply.setCookie('refresh_token', refreshToken, {
+      reply.setCookie("refresh_token", refreshToken, {
         ...getAuthCookieSecurityOptions(),
         maxAge: parseDuration(auth.refreshExpiresIn) / 1000,
       });

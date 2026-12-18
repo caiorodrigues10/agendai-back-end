@@ -1,5 +1,7 @@
+import { Prisma } from "@prisma/client";
+import { listSubscriptionsControllerRepository } from "@/modules/subscriptions/infra/persistence/listSubscriptionsControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma, Prisma } from "@/libs/prismaClient";
+
 import { SubscriptionStatus } from "@prisma/client";
 import { TRIAL_DAYS } from "@/shared/constants/subscription";
 import { adminListSubscriptionsQuerySchema } from "@/modules/admin/schemas/adminSchemas";
@@ -25,26 +27,15 @@ export class ListSubscriptionsController {
     }
     if (search) {
       where.barbershop = {
-        OR: [
-          { name: { contains: search, mode: "insensitive" } },
-          { cnpj: { contains: search } }
-        ]
+        OR: [{ name: { contains: search, mode: "insensitive" } }, { cnpj: { contains: search } }],
       };
     }
 
     const [subscriptions, total] = await Promise.all([
-      prisma.subscription.findMany({
-        where,
-        skip,
-        take, 
-        orderBy: { createdAt: "desc" },
-        include: {
-          plan: { select: { name: true, price: true, billingCycle: true } },
-          barbershop: { select: { id: true, name: true, whatsapp: true, createdAt: true } },
-          invoices: { orderBy: { createdAt: "desc" }, take: 1 }
-        }
-      }) as Promise<SubscriptionWithRelations[]>,
-      prisma.subscription.count({ where })
+      listSubscriptionsControllerRepository.listSubscription({ where, skip, take }) as Promise<
+        SubscriptionWithRelations[]
+      >,
+      listSubscriptionsControllerRepository.countSubscription(where),
     ]);
 
     const data = subscriptions.map((sub: SubscriptionWithRelations) => {
@@ -65,14 +56,14 @@ export class ListSubscriptionsController {
         cancelDate: sub.cancelDate,
         cancelReason: sub.cancelReason ?? null,
         trialEndsAt,
-        latestInvoice: sub.invoices?.[0] ?? null
+        latestInvoice: sub.invoices?.[0] ?? null,
       };
     });
 
     return reply.send({
       success: true,
       data,
-      meta: { total, page, limit: take, totalPages: Math.ceil(total / take) }
+      meta: { total, page, limit: take, totalPages: Math.ceil(total / take) },
     });
   }
 }

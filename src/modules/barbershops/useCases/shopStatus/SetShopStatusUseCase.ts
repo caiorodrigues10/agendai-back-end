@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { setShopStatusRepository } from "@/modules/barbershops/infra/persistence/setShopStatusRepository";
+
 import { AppError } from "@/shared/errors/AppError";
 import { getShopOpenState } from "../../utils/getShopOpenState";
 
@@ -26,15 +27,7 @@ export type ShopStatusPayload = {
 
 export class SetShopStatusUseCase {
   async getStatus(barbershopId: string): Promise<ShopStatusPayload> {
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        id: true,
-        openingMode: true,
-        manualStatus: true,
-        queueClosedAt: true,
-      },
-    });
+    const shop = await setShopStatusRepository.findBarbershopForGetStatus(barbershopId);
     if (!shop) throw new AppError("Salão não encontrado", 404);
     const openState = await getShopOpenState(barbershopId);
     return {
@@ -74,7 +67,7 @@ export class SetShopStatusUseCase {
     }
 
     if (Object.keys(data).length) {
-      await prisma.barbershop.update({ where: { id: barbershopId }, data });
+      await setShopStatusRepository.updateBarbershop(barbershopId, data);
     }
 
     return this.getStatus(barbershopId);

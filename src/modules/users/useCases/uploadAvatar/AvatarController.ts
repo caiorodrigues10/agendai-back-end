@@ -1,3 +1,4 @@
+import { avatarControllerRepository } from "@/modules/users/infra/persistence/avatarControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { z } from "zod";
@@ -7,10 +8,7 @@ import { ConfirmAvatarUseCase } from "./ConfirmAvatarUseCase";
 import { DeleteAvatarUseCase } from "./DeleteAvatarUseCase";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
-import {
-  ALLOWED_LOGO_MIME_TYPES,
-  validateMagicBytes,
-} from "@/shared/config/upload";
+import { ALLOWED_LOGO_MIME_TYPES, validateMagicBytes } from "@/shared/config/upload";
 
 const logger = getModuleLogger("users:avatar");
 
@@ -97,7 +95,9 @@ export class AvatarController {
 
     const mimeType: string = data.mimetype ?? "";
     if (!ALLOWED_MIME_SET.has(mimeType)) {
-      await data.toBuffer().catch((err: unknown) => logger.error({ err }, "Failed to drain rejected upload stream"));
+      await data
+        .toBuffer()
+        .catch((err: unknown) => logger.error({ err }, "Failed to drain rejected upload stream"));
       throw new AppError(
         `Tipo de arquivo não permitido: "${mimeType}". Aceitos: JPEG, PNG, WebP`,
         400
@@ -107,8 +107,11 @@ export class AvatarController {
     let buffer: Buffer;
     try {
       buffer = await data.toBuffer();
-    } catch (err: any) {
-      throw new AppError(`Erro ao processar o arquivo: ${err?.message ?? "erro desconhecido"}`, 500);
+    } catch (err) {
+      throw new AppError(
+        `Erro ao processar o arquivo: ${err instanceof Error ? err.message : "erro desconhecido"}`,
+        500
+      );
     }
 
     if (!validateMagicBytes(buffer, mimeType)) {
@@ -128,14 +131,13 @@ export class AvatarController {
       throw new AppError("Acesso negado: você só pode alterar sua própria foto", 403);
     }
 
-    const { prisma } = await import("@/libs/prismaClient");
     const { randomUUID } = await import("node:crypto");
 
     const storageProvider = container.resolve("ImageStorageProvider") as IStorageProvider;
     const legacyStorageProvider = container.resolve("StorageProvider") as IStorageProvider;
 
     // Delete old avatar
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+    const user = await avatarControllerRepository.findUserForUploadDirect(userId);
     if (user?.avatarUrl) {
       const { deleteImageAsset } = await import("@/shared/utils/imageAssetDeletion");
       void deleteImageAsset({
@@ -150,11 +152,10 @@ export class AvatarController {
     const fileName = `user-${userId}-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
     const uploaded = await storageProvider.uploadBuffer("avatars", fileName, buffer, mimeType);
 
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: { avatarUrl: uploaded.publicUrl },
-      select: { id: true, avatarUrl: true },
-    });
+    const updated = await avatarControllerRepository.updateUserForUploadDirect(
+      userId,
+      uploaded.publicUrl
+    );
 
     reply.send({
       success: true,

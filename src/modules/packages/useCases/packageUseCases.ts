@@ -1,6 +1,7 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
+
 import { IServicePackageRepository } from "../repositories/IServicePackageRepository";
 import { IClientPackageRepository } from "../repositories/IClientPackageRepository";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
@@ -45,15 +46,11 @@ function assertPackageBookable(
   }
   if (pkg.status === "CANCELLED") throw new AppError("Pacote cancelado", 400);
   const expired =
-    pkg.status === "EXPIRED" ||
-    (pkg.expiresAt != null && pkg.expiresAt.getTime() <= Date.now());
+    pkg.status === "EXPIRED" || (pkg.expiresAt != null && pkg.expiresAt.getTime() <= Date.now());
   if (expired) throw new AppError("Pacote expirado", 400);
   if (pkg.status !== "ACTIVE") throw new AppError("Pacote indisponível", 400);
   if (pkg.remainingSessions < count) {
-    throw new AppError(
-      `Saldo insuficiente: restam ${pkg.remainingSessions} sessão(ões)`,
-      400
-    );
+    throw new AppError(`Saldo insuficiente: restam ${pkg.remainingSessions} sessão(ões)`, 400);
   }
 }
 
@@ -95,8 +92,7 @@ export class ListServicePackagesUseCase {
     activeOnly?: boolean
   ): Promise<IServicePackageResponseDTO[]> {
     assertShopAccess(user, barbershopId);
-    const onlyActive =
-      activeOnly ?? (user.role === "EMPLOYEE" ? true : undefined);
+    const onlyActive = activeOnly ?? (user.role === "EMPLOYEE" ? true : undefined);
     return this.repo.list(barbershopId, onlyActive);
   }
 }
@@ -122,11 +118,7 @@ export class UpdateServicePackageUseCase {
 
     if (data.serviceId) {
       const service = await this.services.findById(data.serviceId);
-      if (
-        !service ||
-        service.barbershopId !== existing.barbershopId ||
-        !service.active
-      ) {
+      if (!service || service.barbershopId !== existing.barbershopId || !service.active) {
         throw new AppError("Serviço inválido para este estabelecimento", 400);
       }
     }
@@ -226,10 +218,7 @@ export class BookClientPackageUseCase {
 
     const duration = pkg.serviceDurationMinutes ?? 30;
     if (batchSlotsOverlap(slots, duration)) {
-      throw new AppError(
-        "Há horários sobrepostos neste lote (mesmo profissional/dia)",
-        409
-      );
+      throw new AppError("Há horários sobrepostos neste lote (mesmo profissional/dia)", 409);
     }
 
     if (process.env.VITEST) {
@@ -254,7 +243,7 @@ export class BookClientPackageUseCase {
       return created;
     }
 
-    const booked = await prisma.$transaction(async (tx) => {
+    const booked = await runTransaction(async (tx) => {
       await debitClientPackageInTx(tx, {
         clientPackageId: pkg.id,
         barbershopId: pkg.barbershopId,
@@ -324,10 +313,7 @@ export class ConsumeClientPackageUseCase {
     private packages: IClientPackageRepository
   ) {}
 
-  async execute(
-    clientPackageId: string,
-    user: RequestingUser
-  ): Promise<IClientPackageResponseDTO> {
+  async execute(clientPackageId: string, user: RequestingUser): Promise<IClientPackageResponseDTO> {
     const pkg = await this.packages.findById(clientPackageId);
     if (!pkg) throw new AppError("Pacote do cliente não encontrado", 404);
     assertShopAccess(user, pkg.barbershopId);
@@ -337,7 +323,7 @@ export class ConsumeClientPackageUseCase {
       return this.packages.debitSessions(pkg.id, 1);
     }
 
-    await prisma.$transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await debitClientPackageInTx(tx, {
         clientPackageId: pkg.id,
         barbershopId: pkg.barbershopId,
@@ -357,10 +343,7 @@ export class CancelClientPackageUseCase {
     private packages: IClientPackageRepository
   ) {}
 
-  async execute(
-    clientPackageId: string,
-    user: RequestingUser
-  ): Promise<IClientPackageResponseDTO> {
+  async execute(clientPackageId: string, user: RequestingUser): Promise<IClientPackageResponseDTO> {
     const pkg = await this.packages.findById(clientPackageId);
     if (!pkg) throw new AppError("Pacote do cliente não encontrado", 404);
     assertShopAccess(user, pkg.barbershopId);
@@ -370,10 +353,7 @@ export class CancelClientPackageUseCase {
       throw new AppError("Pacote já está cancelado", 409);
     }
     if (pkg.remainingSessions !== pkg.totalSessions) {
-      throw new AppError(
-        "Só é possível cancelar um pacote sem sessões utilizadas",
-        400
-      );
+      throw new AppError("Só é possível cancelar um pacote sem sessões utilizadas", 400);
     }
 
     return this.packages.cancel(pkg.id);

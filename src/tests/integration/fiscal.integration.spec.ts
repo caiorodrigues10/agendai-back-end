@@ -75,6 +75,16 @@ it("pagamento, deduplicação, ambiente e retry em fila com Notaas simulada", as
     data: { status: "COMPLETED", completedAt: new Date(), paymentMethod: "pix", finalPrice: 40 },
   });
   const paid = "paid-" + id;
+  await prisma.taxInvoiceSettings.update({
+    where: { barbershopId: shop }, data: { environment: "PRODUCTION" },
+  });
+  await handleFiscalTask(paid);
+  expect(await prisma.taxInvoice.count({ where: { barbershopId: shop } })).toBe(0);
+  expect((await prisma.fiscalTask.findUniqueOrThrow({ where: { id: paid } })).attempts).toBe(1);
+  await prisma.taxInvoiceSettings.update({
+    where: { barbershopId: shop }, data: { environment: "HOMOLOGATION" },
+  });
+  await prisma.fiscalTask.update({ where: { id: paid }, data: { availableAt: new Date(0) } });
   await Promise.all([handleFiscalTask(paid), handleFiscalTask(paid)]);
   const invoice = await prisma.taxInvoice.findFirstOrThrow({ where: { barbershopId: shop } });
   expect(Number(invoice.issValue)).toBe(0.8);
@@ -151,6 +161,10 @@ it("pagamento, deduplicação, ambiente e retry em fila com Notaas simulada", as
     { ...body, customerEmail: "ana@example.test" },
     "after-cancel"
   );
+  expect((await uc.issue(shop, { ...body, customerEmail: "ana@example.test" }, "after-cancel")).id)
+    .toBe(production.id);
+  await expect(uc.issue(shop, { ...body, customerEmail: "outro@example.test" }, "after-cancel"))
+    .rejects.toMatchObject({ statusCode: 409 });
   await prisma.taxInvoice.update({
     where: { id: production.id },
     data: {

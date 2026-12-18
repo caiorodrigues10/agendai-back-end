@@ -1,7 +1,8 @@
-import { BRAND_NAME } from '@/config/brand';
+import { resendInvitationRepository } from "@/modules/admin/infra/persistence/resendInvitationRepository";
+import { BRAND_NAME } from "@/config/brand";
 import { randomBytes, createHash } from "node:crypto";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
+
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getFrontendUrl } from "@/shared/constants/env";
 
@@ -11,12 +12,10 @@ function hashToken(token: string): string {
 
 export class ResendInvitationUseCase {
   async execute(data: { invitationId: string; performedById: string }) {
-    const { invitationId, performedById } = data;
+    const { invitationId } = data;
 
-    const invitation = await prisma.internalInvitation.findUnique({
-      where: { id: invitationId },
-      select: { id: true, email: true, status: true, invitedById: true, role: true, permissions: true },
-    });
+    const invitation =
+      await resendInvitationRepository.findInternalInvitationForInvitation(invitationId);
 
     if (!invitation) {
       throw new AppError("Convite não encontrado", 404);
@@ -27,10 +26,7 @@ export class ResendInvitationUseCase {
     }
 
     // Revoke old and create new
-    await prisma.internalInvitation.update({
-      where: { id: invitationId },
-      data: { status: "REVOKED", revokedAt: new Date() },
-    });
+    await resendInvitationRepository.updateInternalInvitation(invitationId);
 
     const rawToken = randomBytes(32).toString("hex");
     const tokenHash = hashToken(rawToken);
@@ -38,17 +34,15 @@ export class ResendInvitationUseCase {
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + 48);
 
-    const newInvitation = await prisma.internalInvitation.create({
-      data: {
-        email: invitation.email,
-        invitedById: invitation.invitedById,
-        role: invitation.role,
-        permissions: invitation.permissions,
+    const newInvitation = await resendInvitationRepository.createInternalInvitationForNewInvitation(
+      {
+        invitationEmail: invitation.email,
+        invitationInvitedById: invitation.invitedById,
+        invitation,
         tokenHash,
         expiresAt,
-      },
-      select: { id: true, email: true, permissions: true, expiresAt: true },
-    });
+      }
+    );
 
     const inviteUrl = `${getFrontendUrl()}/master/accept-invitation?token=${rawToken}`;
 

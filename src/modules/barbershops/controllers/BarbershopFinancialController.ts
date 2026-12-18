@@ -1,6 +1,9 @@
+import { queryRows } from "@/shared/infra/persistence/transactions";
+import { Prisma } from "@prisma/client";
+import { barbershopFinancialControllerRepository } from "@/modules/barbershops/infra/persistence/barbershopFinancialControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma, Prisma } from "@/libs/prismaClient";
+
 import type { FiadoStatus } from "@prisma/client";
 import {
   GetBarbershopInsightsUseCase,
@@ -11,7 +14,11 @@ import { summarizeRetailFinancials } from "@/modules/products/utils/retailSummar
 import { lowStockSql } from "@/modules/products/repositories/lowStockWhere";
 import { resolveOrgAccessToBarbershop } from "@/shared/utils/organizationAccess";
 import { withShopContext } from "@/shared/utils/withShopContext";
-import { calendarDateKey, getShopTimezone, shopDayRange } from "@/modules/financial/ledger/shopTime";
+import {
+  calendarDateKey,
+  getShopTimezone,
+  shopDayRange,
+} from "@/modules/financial/ledger/shopTime";
 import { container } from "tsyringe";
 import { z } from "zod";
 import { GetAppointmentReportUseCase } from "../useCases/getAppointmentReport/GetAppointmentReportUseCase";
@@ -44,7 +51,6 @@ type FiadoWithPayments = Prisma.FiadoGetPayload<{
   include: { payments: { orderBy: { createdAt: "asc" } } };
 }>;
 
-
 /**
  * Limites [start, end] de um filtro `from`/`to` vindo do front, no FUSO DO SALÃO.
  * "YYYY-MM-DD" é data de calendário (00:00 → 23:59:59.999 no fuso do salão);
@@ -53,11 +59,19 @@ type FiadoWithPayments = Prisma.FiadoGetPayload<{
 function shopDateBounds(
   from: string | undefined,
   to: string | undefined,
-  timezone: string,
+  timezone: string
 ): { gte?: Date; lte?: Date } {
   const isDateOnly = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const gte = from ? (isDateOnly(from) ? shopDayRange(calendarDateKey(new Date(from)), timezone).start : new Date(from)) : undefined;
-  const lte = to ? (isDateOnly(to) ? shopDayRange(calendarDateKey(new Date(to)), timezone).end : new Date(to)) : undefined;
+  const gte = from
+    ? isDateOnly(from)
+      ? shopDayRange(calendarDateKey(new Date(from)), timezone).start
+      : new Date(from)
+    : undefined;
+  const lte = to
+    ? isDateOnly(to)
+      ? shopDayRange(calendarDateKey(new Date(to)), timezone).end
+      : new Date(to)
+    : undefined;
   return { ...(gte && { gte }), ...(lte && { lte }) };
 }
 
@@ -103,9 +117,7 @@ export class BarbershopFinancialController {
     const barbershopId = await this.resolveBarbershopId(request);
 
     const { period: raw } = request.query as { period?: string };
-    const period = (["7d", "30d", "90d", "1y"].includes(raw ?? "")
-      ? raw
-      : "30d") as InsightsPeriod;
+    const period = (["7d", "30d", "90d", "1y"].includes(raw ?? "") ? raw : "30d") as InsightsPeriod;
 
     // Toda a leitura do use case (queue, appointments, expenses, fiados, users, services)
     // roda dentro do contexto do salão resolvido.
@@ -138,7 +150,16 @@ export class BarbershopFinancialController {
 
     // Bloco de leitura único (expenses, fiados, packages, retail, products) no contexto
     // do salão resolvido; somas, contagens e agrupamentos rodam no banco.
-    const [expenseTotals, paidExpenseTotals, stockExpenseTotals, expenseTypeGroups, fiadoTotalsRows, packageSales, retailSummary, inventoryTotalsRows]: [
+    const [
+      expenseTotals,
+      paidExpenseTotals,
+      stockExpenseTotals,
+      expenseTypeGroups,
+      fiadoTotalsRows,
+      packageSales,
+      retailSummary,
+      inventoryTotalsRows,
+    ]: [
       ExpenseCountAggregate,
       ExpenseAmountAggregate,
       ExpenseAmountAggregate,
@@ -149,19 +170,11 @@ export class BarbershopFinancialController {
       InventoryTotalsRow[],
     ] = await withShopContext(request.user?.barbershopId, barbershopId, () =>
       Promise.all([
-        prisma.expense.aggregate({ where: operationalExpenseWhere, _sum: { amount: true }, _count: { _all: true } }),
-        prisma.expense.aggregate({
-          where: { ...operationalExpenseWhere, paidAt: { not: null } },
-          _sum: { amount: true },
-        }),
-        prisma.expense.aggregate({ where: stockExpenseWhere, _sum: { amount: true } }),
-        prisma.expense.groupBy({
-          by: ["type"],
-          where: operationalExpenseWhere,
-          _sum: { amount: true },
-          _count: { _all: true },
-        }),
-        prisma.$queryRaw<FiadoTotalsRow[]>`
+        barbershopFinancialControllerRepository.aggregateExpenseTotals(operationalExpenseWhere),
+        barbershopFinancialControllerRepository.aggregatePaidExpenseTotals(operationalExpenseWhere),
+        barbershopFinancialControllerRepository.aggregateStockExpenseTotals(stockExpenseWhere),
+        barbershopFinancialControllerRepository.groupExpenseForSummary(operationalExpenseWhere),
+        queryRows<FiadoTotalsRow[]>`
           SELECT
             COUNT(*)::int AS "totalDebtors",
             COALESCE(SUM("originalAmount"::float8), 0) AS "totalOriginal",
@@ -183,17 +196,13 @@ export class BarbershopFinancialController {
           WHERE "barbershopId" = ${barbershopId}::uuid
             AND status IN ('PENDING', 'PARTIAL')
         `,
-        prisma.clientPackage.aggregate({
-          where: {
-            barbershopId,
-            status: { in: ["ACTIVE", "DEPLETED"] },
-            ...(dateFilter && { purchasedAt: dateFilter }),
-          },
-          _count: { id: true },
-          _sum: { pricePaid: true },
+        barbershopFinancialControllerRepository.aggregateClientPackageForSummary({
+          barbershopId,
+          status: { in: ["ACTIVE", "DEPLETED"] },
+          ...(dateFilter && { purchasedAt: dateFilter }),
         }),
         summarizeRetailFinancials(barbershopId, dateFilter),
-        prisma.$queryRaw<InventoryTotalsRow[]>`
+        queryRows<InventoryTotalsRow[]>`
           SELECT
             COALESCE(SUM("stockQty"::float8 * "averageCost"::float8), 0) AS "inventoryValue",
             (COUNT(*) FILTER (WHERE ${lowStockSql(barbershopId)}))::int AS "lowStockCount"
@@ -205,7 +214,14 @@ export class BarbershopFinancialController {
       ])
     );
 
-    const fiadoTotals = fiadoTotalsRows[0] ?? { totalDebtors: 0, totalOriginal: 0, totalPaid: 0, totalPending: 0, overdueCount: 0, overdueAmount: 0 };
+    const fiadoTotals = fiadoTotalsRows[0] ?? {
+      totalDebtors: 0,
+      totalOriginal: 0,
+      totalPaid: 0,
+      totalPending: 0,
+      overdueCount: 0,
+      overdueAmount: 0,
+    };
     const inventoryTotals = inventoryTotalsRows[0] ?? { inventoryValue: 0, lowStockCount: 0 };
 
     const totalExpenses = expenseTotals._sum.amount ?? 0;
@@ -269,8 +285,17 @@ export class BarbershopFinancialController {
   async expenses(request: FastifyRequest, reply: FastifyReply) {
     const barbershopId = await this.resolveBarbershopId(request);
 
-    const { from, to, page = "1", limit = "20" } = request.query as {
-      from?: string; to?: string; page?: string; limit?: string; barbershopId?: string;
+    const {
+      from,
+      to,
+      page = "1",
+      limit = "20",
+    } = request.query as {
+      from?: string;
+      to?: string;
+      page?: string;
+      limit?: string;
+      barbershopId?: string;
     };
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -281,22 +306,14 @@ export class BarbershopFinancialController {
 
     const where = {
       barbershopId,
-      ...(bounds.gte || bounds.lte
-        ? { referenceDate: bounds }
-        : {}),
+      ...(bounds.gte || bounds.lte ? { referenceDate: bounds } : {}),
     };
 
     // findMany + count (e o include de category, tabela com RLS) no contexto do salão resolvido.
     const [records, total] = await withShopContext(request.user?.barbershopId, barbershopId, () =>
       Promise.all([
-        prisma.expense.findMany({
-          where,
-          skip,
-          take,
-          orderBy: { referenceDate: "desc" },
-          include: { category: { select: { name: true } } },
-        }),
-        prisma.expense.count({ where }),
+        barbershopFinancialControllerRepository.listExpense({ where, skip, take }),
+        barbershopFinancialControllerRepository.countExpense(where),
       ])
     );
 
@@ -325,8 +342,15 @@ export class BarbershopFinancialController {
   async fiados(request: FastifyRequest, reply: FastifyReply) {
     const barbershopId = await this.resolveBarbershopId(request);
 
-    const { page = "1", limit = "20", status } = request.query as {
-      page?: string; limit?: string; status?: FiadoStatus; barbershopId?: string;
+    const {
+      page = "1",
+      limit = "20",
+      status,
+    } = request.query as {
+      page?: string;
+      limit?: string;
+      status?: FiadoStatus;
+      barbershopId?: string;
     };
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -340,24 +364,15 @@ export class BarbershopFinancialController {
     const now = new Date();
 
     // 3 queries (fiado + payments include, ambos com RLS) no contexto do salão resolvido.
-    const [records, total, overdueCount] = await withShopContext(request.user?.barbershopId, barbershopId, () =>
-      Promise.all([
-        prisma.fiado.findMany({
-          where,
-          skip,
-          take,
-          orderBy: { createdAt: "desc" },
-          include: { payments: { orderBy: { createdAt: "asc" } } },
-        }),
-        prisma.fiado.count({ where }),
-        prisma.fiado.count({
-          where: {
-            barbershopId,
-            status: { in: ["PENDING", "PARTIAL"] },
-            dueDate: { lt: now },
-          },
-        }),
-      ])
+    const [records, total, overdueCount] = await withShopContext(
+      request.user?.barbershopId,
+      barbershopId,
+      () =>
+        Promise.all([
+          barbershopFinancialControllerRepository.listFiado({ where, skip, take }),
+          barbershopFinancialControllerRepository.countTotal(where),
+          barbershopFinancialControllerRepository.countOverdue(barbershopId, now),
+        ])
     );
 
     return reply.send({
@@ -369,7 +384,12 @@ export class BarbershopFinancialController {
         description: f.description,
         originalAmount: f.originalAmount,
         paidAmount: f.paidAmount,
-        remainingAmount: Math.max(0, f.originalAmount - f.paidAmount - ((f as { creditAdjustedAmount?: number }).creditAdjustedAmount ?? 0)),
+        remainingAmount: Math.max(
+          0,
+          f.originalAmount -
+            f.paidAmount -
+            ((f as { creditAdjustedAmount?: number }).creditAdjustedAmount ?? 0)
+        ),
         status: f.status,
         dueDate: f.dueDate,
         isOverdue:

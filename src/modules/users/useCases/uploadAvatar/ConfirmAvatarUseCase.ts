@@ -1,5 +1,6 @@
+import { confirmAvatarRepository } from "@/modules/users/infra/persistence/confirmAvatarRepository";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
 import { IUserRepository } from "../../repositories/IUserRepository";
@@ -50,10 +51,7 @@ export class ConfirmAvatarUseCase {
     }
 
     if (!objectName.startsWith("avatars/")) {
-      throw new AppError(
-        "avatarUrl inválida: o arquivo deve estar na pasta de avatares",
-        400
-      );
+      throw new AppError("avatarUrl inválida: o arquivo deve estar na pasta de avatares", 400);
     }
 
     // Delete old avatar fire-and-forget
@@ -66,11 +64,7 @@ export class ConfirmAvatarUseCase {
       });
     }
 
-    const updated = await prisma.user.update({
-      where: { id: data.userId },
-      data: { avatarUrl: data.avatarUrl },
-      select: { id: true, avatarUrl: true },
-    });
+    const updated = await confirmAvatarRepository.updateUserForUpdated(data.userId, data.avatarUrl);
 
     return updated;
   }

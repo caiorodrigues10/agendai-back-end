@@ -1,22 +1,14 @@
+import {
+  staffUserControllerRepository,
+  publicSelect,
+} from "@/modules/users/infra/persistence/staffUserControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { staffUpdateUserSchema, listTeamQuerySchema } from "../schemas/userSchemas";
 import { ListTeamUseCase } from "../useCases/listTeam/ListTeamUseCase";
 import { buildPaginationMeta } from "@/shared/utils/pagination";
-
-const publicSelect = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  active: true,
-  barbershopId: true,
-  createdAt: true,
-  avatarUrl: true,
-  permissions: true,
-} as const;
 
 /**
  * Gestão de equipe pelo OWNER (escopada à própria barbearia).
@@ -44,7 +36,7 @@ export class StaffUserController {
   /** Garante que o usuário-alvo pertence ao salão do solicitante. */
   private async findScopedUser(request: FastifyRequest, id: string) {
     const user = request.user!;
-    const target = await prisma.user.findUnique({ where: { id }, select: publicSelect });
+    const target = await staffUserControllerRepository.findUser(id, publicSelect);
     if (!target) throw new AppError("Usuário não encontrado", 404);
 
     if (user.role !== "MASTER_ADMIN" && target.barbershopId !== user.barbershopId) {
@@ -80,26 +72,30 @@ export class StaffUserController {
     const parsed = staffUpdateUserSchema.parse(request.body);
     const { name, email, role, active, avatarUrl, permissions } = parsed;
     // OWNER não pode rebaixar/alterar outro OWNER (evita golpe de acesso)
-    if (requester.role === "OWNER" && target.role === "OWNER" && target.id !== requester.id && role) {
+    if (
+      requester.role === "OWNER" &&
+      target.role === "OWNER" &&
+      target.id !== requester.id &&
+      role
+    ) {
       throw new AppError("Você não pode alterar o papel de outro proprietário", 403);
     }
 
     if (email) {
-      const emailInUse = await prisma.user.findFirst({ where: { email, id: { not: id } } });
+      const emailInUse = await staffUserControllerRepository.findUserForUpdate(email, id);
       if (emailInUse) throw new AppError("E-mail já está em uso", 400);
     }
 
-    const updated = await prisma.user.update({
+    const updated = await staffUserControllerRepository.updateUserForUpdate({
       where: { id },
       data: {
         ...(name && { name }),
         ...(email && { email }),
-        ...(role && { role: role as any }),
+        ...(role && { role }),
         ...(active !== undefined && { active }),
         ...(avatarUrl !== undefined && { avatarUrl }),
         ...(permissions !== undefined && { permissions }),
       },
-      select: publicSelect,
     });
 
     return reply.status(200).send({ success: true, data: updated });
@@ -117,10 +113,7 @@ export class StaffUserController {
       throw new AppError("Você não pode remover outro proprietário", 403);
     }
 
-    await prisma.user.update({
-      where: { id },
-      data: { active: false, deletedAt: new Date() },
-    });
+    await staffUserControllerRepository.updateUserForDelete(id);
 
     return reply.status(200).send({ success: true, message: "Usuário removido com sucesso" });
   }

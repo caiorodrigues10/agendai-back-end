@@ -5,10 +5,18 @@ import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscrip
 import { checkDashboardAccess } from "@/shared/infra/http/middlewares/checkDashboardAccess";
 import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
 import { FiscalController } from "./fiscalController";
+import { verifyFiscalAdmin } from "@/shared/infra/http/middlewares/verifyFiscalAdmin";
 
 export async function fiscalRoutes(app: FastifyInstance) {
   const controller = new FiscalController();
-  const ownerGuard = [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, checkDashboardAccess, setRlsContext];
+  const ownerGuard = [
+    authenticate,
+    authorize(["MASTER_ADMIN", "OWNER"]),
+    verifyFiscalAdmin,
+    checkSubscription,
+    checkDashboardAccess,
+    setRlsContext,
+  ];
 
   app.get(
     "/barbershops/:barbershopId/fiscal/config",

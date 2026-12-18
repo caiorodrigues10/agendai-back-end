@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 interface RequestContext {
   barbershopId?: string;
+  userId?: string;
 }
 
 /**

@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { getAppointmentReportRepository } from "@/modules/barbershops/infra/persistence/getAppointmentReportRepository";
+
 import { AppError } from "@/shared/errors/AppError";
 import { shopDateKey, shopToday } from "@/modules/financial/ledger/shopTime";
 
@@ -15,10 +16,7 @@ function condition(log?: { precipitationMm: number | null; weatherCode: number |
 
 export class GetAppointmentReportUseCase {
   async execute(barbershopId: string, period: number) {
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { businessSegment: true, timezone: true, createdAt: true },
-    });
+    const shop = await getAppointmentReportRepository.findBarbershopForShop(barbershopId);
     if (!shop || shop.businessSegment !== "BARBERSHOP") {
       throw new AppError("Relatório disponível para barbearias", 404);
     }
@@ -27,22 +25,12 @@ export class GetAppointmentReportUseCase {
     const start = new Date(end.getTime() - (period - 1) * DAY_MS);
     const date = { gte: start, lte: end };
     const [appointments, logs] = await Promise.all([
-      prisma.appointment.findMany({
-        where: { barbershopId, date },
-        orderBy: [{ date: "desc" }, { time: "asc" }, { id: "asc" }],
-        select: {
-          id: true, date: true, time: true, customerName: true, status: true,
-          service: { select: { id: true, name: true } },
-        },
-      }),
-      prisma.dailyWeatherLog.findMany({
-        where: { barbershopId, date: { gte: start, lt: end } },
-        select: { date: true, precipitationMm: true, weatherCode: true },
-      }),
+      getAppointmentReportRepository.listAppointment(barbershopId, date),
+      getAppointmentReportRepository.listDailyWeatherLog({ barbershopId, start, end }),
     ]);
 
     const dayKey = (value: Date) => value.toISOString().slice(0, 10);
-    const logsByDay = new Map(logs.map(log => [dayKey(log.date), log]));
+    const logsByDay = new Map(logs.map((log) => [dayKey(log.date), log]));
     const appointmentsByDay = new Map<string, typeof appointments>();
     for (const appointment of appointments) {
       const key = dayKey(appointment.date);

@@ -26,6 +26,7 @@ vi.mock("bullmq", () => ({
 
 vi.mock("./redisConnection", () => ({
   getRedisConnection: () => ({}),
+  getApiRedisConnection: () => ({ set: async () => "OK", eval: async () => 1 }),
 }));
 
 vi.mock("@/modules/whatsappOwnerBot/ownerBotService", () => ({

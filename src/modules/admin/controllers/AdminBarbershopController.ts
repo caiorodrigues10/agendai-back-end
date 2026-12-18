@@ -1,10 +1,15 @@
+import { adminBarbershopControllerRepository } from "@/modules/admin/infra/persistence/adminBarbershopControllerRepository";
 import type { Prisma } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { randomBytes } from "node:crypto";
-import { prisma } from "@/libs/prismaClient";
+
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
-import { adminUpdateBarbershopStatusSchema, adminCreateBarbershopSchema, adminListBarbershopsQuerySchema } from "../schemas/adminSchemas";
+import {
+  adminUpdateBarbershopStatusSchema,
+  adminCreateBarbershopSchema,
+  adminListBarbershopsQuerySchema,
+} from "../schemas/adminSchemas";
 import { CreateShopWithOwnerUseCase } from "../useCases/shop/CreateShopWithOwnerUseCase";
 import { hashInviteToken } from "@/shared/utils/tokenHash";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
@@ -22,27 +27,19 @@ export class AdminBarbershopController {
     const take = limit;
 
     const where: Prisma.BarbershopWhereInput = {};
-    if (status === 'active') where.active = true;
-    if (status === 'inactive') where.active = false;
+    if (status === "active") where.active = true;
+    if (status === "inactive") where.active = false;
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, mode: "insensitive" } },
         { cnpj: { contains: search } },
-        { address: { contains: search, mode: 'insensitive' } },
+        { address: { contains: search, mode: "insensitive" } },
       ];
     }
 
     const [barbershops, total] = await Promise.all([
-      prisma.barbershop.findMany({
-        where, skip, take,
-        select: {
-          id: true, name: true, cnpj: true, whatsapp: true,
-          address: true, active: true, approvalStatus: true, createdAt: true,
-          _count: { select: { users: true, appointments: true, queue: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.barbershop.count({ where }),
+      adminBarbershopControllerRepository.listBarbershopForList({ where, skip, take }),
+      adminBarbershopControllerRepository.countBarbershopForList(where),
     ]);
 
     return reply.status(200).send({
@@ -57,7 +54,7 @@ export class AdminBarbershopController {
     const parsed = adminUpdateBarbershopStatusSchema.parse(request.body);
     const { active, approvalStatus, rejectionReason } = parsed;
 
-    const barbershop = await prisma.barbershop.update({
+    const barbershop = await adminBarbershopControllerRepository.updateBarbershopForUpdateStatus({
       where: { id },
       data: {
         ...(active !== undefined && { active }),
@@ -67,16 +64,14 @@ export class AdminBarbershopController {
     });
 
     if (request.user) {
-      await prisma.auditLog.create({
-        data: {
-          userId: request.user.id,
-          action: 'UPDATE_BARBERSHOP_STATUS',
-          resource: 'Barbershop',
-          resourceId: id,
-          details: JSON.stringify({ active, approvalStatus, rejectionReason }),
-          ipAddress: request.ip,
-          barbershopId: id,
-        },
+      await adminBarbershopControllerRepository.createAuditLogForUpdateStatus({
+        userId: request.user.id,
+        action: "UPDATE_BARBERSHOP_STATUS",
+        resource: "Barbershop",
+        resourceId: id,
+        details: JSON.stringify({ active, approvalStatus, rejectionReason }),
+        ipAddress: request.ip,
+        barbershopId: id,
       });
     }
 
@@ -88,10 +83,7 @@ export class AdminBarbershopController {
     if (!request.user) throw new AppError("Não autenticado", 401);
 
     const useCase = container.resolve(CreateShopWithOwnerUseCase);
-    const result = await useCase.execute(
-      { id: request.user.id, ip: request.ip },
-      parsed,
-    );
+    const result = await useCase.execute({ id: request.user.id, ip: request.ip }, parsed);
 
     return reply.status(201).send({
       success: true,
@@ -110,42 +102,35 @@ export class AdminBarbershopController {
     const { id } = request.params as { id: string };
     if (!request.user) throw new AppError("Não autenticado", 401);
 
-    const latest = await prisma.ownerInvite.findFirst({
-      where: { barbershopId: id },
-      orderBy: { createdAt: "desc" },
-    });
+    const latest = await adminBarbershopControllerRepository.findOwnerInviteForResendInvite(id);
     if (!latest) {
-      throw new AppError("Nenhum convite encontrado para este salão", 404, undefined, "INVITE_NOT_FOUND");
+      throw new AppError(
+        "Nenhum convite encontrado para este salão",
+        404,
+        undefined,
+        "INVITE_NOT_FOUND"
+      );
     }
     if (latest.status === "ACCEPTED") {
       throw new AppError("Convite já aceito pelo dono", 409, undefined, "INVITE_ALREADY_ACCEPTED");
     }
 
-    await prisma.ownerInvite.update({
-      where: { id: latest.id },
-      data: { status: "REVOKED", revokedAt: new Date() },
-    });
+    await adminBarbershopControllerRepository.updateOwnerInviteForResendInvite(latest.id);
 
     const rawInviteToken = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + INVITE_EXPIRES_HOURS * 60 * 60 * 1000);
-    const created = await prisma.ownerInvite.create({
-      data: {
-        barbershopId: id,
-        email: latest.email,
-        invitedById: request.user.id,
-        tokenHash: hashInviteToken(rawInviteToken),
-        status: "PENDING",
-        expiresAt,
-      },
-      select: { id: true, email: true, expiresAt: true },
+    const created = await adminBarbershopControllerRepository.createOwnerInviteForResendInvite({
+      barbershopId: id,
+      email: latest.email,
+      invitedById: request.user.id,
+      tokenHash: hashInviteToken(rawInviteToken),
+      status: "PENDING",
+      expiresAt,
     });
 
     const [shop, ownerUser] = await Promise.all([
-      prisma.barbershop.findUnique({ where: { id }, select: { name: true } }),
-      prisma.user.findFirst({
-        where: { email: latest.email, barbershopId: id, deletedAt: null },
-        select: { name: true },
-      }),
+      adminBarbershopControllerRepository.findBarbershopForResendInvite(id),
+      adminBarbershopControllerRepository.findUserForResendInvite(latest.email, id),
     ]);
 
     let inviteSent = false;
@@ -159,16 +144,14 @@ export class AdminBarbershopController {
         deduplicationKey: `owner-invite-resend-${created.id}`,
       });
       inviteSent = true;
-      await prisma.auditLog.create({
-        data: {
-          userId: request.user.id,
-          action: "OWNER_INVITE_RESEND",
-          resource: "OwnerInvite",
-          resourceId: created.id,
-          details: JSON.stringify({ barbershopId: id, email: latest.email }),
-          ipAddress: request.ip,
-          barbershopId: id,
-        },
+      await adminBarbershopControllerRepository.createAuditLogForResendInvite({
+        userId: request.user.id,
+        action: "OWNER_INVITE_RESEND",
+        resource: "OwnerInvite",
+        resourceId: created.id,
+        details: JSON.stringify({ barbershopId: id, email: latest.email }),
+        ipAddress: request.ip,
+        barbershopId: id,
       });
     } catch (err) {
       logger.error({ err, barbershopId: id }, "Falha ao reenviar convite de dono");

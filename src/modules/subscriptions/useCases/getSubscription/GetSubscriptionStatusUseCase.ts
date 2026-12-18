@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { getSubscriptionStatusRepository } from "@/modules/subscriptions/infra/persistence/getSubscriptionStatusRepository";
+
 import { TRIAL_DAYS } from "@/shared/constants/subscription";
 
 /**
@@ -20,22 +21,7 @@ export type SubscriptionStatusSummary = {
 
 export class GetSubscriptionStatusUseCase {
   async execute(barbershopId: string): Promise<SubscriptionStatusSummary> {
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        createdAt: true,
-        subscriptions: {
-          select: {
-            status: true,
-            endDate: true,
-            cancelDate: true,
-            plan: { select: { name: true, price: true } },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-        },
-      },
-    });
+    const barbershop = await getSubscriptionStatusRepository.findBarbershop(barbershopId);
 
     if (!barbershop) {
       return {

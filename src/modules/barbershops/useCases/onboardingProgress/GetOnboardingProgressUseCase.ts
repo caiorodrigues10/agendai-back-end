@@ -1,20 +1,13 @@
-import { injectable } from 'tsyringe';
-import { prisma } from '@/libs/prismaClient';
-import { AppError } from '@/shared/errors/AppError';
+import { getOnboardingProgressRepository } from "@/modules/barbershops/infra/persistence/getOnboardingProgressRepository";
+import { injectable } from "tsyringe";
+
+import { AppError } from "@/shared/errors/AppError";
 
 @injectable()
 export class GetOnboardingProgressUseCase {
   async execute(barbershopId: string) {
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        onboardingStartedAt: true,
-        onboardingCurrentStep: true,
-        onboardingCompletedSteps: true,
-        onboardingCompletedAt: true,
-      },
-    });
-    if (!barbershop) throw new AppError('Salão não encontrado', 404);
+    const barbershop = await getOnboardingProgressRepository.findBarbershop(barbershopId);
+    if (!barbershop) throw new AppError("Salão não encontrado", 404);
 
     return {
       startedAt: barbershop.onboardingStartedAt,

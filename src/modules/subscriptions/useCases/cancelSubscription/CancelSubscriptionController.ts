@@ -1,5 +1,6 @@
+import { cancelSubscriptionControllerRepository } from "@/modules/subscriptions/infra/persistence/cancelSubscriptionControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { z } from "zod";
 import { cancelSubscriptionForBarbershop } from "../../services/cancelSubscriptionService";
@@ -17,9 +18,7 @@ const cancelReasonSchema = z.object({
     ])
     .optional(),
   pixKey: z.string().max(140).optional(),
-  pixKeyType: z
-    .enum(["CPF", "CNPJ", "PHONE", "EMAIL", "RANDOM", "BR_CODE"])
-    .optional(),
+  pixKeyType: z.enum(["CPF", "CNPJ", "PHONE", "EMAIL", "RANDOM", "BR_CODE"]).optional(),
 });
 
 export class CancelSubscriptionController {
@@ -58,19 +57,19 @@ export class CancelSubscriptionController {
     }
 
     if (request.user) {
-      await prisma.auditLog.create({
-        data: {
+      await cancelSubscriptionControllerRepository
+        .createAuditLog({
           userId: request.user.id,
           action: "CANCEL_SUBSCRIPTION",
           resource: "Subscription",
           resourceId: updated.id,
           details: JSON.stringify({ barbershopId, cancelReason: body.cancelReason ?? null }),
           ipAddress: request.ip,
-          barbershopId
-        }
-      }).catch((err: unknown) => {
-        request.log?.error({ err }, "Failed to audit CANCEL_SUBSCRIPTION");
-      });
+          barbershopId,
+        })
+        .catch((err: unknown) => {
+          request.log?.error({ err }, "Failed to audit CANCEL_SUBSCRIPTION");
+        });
     }
 
     return reply.send({
@@ -83,7 +82,7 @@ export class CancelSubscriptionController {
         cancelReason: updated.cancelReason,
         endDate: updated.endDate,
         proratedRefund: updated.proratedRefund,
-      }
+      },
     });
   }
 }

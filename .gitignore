@@ -63,3 +63,9 @@ venv/
 .tesseract-cache/
 *.traineddata
 *.traineddata.gz
+
+# Execuções locais do OpenCode
+.opencode-*-task.md
+opencode-*.log
+*.pfx
+*.p12

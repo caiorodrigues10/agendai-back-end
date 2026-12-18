@@ -1,10 +1,11 @@
+import { switchShopControllerRepository } from "@/modules/organizations/infra/persistence/switchShopControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { z } from "zod";
 import { sign, verify, Secret, SignOptions, JsonWebTokenError } from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import { AppError } from "@/shared/errors/AppError";
 import auth from "@/config/auth";
-import { prisma } from "@/libs/prismaClient";
+
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { resolveOrgAccessToBarbershop } from "@/shared/utils/organizationAccess";
 import { findUsableRefreshToken } from "@/modules/auth/services/refreshTokenUtils";
@@ -21,17 +22,6 @@ export const validateSwitchShop = validateSchema(switchShopSchema);
 const paramsSchema = z.object({ id: z.string().uuid("ID de organização inválido") });
 
 type SessionRefreshJwt = { sub: string; persistent?: boolean; purpose?: string; sid?: string };
-
-type SessionUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  barbershopId: string | null;
-  emailVerified: boolean;
-  active: boolean;
-  deletedAt: Date | null;
-};
 
 /**
  * Troca o salão ativo da sessão (`POST /organizations/:orgId/switch-shop`).
@@ -59,19 +49,7 @@ export class SwitchShopController {
     const { id: orgId } = paramsSchema.parse(request.params);
     const { barbershopId } = switchShopSchema.parse(request.body);
 
-    const user = await prisma.user.findUnique({
-      where: { id: requester.id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        barbershopId: true,
-        emailVerified: true,
-        active: true,
-        deletedAt: true,
-      },
-    });
+    const user = await switchShopControllerRepository.findUser({ id: requester.id });
     if (!user || !user.active || user.deletedAt) {
       throw new AppError("Usuário não encontrado", 401);
     }
@@ -84,10 +62,7 @@ export class SwitchShopController {
     const isHomeShop = Boolean(user.barbershopId) && barbershopId === user.barbershopId;
 
     if (!isHomeShop) {
-      const shop = await prisma.barbershop.findUnique({
-        where: { id: barbershopId },
-        select: { organizationId: true },
-      });
+      const shop = await switchShopControllerRepository.findBarbershopForShop(barbershopId);
       if (!shop || shop.organizationId !== orgId) {
         throw new AppError("Salão não pertence a esta organização", 403);
       }
@@ -102,12 +77,15 @@ export class SwitchShopController {
     // (ver comentário em activeShopSession.ts); o papel do banco não muda.
     const sessionRole = !isHomeShop && user.role === "EMPLOYEE" ? "OWNER" : user.role;
 
-    const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
+    const accessOpts: SignOptions = {
+      subject: user.id,
+      expiresIn: auth.expiresIn as SignOptions["expiresIn"],
+    };
     const accessToken = sign(
       // `sid` preserva a sessão rastreável (trocar de salão NÃO é novo login).
       { role: sessionRole, barbershopId, ...(requester.sid ? { sid: requester.sid } : {}) },
       auth.secret as Secret,
-      accessOpts,
+      accessOpts
     );
 
     await this.rotateSessionRefreshToken(request, reply, user.id, barbershopId);
@@ -121,26 +99,24 @@ export class SwitchShopController {
       success: true,
     });
 
-    await prisma.auditLog
-      .create({
-        data: {
-          userId: user.id,
-          action: "SWITCH_SHOP",
-          resource: "Barbershop",
-          resourceId: barbershopId,
-          details: JSON.stringify({
-            from: requester.barbershopId ?? null,
-            to: barbershopId,
-            organizationId: orgId,
-          }),
-          ipAddress: request.ip,
-        },
+    await switchShopControllerRepository
+      .createAuditLog({
+        userId: user.id,
+        action: "SWITCH_SHOP",
+        resource: "Barbershop",
+        resourceId: barbershopId,
+        details: JSON.stringify({
+          from: requester.barbershopId ?? null,
+          to: barbershopId,
+          organizationId: orgId,
+        }),
+        ipAddress: request.ip,
       })
       .catch(() => undefined);
 
     log.info(
       { userId: user.id, from: requester.barbershopId ?? null, to: barbershopId },
-      "shop switched",
+      "shop switched"
     );
 
     return reply.status(200).send({
@@ -166,7 +142,7 @@ export class SwitchShopController {
     request: FastifyRequest,
     reply: FastifyReply,
     userId: string,
-    activeBarbershopId: string,
+    activeBarbershopId: string
   ): Promise<void> {
     const currentToken = request.cookies.refresh_token;
     if (!currentToken) return;
@@ -188,7 +164,9 @@ export class SwitchShopController {
     if (!record) return;
 
     const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
-    const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
+    const refreshOpts: SignOptions = {
+      expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
+    };
     const nextToken = sign(
       {
         sub: userId,
@@ -199,26 +177,22 @@ export class SwitchShopController {
         activeBarbershopId,
       },
       auth.refreshSecret as Secret,
-      refreshOpts,
+      refreshOpts
     );
 
-    await prisma.refreshToken.deleteMany({ where: { token: currentToken, purpose: "session" } });
-    const rotated = await prisma.refreshToken.create({
-      data: {
-        token: nextToken,
-        userId,
-        purpose: "session",
-        expiresAt: new Date(Date.now() + refreshExpiresMs),
-      },
+    await switchShopControllerRepository.deleteAllRefreshToken(currentToken);
+    const rotated = await switchShopControllerRepository.createRefreshToken({
+      nextToken,
+      userId,
+      refreshExpiresMs,
     });
 
     if (decoded.sid) {
-      await prisma.userSession
-        .updateMany({
-          where: { id: decoded.sid, revokedAt: null },
-          data: { refreshTokenId: rotated.id, lastSeenAt: new Date() },
-        })
-        .catch((err: unknown) => log.error({ err, sid: decoded.sid }, "switch-shop: falha ao atualizar sessão"));
+      await switchShopControllerRepository
+        .updateAllUserSessionForRotateSessionRefreshToken(decoded.sid, rotated.id)
+        .catch((err: unknown) =>
+          log.error({ err, sid: decoded.sid }, "switch-shop: falha ao atualizar sessão")
+        );
     }
 
     reply.setCookie("refresh_token", nextToken, {

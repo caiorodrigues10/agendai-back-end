@@ -13,6 +13,7 @@
       "staffId": "<uuid>",
       "staffName": "Dono Caracterização",
       "customerName": "Cliente Agendamento",
+      "responsibleName": null,
       "whatsapp": "11999990310",
       "date": "<datetime>",
       "time": "10:00",

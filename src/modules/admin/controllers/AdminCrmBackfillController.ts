@@ -1,5 +1,6 @@
+import { adminCrmBackfillControllerRepository } from "@/modules/admin/infra/persistence/adminCrmBackfillControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { adminCrmBackfillRunsQuerySchema } from "../schemas/adminCrmBackfillSchemas";
 
 /**
@@ -11,8 +12,9 @@ import { adminCrmBackfillRunsQuerySchema } from "../schemas/adminCrmBackfillSche
  */
 export class AdminCrmBackfillController {
   async runs(request: FastifyRequest, reply: FastifyReply) {
-    const { page, limit, status, scope, barbershopId } =
-      adminCrmBackfillRunsQuerySchema.parse(request.query);
+    const { page, limit, status, scope, barbershopId } = adminCrmBackfillRunsQuerySchema.parse(
+      request.query
+    );
 
     const where = {
       ...(status ? { status } : {}),
@@ -21,38 +23,15 @@ export class AdminCrmBackfillController {
     };
 
     const [runs, total, runningGlobal] = await Promise.all([
-      prisma.crmBackfillRun.findMany({
-        where,
-        orderBy: { startedAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-        select: {
-          id: true,
-          barbershopId: true,
-          version: true,
-          status: true,
-          scope: true,
-          triggeredById: true,
-          linkedRecords: true,
-          createdEvents: true,
-          totalEvents: true,
-          error: true,
-          startedAt: true,
-          completedAt: true,
-          barbershop: { select: { name: true } },
-        },
-      }),
-      prisma.crmBackfillRun.count({ where }),
+      adminCrmBackfillControllerRepository.listCrmBackfillRunForRuns({ where, page, limit }),
+      adminCrmBackfillControllerRepository.countTotal(where),
       // Independe dos filtros: é a trava do disparo global duplicado.
-      prisma.crmBackfillRun.count({ where: { status: "RUNNING", scope: "GLOBAL" } }),
+      adminCrmBackfillControllerRepository.countRunningGlobal(),
     ]);
 
     const userIds = [...new Set(runs.map((run) => run.triggeredById).filter(Boolean))] as string[];
     const users = userIds.length
-      ? await prisma.user.findMany({
-          where: { id: { in: userIds } },
-          select: { id: true, name: true, email: true },
-        })
+      ? await adminCrmBackfillControllerRepository.listUserForRuns(userIds)
       : [];
     const userById = new Map(users.map((user) => [user.id, user]));
 
@@ -69,9 +48,7 @@ export class AdminCrmBackfillController {
       error: run.error,
       startedAt: run.startedAt,
       completedAt: run.completedAt,
-      triggeredBy: run.triggeredById
-        ? (userById.get(run.triggeredById) ?? null)
-        : null,
+      triggeredBy: run.triggeredById ? (userById.get(run.triggeredById) ?? null) : null,
     }));
 
     return reply.status(200).send({

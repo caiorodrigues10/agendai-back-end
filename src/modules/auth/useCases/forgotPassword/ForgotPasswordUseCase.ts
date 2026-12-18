@@ -1,6 +1,7 @@
+import { forgotPasswordRepository } from "@/modules/auth/infra/persistence/forgotPasswordRepository";
 import { injectable } from "tsyringe";
 import { createHash, randomBytes } from "node:crypto";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { enqueueEmail } from "@/shared/infra/queue";
@@ -22,9 +23,7 @@ export class ForgotPasswordUseCase {
       throw new AppError("Muitas solicitações. Tente novamente em 1 hora.", 429);
     }
 
-    const user = await prisma.user.findFirst({
-      where: { email: { equals: normalizedEmail, mode: "insensitive" } },
-    });
+    const user = await forgotPasswordRepository.findUser(normalizedEmail);
 
     await logAccess({
       email: normalizedEmail,
@@ -37,10 +36,7 @@ export class ForgotPasswordUseCase {
       return { message: "Se o e-mail existir, você receberá um link de redefinição." };
     }
 
-    await prisma.passwordResetToken.updateMany({
-      where: { email: user.email, usedAt: null },
-      data: { usedAt: new Date() },
-    });
+    await forgotPasswordRepository.updateAllPasswordResetToken(user.email);
 
     const token = randomBytes(32).toString("hex");
     // Só o SHA-256 vai para o banco: um vazamento de `password_reset_tokens`
@@ -49,8 +45,10 @@ export class ForgotPasswordUseCase {
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const expiresAt = new Date(Date.now() + TOKEN_EXPIRY_HOURS * 60 * 60 * 1000);
 
-    const resetRequest = await prisma.passwordResetToken.create({
-      data: { email: user.email, token: tokenHash, expiresAt },
+    const resetRequest = await forgotPasswordRepository.createPasswordResetTokenForResetRequest({
+      userEmail: user.email,
+      tokenHash,
+      expiresAt,
     });
 
     this.sendResetEmail(user.email, token, resetRequest.id).catch((err) => {
@@ -77,7 +75,7 @@ export class ForgotPasswordUseCase {
         "Serviço temporariamente indisponível. Tente novamente em instantes.",
         503,
         undefined,
-        "RATE_LIMIT_UNAVAILABLE",
+        "RATE_LIMIT_UNAVAILABLE"
       );
     }
   }

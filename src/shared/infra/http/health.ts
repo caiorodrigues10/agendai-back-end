@@ -27,7 +27,6 @@ type ReadyPayload = {
 
 let migrationsCache: { value: MigrationsStatus; checkedAt: number } | null = null;
 let migrationsInFlight: Promise<MigrationsStatus> | null = null;
-let readyCache: { checkedAt: number; statusCode: number; payload: ReadyPayload } | null = null;
 
 /**
  * Health check endpoints:
@@ -74,26 +73,33 @@ export async function healthRoutes(app: FastifyInstance) {
     });
   });
 
-  app.get('/ready', async (_request: FastifyRequest, reply: FastifyReply) => {
-    const cached = readyCache;
-    if (cached && Date.now() - cached.checkedAt < READY_CACHE_TTL_MS) {
-      reply.code(cached.statusCode).send(cached.payload);
-      return;
-    }
-
+  type Probe = { checkedAt: number; statusCode: number; payload: ReadyPayload };
+  let readyCache: Probe | undefined;
+  let pending: Promise<Probe> | undefined;
+  async function probe(): Promise<Probe> {
     const [postgres, redis] = await Promise.all([checkPostgres(), checkRedis()]);
     const allOk = postgres.status === 'ok' && redis.status === 'ok';
-
+    // Erros de driver podem conter host, credenciais ou SQL. Detalhes só no diagnóstico interno.
+    const summary = ({ status, latencyMs }: DependencyCheck) => ({ status, latencyMs });
     const payload: ReadyPayload = {
       status: allOk ? 'ready' : 'not_ready',
-      checks: { postgres, redis },
+      checks: { postgres: summary(postgres), redis: summary(redis) },
       timestamp: new Date().toISOString(),
     };
-    const statusCode = allOk ? 200 : 503;
-
-    readyCache = { checkedAt: Date.now(), statusCode, payload };
-    reply.code(statusCode).send(payload);
-  });
+    return { checkedAt: Date.now(), statusCode: allOk ? 200 : 503, payload };
+  }
+  async function readiness(_request: FastifyRequest, reply: FastifyReply) {
+    if (!readyCache || Date.now() - readyCache.checkedAt >= READY_CACHE_TTL_MS) {
+      pending ??= probe().then(result => (readyCache = result)).finally(() => {
+        pending = undefined;
+      });
+      await pending;
+    }
+    const result = readyCache!;
+    return reply.code(result.statusCode).send(result.payload);
+  }
+  app.get('/ready', readiness);
+  app.get('/api/health', readiness);
 
   app.get('/internal/health', async (request: FastifyRequest, reply: FastifyReply) => {
     if (!isInternalHealthAuthorized(request)) {

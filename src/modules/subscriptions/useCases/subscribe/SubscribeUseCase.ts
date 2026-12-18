@@ -1,13 +1,15 @@
-import { BRAND_NAME } from '@/config/brand';
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { subscribeRepository } from "@/modules/subscriptions/infra/persistence/subscribeRepository";
+import { BRAND_NAME } from "@/config/brand";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { MercadoPagoService } from "@/modules/payments/services/MercadoPagoService";
 import { AbacatePayService } from "@/modules/payments/services/AbacatePayService";
 import { AsaasPayment, AsaasService } from "@/modules/payments/services/AsaasService";
 import { IPaymentRepository } from "@/modules/payments/repositories/IPaymentRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { IPaymentResponseDTO } from "@/modules/payments/dtos/IPaymentDTO";
+import type { IPaymentResponseDTO, PaymentStatus } from "@/modules/payments/dtos/IPaymentDTO";
 import { ISubscribeDTO, ISubscriptionResponseDTO } from "../../dtos/ISubscriptionDTO";
 import { buildSubscriptionResponse } from "../../utils/subscriptionMapper";
 import { TRIAL_DAYS, billingPeriodDays } from "@/shared/constants/subscription";
@@ -19,9 +21,7 @@ import { invalidateSubscriptionCache } from "@/shared/infra/http/middlewares/sub
 
 const logger = getModuleLogger("subscriptions:subscribe");
 
-function asaasChargeStatus(
-  status: string | undefined
-): "pending" | "approved" | "cancelled" {
+function asaasChargeStatus(status: string | undefined): "pending" | "approved" | "cancelled" {
   if (status === "RECEIVED" || status === "CONFIRMED") return "approved";
   if (status === "OVERDUE" || status === "CANCELLED" || status === "DELETED") return "cancelled";
   return "pending";
@@ -68,33 +68,19 @@ export class SubscribeUseCase {
       throw new AppError("Acesso negado: você não pertence a este salão", 403);
     }
 
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: data.barbershopId },
-      select: { id: true, name: true, active: true, createdAt: true },
-    });
+    const barbershop = await subscribeRepository.findBarbershop(data.barbershopId);
 
     if (!barbershop || !barbershop.active) {
       throw new AppError("Salão não encontrado ou inativo", 404);
     }
 
-    const plan = await prisma.plan.findUnique({
-      where: { id: data.planId },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        active: true,
-        description: true,
-        abacateProductId: true,
-        billingCycle: true,
-      },
-    });
+    const plan = await subscribeRepository.findPlan(data.planId);
 
     if (!plan || !plan.active) {
       throw new AppError("Plano não encontrado ou inativo", 404);
     }
 
-    const result = await prisma.$transaction(
+    const result = await runTransaction(
       async (tx) => {
         const lockedBarbershop = await tx.barbershop.findUnique({
           where: { id: data.barbershopId },
@@ -112,7 +98,7 @@ export class SubscribeUseCase {
         if (adminPlanGrant && !adminPlanGrant.revokedAt) {
           throw new AppError(
             "A conta possui um plano de cortesia ativo. Remova a cortesia antes de iniciar uma cobrança.",
-            409,
+            409
           );
         }
 
@@ -156,11 +142,7 @@ export class SubscribeUseCase {
             planId: pendingUntilWebhook && existing ? existing.planId : plan.id,
             status: initialStatus,
             startDate: keepAccessUntilPaid ? existing!.startDate : new Date(),
-            endDate: keepAccessUntilPaid
-              ? existing!.endDate
-              : pendingUntilWebhook
-                ? null
-                : dueDate,
+            endDate: keepAccessUntilPaid ? existing!.endDate : pendingUntilWebhook ? null : dueDate,
             cancelDate: null,
           },
           create: {
@@ -222,10 +204,7 @@ export class SubscribeUseCase {
 
     const previousPayment = await this.paymentRepo.findByExternalReference(externalReference);
     if (previousPayment) {
-      const full = await prisma.subscription.findUniqueOrThrow({
-        where: { id: subscription.id },
-        include: { plan: true, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
-      });
+      const full = await subscribeRepository.requireSubscriptionForFull(subscription.id);
       return {
         ...buildSubscriptionResponse(full, barbershop.createdAt, TRIAL_DAYS),
         payment: previousPayment,
@@ -261,18 +240,18 @@ export class SubscribeUseCase {
               where: { id: subscription.id },
               data: {
                 status: "ACTIVE",
-                endDate: new Date(
-                  Date.now() + billingPeriodDays(plan.billingCycle) * 86400000
-                ),
+                endDate: new Date(Date.now() + billingPeriodDays(plan.billingCycle) * 86400000),
               },
             });
           });
           await invalidateSubscriptionCache(data.barbershopId);
-          const { qualifyReferralOnPayment } = await import(
-            "@/modules/referrals/services/referralService"
-          );
+          const { qualifyReferralOnPayment } =
+            await import("@/modules/referrals/services/referralService");
           await qualifyReferralOnPayment(data.barbershopId).catch((err) => {
-            logger.warn({ err, barbershopId: data.barbershopId }, "Falha ao qualificar indicação após pagamento");
+            logger.warn(
+              { err, barbershopId: data.barbershopId },
+              "Falha ao qualificar indicação após pagamento"
+            );
           });
         }
       } else if (data.paymentMethod === "pix") {
@@ -293,7 +272,7 @@ export class SubscribeUseCase {
         paymentRecord = await this.paymentRepo.create({
           mpPaymentId: mpResponse.id,
           provider: "MERCADOPAGO",
-          status: mpResponse.status as any,
+          status: mpResponse.status as PaymentStatus,
           statusDetail: mpResponse.status_detail,
           paymentMethod: "pix",
           transactionAmount: mpResponse.transaction_amount,
@@ -301,11 +280,9 @@ export class SubscribeUseCase {
           description,
           barbershopId: data.barbershopId,
           externalReference,
-          pixQrCode:
-            mpResponse.point_of_interaction?.transaction_data?.qr_code ?? null,
+          pixQrCode: mpResponse.point_of_interaction?.transaction_data?.qr_code ?? null,
           pixQrCodeBase64:
-            mpResponse.point_of_interaction?.transaction_data?.qr_code_base64 ??
-            null,
+            mpResponse.point_of_interaction?.transaction_data?.qr_code_base64 ?? null,
           pixExpirationDate: mpResponse.date_of_expiration
             ? new Date(mpResponse.date_of_expiration)
             : null,
@@ -313,16 +290,10 @@ export class SubscribeUseCase {
         });
       } else {
         if (!data.cardToken || !data.cardPaymentMethodId) {
-          throw new AppError(
-            "Token e método de pagamento do cartão são obrigatórios",
-            400
-          );
+          throw new AppError("Token e método de pagamento do cartão são obrigatórios", 400);
         }
         if (!data.payerIdentification) {
-          throw new AppError(
-            "Identificação (CPF/CNPJ) é obrigatória para cartão",
-            400
-          );
+          throw new AppError("Identificação (CPF/CNPJ) é obrigatória para cartão", 400);
         }
 
         const mpResponse = await this.mpService.createCardPayment(
@@ -345,16 +316,14 @@ export class SubscribeUseCase {
         );
 
         const paymentMethod =
-          mpResponse.payment_type_id === "debit_card"
-            ? "debit_card"
-            : "credit_card";
+          mpResponse.payment_type_id === "debit_card" ? "debit_card" : "credit_card";
 
         paymentRecord = await this.paymentRepo.create({
           mpPaymentId: mpResponse.id,
           provider: "MERCADOPAGO",
-          status: mpResponse.status as any,
+          status: mpResponse.status as PaymentStatus,
           statusDetail: mpResponse.status_detail,
-          paymentMethod: paymentMethod as any,
+          paymentMethod,
           transactionAmount: mpResponse.transaction_amount,
           currency: mpResponse.currency_id,
           description,
@@ -373,38 +342,33 @@ export class SubscribeUseCase {
               where: { id: subscription.id },
               data: {
                 status: "ACTIVE",
-                endDate: new Date(
-                  Date.now() + billingPeriodDays(plan.billingCycle) * 86400000
-                ),
+                endDate: new Date(Date.now() + billingPeriodDays(plan.billingCycle) * 86400000),
               },
             });
           });
           await invalidateSubscriptionCache(data.barbershopId);
-          const { qualifyReferralOnPayment } = await import(
-            "@/modules/referrals/services/referralService"
-          );
+          const { qualifyReferralOnPayment } =
+            await import("@/modules/referrals/services/referralService");
           await qualifyReferralOnPayment(data.barbershopId).catch((err) => {
-            logger.warn({ err, barbershopId: data.barbershopId }, "Falha ao qualificar indicação após pagamento");
+            logger.warn(
+              { err, barbershopId: data.barbershopId },
+              "Falha ao qualificar indicação após pagamento"
+            );
           });
         } else {
-          await prisma.subscription.update({
-            where: { id: subscription.id },
-            data: { status: "PAST_DUE" },
-          });
+          await subscribeRepository.markPastDue(subscription.id);
           await invalidateSubscriptionCache(data.barbershopId);
         }
       }
     } catch (error: unknown) {
       if (error instanceof AppError) throw error;
 
-      await prisma.subscription
-        .update({
-          where: { id: subscription.id },
-          data: { status: "PAST_DUE" },
-        })
-        .catch((err: unknown) => {
-          logger.error({ err, subscriptionId: subscription.id }, "Falha ao marcar subscription como PAST_DUE na recuperação de erro");
-        });
+      await subscribeRepository.markPastDue(subscription.id).catch((err: unknown) => {
+        logger.error(
+          { err, subscriptionId: subscription.id },
+          "Falha ao marcar subscription como PAST_DUE na recuperação de erro"
+        );
+      });
       await invalidateSubscriptionCache(data.barbershopId);
 
       throw new AppError(
@@ -413,13 +377,7 @@ export class SubscribeUseCase {
       );
     }
 
-    const full = await prisma.subscription.findUniqueOrThrow({
-      where: { id: subscription.id },
-      include: {
-        plan: true,
-        invoices: { orderBy: { createdAt: "desc" }, take: 1 },
-      },
-    });
+    const full = await subscribeRepository.requireSubscriptionForFull(subscription.id);
 
     return {
       ...buildSubscriptionResponse(full, barbershop.createdAt, TRIAL_DAYS),
@@ -452,18 +410,12 @@ export class SubscribeUseCase {
         description: plan.description,
       });
       productId = product.id;
-      await prisma.plan.update({
-        where: { id: plan.id },
-        data: { abacateProductId: productId },
-      });
+      await subscribeRepository.updatePlanForCreateAbacatePaymentLink(plan.id, productId);
     }
 
     let customerId: string | undefined;
     try {
-      const name = [data.payerFirstName, data.payerLastName]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
+      const name = [data.payerFirstName, data.payerLastName].filter(Boolean).join(" ").trim();
       const customer = await this.abacateService.createCustomer({
         email: data.payerEmail,
         name: name || undefined,
@@ -530,10 +482,7 @@ export class SubscribeUseCase {
   }): Promise<IPaymentResponseDTO> {
     const { plan, data, barbershopId, externalReference, description } = params;
 
-    const name = [data.payerFirstName, data.payerLastName]
-      .filter(Boolean)
-      .join(" ")
-      .trim();
+    const name = [data.payerFirstName, data.payerLastName].filter(Boolean).join(" ").trim();
 
     const customerId = await this.asaasService.ensureCustomer({
       name: name || undefined,
@@ -550,10 +499,7 @@ export class SubscribeUseCase {
     const card = data.asaasCreditCard;
 
     if (isCard && !data.payerIdentification) {
-      throw new AppError(
-        "Identificação (CPF/CNPJ) é obrigatória para pagamento no cartão",
-        400
-      );
+      throw new AppError("Identificação (CPF/CNPJ) é obrigatória para pagamento no cartão", 400);
     }
     if (isCard && !card) {
       throw new AppError("Informe os dados do cartão para pagar nesta página", 400);
@@ -588,11 +534,10 @@ export class SubscribeUseCase {
       remoteIp: data.remoteIp,
     });
 
-    let pixQrCode:
-      | { qrCode: string; qrCodeBase64: string; expirationDate: string }
-      | undefined;
+    let pixQrCode: { qrCode: string; qrCodeBase64: string; expirationDate: string } | undefined;
     if (!isCard) {
-      const qr = payment.pixQrCode ?? (await this.asaasService.getPixQrCode(payment.id).catch(() => null));
+      const qr =
+        payment.pixQrCode ?? (await this.asaasService.getPixQrCode(payment.id).catch(() => null));
       if (qr?.payload && qr.encodedImage) {
         pixQrCode = {
           qrCode: qr.payload,
@@ -617,9 +562,7 @@ export class SubscribeUseCase {
       externalReference,
       pixQrCode: pixQrCode?.qrCode ?? null,
       pixQrCodeBase64: pixQrCode?.qrCodeBase64 ?? null,
-      pixExpirationDate: pixQrCode?.expirationDate
-        ? new Date(pixQrCode.expirationDate)
-        : null,
+      pixExpirationDate: pixQrCode?.expirationDate ? new Date(pixQrCode.expirationDate) : null,
       rawResponse: JSON.stringify(asaasPaymentSnapshot(payment)),
     });
   }

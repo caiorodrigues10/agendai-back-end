@@ -1,5 +1,7 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { deleteAccountRepository } from "@/modules/users/infra/persistence/deleteAccountRepository";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { createAuditLog } from "@/shared/services/auditLogService";
@@ -17,20 +19,7 @@ export class DeleteAccountUseCase {
   ) {}
 
   async execute(data: IDeleteAccountDTO) {
-    const user = await prisma.user.findUnique({
-      where: { id: data.userId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        cpf: true,
-        googleSub: true,
-        active: true,
-        deletedAt: true,
-        password: true,
-        barbershopId: true,
-      },
-    });
+    const user = await deleteAccountRepository.findUser(data.userId);
 
     if (!user) {
       throw new AppError("Usuário não encontrado", 404);
@@ -48,7 +37,7 @@ export class DeleteAccountUseCase {
     const now = new Date();
     const deletedEmail = `deleted-${user.id}@agendai.local`;
 
-    await prisma.$transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
         data: {

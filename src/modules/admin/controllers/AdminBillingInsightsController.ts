@@ -1,10 +1,9 @@
+import { adminBillingInsightsControllerRepository } from "@/modules/admin/infra/persistence/adminBillingInsightsControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { Readable } from "node:stream";
 import type { Prisma, SubscriptionStatus } from "@prisma/client";
-import { prisma } from "@/libs/prismaClient";
-import {
-  BillingStatementQuery,
-} from "@/modules/admin/schemas/adminBillingSchemas";
+
+import { BillingStatementQuery } from "@/modules/admin/schemas/adminBillingSchemas";
 import {
   DAY_MS,
   spMonthStartOffset,
@@ -84,41 +83,32 @@ const STATEMENT_HEADER = [
 const STATEMENT_BATCH = 500;
 
 async function* statementRows(
-  where: Record<string, unknown>,
+  where: Record<string, unknown>
 ): AsyncGenerator<string, void, undefined> {
   yield `${STATEMENT_HEADER}\r\n`;
   let cursor: string | undefined;
   for (;;) {
-    const rows: StatementRow[] = await prisma.invoice.findMany({
-      where,
-      orderBy: { id: "asc" },
-      take: STATEMENT_BATCH,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: {
-        id: true,
-        createdAt: true,
-        dueDate: true,
-        paidAt: true,
-        status: true,
-        amount: true,
-        plan: { select: { name: true } },
-        subscription: { select: { barbershop: { select: { name: true } } } },
-      },
-    }).then((items: unknown[]) =>
-      (items as Array<StatementRow & {
-        plan: { name: string | null } | null;
-        subscription: { barbershop: { name: string } };
-      }>).map((row) => ({
-        id: row.id,
-        createdAt: row.createdAt,
-        dueDate: row.dueDate,
-        paidAt: row.paidAt,
-        status: row.status,
-        amount: row.amount,
-        planName: row.plan?.name ?? null,
-        barbershopName: row.subscription?.barbershop?.name ?? null,
-      })),
-    );
+    const rows: StatementRow[] = await adminBillingInsightsControllerRepository
+      .listInvoiceForStatementRows({ where, take: STATEMENT_BATCH, cursor })
+      .then((items: unknown[]) =>
+        (
+          items as Array<
+            StatementRow & {
+              plan: { name: string | null } | null;
+              subscription: { barbershop: { name: string } };
+            }
+          >
+        ).map((row) => ({
+          id: row.id,
+          createdAt: row.createdAt,
+          dueDate: row.dueDate,
+          paidAt: row.paidAt,
+          status: row.status,
+          amount: row.amount,
+          planName: row.plan?.name ?? null,
+          barbershopName: row.subscription?.barbershop?.name ?? null,
+        }))
+      );
     if (rows.length === 0) return;
     for (const row of rows) yield `${statementLine(row)}\r\n`;
     cursor = rows[rows.length - 1].id;
@@ -131,28 +121,18 @@ export class AdminBillingInsightsController {
   async insights(_request: FastifyRequest, reply: FastifyReply) {
     const now = new Date();
     const overdueBase: Prisma.InvoiceWhereInput = {
-      OR: [
-        { status: "OVERDUE" },
-        { status: "PENDING", dueDate: { lt: now } },
-      ],
+      OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: now } }],
     };
 
     const cohortStart = spMonthStartOffset(now, -5);
     const canceledSince = new Date(now.getTime() - 30 * DAY_MS);
     const forecastHorizon = new Date(now.getTime() + 30 * DAY_MS);
 
-    const [
-      agingRows,
-      cohortSubs,
-      paidEconomics,
-      paid90d,
-      pendingDue30d,
-      canceled30d,
-    ] = await Promise.all([
-      Promise.all(
-        AGING_RANGES.map((range) =>
-          prisma.invoice.aggregate({
-            where: {
+    const [agingRows, cohortSubs, paidEconomics, paid90d, pendingDue30d, canceled30d] =
+      await Promise.all([
+        Promise.all(
+          AGING_RANGES.map((range) =>
+            adminBillingInsightsControllerRepository.aggregateAging({
               AND: [
                 overdueBase,
                 {
@@ -162,40 +142,17 @@ export class AdminBillingInsightsController {
                   },
                 },
               ],
-            },
-            _sum: { amount: true },
-            _count: { _all: true },
-          }),
+            })
+          )
         ),
-      ),
-      prisma.subscription.findMany({
-        where: { createdAt: { gte: cohortStart } },
-        select: { createdAt: true, status: true },
-      }),
-      prisma.subscription.findMany({
-        where: { status: { in: RETAINED_STATUSES } },
-        select: { plan: { select: { price: true, billingCycle: true } } },
-      }),
-      prisma.invoice.groupBy({
-        by: ["status"],
-        where: { createdAt: { gte: new Date(now.getTime() - 90 * DAY_MS) } },
-        _count: { _all: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "PENDING", dueDate: { lte: forecastHorizon } },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-      prisma.subscription.count({
-        where: {
-          status: "CANCELED",
-          OR: [
-            { cancelDate: { gte: canceledSince } },
-            { AND: [{ cancelDate: null }, { updatedAt: { gte: canceledSince } }] },
-          ],
-        },
-      }),
-    ]);
+        adminBillingInsightsControllerRepository.listCohortSubs(cohortStart),
+        adminBillingInsightsControllerRepository.listPaidEconomics(RETAINED_STATUSES),
+        adminBillingInsightsControllerRepository.groupInvoiceForInsights({
+          createdAt: { gte: new Date(now.getTime() - 90 * DAY_MS) },
+        }),
+        adminBillingInsightsControllerRepository.aggregatePendingDue30d(forecastHorizon),
+        adminBillingInsightsControllerRepository.countSubscriptionForInsights(canceledSince),
+      ]);
 
     const aging = AGING_RANGES.map((range, index: number) => {
       const row = agingRows[index] as unknown as AgingAggregateRow;
@@ -207,11 +164,11 @@ export class AdminBillingInsightsController {
       };
     });
     const agingTotalAmount = round2(
-      aging.reduce((total: number, b: { amount: number }) => total + b.amount, 0),
+      aging.reduce((total: number, b: { amount: number }) => total + b.amount, 0)
     );
     const agingTotalCount = aging.reduce(
       (total: number, b: { count: number }) => total + b.count,
-      0,
+      0
     );
 
     const cohorts = buildCohorts(cohortSubs as CohortRow[], now);
@@ -221,17 +178,15 @@ export class AdminBillingInsightsController {
       activeSubs.reduce(
         (total: number, sub: SubEconomicsRow) =>
           total + monthlyValue(sub.plan.price, sub.plan.billingCycle),
-        0,
-      ),
+        0
+      )
     );
     const activeCount = activeSubs.length;
     const arpa = activeCount > 0 ? round2(mrr / activeCount) : 0;
     const churnRate = activeCount > 0 ? canceled30d / activeCount : 0;
     const ltv = churnRate > 0 ? round2(arpa / churnRate) : null;
 
-    const issued90d = paid90d.filter(
-      (row: { status: string }) => row.status !== "CANCELLED",
-    );
+    const issued90d = paid90d.filter((row: { status: string }) => row.status !== "CANCELLED");
     const paid90dCount =
       paid90d.find((row: { status: string }) => row.status === "PAID")?._count._all ?? 0;
     const collectionRatePct =
@@ -240,9 +195,9 @@ export class AdminBillingInsightsController {
             (paid90dCount /
               issued90d.reduce(
                 (total: number, row: { _count: { _all: number } }) => total + row._count._all,
-                0,
+                0
               )) *
-              1000,
+              1000
           ) / 10
         : null;
 
@@ -296,7 +251,10 @@ export class AdminBillingInsightsController {
   }
 }
 
-function buildCohorts(rows: CohortRow[], now: Date): Array<{
+function buildCohorts(
+  rows: CohortRow[],
+  now: Date
+): Array<{
   month: string;
   subscriptions: number;
   retained: number;
@@ -316,10 +274,10 @@ function buildCohorts(rows: CohortRow[], now: Date): Array<{
 
   return months.map((month) => {
     const inMonth = rows.filter(
-      (row: CohortRow) => row.createdAt >= month.start && row.createdAt < month.end,
+      (row: CohortRow) => row.createdAt >= month.start && row.createdAt < month.end
     );
     const retained = inMonth.filter((row: CohortRow) =>
-      (RETAINED_STATUSES as readonly string[]).includes(row.status),
+      (RETAINED_STATUSES as readonly string[]).includes(row.status)
     ).length;
     const canceled = inMonth.filter((row: CohortRow) => row.status === "CANCELED").length;
     return {

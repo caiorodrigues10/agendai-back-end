@@ -1,5 +1,6 @@
+import { deleteAvatarRepository } from "@/modules/users/infra/persistence/deleteAvatarRepository";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
 import { IUserRepository } from "../../repositories/IUserRepository";
@@ -44,9 +45,6 @@ export class DeleteAvatarUseCase {
       context: "DeleteAvatar",
     });
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { avatarUrl: null },
-    });
+    await deleteAvatarRepository.updateUser(userId);
   }
 }

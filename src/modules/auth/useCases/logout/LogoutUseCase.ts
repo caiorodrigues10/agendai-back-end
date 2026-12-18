@@ -1,5 +1,6 @@
+import { logoutRepository } from "@/modules/auth/infra/persistence/logoutRepository";
 import { injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { revokeAllSessionsForUser, revokeSessionRow } from "../../services/userSessionService";
 
 @injectable()
@@ -13,9 +14,7 @@ export class LogoutUseCase {
     let count = 0;
 
     if (refreshToken) {
-      const result = await prisma.refreshToken.deleteMany({
-        where: { userId, token: refreshToken, purpose: "session" },
-      });
+      const result = await logoutRepository.deleteAllRefreshTokenForResult(userId, refreshToken);
       count = result.count;
     }
 
@@ -28,16 +27,7 @@ export class LogoutUseCase {
         rememberedTokenId: string | null;
       } | null = null;
       try {
-        row = await prisma.userSession.findUnique({
-          where: { id: sid },
-          select: {
-            id: true,
-            userId: true,
-            revokedAt: true,
-            refreshTokenId: true,
-            rememberedTokenId: true,
-          },
-        });
+        row = await logoutRepository.findUserSession(sid);
       } catch {
         row = null;
       }
@@ -51,9 +41,7 @@ export class LogoutUseCase {
 
   /** Revoga SOMENTE os tokens de dispositivo lembrado (purpose: 'remembered_device'). */
   async revokeRememberedDevice(userId: string): Promise<number> {
-    const result = await prisma.refreshToken.deleteMany({
-      where: { userId, purpose: "remembered_device" },
-    });
+    const result = await logoutRepository.deleteAllRefreshTokenForRevokeRememberedDevice(userId);
     return result.count;
   }
 

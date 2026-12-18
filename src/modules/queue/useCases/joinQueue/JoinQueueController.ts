@@ -1,15 +1,13 @@
+import { joinQueueControllerRepository } from "@/modules/queue/infra/persistence/joinQueueControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { randomUUID } from "node:crypto";
 import { JoinQueueUseCase } from "./JoinQueueUseCase";
 import { z } from "zod";
-import { prisma } from "@/libs/prismaClient";
+
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { isQueueStaffForShop } from "../../utils/queueAccess";
-import {
-  isPlaceholderWhatsApp,
-  resolveQueueWhatsApp,
-} from "../../utils/queueDuplicate";
+import { isPlaceholderWhatsApp, resolveQueueWhatsApp } from "../../utils/queueDuplicate";
 import { notifyQueueCapacity } from "../../services/queueCapacityAlert";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
 import {
@@ -37,16 +35,10 @@ export class JoinQueueController {
     const isStaff = isQueueStaffForShop(request.user, data.barbershopId);
 
     const responsible = data.responsibleSessionId
-      ? await prisma.queueItem.findFirst({
-          where: {
-            barbershopId: data.barbershopId,
-            customerId: data.responsibleSessionId,
-            status: { in: ["WAITING", "IN_CHAIR"] },
-            responsibleQueueItemId: null,
-          },
-          orderBy: { joinedAt: "desc" },
-          select: { id: true, whatsapp: true },
-        })
+      ? await joinQueueControllerRepository.findQueueItemForResponsible(
+          data.barbershopId,
+          data.responsibleSessionId
+        )
       : null;
 
     if (data.responsibleSessionId && !responsible) {
@@ -57,14 +49,10 @@ export class JoinQueueController {
     }
 
     // Telefone próprio é opcional para dependente; nesse caso, herdamos o contato do responsável.
-    const whatsapp = resolveQueueWhatsApp(
-      data.whatsapp.trim() || responsible?.whatsapp || ""
-    );
+    const whatsapp = resolveQueueWhatsApp(data.whatsapp.trim() || responsible?.whatsapp || "");
 
     // Staff adiciona cliente com ID novo; visitante reutiliza sessionId se enviado.
-    const customerId = isStaff
-      ? randomUUID()
-      : (data.sessionId ?? randomUUID());
+    const customerId = isStaff ? randomUUID() : (data.sessionId ?? randomUUID());
 
     const useCase = container.resolve(JoinQueueUseCase);
     const item = await useCase.execute({
@@ -83,18 +71,10 @@ export class JoinQueueController {
 
     if (!isStaff) {
       try {
-        const shop = await prisma.barbershop.findUnique({
-          where: { id: data.barbershopId },
-          select: {
-            whatsapp: true,
-            name: true,
-            evolutionInstanceName: true,
-            services: {
-              where: { id: data.serviceId },
-              select: { name: true },
-            },
-          },
-        });
+        const shop = await joinQueueControllerRepository.findBarbershopForShop(
+          data.barbershopId,
+          data.serviceId
+        );
         const ownerPrefs = await getOwnerBotPreferences(
           new OwnerBotRepository(),
           data.barbershopId
@@ -124,7 +104,11 @@ export class JoinQueueController {
       }
     }
 
-    try { await notifyQueueCapacity(data.barbershopId, item.id, data.customerName); } catch { /* alerta não bloqueia a entrada */ }
+    try {
+      await notifyQueueCapacity(data.barbershopId, item.id, data.customerName);
+    } catch {
+      /* alerta não bloqueia a entrada */
+    }
 
     return reply.status(201).send(item);
   }

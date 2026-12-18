@@ -30,11 +30,11 @@ describe("withPhoneLock", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
-  it("falha do Redis degrada para processar sem lock", async () => {
+  it("falha do Redis impede execução concorrente e permite retry pelo BullMQ", async () => {
     redis.set.mockRejectedValue(new Error("redis fora"));
     const fn = vi.fn(async () => "done");
 
-    await expect(withPhoneLock("ownerbot:5511", fn)).resolves.toBe("done");
-    expect(fn).toHaveBeenCalledTimes(1);
+    await expect(withPhoneLock("ownerbot:5511", fn)).rejects.toThrow("reservar a conversa");
+    expect(fn).not.toHaveBeenCalled();
   });
 });

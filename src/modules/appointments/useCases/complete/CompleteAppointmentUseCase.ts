@@ -1,6 +1,7 @@
+import type { AppTx } from "@/shared/infra/persistence/transactions";
+import { completeAppointmentRepository } from "@/modules/appointments/infra/persistence/completeAppointmentRepository";
 import { inject, injectable } from "tsyringe";
-import type { AppTx } from "@/libs/prismaClient";
-import { prisma } from "@/libs/prismaClient";
+
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { AppError } from "@/shared/errors/AppError";
 import { IAppointmentRepository } from "../../repositories/IAppointmentRepository";
@@ -46,34 +47,34 @@ export class CompleteAppointmentUseCase {
     @inject("AppointmentRepository") private appointmentRepository: IAppointmentRepository,
     @inject(CompleteServiceUseCase) private completeService: CompleteServiceUseCase,
     @inject(ProductCatalogUseCase) private productCatalog: ProductCatalogUseCase,
-    @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository,
-  ) { }
+    @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository
+  ) {}
 
   async execute(request: CompleteAppointmentRequest) {
-    if (request.userRole !== "MASTER_ADMIN" && request.userRole !== "OWNER" && request.userRole !== "EMPLOYEE") {
+    if (
+      request.userRole !== "MASTER_ADMIN" &&
+      request.userRole !== "OWNER" &&
+      request.userRole !== "EMPLOYEE"
+    ) {
       throw new AppError("Você não possui permissão para finalizar atendimentos", 403);
     }
     const appointment = await this.appointmentRepository.findById(request.appointmentId);
     if (!appointment) throw new AppError("Agendamento não encontrado", 404);
-    if (appointment.barbershopId !== request.barbershopId) throw new AppError("Agendamento não pertence a este salão", 403);
-    if (appointment.status === "COMPLETED") throw new AppError("Este agendamento já foi finalizado", 409);
-    if (appointment.status === "CANCELLED") throw new AppError("Não é possível finalizar um agendamento cancelado", 400);
+    if (appointment.barbershopId !== request.barbershopId)
+      throw new AppError("Agendamento não pertence a este salão", 403);
+    if (appointment.status === "COMPLETED")
+      throw new AppError("Este agendamento já foi finalizado", 409);
+    if (appointment.status === "CANCELLED")
+      throw new AppError("Não é possível finalizar um agendamento cancelado", 400);
 
     // ─── Snapshot de preço (rateio de comissão) ────────────────────────────
     // O rateio por serviço do combo vive em `appointment_items`; o
     // `CommissionEntry` guarda o total (único por [appointmentId, professionalId]).
-    const itemRows = await prisma.appointmentItem.findMany({
-      where: { appointmentId: request.appointmentId },
-      select: {
-        kind: true,
-        commissionPercent: true,
-        commissionAmount: true,
-        finalPrice: true,
-      },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const itemRows = await completeAppointmentRepository.listAppointmentItemForItemRows(
+      request.appointmentId
+    );
     const topLevelItems = itemRows.filter(
-      (item) => item.kind === 'SERVICE' || item.kind === 'COMBO'
+      (item) => item.kind === "SERVICE" || item.kind === "COMBO"
     );
     const rateioPercent = topLevelItems.length
       ? topLevelItems.reduce((acc, item) => acc + (item.commissionPercent ?? 0), 0)
@@ -109,7 +110,9 @@ export class CompleteAppointmentUseCase {
     });
 
     // Sessão paga por pacote não gera receita nova nem comissão (já foi paga na compra).
-    const packageSession = Boolean((appointment as { clientPackageId?: string | null }).clientPackageId);
+    const packageSession = Boolean(
+      (appointment as { clientPackageId?: string | null }).clientPackageId
+    );
     const isFiado = request.paymentMethod === "fiado";
     const completionPrice = resolved.completionPrice;
     const splits = resolved.resolvedSplits ?? [];
@@ -119,7 +122,7 @@ export class CompleteAppointmentUseCase {
     // Status + finalPrice/paymentMethod + comissão + ledger (+ fiado) numa única
     // transação: qualquer falha reverte a conclusão inteira.
     await rlsTransaction(async (tx: AppTx) => {
-      const [affected] = await tx.$executeRaw`
+      const [affected] = (await tx.$executeRaw`
         UPDATE appointments
            SET status = 'COMPLETED',
                "updatedAt" = NOW(),
@@ -129,16 +132,16 @@ export class CompleteAppointmentUseCase {
                "completedBy" = ${request.userId}::uuid
          WHERE id = ${request.appointmentId}::uuid
            AND status NOT IN ('COMPLETED', 'CANCELLED')
-      `.then((count: number) => [count]) as [number];
-      if (affected === 0) throw new AppError("Este agendamento já foi finalizado ou cancelado", 409);
+      `.then((count: number) => [count])) as [number];
+      if (affected === 0)
+        throw new AppError("Este agendamento já foi finalizado ou cancelado", 409);
 
       if (!packageSession) {
         if (splits.length > 0) {
           // Se o preço não mudou, usa o rateio do snapshot (combo: comissão
           // proporcional por serviço). Se mudou, recalcula sobre o valor pago.
           const priceChanged =
-            snapshotTotal !== null &&
-            Math.abs(completionPrice - snapshotTotal) > 0.001;
+            snapshotTotal !== null && Math.abs(completionPrice - snapshotTotal) > 0.001;
           await tx.commissionEntry.createMany({
             data: splits.map((split) => ({
               barbershopId: request.barbershopId,
@@ -166,7 +169,9 @@ export class CompleteAppointmentUseCase {
             occurredAt: completedAt,
             professionalId: splits[0]?.professionalId ?? appointment.staffId ?? request.userId,
             clientId: resolved.clientId ?? null,
-            description: appointment.serviceName ? `Atendimento: ${appointment.serviceName}` : "Atendimento",
+            description: appointment.serviceName
+              ? `Atendimento: ${appointment.serviceName}`
+              : "Atendimento",
             createdBy: request.userId,
           });
         }
@@ -198,23 +203,29 @@ export class CompleteAppointmentUseCase {
     try {
       if (createdFiadoId) await recordFiadoCreated(createdFiadoId);
       await recordAppointmentCompletion(request.appointmentId);
-    } catch { /* CRM não bloqueia a conclusão */ }
+    } catch {
+      /* CRM não bloqueia a conclusão */
+    }
 
     if (request.retailSale) {
-      await this.productCatalog.createSale(request.barbershopId, {
-        id: request.userId,
-        role: request.userRole,
-        barbershopId: request.barbershopId,
-      }, {
-        paymentMethod: request.retailSale.paymentMethod,
-        items: request.retailSale.items,
-        discount: request.retailSale.discount,
-        clientId: request.retailSale.clientId ?? appointment.clientId,
-        appointmentId: appointment.id,
-        idempotencyKey: request.retailSale.idempotencyKey ?? `appointment:${appointment.id}`,
-        customerName: appointment.customerName,
-        whatsapp: appointment.whatsapp,
-      });
+      await this.productCatalog.createSale(
+        request.barbershopId,
+        {
+          id: request.userId,
+          role: request.userRole,
+          barbershopId: request.barbershopId,
+        },
+        {
+          paymentMethod: request.retailSale.paymentMethod,
+          items: request.retailSale.items,
+          discount: request.retailSale.discount,
+          clientId: request.retailSale.clientId ?? appointment.clientId,
+          appointmentId: appointment.id,
+          idempotencyKey: request.retailSale.idempotencyKey ?? `appointment:${appointment.id}`,
+          customerName: appointment.customerName,
+          whatsapp: appointment.whatsapp,
+        }
+      );
     }
 
     if (request.procedure && this.procedureRepository) {
@@ -232,7 +243,9 @@ export class CompleteAppointmentUseCase {
             appointmentId: appointment.id,
           });
         }
-      } catch { /* procedure nao bloqueia */ }
+      } catch {
+        /* procedure nao bloqueia */
+      }
     }
 
     if (!isPlaceholderWhatsApp(appointment.whatsapp)) {
@@ -246,13 +259,15 @@ export class CompleteAppointmentUseCase {
           clientId: appointment.clientId,
           sourceType: "APPOINTMENT",
           sourceId: appointment.id,
-        },
+        }
       );
     }
 
     try {
       await new ReviewInvitationService().createForAppointment(appointment.id);
-    } catch { /* avaliacao nao bloqueia a conclusao */ }
+    } catch {
+      /* avaliacao nao bloqueia a conclusao */
+    }
 
     publishRealtime(request.barbershopId, "appointments:changed");
     return {

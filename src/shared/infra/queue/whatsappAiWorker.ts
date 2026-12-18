@@ -1,3 +1,4 @@
+import { botBackoff } from "./botRetry";
 /**
  * Worker BullMQ do atendente de IA.
  *
@@ -59,6 +60,7 @@ function createWorker(): Worker<WhatsAppAiJobData> {
     {
       connection: getRedisConnection(),
       concurrency: getBotWorkerConcurrency(),
+      settings: { backoffStrategy: botBackoff },
       lockDuration: 120_000,
       limiter: { max: 10, duration: 1000 },
     }

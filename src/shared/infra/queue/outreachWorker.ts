@@ -4,7 +4,7 @@
  */
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
-import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachQueue";
+import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
 import { container } from "tsyringe";
 import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessOutreachTickUseCase";
 import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";

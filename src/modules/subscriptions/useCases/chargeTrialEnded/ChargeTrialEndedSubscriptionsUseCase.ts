@@ -1,6 +1,7 @@
-import { BRAND_NAME } from '@/config/brand';
+import { chargeTrialEndedSubscriptionsRepository } from "@/modules/subscriptions/infra/persistence/chargeTrialEndedSubscriptionsRepository";
+import { BRAND_NAME } from "@/config/brand";
 import { inject, injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AsaasService } from "@/modules/payments/services/AsaasService";
 import { IPaymentRepository } from "@/modules/payments/repositories/IPaymentRepository";
 import { handleSubscriptionPaymentWebhook } from "@/modules/subscriptions/services/handleSubscriptionPaymentWebhook";
@@ -44,26 +45,7 @@ export class ChargeTrialEndedSubscriptionsUseCase {
       errors: [],
     };
 
-    const due = await prisma.subscription.findMany({
-      where: {
-        status: "TRIALING",
-        asaasCreditCardToken: { not: null },
-        asaasCustomerId: { not: null },
-        OR: [{ endDate: { lte: now } }, { endDate: null }],
-      },
-      include: {
-        plan: true,
-        barbershop: {
-          select: {
-            id: true,
-            name: true,
-            createdAt: true,
-            adminPlanGrant: { select: { revokedAt: true } },
-          },
-        },
-      },
-      take: 50,
-    });
+    const due = await chargeTrialEndedSubscriptionsRepository.listSubscriptionForDue(now);
 
     result.scanned = due.length;
 
@@ -85,14 +67,10 @@ export class ChargeTrialEndedSubscriptionsUseCase {
           continue;
         }
 
-        const pendingInvoice = await prisma.invoice.findFirst({
-          where: {
-            subscriptionId: sub.id,
-            status: { in: ["PENDING", "PAID"] },
-            createdAt: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) },
-          },
-          orderBy: { createdAt: "desc" },
-        });
+        const pendingInvoice = await chargeTrialEndedSubscriptionsRepository.findInvoice(
+          sub.id,
+          now
+        );
         if (pendingInvoice) {
           result.skipped += 1;
           continue;
@@ -101,14 +79,10 @@ export class ChargeTrialEndedSubscriptionsUseCase {
         const dueDate = new Date(now);
         dueDate.setDate(dueDate.getDate() + 1);
 
-        const invoice = await prisma.invoice.create({
-          data: {
-            subscriptionId: sub.id,
-            amount: sub.plan.price,
-            dueDate,
-            status: "PENDING",
-            paymentMethod: "credit_card",
-          },
+        const invoice = await chargeTrialEndedSubscriptionsRepository.createInvoice({
+          subId: sub.id,
+          subPlanPrice: sub.plan.price,
+          dueDate,
         });
 
         const externalReference = `ag-sub-${sub.id}-inv-${invoice.id}`;
@@ -131,7 +105,7 @@ export class ChargeTrialEndedSubscriptionsUseCase {
           mpPaymentId: null,
           provider: "ASAAS",
           providerPaymentId: payment.id,
-          status: localStatus as any,
+          status: localStatus,
           statusDetail: payment.status,
           paymentMethod: "credit_card",
           transactionAmount: sub.plan.price,
@@ -148,10 +122,7 @@ export class ChargeTrialEndedSubscriptionsUseCase {
           await handleSubscriptionPaymentWebhook(externalReference, "approved");
           result.activated += 1;
         } else if (localStatus === "rejected" || localStatus === "cancelled") {
-          await prisma.subscription.update({
-            where: { id: sub.id },
-            data: { status: "PAST_DUE" },
-          });
+          await chargeTrialEndedSubscriptionsRepository.updateSubscription(sub.id);
           await invalidateSubscriptionCache(sub.barbershopId);
           result.failed += 1;
           result.errors.push({
@@ -178,20 +149,20 @@ export class ChargeTrialEndedSubscriptionsUseCase {
               logger.error({ err, subscriptionId: sub.id }, "Failed to queue trial_ended email")
             );
         }
-      } catch (err: any) {
+      } catch (err) {
         result.failed += 1;
         result.errors.push({
           subscriptionId: sub.id,
-          message: err?.message ?? String(err),
+          message: err instanceof Error ? err.message : String(err),
         });
         try {
-          await prisma.subscription.update({
-            where: { id: sub.id },
-            data: { status: "PAST_DUE" },
-          });
+          await chargeTrialEndedSubscriptionsRepository.updateSubscription(sub.id);
           await invalidateSubscriptionCache(sub.barbershopId);
         } catch (recoveryErr) {
-          logger.error({ err: recoveryErr, subscriptionId: sub.id }, "Falha ao recuperar subscription (PAST_DUE) após erro de cobrança");
+          logger.error(
+            { err: recoveryErr, subscriptionId: sub.id },
+            "Falha ao recuperar subscription (PAST_DUE) após erro de cobrança"
+          );
         }
       }
     }

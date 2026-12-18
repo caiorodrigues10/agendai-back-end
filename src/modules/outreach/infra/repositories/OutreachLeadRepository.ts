@@ -84,16 +84,16 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
   }
 
   async optOut(leadId: string): Promise<void> {
-    await prisma.$transaction([
-      prisma.outreachLead.update({
+    await prisma.$transaction(async (tx) => {
+      await tx.outreachLead.update({
         where: { id: leadId },
         data: { status: "OPTED_OUT", optedOutAt: new Date() },
-      }),
-      prisma.outreachCampaignRecipient.updateMany({
+      });
+      await tx.outreachCampaignRecipient.updateMany({
         where: { leadId, status: "PENDING" },
         data: { status: "SKIPPED", error: "Lead pediu para não receber mensagens" },
-      }),
-    ]);
+      });
+    });
   }
 
   async markReplied(leadId: string): Promise<void> {

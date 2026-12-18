@@ -1,11 +1,17 @@
+import { runTransaction, type AppTx } from "@/shared/infra/persistence/transactions";
+import { createShopWithOwnerRepository } from "@/modules/admin/infra/persistence/createShopWithOwnerRepository";
 import { inject, injectable } from "tsyringe";
 import { randomBytes } from "node:crypto";
 import type { z } from "zod";
-import { prisma, type AppTx } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { seedBarbershopDefaults } from "@/shared/utils/seedBarbershopDefaults";
-import { getSegmentConfig, resolveAudienceForSegment, normalizeSegmentOther } from "@/shared/segments";
+import {
+  getSegmentConfig,
+  resolveAudienceForSegment,
+  normalizeSegmentOther,
+} from "@/shared/segments";
 import { hashInviteToken } from "@/shared/utils/tokenHash";
 import { checkCnpjAccess } from "@/modules/subscriptions/utils/checkBarbershopAccess";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
@@ -36,12 +42,12 @@ export interface CreateShopWithOwnerResult {
 export class CreateShopWithOwnerUseCase {
   constructor(
     @inject("HashProvider")
-    private hashProvider: IHashProvider,
+    private hashProvider: IHashProvider
   ) {}
 
   async execute(
     actor: { id: string; ip?: string },
-    data: CreateShopWithOwnerInput,
+    data: CreateShopWithOwnerInput
   ): Promise<CreateShopWithOwnerResult> {
     const {
       name,
@@ -64,21 +70,20 @@ export class CreateShopWithOwnerUseCase {
     if (cnpj) await checkCnpjAccess(cnpj);
 
     if (owner) {
-      const emailTaken = await prisma.user.findFirst({
-        where: { email: owner.email, deletedAt: null },
-        select: { id: true },
-      });
+      const emailTaken = await createShopWithOwnerRepository.findUserForEmailTaken(owner.email);
       if (emailTaken) {
-        throw new AppError("Já existe um usuário com este e-mail", 409, undefined, "EMAIL_ALREADY_EXISTS");
+        throw new AppError(
+          "Já existe um usuário com este e-mail",
+          409,
+          undefined,
+          "EMAIL_ALREADY_EXISTS"
+        );
       }
     }
 
     let plan: { id: string } | null = null;
     if (planId) {
-      plan = await prisma.plan.findFirst({
-        where: { id: planId, active: true },
-        select: { id: true },
-      });
+      plan = await createShopWithOwnerRepository.findPlan(planId);
       if (!plan) {
         throw new AppError("Plano não encontrado ou inativo", 400, undefined, "PLAN_NOT_AVAILABLE");
       }
@@ -92,7 +97,7 @@ export class CreateShopWithOwnerUseCase {
     const inviteExpiresAt = new Date(Date.now() + INVITE_EXPIRES_HOURS * 60 * 60 * 1000);
     const normalizedWhatsapp = whatsapp.replace(/\D/g, "") || whatsapp;
 
-    const created = await prisma.$transaction(
+    const created = await runTransaction(
       async (tx: AppTx) => {
         const shop = await tx.barbershop.create({
           data: {
@@ -155,46 +160,35 @@ export class CreateShopWithOwnerUseCase {
 
         return { shop, ownerId, trialEnd };
       },
-      { timeout: 30_000 },
+      { timeout: 30_000 }
     );
 
     const { shop, ownerId, trialEnd } = created;
 
-    await prisma.auditLog.create({
-      data: {
-        userId: actor.id,
-        action: "CREATE_BARBERSHOP",
-        resource: "Barbershop",
-        resourceId: shop.id,
-        details: JSON.stringify({ name, whatsapp, cnpj }),
-        ipAddress: actor.ip,
-        barbershopId: shop.id,
-      },
+    await createShopWithOwnerRepository.createAuditLog({
+      actorId: actor.id,
+      shopId: shop.id,
+      name,
+      whatsapp,
+      cnpj,
+      actorIp: actor.ip,
     });
     if (ownerId && owner) {
-      await prisma.auditLog.create({
-        data: {
-          userId: actor.id,
-          action: "CREATE_SHOP_OWNER",
-          resource: "User",
-          resourceId: ownerId,
-          details: JSON.stringify({ ownerId, email: owner.email, barbershopId: shop.id }),
-          ipAddress: actor.ip,
-          barbershopId: shop.id,
-        },
+      await createShopWithOwnerRepository.recordOwnerCreation({
+        actorId: actor.id,
+        ownerId,
+        ownerEmail: owner.email,
+        shopId: shop.id,
+        actorIp: actor.ip,
       });
     }
     if (plan && trialEnd) {
-      await prisma.auditLog.create({
-        data: {
-          userId: actor.id,
-          action: "CREATE_SHOP_SUBSCRIPTION",
-          resource: "Subscription",
-          resourceId: shop.id,
-          details: JSON.stringify({ planId: plan.id, status: "TRIALING", trialEnd: trialEnd.toISOString() }),
-          ipAddress: actor.ip,
-          barbershopId: shop.id,
-        },
+      await createShopWithOwnerRepository.recordSubscriptionCreation({
+        actorId: actor.id,
+        shopId: shop.id,
+        inputPlanId: plan.id,
+        trialEnd,
+        actorIp: actor.ip,
       });
     }
 
@@ -211,32 +205,27 @@ export class CreateShopWithOwnerUseCase {
           deduplicationKey: `owner-invite-${shop.id}`,
         });
         inviteSent = true;
-        await prisma.auditLog.create({
-          data: {
-            userId: actor.id,
-            action: "OWNER_INVITE_SEND",
-            resource: "OwnerInvite",
-            resourceId: shop.id,
-            details: JSON.stringify({ ownerId, barbershopId: shop.id }),
-            ipAddress: actor.ip,
-            barbershopId: shop.id,
-          },
+        await createShopWithOwnerRepository.recordOwnerInvitation({
+          actorId: actor.id,
+          shopId: shop.id,
+          ownerId,
+          actorIp: actor.ip,
         });
       } catch (err) {
-        logger.error({ err, barbershopId: shop.id, ownerId }, "Falha ao enfileirar convite de dono");
+        logger.error(
+          { err, barbershopId: shop.id, ownerId },
+          "Falha ao enfileirar convite de dono"
+        );
       }
     }
 
     try {
-      await prisma.adminNotification.create({
-        data: {
-          type: "ACCOUNT_ACTION",
-          title: `Novo salão: ${shop.name}`,
-          message: owner
-            ? `Salão criado com dono ${owner.email}${inviteSent ? " (convite enviado)" : " (convite não enviado — reenviar pelo detalhe)"}.`
-            : "Salão criado sem dono vinculado.",
-          metadata: JSON.stringify({ barbershopId: shop.id, ownerId: ownerId ?? null, inviteSent }),
-        },
+      await createShopWithOwnerRepository.createAdminNotification({
+        shopName: shop.name,
+        owner,
+        inviteSent,
+        shopId: shop.id,
+        ownerId,
       });
     } catch (err) {
       logger.warn({ err, barbershopId: shop.id }, "Falha ao criar notificação de novo salão");
@@ -245,7 +234,8 @@ export class CreateShopWithOwnerUseCase {
     return {
       barbershop: shop as unknown as Record<string, unknown>,
       owner: ownerId && owner ? { id: ownerId, email: owner.email } : undefined,
-      subscription: plan && trialEnd ? { planId: plan.id, status: "TRIALING", trialEnd } : undefined,
+      subscription:
+        plan && trialEnd ? { planId: plan.id, status: "TRIALING", trialEnd } : undefined,
       inviteSent,
     };
   }

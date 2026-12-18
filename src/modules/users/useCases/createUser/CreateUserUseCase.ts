@@ -1,16 +1,17 @@
+import { createUserRepository } from "@/modules/users/infra/persistence/createUserRepository";
 import { inject, injectable } from "tsyringe";
-import { IUserRepository }   from "../../repositories/IUserRepository";
-import { IHashProvider }     from "@/shared/container/providers/HashProvider/IHashProvider";
-import { ICreateUserDTO }    from "../../dtos/ICreateUserDTO";
-import { IUserResponseDTO }  from "../../dtos/IUserResponseDTO";
-import { AppError }          from "@/shared/errors/AppError";
+import { IUserRepository } from "../../repositories/IUserRepository";
+import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
+import { ICreateUserDTO } from "../../dtos/ICreateUserDTO";
+import { IUserResponseDTO } from "../../dtos/IUserResponseDTO";
+import { AppError } from "@/shared/errors/AppError";
 import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
-import { normalizeCpf }      from "@/shared/utils/cpfUtils";
+import { normalizeCpf } from "@/shared/utils/cpfUtils";
 import { mapUniqueConstraintError } from "@/shared/utils/prismaErrors";
-import { enqueueEmail }      from "@/shared/infra/queue/emailQueue";
-import { prisma }            from "@/libs/prismaClient";
-import { getModuleLogger }   from "@/shared/utils/logger";
-import { getFrontendUrl }    from "@/shared/constants/env";
+import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
+
+import { getModuleLogger } from "@/shared/utils/logger";
+import { getFrontendUrl } from "@/shared/constants/env";
 
 const logger = getModuleLogger("users:create-user");
 
@@ -64,8 +65,8 @@ export class CreateUserUseCase {
       user = await this.userRepository.create({
         ...data,
         role,
-        cpf: normalizedCpf,   // undefined quando não informado (compatível com ICreateUserDTO)
-        password: hashedPassword
+        cpf: normalizedCpf, // undefined quando não informado (compatível com ICreateUserDTO)
+        password: hashedPassword,
       });
     } catch (error) {
       throw mapUniqueConstraintError(error) ?? error;
@@ -73,10 +74,7 @@ export class CreateUserUseCase {
 
     // 6. E-mail de boas-vindas da equipe (não o dono — não é cliente final).
     if (role === "EMPLOYEE" && data.barbershopId) {
-      const barbershop = await prisma.barbershop.findUnique({
-        where: { id: data.barbershopId },
-        select: { name: true },
-      });
+      const barbershop = await createUserRepository.findBarbershop(data.barbershopId);
 
       if (barbershop?.name) {
         await enqueueEmail({

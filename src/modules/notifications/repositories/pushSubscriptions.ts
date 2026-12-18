@@ -11,7 +11,9 @@ export async function saveSubscription(userId: string, barbershopId: string, dev
   const { endpoint, keys, userAgent } = device;
   const data = { barbershopId, ...keys, userAgent };
   // A mesma assinatura pode sobreviver à troca de conta no navegador.
-  return prisma.$transaction(async tx => {
+  // A troca de conta pode atravessar salões. Removemos apenas a assinatura do
+  // mesmo dispositivo após validar endpoint e ambas as chaves na transação.
+  return requestContext.exit(() => prisma.$transaction(async tx => {
     await tx.pushSubscription.deleteMany({ where: { endpoint, userId: { not: userId }, ...keys } });
     return tx.pushSubscription.upsert({
       where: { userId_endpoint: { userId, endpoint } },
@@ -19,7 +21,7 @@ export async function saveSubscription(userId: string, barbershopId: string, dev
       update: data,
       select: { id: true },
     });
-  });
+  }));
 }
 
 export function removeSubscription(userId: string, endpoint: string) {

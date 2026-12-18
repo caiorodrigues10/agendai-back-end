@@ -1,5 +1,5 @@
+import { listTasksRepository } from "@/modules/admin/infra/persistence/listTasksRepository";
 import type { Prisma, TaskStatus, TicketPriority } from "@prisma/client";
-import { prisma } from "@/libs/prismaClient";
 
 export class ListTasksUseCase {
   async execute(params: {
@@ -39,34 +39,8 @@ export class ListTasksUseCase {
     }
 
     const [tasks, total] = await Promise.all([
-      prisma.task.findMany({
-        where,
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          priority: true,
-          dueDate: true,
-          barbershopId: true,
-          ticketId: true,
-          createdAt: true,
-          updatedAt: true,
-          completedAt: true,
-          createdBy: { select: { id: true, name: true } },
-          assignedTo: { select: { id: true, name: true } },
-          barbershop: { select: { id: true, name: true } },
-          ticket: { select: { id: true, protocol: true, title: true } },
-          _count: { select: { comments: true, history: true } },
-        },
-        orderBy: [
-          { priority: "desc" },
-          { dueDate: "asc" },
-          { createdAt: "desc" },
-        ],
-        skip,
-        take: limit,
-      }),
-      prisma.task.count({ where }),
+      listTasksRepository.listTask({ where, skip, limit }),
+      listTasksRepository.countTask(where),
     ]);
 
     return {

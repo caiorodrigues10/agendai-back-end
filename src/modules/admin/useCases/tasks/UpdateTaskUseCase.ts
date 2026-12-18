@@ -1,6 +1,7 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { updateTaskRepository } from "@/modules/admin/infra/persistence/updateTaskRepository";
 import type { Prisma, TaskStatus, TicketPriority } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 const VALID_TASK_TRANSITIONS: Record<string, string[]> = {
   TODO: ["IN_PROGRESS", "CANCELLED"],
@@ -25,20 +26,7 @@ export class UpdateTaskUseCase {
   }) {
     const { taskId, performedById, version, ...updates } = data;
 
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: {
-        id: true,
-        status: true,
-        priority: true,
-        assignedToId: true,
-        title: true,
-        description: true,
-        dueDate: true,
-        version: true,
-        barbershopId: true,
-      },
-    });
+    const task = await updateTaskRepository.findTask(taskId);
 
     if (!task) {
       throw new AppError("Tarefa não encontrada", 404);
@@ -72,16 +60,16 @@ export class UpdateTaskUseCase {
 
     // Validate assignee
     if (updates.assignedToId) {
-      const assignee = await prisma.user.findUnique({
-        where: { id: updates.assignedToId },
-        select: { id: true, active: true, role: true },
-      });
+      const assignee = await updateTaskRepository.findUserForAssignee(updates.assignedToId);
       if (!assignee || !assignee.active || assignee.role !== "MASTER_ADMIN") {
         throw new AppError("Responsável inválido ou inativo", 422);
       }
     }
 
-    const historyEntries: Pick<Prisma.TaskHistoryCreateManyInput, "field" | "oldValue" | "newValue" | "reason">[] = [];
+    const historyEntries: Pick<
+      Prisma.TaskHistoryCreateManyInput,
+      "field" | "oldValue" | "newValue" | "reason"
+    >[] = [];
     const txData: Prisma.TaskUncheckedUpdateManyInput = {};
 
     if (updates.status && updates.status !== task.status) {
@@ -103,12 +91,20 @@ export class UpdateTaskUseCase {
     }
 
     if (updates.priority && updates.priority !== task.priority) {
-      historyEntries.push({ field: "priority", oldValue: task.priority, newValue: updates.priority });
+      historyEntries.push({
+        field: "priority",
+        oldValue: task.priority,
+        newValue: updates.priority,
+      });
       txData.priority = updates.priority;
     }
 
     if (updates.assignedToId !== undefined && updates.assignedToId !== task.assignedToId) {
-      historyEntries.push({ field: "assignedToId", oldValue: task.assignedToId, newValue: updates.assignedToId });
+      historyEntries.push({
+        field: "assignedToId",
+        oldValue: task.assignedToId,
+        newValue: updates.assignedToId,
+      });
       txData.assignedToId = updates.assignedToId;
     }
 
@@ -141,7 +137,7 @@ export class UpdateTaskUseCase {
       }
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await runTransaction(async (tx) => {
       const write = await tx.task.updateMany({
         where: { id: taskId, version },
         data: { ...txData, version: { increment: 1 } },
@@ -191,7 +187,7 @@ export class UpdateTaskUseCase {
           resource: "Task",
           resourceId: taskId,
           details: JSON.stringify({ changes: historyEntries }),
-          barbershopId: task.barbershopId
+          barbershopId: task.barbershopId,
         },
       });
 

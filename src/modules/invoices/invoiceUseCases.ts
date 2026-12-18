@@ -1,4 +1,5 @@
 import { AppError } from "@/shared/errors/AppError";
+import { createHash } from "node:crypto";
 import { encrypt, decrypt } from "@/shared/utils/encryption";
 import type { Prisma, TaxInvoice, TaxInvoiceSettings, TaxInvoiceStatus } from "@prisma/client";
 import { z } from "zod";
@@ -281,7 +282,8 @@ function resendCaption(invoice: TaxInvoice, simulated: boolean, salonName: strin
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-      })}`
+        hourCycle: "h23",
+      }).replace(", ", " ")}`
     );
   if (invoice.competence) lines.push(`Competência: ${invoice.competence}`);
   if (invoice.protocol) lines.push(`Protocolo: ${invoice.protocol}`);
@@ -508,7 +510,7 @@ export class InvoiceUseCases {
       take: q.pageSize,
     });
     // Notas assíncronas (Notaas) se atualizam aqui: a tela já consulta a lista enquanto houver "processando".
-    const records = q.accounting ? found : await this.syncMany(barbershopId, found);
+    const records = q.accounting ? found : await this.syncMany(settings, found);
     const phones = q.accounting
       ? new Map<string, string>()
       : await this.repo.findAppointmentPhones(
@@ -537,27 +539,67 @@ export class InvoiceUseCases {
 
   async get(barbershopId: string, id: string) {
     const invoice = await this.mustFind(barbershopId, id);
-    const [synced] = await this.syncMany(barbershopId, [invoice]);
-    const record = synced ?? invoice;
     const [settings, phones] = await Promise.all([
       this.repo.getSettings(barbershopId),
-      record.appointmentId
-        ? this.repo.findAppointmentPhones(barbershopId, [record.appointmentId])
+      invoice.appointmentId
+        ? this.repo.findAppointmentPhones(barbershopId, [invoice.appointmentId])
         : Promise.resolve(new Map<string, string>()),
     ]);
+    const [synced] = await this.syncMany(settings, [invoice]);
+    const record = synced ?? invoice;
     return toInvoiceDto(record, {
       customerPhone: record.appointmentId ? (phones.get(record.appointmentId) ?? null) : null,
       environment: settings?.environment,
     });
   }
 
-  async issue(barbershopId: string, input: IssueInvoiceInput, idempotencyKey?: string | null) {
+  async issue(
+    barbershopId: string,
+    input: IssueInvoiceInput,
+    idempotencyKey?: string | null,
+    expectedIssuer?: Prisma.JsonValue
+  ) {
     const key = idempotencyKey?.trim().slice(0, 100) || null;
+    const requestHash = createHash("sha256")
+      .update(
+        JSON.stringify([
+          input.appointmentId ?? null,
+          input.competence ?? null,
+          input.customerName,
+          input.customerDocument ?? null,
+          input.customerEmail ?? null,
+          input.items.map((i) => [
+            i.serviceId ?? null,
+            i.description,
+            i.quantity,
+            i.unitAmountCents,
+          ]),
+        ])
+      )
+      .digest("hex");
+    const replay = (existing: TaxInvoice) => {
+      const snapshot = existing.fiscalSnapshot as Record<string, unknown> | null;
+      if (snapshot?.requestHash && snapshot.requestHash !== requestHash)
+        throw new AppError("Chave de emissão já utilizada com outros dados.", 409);
+      return toInvoiceDto(existing);
+    };
     if (key) {
       const existing = await this.repo.findByIdempotencyKey(barbershopId, key);
-      if (existing) return toInvoiceDto(existing);
+      if (existing) return replay(existing);
     }
     const settings = await this.requireEnabledSettings(barbershopId);
+    if (expectedIssuer !== undefined) {
+      const issuer = expectedIssuer as Record<string, unknown> | null;
+      if (
+        !issuer ||
+        settings.provider !== "NOTAAS" ||
+        !settings.autoIssue ||
+        issuer.environment !== settings.environment ||
+        issuer.cnpj !== settings.cnpj ||
+        issuer.projectId !== settings.projectId
+      )
+        throw new AppError("Emissor alterado desde o pagamento. Revise a emissão automática.", 409);
+    }
     this.assertCertificateNotExpired(settings);
 
     const appointment = input.appointmentId
@@ -639,6 +681,7 @@ export class InvoiceUseCases {
         competence: input.competence ?? null,
         fiscalSnapshot: {
           ...tax,
+          requestHash,
           provider: settings.provider,
           environment: settings.environment,
           cnpj: settings.cnpj,
@@ -658,7 +701,7 @@ export class InvoiceUseCases {
       // Duplo clique simultâneo: a chave única barrou o segundo insert; devolve a nota do primeiro.
       if (key && (err as { code?: string }).code === "P2002") {
         const existing = await this.repo.findByIdempotencyKey(barbershopId, key);
-        if (existing) return toInvoiceDto(existing);
+        if (existing) return replay(existing);
       }
       if ((err as { code?: string }).code === "P2002")
         throw new AppError("Já existe nota para este atendimento.", 409);
@@ -1201,11 +1244,12 @@ export class InvoiceUseCases {
     return i.status === "PROCESSING" || (i.status === "AUTHORIZED" && Boolean(i.cancelRequestedAt));
   }
 
-  private async syncMany(barbershopId: string, records: TaxInvoice[]): Promise<TaxInvoice[]> {
+  private async syncMany(
+    settings: TaxInvoiceSettings | null,
+    records: TaxInvoice[]
+  ): Promise<TaxInvoice[]> {
     const pending = records.filter((r) => this.needsSync(r)).slice(0, MAX_SYNC_PER_LIST);
-    if (pending.length === 0) return records;
-    const settings = await this.repo.getSettings(barbershopId);
-    if (!settings) return records;
+    if (!settings || pending.length === 0) return records;
     const updated = new Map(
       await Promise.all(
         pending.map(async (r) => [r.id, await this.syncInvoice(settings, r)] as const)

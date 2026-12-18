@@ -1,5 +1,6 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { deactivateMemberRepository } from "@/modules/admin/infra/persistence/deactivateMemberRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 export class DeactivateMemberUseCase {
   async execute(data: { targetId: string; performedBy: string }) {
@@ -9,10 +10,7 @@ export class DeactivateMemberUseCase {
       throw new AppError("Não é possível desativar sua própria conta", 409);
     }
 
-    const target = await prisma.user.findUnique({
-      where: { id: targetId },
-      select: { id: true, role: true, active: true, name: true, email: true },
-    });
+    const target = await deactivateMemberRepository.findUserForTarget(targetId);
 
     if (!target || target.role !== "MASTER_ADMIN") {
       throw new AppError("Usuário não encontrado ou não é administrador interno", 404);
@@ -23,15 +21,13 @@ export class DeactivateMemberUseCase {
     }
 
     // Check last admin
-    const activeAdminCount = await prisma.user.count({
-      where: { role: "MASTER_ADMIN", active: true, deletedAt: null },
-    });
+    const activeAdminCount = await deactivateMemberRepository.countUserForActiveAdminCount();
 
     if (activeAdminCount <= 1) {
       throw new AppError("Não é possível desativar o último administrador ativo", 409);
     }
 
-    await prisma.$transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await tx.user.update({
         where: { id: targetId },
         data: { active: false },

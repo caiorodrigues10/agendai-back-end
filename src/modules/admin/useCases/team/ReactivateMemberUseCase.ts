@@ -1,14 +1,12 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { reactivateMemberRepository } from "@/modules/admin/infra/persistence/reactivateMemberRepository";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 export class ReactivateMemberUseCase {
   async execute(data: { targetId: string; performedBy: string }) {
     const { targetId, performedBy } = data;
 
-    const target = await prisma.user.findUnique({
-      where: { id: targetId },
-      select: { id: true, role: true, active: true, deletedAt: true, name: true, email: true },
-    });
+    const target = await reactivateMemberRepository.findUserForTarget(targetId);
 
     if (!target || target.role !== "MASTER_ADMIN" || target.deletedAt) {
       throw new AppError("Usuário não encontrado ou não é administrador interno", 404);
@@ -18,7 +16,7 @@ export class ReactivateMemberUseCase {
       return { success: true, alreadyActive: true };
     }
 
-    await prisma.$transaction(async (tx) => {
+    await runTransaction(async (tx) => {
       await tx.user.update({
         where: { id: targetId },
         data: { active: true },

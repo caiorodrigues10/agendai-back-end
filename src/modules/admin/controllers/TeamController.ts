@@ -1,3 +1,4 @@
+import { teamControllerRepository } from "@/modules/admin/infra/persistence/teamControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { InviteTeamMemberUseCase } from "../useCases/team/InviteTeamMemberUseCase";
@@ -7,10 +8,13 @@ import { ReactivateMemberUseCase } from "../useCases/team/ReactivateMemberUseCas
 import { ResendInvitationUseCase } from "../useCases/team/ResendInvitationUseCase";
 import { RevokeInvitationUseCase } from "../useCases/team/RevokeInvitationUseCase";
 import { AcceptInvitationUseCase } from "../useCases/team/AcceptInvitationUseCase";
-import { inviteTeamMemberSchema, updateMemberStatusSchema, acceptInvitationSchema } from "../schemas/internalSchemas";
+import {
+  inviteTeamMemberSchema,
+  updateMemberStatusSchema,
+  acceptInvitationSchema,
+} from "../schemas/internalSchemas";
 import { adminTeamQuerySchema } from "../schemas/adminTeamSchemas";
 import { buildPaginationMeta } from "@/shared/utils/pagination";
-import { prisma } from "@/libs/prismaClient";
 
 export class TeamController {
   async list(request: FastifyRequest, reply: FastifyReply) {
@@ -98,10 +102,8 @@ export class TeamController {
     const { createHash } = await import("node:crypto");
     const tokenHash = createHash("sha256").update(token).digest("hex");
 
-    const invitation = await prisma.internalInvitation.findFirst({
-      where: { tokenHash, status: "PENDING" },
-      select: { id: true, email: true, expiresAt: true },
-    });
+    const invitation =
+      await teamControllerRepository.findInternalInvitationForGetInvitationInfo(tokenHash);
 
     if (!invitation) {
       return reply.status(404).send({ success: false, error: "Convite não encontrado" });

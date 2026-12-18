@@ -68,6 +68,7 @@ async function processTask(t: FiscalTask) {
         customerName: true,
         finalPrice: true,
         completedAt: true,
+        barbershop: { select: { timezone: true } },
         serviceId: true,
         service: { select: { name: true } },
         items: { where: { barbershopId: shop }, select: { name: true, kind: true } },
@@ -91,7 +92,9 @@ async function processTask(t: FiscalTask) {
       issueInvoiceSchema.parse({
         appointmentId: id,
         customerName: a.customerName,
-        competence: new Date(a.completedAt.getTime() - 10800000).toISOString().slice(0, 10),
+        competence: new Intl.DateTimeFormat("sv-SE", {
+          timeZone: a.barbershop.timezone,
+        }).format(a.completedAt),
         items: [
           {
             serviceId: a.serviceId,
@@ -101,7 +104,8 @@ async function processTask(t: FiscalTask) {
           },
         ],
       }),
-      t.id
+      t.id,
+      t.issuer
     );
   }
   if (kind === "expiry" && settings.certificateExpiresAt) {

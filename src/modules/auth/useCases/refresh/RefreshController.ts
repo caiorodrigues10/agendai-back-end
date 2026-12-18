@@ -1,3 +1,4 @@
+import { refreshControllerRepository } from "@/modules/auth/infra/persistence/refreshControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { validateSchema } from "@/shared/utils/zodValidation";
 import { refreshSchema } from "../../schemas/authSchemas";
@@ -5,7 +6,7 @@ import { logAccess } from "@/shared/services/accessLogService";
 import { verify, sign, Secret, SignOptions, JsonWebTokenError } from "jsonwebtoken";
 import { randomUUID } from "node:crypto";
 import auth from "@/config/auth";
-import { prisma } from "@/libs/prismaClient";
+
 import { container } from "tsyringe";
 import type { IUserRepository } from "@/modules/users/repositories/IUserRepository";
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
@@ -42,7 +43,7 @@ export class RefreshController {
       const { record: tokenRecord, concurrentReuse } = await findUsableRefreshToken(
         refreshToken,
         decoded.sub,
-        "session",
+        "session"
       );
       if (!tokenRecord) {
         return reply.status(401).send({ message: "Refresh token inválido" });
@@ -52,14 +53,16 @@ export class RefreshController {
       // apaga o token usado e derruba o dispositivo. Tokens antigos sem `sid`
       // seguem apenas a validação do banco de refresh tokens.
       if (decoded.sid) {
-        const sessionRow = await prisma.userSession.findUnique({
-          where: { id: decoded.sid },
-          select: { revokedAt: true, expiresAt: true },
-        });
+        const sessionRow = await refreshControllerRepository.findUserSessionForSessionRow(
+          decoded.sid
+        );
         if (!sessionRow || sessionRow.revokedAt || sessionRow.expiresAt.getTime() <= Date.now()) {
-          await prisma.refreshToken.deleteMany({ where: { token: refreshToken, purpose: "session" } });
+          await refreshControllerRepository.deleteAllRefreshToken(refreshToken);
           reply.setCookie("refresh_token", "", { ...getAuthCookieSecurityOptions(), maxAge: 0 });
-          log.info({ userId: decoded.sub, sid: decoded.sid }, "refresh de sessão encerrada recusado");
+          log.info(
+            { userId: decoded.sub, sid: decoded.sid },
+            "refresh de sessão encerrada recusado"
+          );
           return reply.status(401).send({ message: "Sessão encerrada" });
         }
       }
@@ -71,7 +74,10 @@ export class RefreshController {
       // Salão ativo vem do claim do refresh token e é revalidado aqui: se o
       // acesso acabou, a sessão cai para o salão original do usuário.
       const session = await resolveActiveSession(user, decoded.activeBarbershopId);
-      const accessOpts: SignOptions = { subject: user.id, expiresIn: auth.expiresIn as SignOptions["expiresIn"] };
+      const accessOpts: SignOptions = {
+        subject: user.id,
+        expiresIn: auth.expiresIn as SignOptions["expiresIn"],
+      };
       const accessToken = sign(
         {
           role: session.role,
@@ -79,14 +85,16 @@ export class RefreshController {
           ...(decoded.sid ? { sid: decoded.sid } : {}),
         },
         auth.secret as Secret,
-        accessOpts,
+        accessOpts
       );
 
       let cookieToken = tokenRecord.token;
       if (!concurrentReuse) {
-        const refreshOpts: SignOptions = { expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"] };
+        const refreshOpts: SignOptions = {
+          expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
+        };
         const keepActiveShop = Boolean(
-          session.barbershopId && session.barbershopId !== user.barbershopId,
+          session.barbershopId && session.barbershopId !== user.barbershopId
         );
         const newRefreshToken = sign(
           {
@@ -100,21 +108,19 @@ export class RefreshController {
           auth.refreshSecret as Secret,
           refreshOpts
         );
-        await prisma.refreshToken.deleteMany({ where: { token: refreshToken, purpose: "session" } });
-        const rotated = await prisma.refreshToken.create({
-          data: {
-            token: newRefreshToken,
-            userId: decoded.sub,
-            purpose: "session",
-            expiresAt: new Date(Date.now() + parseDuration(auth.refreshExpiresIn))
-          }
+        await refreshControllerRepository.deleteAllRefreshToken(refreshToken);
+        const rotated = await refreshControllerRepository.createRefreshTokenForRotated({
+          token: newRefreshToken,
+          userId: decoded.sub,
+          purpose: "session",
+          expiresAt: new Date(Date.now() + parseDuration(auth.refreshExpiresIn)),
         });
         cookieToken = newRefreshToken;
 
         // Sessão deslizante: acompanha a nova validade do refresh token.
         if (decoded.sid) {
-          await prisma.userSession
-            .updateMany({
+          await refreshControllerRepository
+            .updateAllUserSession({
               where: { id: decoded.sid, revokedAt: null },
               data: {
                 refreshTokenId: rotated.id,
@@ -122,7 +128,9 @@ export class RefreshController {
                 expiresAt: new Date(Date.now() + parseDuration(auth.refreshExpiresIn)),
               },
             })
-            .catch((err: unknown) => log.error({ err, sid: decoded.sid }, "falha ao atualizar sessão no refresh"));
+            .catch((err: unknown) =>
+              log.error({ err, sid: decoded.sid }, "falha ao atualizar sessão no refresh")
+            );
         }
       } else {
         log.info({ userId: decoded.sub }, "refresh reuse within grace window");
@@ -141,7 +149,7 @@ export class RefreshController {
       // no Redis garante no máximo um upsert por usuário/dia.
       await recordUserActivity(user.id);
 
-      reply.setCookie('refresh_token', cookieToken, {
+      reply.setCookie("refresh_token", cookieToken, {
         ...getAuthCookieSecurityOptions(),
         ...(rememberMe ? { maxAge: parseDuration(auth.refreshExpiresIn) / 1000 } : {}),
       });

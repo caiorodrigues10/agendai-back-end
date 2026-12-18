@@ -28,7 +28,7 @@ export function setRlsContext(
   const barbershopId = request.user?.barbershopId;
 
   if (barbershopId) {
-    requestContext.run({ barbershopId }, () => {
+    requestContext.run({ barbershopId, userId: request.user?.id }, () => {
       done();
     });
   } else {

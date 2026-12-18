@@ -1,18 +1,23 @@
-import { prisma, type AppTx } from "@/libs/prismaClient";
+import { runTransaction, type AppTx } from "@/shared/infra/persistence/transactions";
+import {
+  publicAppointmentManagementRepository,
+  publicAppointmentSelect,
+} from "@/modules/appointments/infra/persistence/publicAppointmentManagementRepository";
+
 import { AppError } from "@/shared/errors/AppError";
 import { runAppointmentTransaction } from "../appointmentAtomic";
 import { refundPromotionUsages } from "@/modules/pricingEngine/appointmentPricing";
-import { createPublicAppointmentToken, readPublicAppointmentToken } from "../../services/publicAppointmentToken";
+import {
+  createPublicAppointmentToken,
+  readPublicAppointmentToken,
+} from "../../services/publicAppointmentToken";
 import { publishAppointmentChange } from "../../services/publishAppointmentChange";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { purgeAppointmentReferenceImages } from "@/modules/appointments/referenceImages/services/purgeAppointmentReferenceImages";
 import { notifyOwnerCancellation } from "@/modules/appointments/services/notifyOwnerCancellation";
-import {
-  getShopTimezone,
-  shopDateTimeInstant,
-} from "@/modules/financial/ledger/shopTime";
+import { getShopTimezone, shopDateTimeInstant } from "@/modules/financial/ledger/shopTime";
 
 const logger = getModuleLogger("appointments:public-management");
 
@@ -28,40 +33,19 @@ function appointmentInstant(date: string, time: string, timezone: string): Date 
  * `caseId`, `caseName` e `practiceArea` ficam de fora de propósito: dados de
  * caso/processo são internos do escritório e nunca vão para o portal público.
  */
-const publicAppointmentSelect = {
-  id: true,
-  barbershopId: true,
-  serviceId: true,
-  staffId: true,
-  customerName: true,
-  whatsapp: true,
-  date: true,
-  time: true,
-  status: true,
-  reminderSentAt: true,
-  createdAt: true,
-  updatedAt: true,
-  publicAccessVersion: true,
-  source: true,
-  clientId: true,
-  clientPackageId: true,
-  petId: true,
-  petName: true,
-  modality: true,
-  meetingLink: true,
-  service: { select: { name: true, price: true, avgTimeMinutes: true } },
-  staff: { select: { name: true } },
-  barbershop: { select: { name: true, address: true, city: true } },
-  client: { select: { name: true } },
-} as const;
 
 async function getAppointment(id: string, barbershopId: string, version: number) {
-  const appointment = await prisma.appointment.findFirst({
-    where: { id, barbershopId },
-    select: publicAppointmentSelect,
+  const appointment = await publicAppointmentManagementRepository.findAppointment({
+    id,
+    barbershopId,
   });
   if (!appointment || appointment.publicAccessVersion !== version) {
-    throw new AppError("Link de agendamento inválido ou expirado", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    throw new AppError(
+      "Link de agendamento inválido ou expirado",
+      401,
+      undefined,
+      "INVALID_APPOINTMENT_TOKEN"
+    );
   }
   return appointment;
 }
@@ -72,7 +56,12 @@ export class PublicAppointmentManagementUseCase {
     const appointment = await getAppointment(payload.sub, payload.barbershopId, payload.version);
     return {
       appointment,
-      sessionToken: createPublicAppointmentToken(appointment.id, appointment.barbershopId, appointment.publicAccessVersion, "session"),
+      sessionToken: createPublicAppointmentToken(
+        appointment.id,
+        appointment.barbershopId,
+        appointment.publicAccessVersion,
+        "session"
+      ),
     };
   }
 
@@ -83,20 +72,43 @@ export class PublicAppointmentManagementUseCase {
 
   async cancel(sessionToken: string, reason?: string) {
     const appointment = await this.get(sessionToken);
-    if (appointment.status !== "CONFIRMED") throw new AppError("Este agendamento não pode mais ser cancelado", 409, undefined, "APPOINTMENT_NOT_CHANGEABLE");
-    const policy = await prisma.appointmentPolicy.upsert({
-      where: { barbershopId: appointment.barbershopId },
-      create: { barbershopId: appointment.barbershopId },
-      update: {},
-    });
+    if (appointment.status !== "CONFIRMED")
+      throw new AppError(
+        "Este agendamento não pode mais ser cancelado",
+        409,
+        undefined,
+        "APPOINTMENT_NOT_CHANGEABLE"
+      );
+    const policy = await publicAppointmentManagementRepository.upsertAppointmentPolicyForCancel(
+      appointment.barbershopId
+    );
     const shopTimezone = await getShopTimezone(appointment.barbershopId);
-    if (!policy.allowPublicCancellation || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time, shopTimezone).getTime() - Date.now() < policy.cancelNoticeMinutes * 60_000) {
-      throw new AppError("O prazo para cancelar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
+    if (
+      !policy.allowPublicCancellation ||
+      appointmentInstant(
+        appointment.date.toISOString().slice(0, 10),
+        appointment.time,
+        shopTimezone
+      ).getTime() -
+        Date.now() <
+        policy.cancelNoticeMinutes * 60_000
+    ) {
+      throw new AppError(
+        "O prazo para cancelar este agendamento foi encerrado",
+        409,
+        undefined,
+        "APPOINTMENT_CHANGE_DEADLINE"
+      );
     }
-    const cancelled = await prisma.$transaction(async (tx: AppTx) => {
+    const cancelled = await runTransaction(async (tx: AppTx) => {
       const updated = await tx.appointment.update({
         where: { id: appointment.id },
-        data: { status: "CANCELLED", canceledAt: new Date(), cancellationSource: "CUSTOMER", cancellationReason: reason?.slice(0, 300) },
+        data: {
+          status: "CANCELLED",
+          canceledAt: new Date(),
+          cancellationSource: "CUSTOMER",
+          cancellationReason: reason?.slice(0, 300),
+        },
         select: publicAppointmentSelect,
       });
       // Cancelamento devolve o uso das promoções (o limite volta a valer).
@@ -122,8 +134,8 @@ export class PublicAppointmentManagementUseCase {
     }).catch((err) =>
       logger.error(
         { err, appointmentId: cancelled.id },
-        "Failed to notify owner about client cancellation",
-      ),
+        "Failed to notify owner about client cancellation"
+      )
     );
 
     // LGPD: o cancelamento remove a mídia de cliente na hora (o cron
@@ -132,11 +144,12 @@ export class PublicAppointmentManagementUseCase {
 
     // Se o cancelamento é nas próximas 24h, notifica o salão — dono precisa
     // reagendar ou abrir a vaga para outra cliente.
-    const msUntilAppointment = appointmentInstant(
-      cancelled.date.toISOString().slice(0, 10),
-      cancelled.time,
-      shopTimezone
-    ).getTime() - Date.now();
+    const msUntilAppointment =
+      appointmentInstant(
+        cancelled.date.toISOString().slice(0, 10),
+        cancelled.time,
+        shopTimezone
+      ).getTime() - Date.now();
 
     if (msUntilAppointment >= 0 && msUntilAppointment < URGENT_WINDOW_MS) {
       void getOwnerContactForBarbershop(cancelled.barbershopId)
@@ -163,11 +176,33 @@ export class PublicAppointmentManagementUseCase {
 
   async reschedule(sessionToken: string, date: string, time: string) {
     const appointment = await this.get(sessionToken);
-    if (appointment.status !== "CONFIRMED") throw new AppError("Este agendamento não pode mais ser remarcado", 409, undefined, "APPOINTMENT_NOT_CHANGEABLE");
-    const policy = await prisma.appointmentPolicy.upsert({ where: { barbershopId: appointment.barbershopId }, create: { barbershopId: appointment.barbershopId }, update: {} });
+    if (appointment.status !== "CONFIRMED")
+      throw new AppError(
+        "Este agendamento não pode mais ser remarcado",
+        409,
+        undefined,
+        "APPOINTMENT_NOT_CHANGEABLE"
+      );
+    const policy = await publicAppointmentManagementRepository.upsertAppointmentPolicyForReschedule(
+      appointment.barbershopId
+    );
     const shopTimezone = await getShopTimezone(appointment.barbershopId);
-    if (!policy.allowPublicReschedule || appointmentInstant(appointment.date.toISOString().slice(0, 10), appointment.time, shopTimezone).getTime() - Date.now() < policy.rescheduleNoticeMinutes * 60_000) {
-      throw new AppError("O prazo para remarcar este agendamento foi encerrado", 409, undefined, "APPOINTMENT_CHANGE_DEADLINE");
+    if (
+      !policy.allowPublicReschedule ||
+      appointmentInstant(
+        appointment.date.toISOString().slice(0, 10),
+        appointment.time,
+        shopTimezone
+      ).getTime() -
+        Date.now() <
+        policy.rescheduleNoticeMinutes * 60_000
+    ) {
+      throw new AppError(
+        "O prazo para remarcar este agendamento foi encerrado",
+        409,
+        undefined,
+        "APPOINTMENT_CHANGE_DEADLINE"
+      );
     }
 
     const updated = await runAppointmentTransaction(
@@ -175,30 +210,35 @@ export class PublicAppointmentManagementUseCase {
       date,
       undefined,
       async (tx, bookable) => {
-        await bookable({
-          barbershopId: appointment.barbershopId,
-          serviceId: appointment.serviceId,
-          staffId: appointment.staffId,
-          customerName: appointment.customerName,
-          whatsapp: appointment.whatsapp,
-          date,
-          time,
-        }, tx, { excludeAppointmentId: appointment.id });
+        await bookable(
+          {
+            barbershopId: appointment.barbershopId,
+            serviceId: appointment.serviceId,
+            staffId: appointment.staffId,
+            customerName: appointment.customerName,
+            whatsapp: appointment.whatsapp,
+            date,
+            time,
+          },
+          tx,
+          { excludeAppointmentId: appointment.id }
+        );
         return tx.appointment.update({
           where: { id: appointment.id },
           data: { date: new Date(date), time, publicAccessVersion: { increment: 1 } },
           select: publicAppointmentSelect,
         });
-      },
+      }
     );
     publishAppointmentChange("rescheduled", updated);
 
     // Se a remarcação alterou um horário nas próximas 24h, avisa o salão.
-    const oldMsUntil = appointmentInstant(
-      appointment.date.toISOString().slice(0, 10),
-      appointment.time,
-      shopTimezone,
-    ).getTime() - Date.now();
+    const oldMsUntil =
+      appointmentInstant(
+        appointment.date.toISOString().slice(0, 10),
+        appointment.time,
+        shopTimezone
+      ).getTime() - Date.now();
     if (oldMsUntil >= 0 && oldMsUntil < URGENT_WINDOW_MS) {
       void getOwnerContactForBarbershop(updated.barbershopId)
         .then((owner) => {
@@ -215,10 +255,20 @@ export class PublicAppointmentManagementUseCase {
           });
         })
         .catch((err) =>
-          logger.error({ err, appointmentId: appointment.id }, "Failed to queue urgent reschedule email")
+          logger.error(
+            { err, appointmentId: appointment.id },
+            "Failed to queue urgent reschedule email"
+          )
         );
     }
 
-    return { appointment: updated, manageToken: createPublicAppointmentToken(updated.id, updated.barbershopId, updated.publicAccessVersion) };
+    return {
+      appointment: updated,
+      manageToken: createPublicAppointmentToken(
+        updated.id,
+        updated.barbershopId,
+        updated.publicAccessVersion
+      ),
+    };
   }
 }

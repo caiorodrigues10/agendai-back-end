@@ -1,6 +1,9 @@
+import { runTransaction, queryRows, type AppTx } from "@/shared/infra/persistence/transactions";
+import { Prisma } from "@prisma/client";
+import { productUseCasesRepository } from "@/modules/products/infra/persistence/productUseCasesRepository";
 import { inject, injectable } from "tsyringe";
 import { randomUUID } from "node:crypto";
-import { prisma, Prisma, type AppTx } from "@/libs/prismaClient";
+
 import type { ProductType as ProductTypeEnum } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
 import { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
@@ -37,7 +40,11 @@ import {
   EXPIRING_SOON_DAYS,
 } from "../utils/productExpiration";
 
-type ProductListItem = Record<string, unknown> & { averageCost?: number; expirationDate?: Date | null; type?: string };
+type ProductListItem = Record<string, unknown> & {
+  averageCost?: number;
+  expirationDate?: Date | null;
+  type?: string;
+};
 
 function stripCost<T extends ProductListItem>(row: T, showCost: boolean): T {
   if (showCost) return row;
@@ -47,15 +54,14 @@ function stripCost<T extends ProductListItem>(row: T, showCost: boolean): T {
 }
 
 function enrichExpiration(row: ProductListItem, todayISO: string, days: number): ProductListItem {
-  if (!row.expirationDate || (row.type !== "CONSUMABLE" && row.type !== "BOTH")) {
-    const { expirationDate: _, ...rest } = row;
+  const { expirationDate, ...rest } = row;
+  if (!expirationDate || (row.type !== "CONSUMABLE" && row.type !== "BOTH")) {
     return { ...rest, expirationStatus: null, daysToExpire: null };
   }
-  const status = getExpirationStatus(row.expirationDate, todayISO, days);
-  const expStr = row.expirationDate.toISOString().slice(0, 10);
+  const status = getExpirationStatus(expirationDate, todayISO, days);
+  const expStr = expirationDate.toISOString().slice(0, 10);
   const diffMs = new Date(expStr).getTime() - new Date(todayISO).getTime();
   const daysToExpire = Math.round(diffMs / 86_400_000);
-  const { expirationDate: _, ...rest } = row;
   return { ...rest, expirationStatus: status, daysToExpire };
 }
 
@@ -75,7 +81,7 @@ type ReservedMap = Map<string, ReservedEntry>;
 export class ProductCatalogUseCase {
   constructor(
     @inject(InventoryEngine) private engine: InventoryEngine,
-    @inject("ImageStorageProvider") private storage: IStorageProvider,
+    @inject("ImageStorageProvider") private storage: IStorageProvider
   ) {}
 
   /**
@@ -90,29 +96,17 @@ export class ProductCatalogUseCase {
   private async reservationsForPage(
     barbershopId: string,
     productIds: string[],
-    includeCustomer: boolean,
+    includeCustomer: boolean
   ): Promise<ReservedMap> {
     const map: ReservedMap = new Map();
     if (productIds.length === 0) return map;
 
     const now = new Date();
-    const rows = await prisma.productReservation.findMany({
-      where: {
-        barbershopId,
-        productId: { in: productIds },
-        status: "RESERVED",
-        expiresAt: { gt: now },
-      },
-      select: {
-        id: true,
-        productId: true,
-        quantity: true,
-        status: true,
-        expiresAt: true,
-        createdAt: true,
-        ...(includeCustomer ? { customerName: true, whatsapp: true } : {}),
-      },
-      orderBy: { createdAt: "asc" },
+    const rows = await productUseCasesRepository.listProductReservationForReservationsForPage({
+      barbershopId,
+      productIds,
+      now,
+      includeCustomer,
     });
 
     for (const row of rows as Array<{
@@ -146,14 +140,12 @@ export class ProductCatalogUseCase {
   private withReservations(
     row: ProductListItem,
     map: ReservedMap,
-    includeCustomer: boolean,
+    includeCustomer: boolean
   ): ProductListItem {
     const entry = map.get(String(row.id));
     const reservedQty = entry?.reservedQty ?? 0;
     const trackStock = (row as { trackStock?: boolean }).trackStock ?? true;
-    const availableQty = trackStock
-      ? Math.max(0, Number(row.stockQty ?? 0) - reservedQty)
-      : null;
+    const availableQty = trackStock ? Math.max(0, Number(row.stockQty ?? 0) - reservedQty) : null;
     return {
       ...row,
       reservedQty,
@@ -162,13 +154,32 @@ export class ProductCatalogUseCase {
     };
   }
 
-  async listProducts(barbershopId: string, user: ProductActor, query: {
-    search?: string; categoryId?: string; active?: string; type?: string; purpose?: "sale" | "own"; lowStock?: string; forSale?: string; expiry?: "expired" | "expiring"; days?: number; page: number; limit: number;
-  }) {
-    const perms = await assertProductPermission(user, barbershopId, ["PRODUCTS_VIEW", "PRODUCTS_MANAGE", "RETAIL_SELL", "INVENTORY_MANAGE"]);
+  async listProducts(
+    barbershopId: string,
+    user: ProductActor,
+    query: {
+      search?: string;
+      categoryId?: string;
+      active?: string;
+      type?: string;
+      purpose?: "sale" | "own";
+      lowStock?: string;
+      forSale?: string;
+      expiry?: "expired" | "expiring";
+      days?: number;
+      page: number;
+      limit: number;
+    }
+  ) {
+    const perms = await assertProductPermission(user, barbershopId, [
+      "PRODUCTS_VIEW",
+      "PRODUCTS_MANAGE",
+      "RETAIL_SELL",
+      "INVENTORY_MANAGE",
+    ]);
     const showCost = canSeeProductCosts(user, perms);
     const showCustomer = canSeeReservationCustomer(user, perms);
-    const shop = await prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { timezone: true } });
+    const shop = await productUseCasesRepository.findBarbershopForListProducts(barbershopId);
     const shopTz = shop?.timezone ?? "America/Sao_Paulo";
     const todayISO = getShopToday(shopTz);
     const days = query.days ?? EXPIRING_SOON_DAYS;
@@ -198,80 +209,86 @@ export class ProductCatalogUseCase {
       // da query (active, categoria, tipo, busca) entram depois, como antes.
       const lowStockClauses: Prisma.Sql[] = [lowStockSql(barbershopId)];
       if (query.active) lowStockClauses.push(Prisma.sql`active = ${query.active === "true"}`);
-      if (query.categoryId) lowStockClauses.push(Prisma.sql`"categoryId" = ${query.categoryId}::uuid`);
+      if (query.categoryId)
+        lowStockClauses.push(Prisma.sql`"categoryId" = ${query.categoryId}::uuid`);
       const typeFilter = productTypeWhere(query);
       if (typeFilter) {
         if (typeof typeFilter.type === "string") {
           lowStockClauses.push(Prisma.sql`type = ${typeFilter.type}::"ProductType"`);
         } else {
-          lowStockClauses.push(Prisma.sql`type IN (${Prisma.join(typeFilter.type.in.map((type) => Prisma.sql`${type}::"ProductType"`))})`);
+          lowStockClauses.push(
+            Prisma.sql`type IN (${Prisma.join(typeFilter.type.in.map((type) => Prisma.sql`${type}::"ProductType"`))})`
+          );
         }
       }
       if (query.search) {
         const search = `%${query.search}%`;
-        lowStockClauses.push(Prisma.sql`(name ILIKE ${search} OR sku ILIKE ${search} OR barcode ILIKE ${search})`);
+        lowStockClauses.push(
+          Prisma.sql`(name ILIKE ${search} OR sku ILIKE ${search} OR barcode ILIKE ${search})`
+        );
       }
       const lowStockWhere = Prisma.sql`${Prisma.join(lowStockClauses, " AND ")}`;
       const [idRows, countRows] = await Promise.all([
-        prisma.$queryRaw<{ id: string }[]>`
+        queryRows<{ id: string }[]>`
           SELECT id::text AS id FROM products
           WHERE ${lowStockWhere}
           ORDER BY name ASC
           LIMIT ${query.limit} OFFSET ${skip}
         `,
-        prisma.$queryRaw<[{ count: bigint }]>`
+        queryRows<[{ count: bigint }]>`
           SELECT COUNT(*)::bigint AS count FROM products
           WHERE ${lowStockWhere}
         `,
       ]);
       const ids = idRows.map((row: { id: string }) => row.id);
-      const rows = ids.length
-        ? await prisma.product.findMany({
-            where: { id: { in: ids } },
-            include: { category: true },
-          })
-        : [];
+      const rows = ids.length ? await productUseCasesRepository.listProduct(ids) : [];
       const order = new Map<string, number>(ids.map((id: string, index: number) => [id, index]));
-      rows.sort((a: { id: string }, b: { id: string }) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      rows.sort(
+        (a: { id: string }, b: { id: string }) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
+      );
       const total = Number(countRows[0]?.count ?? 0);
       const reserved = await this.reservationsForPage(barbershopId, ids, showCustomer);
       return {
         data: rows.map((row: ProductListItem) =>
-          this.withReservations(enrichExpiration(stripCost(row, showCost), todayISO, days), reserved, showCustomer),
+          this.withReservations(
+            enrichExpiration(stripCost(row, showCost), todayISO, days),
+            reserved,
+            showCustomer
+          )
         ),
         total,
       };
     }
 
     const [rows, total] = await Promise.all([
-      prisma.product.findMany({
+      productUseCasesRepository.listCatalogPage({
         where,
-        include: { category: true },
-        orderBy: { name: "asc" },
-        skip: (query.page - 1) * query.limit,
-        take: query.limit,
+        queryPage: query.page,
+        queryLimit: query.limit,
       }),
-      prisma.product.count({ where }),
+      productUseCasesRepository.countProduct(where),
     ]);
     const reserved = await this.reservationsForPage(
       barbershopId,
       rows.map((row: { id: string }) => row.id),
-      showCustomer,
+      showCustomer
     );
     const data = rows.map((row: ProductListItem) =>
-      this.withReservations(enrichExpiration(stripCost(row, showCost), todayISO, days), reserved, showCustomer),
+      this.withReservations(
+        enrichExpiration(stripCost(row, showCost), todayISO, days),
+        reserved,
+        showCustomer
+      )
     );
     return { data, total };
   }
 
   async listPublicSaleProducts(barbershopId: string) {
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { id: true },
-    });
+    const shop =
+      await productUseCasesRepository.findBarbershopForListPublicSaleProducts(barbershopId);
     if (!shop) throw new AppError("SalÃ£o nÃ£o encontrado", 404);
 
-    return prisma.product.findMany({
+    return productUseCasesRepository.listProductSuggestions({
       where: {
         barbershopId,
         active: true,
@@ -279,20 +296,7 @@ export class ProductCatalogUseCase {
         type: { in: ["RETAIL", "BOTH"] as ProductTypeEnum[] },
         OR: [{ trackStock: false }, { stockQty: { gt: 0 } }],
       },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        imageUrl: true,
-        salePrice: true,
-        stockQty: true,
-        minStock: true,
-        trackStock: true,
-        unitLabel: true,
-        category: { select: { id: true, name: true, color: true } },
-      },
       orderBy: [{ name: "asc" }],
-      take: 20,
     });
   }
 
@@ -303,19 +307,29 @@ export class ProductCatalogUseCase {
    * Usado pelo assistente do dono (WhatsApp) no comando "estoque baixo".
    */
   async lowStockProducts(barbershopId: string, user: ProductActor, limit = 20) {
-    await assertProductPermission(user, barbershopId, ["PRODUCTS_VIEW", "PRODUCTS_MANAGE", "INVENTORY_MANAGE"]);
-    return prisma.product.findMany({
+    await assertProductPermission(user, barbershopId, [
+      "PRODUCTS_VIEW",
+      "PRODUCTS_MANAGE",
+      "INVENTORY_MANAGE",
+    ]);
+    return productUseCasesRepository.listLowStockProducts({
       where: { ...lowStockWhere(barbershopId), active: true },
-      select: { id: true, name: true, stockQty: true, minStock: true },
       orderBy: [{ stockQty: "asc" }, { name: "asc" }],
       take: Math.min(Math.max(limit, 1), 50),
     });
   }
 
-  async createProduct(barbershopId: string, user: ProductActor, data: Prisma.ProductUncheckedCreateInput) {
+  async createProduct(
+    barbershopId: string,
+    user: ProductActor,
+    data: Prisma.ProductUncheckedCreateInput
+  ) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
     if (data.categoryId) {
-      const category = await prisma.productCategory.findFirst({ where: { id: data.categoryId, barbershopId } });
+      const category = await productUseCasesRepository.findProductCategoryForCreateProduct(
+        data.categoryId,
+        barbershopId
+      );
       if (!category) throw new AppError("Categoria não encontrada neste salão", 404);
     }
     const sku = normalizeCode(data.sku as string | null | undefined);
@@ -339,7 +353,7 @@ export class ProductCatalogUseCase {
         ? requestedQty
         : 0;
     try {
-      return await prisma.$transaction(async (tx) => {
+      return await runTransaction(async (tx) => {
         const product = await tx.product.create({
           data: {
             ...rest,
@@ -350,8 +364,10 @@ export class ProductCatalogUseCase {
             averageCost: 0,
             ...(unitFields?.unit !== undefined ? { unit: unitFields.unit } : {}),
             ...(unitFields?.unitLabel != null ? { unitLabel: unitFields.unitLabel } : {}),
-            expirationDate: isRetail ? null : (data.expirationDate as Date | null | undefined) ?? null,
-            lotNumber: isRetail ? null : (data.lotNumber as string | null | undefined) ?? null,
+            expirationDate: isRetail
+              ? null
+              : ((data.expirationDate as Date | null | undefined) ?? null),
+            lotNumber: isRetail ? null : ((data.lotNumber as string | null | undefined) ?? null),
           },
         });
         // Toda entrada de saldo com origem precisa de movimentação de estoque.
@@ -380,16 +396,25 @@ export class ProductCatalogUseCase {
     }
   }
 
-  async updateProduct(id: string, barbershopId: string, user: ProductActor, data: Prisma.ProductUncheckedUpdateInput) {
+  async updateProduct(
+    id: string,
+    barbershopId: string,
+    user: ProductActor,
+    data: Prisma.ProductUncheckedUpdateInput
+  ) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const product = await prisma.product.findFirst({ where: { id, barbershopId } });
+    const product = await productUseCasesRepository.findProduct(id, barbershopId);
     if (!product) throw new AppError("Produto não encontrado", 404);
     if (data.categoryId) {
-      const category = await prisma.productCategory.findFirst({ where: { id: String(data.categoryId), barbershopId } });
+      const category = await productUseCasesRepository.findProductCategoryForUpdateProduct(
+        data,
+        barbershopId
+      );
       if (!category) throw new AppError("Categoria não encontrada neste salão", 404);
     }
     const sku = data.sku !== undefined ? normalizeCode(data.sku as string | null) : undefined;
-    const barcode = data.barcode !== undefined ? normalizeCode(data.barcode as string | null) : undefined;
+    const barcode =
+      data.barcode !== undefined ? normalizeCode(data.barcode as string | null) : undefined;
     await assertUniqueProductCode({
       barbershopId,
       sku: sku !== undefined ? sku : product.sku,
@@ -397,12 +422,13 @@ export class ProductCatalogUseCase {
       excludeId: id,
     });
     // Resolve unit fields from payload
-    const unitFields = data.unit !== undefined || data.unitLabel !== undefined
-      ? resolveUnitFields({
-          unit: data.unit as string | null | undefined,
-          unitLabel: data.unitLabel as string | null | undefined,
-        })
-      : undefined;
+    const unitFields =
+      data.unit !== undefined || data.unitLabel !== undefined
+        ? resolveUnitFields({
+            unit: data.unit as string | null | undefined,
+            unitLabel: data.unitLabel as string | null | undefined,
+          })
+        : undefined;
     // Normalize: if type result is RETAIL, clear expirationDate and lotNumber
     const effectiveType = ((data.type as string) ?? product.type) as string;
     const isRetail = effectiveType === "RETAIL";
@@ -418,10 +444,7 @@ export class ProductCatalogUseCase {
       updateData.lotNumber = null;
     }
     try {
-      return await prisma.product.update({
-        where: { id },
-        data: updateData,
-      });
+      return await productUseCasesRepository.updateProduct(id, updateData);
     } catch (error) {
       if (isProductUniqueViolation(error)) throwProductUniqueViolation();
       throw error;
@@ -440,37 +463,36 @@ export class ProductCatalogUseCase {
    */
   async deleteProduct(id: string, barbershopId: string, user: ProductActor) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const product = await prisma.product.findFirst({ where: { id, barbershopId } });
+    const product = await productUseCasesRepository.findProduct(id, barbershopId);
     if (!product) throw new AppError("Produto não encontrado", 404);
 
     const [movements, receiptItems, saleLines, refundLines] = await Promise.all([
-      prisma.stockMovement.count({ where: { productId: id, barbershopId } }),
-      prisma.inventoryReceiptItem.count({ where: { productId: id } }),
-      prisma.retailSaleLine.count({ where: { productId: id } }),
-      prisma.retailSaleRefundLine.count({ where: { productId: id } }),
+      productUseCasesRepository.countStockMovementForDeleteProduct(id, barbershopId),
+      productUseCasesRepository.countInventoryReceiptItemForDeleteProduct(id),
+      productUseCasesRepository.countRetailSaleLineForDeleteProduct(id),
+      productUseCasesRepository.countRetailSaleRefundLineForDeleteProduct(id),
     ]);
     if (movements + receiptItems + saleLines + refundLines > 0) {
       throw new AppError(
         "Este produto já tem histórico de estoque ou vendas. Use Inativar para mantê-lo fora das listas.",
         409,
         undefined,
-        "PRODUCT_HAS_HISTORY",
+        "PRODUCT_HAS_HISTORY"
       );
     }
 
-    const openReservations = await prisma.productReservation.count({
-      where: { productId: id, barbershopId, status: "RESERVED", expiresAt: { gt: new Date() } },
-    });
+    const openReservations =
+      await productUseCasesRepository.countProductReservationForDeleteProduct(id, barbershopId);
     if (openReservations > 0) {
       throw new AppError(
         "Este produto tem reservas em aberto. Aguarde a retirada ou peça o cancelamento antes de apagar.",
         409,
         undefined,
-        "PRODUCT_HAS_OPEN_RESERVATIONS",
+        "PRODUCT_HAS_OPEN_RESERVATIONS"
       );
     }
 
-    await prisma.product.deleteMany({ where: { id, barbershopId } });
+    await productUseCasesRepository.deleteAllProduct(id, barbershopId);
     return { deleted: true };
   }
 
@@ -478,31 +500,56 @@ export class ProductCatalogUseCase {
     id: string,
     barbershopId: string,
     user: ProductActor,
-    data: { buffer: Buffer; mimeType: string; originalName?: string },
+    data: { buffer: Buffer; mimeType: string; originalName?: string }
   ) {
     const log = getModuleLogger("products:upload");
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const product = await prisma.product.findFirst({ where: { id, barbershopId } });
+    const product = await productUseCasesRepository.findProductForUploadImage(id, barbershopId);
     if (!product) throw new AppError("Produto não encontrado", 404);
 
-    const ext = data.mimeType === "image/jpg" ? "jpg" : data.mimeType.split("/")[1] ?? "jpg";
+    const ext = data.mimeType === "image/jpg" ? "jpg" : (data.mimeType.split("/")[1] ?? "jpg");
     const fileName = `product-${id}-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
-    log.info({ productId: id, barbershopId, fileName, mimeType: data.mimeType, size: data.buffer.byteLength }, "Iniciando upload de imagem do produto");
+    log.info(
+      {
+        productId: id,
+        barbershopId,
+        fileName,
+        mimeType: data.mimeType,
+        size: data.buffer.byteLength,
+      },
+      "Iniciando upload de imagem do produto"
+    );
 
     try {
-      const result = await this.storage.uploadBuffer("products", fileName, data.buffer, data.mimeType);
-      log.info({ productId: id, publicUrl: result.publicUrl, objectName: result.objectName }, "Upload de imagem do produto concluído");
-      await prisma.product.update({ where: { id }, data: { imageUrl: result.publicUrl } });
+      const result = await this.storage.uploadBuffer(
+        "products",
+        fileName,
+        data.buffer,
+        data.mimeType
+      );
+      log.info(
+        { productId: id, publicUrl: result.publicUrl, objectName: result.objectName },
+        "Upload de imagem do produto concluído"
+      );
+      await productUseCasesRepository.updateProductForUploadImage(id, result.publicUrl);
       return { imageUrl: result.publicUrl };
     } catch (err) {
-      log.error({ err, productId: id, barbershopId, fileName }, "Falha no upload de imagem do produto");
+      log.error(
+        { err, productId: id, barbershopId, fileName },
+        "Falha no upload de imagem do produto"
+      );
       throw err;
     }
   }
 
   async listCategories(barbershopId: string, user: ProductActor) {
-    await assertProductPermission(user, barbershopId, ["PRODUCTS_VIEW", "PRODUCTS_MANAGE", "RETAIL_SELL", "INVENTORY_MANAGE"]);
-    const cats = await prisma.productCategory.findMany({ where: { barbershopId }, orderBy: { name: "asc" } });
+    await assertProductPermission(user, barbershopId, [
+      "PRODUCTS_VIEW",
+      "PRODUCTS_MANAGE",
+      "RETAIL_SELL",
+      "INVENTORY_MANAGE",
+    ]);
+    const cats = await productUseCasesRepository.listShopCategories(barbershopId);
     if (cats.length === 0) {
       const defaults = [
         { name: "Cabelo", color: "#8B5CF6", icon: "scissors" },
@@ -512,74 +559,126 @@ export class ProductCatalogUseCase {
         { name: "Revenda", color: "#3B82F6", icon: "package" },
         { name: "Outros", color: "#6B7280", icon: "package" },
       ];
-      await prisma.productCategory.createMany({
-        data: defaults.map(d => ({ barbershopId, ...d })),
-      });
-      return prisma.productCategory.findMany({ where: { barbershopId }, orderBy: { name: "asc" } });
+      await productUseCasesRepository.createManyProductCategoryForListCategories(
+        defaults,
+        barbershopId
+      );
+      return productUseCasesRepository.listShopCategories(barbershopId);
     }
     return cats;
   }
 
-  async createCategory(barbershopId: string, user: ProductActor, data: { name: string; color?: string; icon?: string }) {
+  async createCategory(
+    barbershopId: string,
+    user: ProductActor,
+    data: { name: string; color?: string; icon?: string }
+  ) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const titleCaseExceptions = new Set(["de", "do", "da", "dos", "das", "e", "para", "com", "sem", "ou"]);
-    const formattedName = data.name.trim().replace(/\s+/g, " ").split(" ").map((w, i) =>
-      i === 0 || !titleCaseExceptions.has(w.toLowerCase()) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()
-    ).join(" ");
-    return prisma.productCategory.create({ data: { barbershopId, name: formattedName, color: data.color, icon: data.icon } });
+    const titleCaseExceptions = new Set([
+      "de",
+      "do",
+      "da",
+      "dos",
+      "das",
+      "e",
+      "para",
+      "com",
+      "sem",
+      "ou",
+    ]);
+    const formattedName = data.name
+      .trim()
+      .replace(/\s+/g, " ")
+      .split(" ")
+      .map((w, i) =>
+        i === 0 || !titleCaseExceptions.has(w.toLowerCase())
+          ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+          : w.toLowerCase()
+      )
+      .join(" ");
+    return productUseCasesRepository.createProductCategoryForCreateCategory({
+      barbershopId,
+      formattedName,
+      dataColor: data.color,
+      dataIcon: data.icon,
+    });
   }
 
-  async updateCategory(id: string, barbershopId: string, user: ProductActor, data: Prisma.ProductCategoryUncheckedUpdateInput) {
+  async updateCategory(
+    id: string,
+    barbershopId: string,
+    user: ProductActor,
+    data: Prisma.ProductCategoryUncheckedUpdateInput
+  ) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const row = await prisma.productCategory.findFirst({ where: { id, barbershopId } });
+    const row = await productUseCasesRepository.findProductCategoryForUpdateCategory(
+      id,
+      barbershopId
+    );
     if (!row) throw new AppError("Categoria não encontrada", 404);
-    return prisma.productCategory.update({ where: { id }, data });
+    return productUseCasesRepository.updateProductCategoryForUpdateCategory(id, data);
   }
 
   async deleteCategory(id: string, barbershopId: string, user: ProductActor) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const row = await prisma.productCategory.findFirst({ where: { id, barbershopId } });
+    const row = await productUseCasesRepository.findProductCategoryForDeleteCategory(
+      id,
+      barbershopId
+    );
     if (!row) throw new AppError("Categoria não encontrada", 404);
-    const productCount = await prisma.product.count({ where: { categoryId: id, barbershopId } });
+    const productCount = await productUseCasesRepository.countProductForDeleteCategory(
+      id,
+      barbershopId
+    );
     if (productCount > 0) {
-      await prisma.product.updateMany({ where: { categoryId: id, barbershopId }, data: { categoryId: null } });
+      await productUseCasesRepository.updateAllProductForDeleteCategory(id, barbershopId);
     }
-    await prisma.productCategory.delete({ where: { id } });
+    await productUseCasesRepository.deleteProductCategoryForDeleteCategory(id);
     return { deleted: true, movedProducts: productCount };
   }
 
   async listSuppliers(barbershopId: string, user: ProductActor) {
-    const perms = await assertProductPermission(user, barbershopId, ["INVENTORY_MANAGE", "PRODUCTS_MANAGE"]);
-    if (!canSeeProductCosts(user, perms) && user.role === "EMPLOYEE" && !perms.includes("INVENTORY_MANAGE")) {
+    const perms = await assertProductPermission(user, barbershopId, [
+      "INVENTORY_MANAGE",
+      "PRODUCTS_MANAGE",
+    ]);
+    if (
+      !canSeeProductCosts(user, perms) &&
+      user.role === "EMPLOYEE" &&
+      !perms.includes("INVENTORY_MANAGE")
+    ) {
       throw new AppError("Você não possui permissão para esta ação de produtos", 403);
     }
-    return prisma.supplier.findMany({ where: { barbershopId }, orderBy: { name: "asc" } });
+    return productUseCasesRepository.listSupplier(barbershopId);
   }
 
-  async createSupplier(barbershopId: string, user: ProductActor, data: Prisma.SupplierUncheckedCreateInput) {
+  async createSupplier(
+    barbershopId: string,
+    user: ProductActor,
+    data: Prisma.SupplierUncheckedCreateInput
+  ) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
-    return prisma.supplier.create({ data: { ...data, barbershopId } });
+    return productUseCasesRepository.createSupplier(data, barbershopId);
   }
 
-  async updateSupplier(id: string, barbershopId: string, user: ProductActor, data: Prisma.SupplierUncheckedUpdateInput) {
+  async updateSupplier(
+    id: string,
+    barbershopId: string,
+    user: ProductActor,
+    data: Prisma.SupplierUncheckedUpdateInput
+  ) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
-    const row = await prisma.supplier.findFirst({ where: { id, barbershopId } });
+    const row = await productUseCasesRepository.findSupplier(id, barbershopId);
     if (!row) throw new AppError("Fornecedor não encontrado", 404);
-    return prisma.supplier.update({ where: { id }, data });
+    return productUseCasesRepository.updateSupplier(id, data);
   }
 
   async listMovements(barbershopId: string, user: ProductActor, page = 1, limit = 50) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
     const where = { barbershopId };
     const [data, total] = await Promise.all([
-      prisma.stockMovement.findMany({
-        where,
-        include: { product: { select: { name: true } } },
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.stockMovement.count({ where }),
+      productUseCasesRepository.listStockMovementForListMovements({ where, page, limit }),
+      productUseCasesRepository.countStockMovementForListMovements(where),
     ]);
     return { data, total };
   }
@@ -588,47 +687,60 @@ export class ProductCatalogUseCase {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
     const where = { barbershopId };
     const [data, total] = await Promise.all([
-      prisma.inventoryReceipt.findMany({
-        where,
-        include: {
-          supplier: { select: { id: true, name: true } },
-          items: { include: { product: { select: { id: true, name: true } } } },
-        },
-        orderBy: { receivedAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.inventoryReceipt.count({ where }),
+      productUseCasesRepository.listInventoryReceiptForListReceipts({ where, page, limit }),
+      productUseCasesRepository.countInventoryReceiptForListReceipts(where),
     ]);
     return { data, total };
   }
 
-  async createReceipt(barbershopId: string, user: ProductActor, body: Parameters<InventoryEngine["createReceipt"]>[0]) {
+  async createReceipt(
+    barbershopId: string,
+    user: ProductActor,
+    body: Parameters<InventoryEngine["createReceipt"]>[0]
+  ) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
     return this.engine.createReceipt({ ...body, barbershopId, createdById: user.id });
   }
 
-  async reverseReceipt(barbershopId: string, user: ProductActor, receiptId: string, reason: string) {
+  async reverseReceipt(
+    barbershopId: string,
+    user: ProductActor,
+    receiptId: string,
+    reason: string
+  ) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
     return this.engine.reverseReceipt({ barbershopId, receiptId, createdById: user.id, reason });
   }
 
-  async adjustStock(barbershopId: string, user: ProductActor, body: { productId: string; quantity: number; reason: string; type?: "MANUAL_ADJUSTMENT" | "INTERNAL_CONSUMPTION" }) {
+  async adjustStock(
+    barbershopId: string,
+    user: ProductActor,
+    body: {
+      productId: string;
+      quantity: number;
+      reason: string;
+      type?: "MANUAL_ADJUSTMENT" | "INTERNAL_CONSUMPTION";
+    }
+  ) {
     await assertProductPermission(user, barbershopId, "INVENTORY_MANAGE");
     return this.engine.adjustStock({ ...body, barbershopId, createdById: user.id });
   }
 
-  async createSale(barbershopId: string, user: ProductActor, body: {
-    paymentMethod: string;
-    items: Array<{ productId: string; quantity: number; unitPrice?: number }>;
-    discount?: number;
-    clientId?: string | null;
-    queueItemId?: string | null;
-    appointmentId?: string | null;
-    idempotencyKey?: string;
-    customerName?: string;
-    whatsapp?: string;
-  }) {
+  async createSale(
+    barbershopId: string,
+    user: ProductActor,
+    body: {
+      paymentMethod: string;
+      items: Array<{ productId: string; quantity: number; unitPrice?: number }>;
+      discount?: number;
+      clientId?: string | null;
+      queueItemId?: string | null;
+      appointmentId?: string | null;
+      idempotencyKey?: string;
+      customerName?: string;
+      whatsapp?: string;
+    }
+  ) {
     await assertProductsInventoryCapability(barbershopId, user.role);
     const perms = await assertProductPermission(user, barbershopId, "RETAIL_SELL");
     return this.engine.createRetailSale({
@@ -649,41 +761,64 @@ export class ProductCatalogUseCase {
   }
 
   async getSale(barbershopId: string, user: ProductActor, id: string) {
-    const perms = await assertProductPermission(user, barbershopId, ["RETAIL_SELL", "RETAIL_REFUND", "PRODUCT_REPORTS_VIEW", "INVENTORY_MANAGE"]);
-    const sale = await prisma.retailSale.findFirst({
-      where: { id, barbershopId },
-      include: { lines: true, refunds: { include: { lines: true } }, fiado: true },
-    });
+    const perms = await assertProductPermission(user, barbershopId, [
+      "RETAIL_SELL",
+      "RETAIL_REFUND",
+      "PRODUCT_REPORTS_VIEW",
+      "INVENTORY_MANAGE",
+    ]);
+    const sale = await productUseCasesRepository.findRetailSaleForGetSale(id, barbershopId);
     if (!sale) throw new AppError("Venda não encontrada", 404);
     if (!canSeeProductCosts(user, perms)) {
-      return { ...sale, totalCost: undefined, lines: sale.lines.map((line: { unitCost?: number }) => ({ ...line, unitCost: undefined })) };
+      return {
+        ...sale,
+        totalCost: undefined,
+        lines: sale.lines.map((line: { unitCost?: number }) => ({ ...line, unitCost: undefined })),
+      };
     }
     return sale;
   }
 
   async listSales(barbershopId: string, user: ProductActor, page = 1, limit = 30) {
-    const perms = await assertProductPermission(user, barbershopId, ["RETAIL_SELL", "PRODUCT_REPORTS_VIEW", "INVENTORY_MANAGE"]);
+    const perms = await assertProductPermission(user, barbershopId, [
+      "RETAIL_SELL",
+      "PRODUCT_REPORTS_VIEW",
+      "INVENTORY_MANAGE",
+    ]);
     const where = { barbershopId };
     const [rows, total] = await Promise.all([
-      prisma.retailSale.findMany({
-        where,
-        include: { lines: true },
-        orderBy: { soldAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.retailSale.count({ where }),
+      productUseCasesRepository.listRetailSaleForListSales({ where, page, limit }),
+      productUseCasesRepository.countRetailSaleForListSales(where),
     ]);
     const showCost = canSeeProductCosts(user, perms);
     return {
-      data: rows.map((sale: { totalCost?: number; lines: Array<{ unitCost?: number }> }) => showCost ? sale : { ...sale, totalCost: undefined, lines: sale.lines.map((line: { unitCost?: number }) => ({ ...line, unitCost: undefined })) }),
+      data: rows.map((sale: { totalCost?: number; lines: Array<{ unitCost?: number }> }) =>
+        showCost
+          ? sale
+          : {
+              ...sale,
+              totalCost: undefined,
+              lines: sale.lines.map((line: { unitCost?: number }) => ({
+                ...line,
+                unitCost: undefined,
+              })),
+            }
+      ),
       total,
     };
   }
 
-  async refundSale(barbershopId: string, user: ProductActor, saleId: string, body: {
-    reason: string; restock: boolean; refundMethod: string; items: Array<{ productId: string; quantity: number }>;
-  }) {
+  async refundSale(
+    barbershopId: string,
+    user: ProductActor,
+    saleId: string,
+    body: {
+      reason: string;
+      restock: boolean;
+      refundMethod: string;
+      items: Array<{ productId: string; quantity: number }>;
+    }
+  ) {
     await assertProductPermission(user, barbershopId, "RETAIL_REFUND");
     return this.engine.refundRetailSale({ ...body, barbershopId, saleId, createdById: user.id });
   }
@@ -693,66 +828,78 @@ export class ProductCatalogUseCase {
     const soldAt = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
     const dateFilter = from || to ? soldAt : undefined;
     const byProductMap = await summarizeRetailLines(barbershopId, dateFilter);
-    const products = await prisma.product.findMany({
-      where: { barbershopId, trackStock: true, active: true },
-      select: {
-        id: true,
-        name: true,
-        stockQty: true,
-        minStock: true,
-        trackStock: true,
-        type: true,
-        averageCost: true,
-      },
-    });
-    const byProduct = [...byProductMap.values()].map((row) => ({ ...row, margin: row.revenue - row.cost }));
+    const products = await productUseCasesRepository.listProductForReports(barbershopId);
+    const byProduct = [...byProductMap.values()].map((row) => ({
+      ...row,
+      margin: row.revenue - row.cost,
+    }));
     const attention = buildProductAttention({ products, byProduct, from, to });
-    const lowStock = products.filter((p: { minStock: number; stockQty: number; trackStock: boolean }) => isLowStock(p));
-    const inventoryValue = products.reduce((sum: number, p: { stockQty: number; averageCost: number }) => sum + p.stockQty * p.averageCost, 0);
-    const byStaffRaw = await prisma.retailSale.groupBy({
-      by: ["soldById"],
-      where: { barbershopId, status: { in: ["COMPLETED", "REFUNDED"] }, ...(dateFilter ? { soldAt: dateFilter } : {}) },
-      _sum: { total: true },
-      _count: { id: true },
+    const lowStock = products.filter(
+      (p: { minStock: number; stockQty: number; trackStock: boolean }) => isLowStock(p)
+    );
+    const inventoryValue = products.reduce(
+      (sum: number, p: { stockQty: number; averageCost: number }) =>
+        sum + p.stockQty * p.averageCost,
+      0
+    );
+    const byStaffRaw = await productUseCasesRepository.groupRetailSaleForReports({
+      barbershopId,
+      status: { in: ["COMPLETED", "REFUNDED"] },
+      ...(dateFilter ? { soldAt: dateFilter } : {}),
     });
     const staffIds = byStaffRaw.map((row: { soldById: string }) => row.soldById);
     const staffRows = staffIds.length
-      ? await prisma.user.findMany({ where: { id: { in: staffIds } }, select: { id: true, name: true } })
+      ? await productUseCasesRepository.listUserForReports(staffIds)
       : [];
-    const staffNames = new Map(staffRows.map((row: { id: string; name: string }) => [row.id, row.name]));
+    const staffNames = new Map(
+      staffRows.map((row: { id: string; name: string }) => [row.id, row.name])
+    );
     return {
       byProduct,
       lowStock,
-      idleProducts: attention.idle.map((p) => ({ id: p.productId, name: p.name, stockQty: p.stockQty })),
+      idleProducts: attention.idle.map((p) => ({
+        id: p.productId,
+        name: p.name,
+        stockQty: p.stockQty,
+      })),
       attention,
       inventoryValue,
-      byStaff: byStaffRaw.map((row: { soldById: string; _sum: { total: number | null }; _count: { id: number } }) => ({
-        soldById: row.soldById,
-        soldByName: staffNames.get(row.soldById) ?? "Equipe",
-        total: row._sum.total ?? 0,
-        count: row._count.id,
-      })),
+      byStaff: byStaffRaw.map(
+        (row: { soldById: string; _sum: { total: number | null }; _count: { id: number } }) => ({
+          soldById: row.soldById,
+          soldByName: staffNames.get(row.soldById) ?? "Equipe",
+          total: row._sum.total ?? 0,
+          count: row._count.id,
+        })
+      ),
     };
   }
 
   async previewTemplate(barbershopId: string, user: ProductActor, segment?: BusinessSegment) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const shop = await prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { businessSegment: true } });
+    const shop = await productUseCasesRepository.findBarbershopForPreviewTemplate(barbershopId);
     if (!shop) throw new AppError("Salão não encontrado", 404);
     const resolved = segment ?? shop.businessSegment;
     const template = getCatalogTemplate(resolved);
-    const installed = await prisma.catalogTemplateInstall.findUnique({
-      where: { barbershopId_segment_version: { barbershopId, segment: resolved, version: CATALOG_TEMPLATE_VERSION } },
+    const installed = await productUseCasesRepository.findCatalogTemplateInstallForPreviewTemplate({
+      barbershopId_segment_version: {
+        barbershopId,
+        segment: resolved,
+        version: CATALOG_TEMPLATE_VERSION,
+      },
     });
     const [serviceCats, productCats, expenseCats, services, products] = await Promise.all([
-      prisma.serviceCategory.findMany({ where: { OR: [{ barbershopId }, { barbershopId: null }] }, select: { name: true } }),
-      prisma.productCategory.findMany({ where: { barbershopId }, select: { name: true } }),
-      prisma.expenseCategory.findMany({ where: { OR: [{ barbershopId }, { barbershopId: null }] }, select: { name: true } }),
-      prisma.service.findMany({ where: { barbershopId }, select: { name: true } }),
-      prisma.product.findMany({ where: { barbershopId }, select: { name: true } }),
+      productUseCasesRepository.listServiceCategoryForPreviewTemplate(barbershopId),
+      productUseCasesRepository.listProductCategoryForPreviewTemplate(barbershopId),
+      productUseCasesRepository.listExpenseCategoryForPreviewTemplate(barbershopId),
+      productUseCasesRepository.listServiceForPreviewTemplate(barbershopId),
+      productUseCasesRepository.listProductForPreviewTemplate(barbershopId),
     ]);
     const skip = (existing: { name: string }[], suggested: { name: string }[]) =>
-      suggested.map((row) => ({ ...row, alreadyExists: namesToSkip(existing, suggested).has(row.name.trim().toLowerCase()) }));
+      suggested.map((row) => ({
+        ...row,
+        alreadyExists: namesToSkip(existing, suggested).has(row.name.trim().toLowerCase()),
+      }));
     return {
       segment: resolved,
       version: template.version,
@@ -766,17 +913,33 @@ export class ProductCatalogUseCase {
     };
   }
 
-  async installTemplate(barbershopId: string, user: ProductActor, opts?: { segment?: BusinessSegment; include?: Record<string, boolean> }) {
+  async installTemplate(
+    barbershopId: string,
+    user: ProductActor,
+    opts?: { segment?: BusinessSegment; include?: Record<string, boolean> }
+  ) {
     await assertProductPermission(user, barbershopId, "PRODUCTS_MANAGE");
-    const shop = await prisma.barbershop.findUnique({ where: { id: barbershopId } });
+    const shop = await productUseCasesRepository.findBarbershopForInstallTemplate(barbershopId);
     if (!shop) throw new AppError("Salão não encontrado", 404);
     const segment = opts?.segment ?? shop.businessSegment;
     const template = getCatalogTemplate(segment);
-    const existingInstall = await prisma.catalogTemplateInstall.findUnique({
-      where: { barbershopId_segment_version: { barbershopId, segment, version: template.version } },
-    });
+    const existingInstall =
+      await productUseCasesRepository.findCatalogTemplateInstallForInstallTemplate({
+        barbershopId,
+        segment,
+        templateVersion: template.version,
+      });
     if (existingInstall) {
-      return { alreadyInstalled: true, created: { serviceCategories: 0, productCategories: 0, expenseCategories: 0, services: 0, products: 0 } };
+      return {
+        alreadyInstalled: true,
+        created: {
+          serviceCategories: 0,
+          productCategories: 0,
+          expenseCategories: 0,
+          services: 0,
+          products: 0,
+        },
+      };
     }
     const include = {
       serviceCategories: opts?.include?.serviceCategories !== false,
@@ -786,28 +949,45 @@ export class ProductCatalogUseCase {
       products: opts?.include?.products !== false,
     };
 
-    return prisma.$transaction(async (tx: AppTx) => {
-      const created = { serviceCategories: 0, productCategories: 0, expenseCategories: 0, services: 0, products: 0 };
+    return runTransaction(async (tx: AppTx) => {
+      const created = {
+        serviceCategories: 0,
+        productCategories: 0,
+        expenseCategories: 0,
+        services: 0,
+        products: 0,
+      };
       const [serviceCats, productCats, expenseCats, services, products] = await Promise.all([
-        tx.serviceCategory.findMany({ where: { OR: [{ barbershopId }, { barbershopId: null }] }, select: { name: true } }),
+        tx.serviceCategory.findMany({
+          where: { OR: [{ barbershopId }, { barbershopId: null }] },
+          select: { name: true },
+        }),
         tx.productCategory.findMany({ where: { barbershopId }, select: { name: true } }),
-        tx.expenseCategory.findMany({ where: { OR: [{ barbershopId }, { barbershopId: null }] }, select: { name: true } }),
+        tx.expenseCategory.findMany({
+          where: { OR: [{ barbershopId }, { barbershopId: null }] },
+          select: { name: true },
+        }),
         tx.service.findMany({ where: { barbershopId }, select: { name: true } }),
         tx.product.findMany({ where: { barbershopId }, select: { name: true } }),
       ]);
-      const skipSet = (existing: { name: string }[]) => new Set(existing.map((row) => row.name.trim().toLowerCase()));
+      const skipSet = (existing: { name: string }[]) =>
+        new Set(existing.map((row) => row.name.trim().toLowerCase()));
 
       if (include.serviceCategories) {
         for (const row of template.serviceCategories) {
           if (skipSet(serviceCats).has(row.name.toLowerCase())) continue;
-          await tx.serviceCategory.create({ data: { barbershopId, name: row.name, icon: row.icon, color: row.color } });
+          await tx.serviceCategory.create({
+            data: { barbershopId, name: row.name, icon: row.icon, color: row.color },
+          });
           created.serviceCategories += 1;
         }
       }
       if (include.productCategories) {
         for (const row of template.productCategories) {
           if (skipSet(productCats).has(row.name.toLowerCase())) continue;
-          await tx.productCategory.create({ data: { barbershopId, name: row.name, icon: row.icon, color: row.color } });
+          await tx.productCategory.create({
+            data: { barbershopId, name: row.name, icon: row.icon, color: row.color },
+          });
           created.productCategories += 1;
         }
       }
@@ -819,15 +999,27 @@ export class ProductCatalogUseCase {
         }
       }
 
-      const latestServiceCats = await tx.serviceCategory.findMany({ where: { OR: [{ barbershopId }, { barbershopId: null }] } });
+      const latestServiceCats = await tx.serviceCategory.findMany({
+        where: { OR: [{ barbershopId }, { barbershopId: null }] },
+      });
       const latestProductCats = await tx.productCategory.findMany({ where: { barbershopId } });
 
       if (include.services) {
         for (const row of template.services) {
           if (skipSet(services).has(row.name.toLowerCase())) continue;
-          const category = latestServiceCats.find((cat: { name: string; id: string }) => cat.name.toLowerCase() === (row.categoryName ?? "").toLowerCase());
+          const category = latestServiceCats.find(
+            (cat: { name: string; id: string }) =>
+              cat.name.toLowerCase() === (row.categoryName ?? "").toLowerCase()
+          );
           await tx.service.create({
-            data: { barbershopId, name: row.name, price: row.price, avgTimeMinutes: row.avgTimeMinutes, icon: row.icon, categoryId: category?.id },
+            data: {
+              barbershopId,
+              name: row.name,
+              price: row.price,
+              avgTimeMinutes: row.avgTimeMinutes,
+              icon: row.icon,
+              categoryId: category?.id,
+            },
           });
           created.services += 1;
         }
@@ -835,7 +1027,10 @@ export class ProductCatalogUseCase {
       if (include.products) {
         for (const row of template.products) {
           if (skipSet(products).has(row.name.toLowerCase())) continue;
-          const category = latestProductCats.find((cat: { name: string; id: string }) => cat.name.toLowerCase() === row.categoryName.toLowerCase());
+          const category = latestProductCats.find(
+            (cat: { name: string; id: string }) =>
+              cat.name.toLowerCase() === row.categoryName.toLowerCase()
+          );
           const unitFields = resolveUnitFields({ unitLabel: row.unitLabel });
           await tx.product.create({
             data: {
@@ -856,14 +1051,21 @@ export class ProductCatalogUseCase {
         }
       }
 
-      await tx.catalogTemplateInstall.create({ data: { barbershopId, segment, version: template.version } });
+      await tx.catalogTemplateInstall.create({
+        data: { barbershopId, segment, version: template.version },
+      });
       return { alreadyInstalled: false, created };
     });
   }
 
   async stockAlerts(barbershopId: string, user: ProductActor, days?: number) {
-    await assertProductPermission(user, barbershopId, ["PRODUCTS_VIEW", "PRODUCTS_MANAGE", "RETAIL_SELL", "INVENTORY_MANAGE"]);
-    const shop = await prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { timezone: true } });
+    await assertProductPermission(user, barbershopId, [
+      "PRODUCTS_VIEW",
+      "PRODUCTS_MANAGE",
+      "RETAIL_SELL",
+      "INVENTORY_MANAGE",
+    ]);
+    const shop = await productUseCasesRepository.findBarbershopForStockAlerts(barbershopId);
     const shopTz = shop?.timezone ?? "America/Sao_Paulo";
     const todayISO = getShopToday(shopTz);
     const effectiveDays = days ?? EXPIRING_SOON_DAYS;
@@ -878,47 +1080,35 @@ export class ProductCatalogUseCase {
     };
 
     const [expiredRows, expiringRows] = await Promise.all([
-      prisma.product.findMany({
-        where: { ...baseWhere, expirationDate: { lt: new Date(todayISO) } },
-        select: {
-          id: true, name: true, stockQty: true, unit: true, unitLabel: true,
-          expirationDate: true, lotNumber: true,
-        },
-        orderBy: { expirationDate: "asc" },
-        take: 50,
-      }),
-      prisma.product.findMany({
-        where: {
-          ...baseWhere,
-          expirationDate: { gte: new Date(todayISO), lte: new Date(Date.UTC(
-            ...todayISO.split("-").map(Number) as [number, number, number],
-            effectiveDays,
-          )) },
-        },
-        select: {
-          id: true, name: true, stockQty: true, unit: true, unitLabel: true,
-          expirationDate: true, lotNumber: true,
-        },
-        orderBy: { expirationDate: "asc" },
-        take: 50,
-      }),
+      productUseCasesRepository.listExpired(baseWhere, todayISO),
+      productUseCasesRepository.listExpiring({ baseWhere, todayISO, effectiveDays }),
     ]);
 
     const enrich = (rows: typeof expiredRows) =>
-      rows.map((r: { id: string; name: string; stockQty: number; unit: string; unitLabel: string; expirationDate: Date | null; lotNumber: string | null }) => {
-        const expStr = r.expirationDate!.toISOString().slice(0, 10);
-        const diffMs = new Date(expStr).getTime() - new Date(todayISO).getTime();
-        return {
-          id: r.id,
-          name: r.name,
-          stockQty: r.stockQty,
-          unit: r.unit,
-          unitLabel: r.unitLabel,
-          expirationDate: expStr,
-          lotNumber: r.lotNumber,
-          daysToExpire: Math.round(diffMs / 86_400_000),
-        };
-      });
+      rows.map(
+        (r: {
+          id: string;
+          name: string;
+          stockQty: number;
+          unit: string;
+          unitLabel: string;
+          expirationDate: Date | null;
+          lotNumber: string | null;
+        }) => {
+          const expStr = r.expirationDate!.toISOString().slice(0, 10);
+          const diffMs = new Date(expStr).getTime() - new Date(todayISO).getTime();
+          return {
+            id: r.id,
+            name: r.name,
+            stockQty: r.stockQty,
+            unit: r.unit,
+            unitLabel: r.unitLabel,
+            expirationDate: expStr,
+            lotNumber: r.lotNumber,
+            daysToExpire: Math.round(diffMs / 86_400_000),
+          };
+        }
+      );
 
     return {
       days: effectiveDays,

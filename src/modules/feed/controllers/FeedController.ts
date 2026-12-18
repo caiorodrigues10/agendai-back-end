@@ -1,5 +1,6 @@
+import { feedControllerRepository } from "@/modules/feed/infra/persistence/feedControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import {
   FEED_TYPE_MAP,
@@ -14,29 +15,6 @@ import {
   deletePostImage,
   type PersistedPostImage,
 } from "@/modules/posts/services/postImageStorageService";
-
-const feedSelect = {
-  id: true,
-  barbershopId: true,
-  type: true,
-  title: true,
-  content: true,
-  imageUrl: true,
-  videoUrl: true,
-  format: true,
-  _count: { select: { comments: true } },
-  likes: true,
-  createdAt: true,
-  status: true,
-  scheduledFor: true,
-  publishedAt: true,
-  primaryMediaId: true,
-  secondaryMediaId: true,
-  postMode: true,
-  ctaText: true,
-  designContent: true,
-  author: { select: { name: true } },
-} as const;
 
 type FeedRow = {
   id: string;
@@ -110,11 +88,9 @@ export class FeedController {
       throw new AppError("Informe o barbershopId para consultar o feed", 400);
     }
 
-    const posts = await prisma.feedPost.findMany({
-      where: publishedPostWhere(barbershopId),
-      select: feedSelect,
-      orderBy: { createdAt: "desc" },
-    });
+    const posts = await feedControllerRepository.listFeedPostForList(
+      publishedPostWhere(barbershopId)
+    );
 
     return reply.status(200).send({ success: true, data: posts.map(toResponse) });
   }
@@ -131,21 +107,18 @@ export class FeedController {
 
     let post;
     try {
-      post = await prisma.feedPost.create({
-        data: {
-          barbershopId: body.barbershopId,
-          authorId: user.id,
-          type: FEED_TYPE_MAP[body.type],
-          title: body.title ?? null,
-          content: body.content,
-          imageUrl: art?.imageUrl ?? null,
-          imageAssetName: art?.imageAssetName ?? null,
-          videoUrl: body.videoUrl ?? null,
-          // Posts criados pelo formulário antigo continuam públicos
-          status: "PUBLISHED",
-          publishedAt: new Date(),
-        },
-        select: feedSelect,
+      post = await feedControllerRepository.createFeedPostForCreate({
+        barbershopId: body.barbershopId,
+        authorId: user.id,
+        type: FEED_TYPE_MAP[body.type],
+        title: body.title ?? null,
+        content: body.content,
+        imageUrl: art?.imageUrl ?? null,
+        imageAssetName: art?.imageAssetName ?? null,
+        videoUrl: body.videoUrl ?? null,
+        // Posts criados pelo formulário antigo continuam públicos
+        status: "PUBLISHED",
+        publishedAt: new Date(),
       });
     } catch (err) {
       // Compensação: arte subiu mas o post não foi gravado — remove o asset órfão.
@@ -161,10 +134,7 @@ export class FeedController {
     const body = updateFeedPostSchema.parse(request.body);
     const user = request.user;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, likes: true, status: true, imageUrl: true, imageAssetName: true },
-    });
+    const existing = await feedControllerRepository.findFeedPostForUpdate(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     const onlyLikes =
@@ -180,7 +150,8 @@ export class FeedController {
       if (!user) throw new AppError("Token ausente", 401);
       assertSameBarbershop(user, existing.barbershopId);
     }
-    if (onlyLikes && existing.status !== "PUBLISHED") throw new AppError("Publicação não encontrada", 404);
+    if (onlyLikes && existing.status !== "PUBLISHED")
+      throw new AppError("Publicação não encontrada", 404);
 
     // Regra de imagem (Fase 1.5): data-URL vira asset em `posts-art`; null/
     // URL externa nova não controlam asset; reenvio da URL atual é idempotente.
@@ -192,7 +163,8 @@ export class FeedController {
         art = await persistPostImage(existing.barbershopId, body.imageUrl);
         imagePatch.imageUrl = art.imageUrl;
         imagePatch.imageAssetName = art.imageAssetName;
-        dropPreviousAsset = existing.imageAssetName !== null && existing.imageAssetName !== art.imageAssetName;
+        dropPreviousAsset =
+          existing.imageAssetName !== null && existing.imageAssetName !== art.imageAssetName;
       } else if (body.imageUrl !== existing.imageUrl) {
         imagePatch.imageUrl = body.imageUrl;
         imagePatch.imageAssetName = null;
@@ -202,7 +174,7 @@ export class FeedController {
 
     let post;
     try {
-      post = await prisma.feedPost.update({
+      post = await feedControllerRepository.updateFeedPostForUpdate({
         where: { id },
         data: {
           ...(body.type && { type: FEED_TYPE_MAP[body.type] }),
@@ -215,7 +187,6 @@ export class FeedController {
             likes: { increment: 1 },
           }),
         },
-        select: feedSelect,
       });
     } catch (err) {
       // Compensação: arte subiu mas a gravação falhou — remove o asset novo
@@ -235,15 +206,12 @@ export class FeedController {
     const { id } = request.params as { id: string };
     const user = request.user!;
 
-    const existing = await prisma.feedPost.findUnique({
-      where: { id },
-      select: { id: true, barbershopId: true, imageAssetName: true },
-    });
+    const existing = await feedControllerRepository.findFeedPostForDelete(id);
     if (!existing) throw new AppError("Post não encontrado", 404);
 
     assertSameBarbershop(user, existing.barbershopId);
 
-    await prisma.feedPost.delete({ where: { id } });
+    await feedControllerRepository.deleteFeedPostForDelete(id);
     // Limpeza best-effort do asset (nulo no legado base64 = no-op).
     if (existing.imageAssetName) await deletePostImage(existing.imageAssetName);
 

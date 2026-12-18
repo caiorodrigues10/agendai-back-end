@@ -94,7 +94,20 @@ describe("health probes", () => {
     };
     expect(body.status).toBe("not_ready");
     expect(body.checks.postgres.status).toBe("error");
-    expect(body.checks.postgres.error).toContain("connection refused");
+    expect(body.checks.postgres.error).toBeUndefined();
+    const alias = await app.inject({ method: "GET", url: "/api/health" });
+    expect(alias.statusCode).toBe(503);
+    expect(alias.json()).toEqual(body);
+    expect(alias.body).not.toContain("connection refused");
+  });
+
+  it("compartilha uma única consulta entre probes simultâneos", async () => {
+    const base = prismaMock.$queryRaw.mock.calls.length;
+    const responses = await Promise.all(["/ready", "/api/health", "/ready"].map(url =>
+      app.inject({ method: "GET", url })
+    ));
+    expect(responses.map(res => res.statusCode)).toEqual([200, 200, 200]);
+    expect(prismaMock.$queryRaw.mock.calls.length - base).toBe(1);
   });
 
   it("GET /ready aplica deadline por checagem", async () => {
@@ -107,7 +120,8 @@ describe("health probes", () => {
       checks: { postgres: { status: string; error?: string } };
     };
     expect(body.checks.postgres.status).toBe("error");
-    expect(body.checks.postgres.error).toMatch(/3000ms/);
+    expect(body.checks.postgres.error).toBeUndefined();
+    expect(response.json().checks.postgres.latencyMs).toBeGreaterThanOrEqual(2990);
   });
 
   it("GET /health mantém o contrato legado sem expor papel/uptime", async () => {

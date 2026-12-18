@@ -1,5 +1,6 @@
+import { checkCpfRepository } from "@/modules/auth/infra/persistence/checkCpfRepository";
 import { injectable } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { normalizeCpf, isValidCpf } from "@/shared/utils/cpfUtils";
 
 export interface ICheckCpfResult {
@@ -21,10 +22,7 @@ export class CheckCpfUseCase {
       return { available: false };
     }
 
-    const existing = await prisma.user.findFirst({
-      where: { cpf },
-      select: { id: true },
-    });
+    const existing = await checkCpfRepository.findUserForExisting(cpf);
 
     return { available: !existing };
   }

@@ -1,6 +1,7 @@
+import { resendVerificationEmailRepository } from "@/modules/auth/infra/persistence/resendVerificationEmailRepository";
 import { injectable } from "tsyringe";
 import { randomBytes } from "node:crypto";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { enqueueEmail } from "@/shared/infra/queue";
@@ -11,7 +12,7 @@ const TOKEN_EXPIRY_HOURS = 24;
 @injectable()
 export class ResendVerificationEmailUseCase {
   async execute(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await resendVerificationEmailRepository.findUser(userId);
     if (!user) {
       throw new AppError("Usuário não encontrado", 404);
     }
@@ -23,12 +24,10 @@ export class ResendVerificationEmailUseCase {
     const token = randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + TOKEN_EXPIRY_HOURS * 60 * 60 * 1000);
 
-    await prisma.verificationToken.create({
-      data: {
-        token,
-        userId: user.id,
-        expiresAt,
-      },
+    await resendVerificationEmailRepository.createVerificationToken({
+      token,
+      inputUserId: user.id,
+      expiresAt,
     });
 
     await enqueueEmail({

@@ -1,3 +1,4 @@
+import { loginRepository } from "@/modules/auth/infra/persistence/loginRepository";
 import { inject, injectable } from "tsyringe";
 import { FastifyReply } from "fastify";
 import { IUserRepository } from "@/modules/users/repositories/IUserRepository";
@@ -6,7 +7,7 @@ import { AppError } from "@/shared/errors/AppError";
 import { checkBarbershopAccess } from "@/modules/subscriptions/utils/checkBarbershopAccess";
 import { issueAuthSession } from "../../services/issueAuthSession";
 import type { SessionContext } from "../../services/userSessionService";
-import { prisma } from "@/libs/prismaClient";
+
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const logger = getModuleLogger("login");
@@ -46,21 +47,24 @@ export class LoginUseCase {
     private userRepository: IUserRepository,
     @inject("HashProvider")
     private hashProvider: IHashProvider
-  ) { }
+  ) {}
 
   async execute(
     email: string,
     password: string,
     reply?: FastifyReply,
     rememberMe = true,
-    context?: SessionContext,
+    context?: SessionContext
   ) {
-    const user = await this.userRepository.findByEmail(email) as UserWithEmailPassword | null;
+    const user = (await this.userRepository.findByEmail(email)) as UserWithEmailPassword | null;
     // `deletedAt` corta mesmo que `active` esteja true (ex.: reativação que não
     // limpou o soft delete). findByEmail já filtra no repositório; a checagem
     // aqui é a barreira explícita do login.
     if (!user || !user.active || user.deletedAt) {
-      logger.info({ reason: !user ? "not_found" : !user.active ? "inactive" : "deleted" }, "login denied");
+      logger.info(
+        { reason: !user ? "not_found" : !user.active ? "inactive" : "deleted" },
+        "login denied"
+      );
       throw new AppError("Credenciais inválidas", 401);
     }
 
@@ -76,13 +80,7 @@ export class LoginUseCase {
     }
 
     if (user.termsVersion !== CURRENT_TERMS_VERSION) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          termsVersion: CURRENT_TERMS_VERSION,
-          termsAcceptedAt: new Date(),
-        },
-      });
+      await loginRepository.updateUser(user.id, CURRENT_TERMS_VERSION);
     }
 
     if (user.barbershopId) {

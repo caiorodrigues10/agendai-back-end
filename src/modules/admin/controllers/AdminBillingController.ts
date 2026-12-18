@@ -1,5 +1,6 @@
+import { adminBillingControllerRepository } from "@/modules/admin/infra/persistence/adminBillingControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import {
   DAY_MS,
   spMonthStart,
@@ -18,7 +19,6 @@ type PlanRow = {
   billingCycle: string;
   active: boolean;
 };
-
 
 export class AdminBillingController {
   async summary(_request: FastifyRequest, reply: FastifyReply) {
@@ -44,62 +44,18 @@ export class AdminBillingController {
       pastDueSubs,
       issued90d,
     ] = await Promise.all([
-      prisma.invoice.aggregate({
-        where: { status: "PAID", paidAt: { gte: monthStart, lte: now } },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "PAID", paidAt: { gte: prevMonthStart, lt: monthStart } },
-        _sum: { amount: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "PAID", paidAt: { gte: yearStart, lte: now } },
-        _sum: { amount: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "PENDING" },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "OVERDUE" },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-      prisma.invoice.aggregate({
-        where: { status: "PENDING", dueDate: { gte: now, lte: in7d } },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-      prisma.subscription.groupBy({
-        by: ["planId"],
-        where: { status: { in: ["ACTIVE", "PAST_DUE"] } },
-        _count: { _all: true },
-      }),
-      prisma.plan.findMany({
-        select: { id: true, name: true, price: true, billingCycle: true, active: true },
-      }),
-      prisma.subscription.findMany({
-        where: {
-          status: { in: ["ACTIVE", "TRIALING"] },
-          endDate: { gte: now, lte: in7d },
-        },
-        select: { status: true, plan: { select: { price: true, billingCycle: true } } },
-      }),
-      prisma.subscription.findMany({
-        where: { status: "CANCELED", cancelDate: { gte: since30d } },
-        select: { status: true, plan: { select: { price: true, billingCycle: true } } },
-      }),
-      prisma.subscription.findMany({
-        where: { status: "PAST_DUE" },
-        select: { status: true, plan: { select: { price: true, billingCycle: true } } },
-      }),
-      prisma.invoice.groupBy({
-        by: ["status"],
-        where: { createdAt: { gte: since90d } },
-        _count: { _all: true },
-      }),
+      adminBillingControllerRepository.aggregatePaidMonth(monthStart, now),
+      adminBillingControllerRepository.aggregatePaidPrevMonth(prevMonthStart, monthStart),
+      adminBillingControllerRepository.aggregatePaidYear(yearStart, now),
+      adminBillingControllerRepository.aggregatePending(),
+      adminBillingControllerRepository.aggregateOverdue(),
+      adminBillingControllerRepository.aggregateDueNext7d(now, in7d),
+      adminBillingControllerRepository.groupSubscriptionForSummary(),
+      adminBillingControllerRepository.listPlanForSummary(),
+      adminBillingControllerRepository.listEndingSubs(now, in7d),
+      adminBillingControllerRepository.listCanceled30d(since30d),
+      adminBillingControllerRepository.listPastDueSubs(),
+      adminBillingControllerRepository.groupInvoiceForSummary(since90d),
     ]);
 
     const planMap = new Map<string, PlanRow>();
@@ -116,39 +72,36 @@ export class AdminBillingController {
           active: plan?.active ?? false,
           subscriptions: row._count._all,
           monthlyValue: round2(
-            monthlyValue(plan?.price ?? 0, plan?.billingCycle ?? "MONTHLY") * row._count._all,
+            monthlyValue(plan?.price ?? 0, plan?.billingCycle ?? "MONTHLY") * row._count._all
           ),
         };
       })
-      .sort((a: { monthlyValue: number }, b: { monthlyValue: number }) => b.monthlyValue - a.monthlyValue);
+      .sort(
+        (a: { monthlyValue: number }, b: { monthlyValue: number }) =>
+          b.monthlyValue - a.monthlyValue
+      );
 
     const mrrTotal = round2(
-      byPlan.reduce(
-        (total: number, row: { monthlyValue: number }) => total + row.monthlyValue,
-        0,
-      ),
+      byPlan.reduce((total: number, row: { monthlyValue: number }) => total + row.monthlyValue, 0)
     );
 
     const month = paidMonth._sum.amount ?? 0;
     const prevMonth = paidPrevMonth._sum.amount ?? 0;
-    const deltaPct = prevMonth > 0 ? Math.round(((month - prevMonth) / prevMonth) * 1000) / 10 : null;
+    const deltaPct =
+      prevMonth > 0 ? Math.round(((month - prevMonth) / prevMonth) * 1000) / 10 : null;
 
     const issued = issued90d.reduce(
       (total: number, row: { status: string; _count: { _all: number } }) =>
         row.status === "CANCELLED" ? total : total + row._count._all,
-      0,
+      0
     );
-    const paid = issued90d.find(
-      (row: { status: string }) => row.status === "PAID",
-    );
+    const paid = issued90d.find((row: { status: string }) => row.status === "PAID");
     const collectionRatePct =
       issued > 0 && paid ? Math.round((paid._count._all / issued) * 1000) / 10 : null;
 
-    const ending = endingSubs.filter(
-      (sub: SubscriptionWithPlan) => sub.status === "ACTIVE",
-    );
+    const ending = endingSubs.filter((sub: SubscriptionWithPlan) => sub.status === "ACTIVE");
     const trialingEnding = endingSubs.filter(
-      (sub: SubscriptionWithPlan) => sub.status === "TRIALING",
+      (sub: SubscriptionWithPlan) => sub.status === "TRIALING"
     );
 
     return reply.status(200).send({

@@ -1,12 +1,21 @@
+import {
+  postMediaControllerRepository,
+  mediaSelect,
+} from "@/modules/posts/infra/persistence/postMediaControllerRepository";
 import { FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
 import { container } from "tsyringe";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { IStorageProvider } from "@/shared/container/providers/StorageProvider/IStorageProvider";
 import { ALLOWED_LOGO_MIME_TYPES, validateMagicBytes } from "@/shared/config/upload";
 import { POST_MEDIA_MAX_BYTES } from "@/shared/constants/imageSpecs";
-import { listMediaQuerySchema, updateMediaBodySchema, uploadMediaFieldsSchema, firstZodMessage } from "../schemas/postsSchemas";
+import {
+  listMediaQuerySchema,
+  updateMediaBodySchema,
+  uploadMediaFieldsSchema,
+  firstZodMessage,
+} from "../schemas/postsSchemas";
 
 /** Limite de fotos na galeria pública do salão (área "Publicações" do perfil). */
 export const GALLERY_MAX_PHOTOS = 30;
@@ -28,19 +37,11 @@ const UPLOAD_MAX_MB = Math.round(POST_MEDIA_MAX_BYTES / (1024 * 1024));
  * URLs não-Cloudinary (GCS legado) retornam intactas.
  */
 export function withCloudinaryDelivery(url: string): string {
-  return url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload)\//, "$1/f_auto,q_auto/");
+  return url.replace(
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload)\//,
+    "$1/f_auto,q_auto/"
+  );
 }
-
-const mediaSelect = {
-  id: true,
-  url: true,
-  mimeType: true,
-  size: true,
-  createdAt: true,
-  inGallery: true,
-  title: true,
-  priceCents: true,
-} as const;
 
 /** Forma mínima aceita por `toMediaDto` (prisma rows e mocks de teste). */
 type MediaDtoInput = {
@@ -81,17 +82,27 @@ function mapStorageError(err: unknown): never {
   if (err instanceof AppError) throw err;
   const message = err instanceof Error ? err.message : String(err);
   const httpCode = (err as { http_code?: number } | null)?.http_code;
-  if (httpCode === 400 || /invalid image|not a valid|corrupt|decode|failed to ping/i.test(message)) {
+  if (
+    httpCode === 400 ||
+    /invalid image|not a valid|corrupt|decode|failed to ping/i.test(message)
+  ) {
     throw new AppError("A imagem parece inválida ou corrompida.", 400);
   }
-  throw new AppError("Não foi possível enviar a imagem ao servidor de fotos. Tente novamente.", 502);
+  throw new AppError(
+    "Não foi possível enviar a imagem ao servidor de fotos. Tente novamente.",
+    502
+  );
 }
 
 /** Limite da galeria pública do salão (área "Publicações"), verificado antes do upload. */
 async function assertGalleryCapacity(barbershopId: string) {
-  const count = await prisma.postMedia.count({ where: { barbershopId, inGallery: true } });
+  const count =
+    await postMediaControllerRepository.countPostMediaForAssertGalleryCapacity(barbershopId);
   if (count >= GALLERY_MAX_PHOTOS) {
-    throw new AppError(`Sua galeria já tem ${GALLERY_MAX_PHOTOS} fotos. Remova uma foto para enviar outra.`, 400);
+    throw new AppError(
+      `Sua galeria já tem ${GALLERY_MAX_PHOTOS} fotos. Remova uma foto para enviar outra.`,
+      400
+    );
   }
 }
 
@@ -99,10 +110,9 @@ export class PostMediaController {
   async list(request: FastifyRequest, reply: FastifyReply) {
     const { barbershopId, inGallery } = listMediaQuerySchema.parse(request.query);
     ensureTenant(request, barbershopId);
-    const rows = await prisma.postMedia.findMany({
-      where: { barbershopId, ...(inGallery === undefined ? {} : { inGallery: inGallery === "true" }) },
-      orderBy: { createdAt: "desc" },
-      select: mediaSelect,
+    const rows = await postMediaControllerRepository.listPostMediaForList({
+      barbershopId,
+      ...(inGallery === undefined ? {} : { inGallery: inGallery === "true" }),
     });
     return reply.send({ success: true, data: rows.map(toMediaDto) });
   }
@@ -118,7 +128,9 @@ export class PostMediaController {
       // fileSize por rota: mesmo limite do front (POST_MEDIA_MAX_BYTES). O
       // registro global do multipart não define fileSize p/ não quebrar outros
       // uploads (ex.: vídeo de 25 MB).
-      for await (const part of request.parts({ limits: { files: 1, fields: 4, fileSize: POST_MEDIA_MAX_BYTES } })) {
+      for await (const part of request.parts({
+        limits: { files: 1, fields: 4, fileSize: POST_MEDIA_MAX_BYTES },
+      })) {
         if (part.type === "file") {
           fileData = { mimetype: String(part.mimetype ?? ""), buffer: await part.toBuffer() };
         } else {
@@ -127,7 +139,10 @@ export class PostMediaController {
       }
     } catch (err) {
       const code = (err as { code?: string }).code;
-      if (code === "FST_REQ_FILE_TOO_LARGE" || (err as { name?: string }).name === "RequestFileTooLargeError") {
+      if (
+        code === "FST_REQ_FILE_TOO_LARGE" ||
+        (err as { name?: string }).name === "RequestFileTooLargeError"
+      ) {
         throw new AppError(`Imagem deve ter no máximo ${UPLOAD_MAX_MB} MB.`, 413);
       }
       throw err;
@@ -139,12 +154,14 @@ export class PostMediaController {
     if (!parsedFields.success) throw new AppError(firstZodMessage(parsedFields.error), 400);
     const { title, priceCents } = parsedFields.data;
     // `inGallery` ausente mantém o comportamento legado (foto entra na galeria).
-    const inGallery = parsedFields.data.inGallery === undefined ? true : parsedFields.data.inGallery === "true";
+    const inGallery =
+      parsedFields.data.inGallery === undefined ? true : parsedFields.data.inGallery === "true";
     const mimeType = fileData.mimetype;
     const extension = ALLOWED_LOGO_MIME_TYPES[mimeType];
     if (!extension) throw new AppError("Formato inválido. Envie JPG, PNG ou WebP.", 415);
     const buffer = fileData.buffer;
-    if (!validateMagicBytes(buffer, mimeType)) throw new AppError("A imagem parece inválida ou corrompida.", 400);
+    if (!validateMagicBytes(buffer, mimeType))
+      throw new AppError("A imagem parece inválida ou corrompida.", 400);
     // Limite da galeria verificado ANTES do upload ao storage: quando a galeria
     // está cheia nada é enviado ao Cloudinary (sem arquivo órfão). Foto de
     // biblioteca (inGallery=false) não conta no limite.
@@ -152,25 +169,28 @@ export class PostMediaController {
     const storage = container.resolve<IStorageProvider>("ImageStorageProvider");
     let uploaded;
     try {
-      uploaded = await storage.uploadBuffer("posts-media", `media-${barbershopId}-${randomUUID()}.${extension}`, buffer, mimeType, {
-        transformation: UPLOAD_TRANSFORMATION,
-      });
+      uploaded = await storage.uploadBuffer(
+        "posts-media",
+        `media-${barbershopId}-${randomUUID()}.${extension}`,
+        buffer,
+        mimeType,
+        {
+          transformation: UPLOAD_TRANSFORMATION,
+        }
+      );
     } catch (err) {
       mapStorageError(err);
     }
-    const media = await prisma.postMedia.create({
-      data: {
-        barbershopId,
-        uploadedById: request.user!.id,
-        url: uploaded.publicUrl,
-        objectName: uploaded.objectName,
-        mimeType,
-        size: buffer.byteLength,
-        inGallery,
-        title: title ?? null,
-        priceCents: priceCents ?? null,
-      },
-      select: mediaSelect,
+    const media = await postMediaControllerRepository.createPostMediaForUpload({
+      barbershopId,
+      uploadedById: request.user!.id,
+      url: uploaded.publicUrl,
+      objectName: uploaded.objectName,
+      mimeType,
+      size: buffer.byteLength,
+      inGallery,
+      title: title ?? null,
+      priceCents: priceCents ?? null,
     });
     return reply.status(201).send({ success: true, data: toMediaDto(media) });
   }
@@ -180,7 +200,7 @@ export class PostMediaController {
     const parsed = updateMediaBodySchema.safeParse(request.body);
     if (!parsed.success) throw new AppError(firstZodMessage(parsed.error), 400);
     const body = parsed.data;
-    const media = await prisma.postMedia.findUnique({ where: { id } });
+    const media = await postMediaControllerRepository.findPostMediaForUpdate(id);
     if (!media) throw new AppError("Imagem não encontrada.", 404);
     ensureTenant(request, media.barbershopId);
     if (body.inGallery && !media.inGallery) await assertGalleryCapacity(media.barbershopId);
@@ -191,20 +211,28 @@ export class PostMediaController {
     if (body.inGallery !== undefined) data.inGallery = body.inGallery;
     if (body.title !== undefined) data.title = body.title;
     if (body.priceCents !== undefined) data.priceCents = body.priceCents;
-    const updated = await prisma.postMedia.update({ where: { id }, data, select: mediaSelect });
+    const updated = await postMediaControllerRepository.updatePostMediaForUpdate({
+      id,
+      data,
+      mediaSelect,
+    });
     return reply.send({ success: true, data: toMediaDto(updated) });
   }
 
   async remove(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
-    const media = await prisma.postMedia.findUnique({ where: { id } });
+    const media = await postMediaControllerRepository.findPostMediaForRemove(id);
     if (!media) throw new AppError("Imagem não encontrada.", 404);
     ensureTenant(request, media.barbershopId);
     // Foto de galeria (inGallery=true) é enviada pela tela "Galeria" e nunca é
     // usada em posts: pode ser excluída normalmente.
     if (!media.inGallery) {
-      const inUse = await prisma.feedPost.count({ where: { OR: [{ primaryMediaId: id }, { secondaryMediaId: id }], status: { notIn: ["PUBLISHED"] } } });
-      if (inUse > 0) throw new AppError("Remova a imagem dos rascunhos ou posts agendados antes de excluir.", 409);
+      const inUse = await postMediaControllerRepository.countFeedPostForRemove(id);
+      if (inUse > 0)
+        throw new AppError(
+          "Remova a imagem dos rascunhos ou posts agendados antes de excluir.",
+          409
+        );
     }
     // Roteia pela origem do asset: URL do Cloudinary → ImageStorageProvider; GCS legado → StorageProvider
     const { deleteImageAsset } = await import("@/shared/utils/imageAssetDeletion");
@@ -214,7 +242,7 @@ export class PostMediaController {
       publicUrl: media.url,
       context: "PostMediaRemove",
     });
-    await prisma.postMedia.delete({ where: { id } });
+    await postMediaControllerRepository.deletePostMediaForRemove(id);
     return reply.send({ success: true });
   }
 }

@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { cancellationContextRepository } from "@/modules/subscriptions/infra/persistence/cancellationContextRepository";
+
 import { computePlanEconomics } from "../../utils/planEconomics";
 import { AppError } from "@/shared/errors/AppError";
 import { getProratedRefundInfo } from "@/modules/payments/services/proratedRefundService";
@@ -46,62 +47,47 @@ export class CancellationContextUseCase {
     user: { role: string; barbershopId?: string },
     barbershopIdParam?: string
   ): Promise<CancellationContextResult> {
-    const barbershopId =
-      user.role === "MASTER_ADMIN"
-        ? barbershopIdParam
-        : user.barbershopId;
+    const barbershopId = user.role === "MASTER_ADMIN" ? barbershopIdParam : user.barbershopId;
 
     if (!barbershopId) {
       return emptyContext();
     }
 
     const [barbershop, subscription] = await Promise.all([
-      prisma.barbershop.findUnique({
-        where: { id: barbershopId },
-        select: { id: true, createdAt: true },
-      }),
-      prisma.subscription.findUnique({
-        where: { barbershopId },
-        include: { plan: { select: { id: true, name: true, price: true, billingCycle: true, tierKey: true, hasDashboard: true } } },
-      }),
+      cancellationContextRepository.findBarbershop(barbershopId),
+      cancellationContextRepository.findSubscription(barbershopId),
     ]);
 
     if (!barbershop) {
       throw new AppError("Salão não encontrado", 404);
     }
 
-    const [appointmentsTotal, appointmentsCompleted, queueCompleted, postsPublished, completedQueueItems, services] =
-      await Promise.all([
-        prisma.appointment.count({ where: { barbershopId } }),
-        prisma.appointment.count({
-          where: { barbershopId, status: "COMPLETED" },
-        }),
-        prisma.queueItem.count({
-          where: { barbershopId, status: "COMPLETED" },
-        }),
-        prisma.feedPost.count({
-          where: { barbershopId, status: "PUBLISHED" },
-        }),
-        prisma.queueItem.findMany({
-          where: { barbershopId, status: "COMPLETED" },
-          select: {
-            serviceId: true,
-            finalPrice: true,
-            whatsapp: true,
-            customerName: true,
-          },
-        }),
-        prisma.service.findMany({
-          where: { barbershopId },
-          select: { id: true, price: true },
-        }),
-      ]);
+    const [
+      appointmentsTotal,
+      appointmentsCompleted,
+      queueCompleted,
+      postsPublished,
+      completedQueueItems,
+      services,
+    ] = await Promise.all([
+      cancellationContextRepository.countAppointmentsTotal(barbershopId),
+      cancellationContextRepository.countAppointmentsCompleted(barbershopId),
+      cancellationContextRepository.countQueueItem(barbershopId),
+      cancellationContextRepository.countFeedPost(barbershopId),
+      cancellationContextRepository.listQueueItem(barbershopId),
+      cancellationContextRepository.listService(barbershopId),
+    ]);
 
-    const serviceMap = new Map<string, number>(services.map((s: { id: string; price: number }) => [s.id, s.price]));
+    const serviceMap = new Map<string, number>(
+      services.map((s: { id: string; price: number }) => [s.id, s.price])
+    );
 
-    const revenue = completedQueueItems.reduce((sum: number, q: { finalPrice: number | null; serviceId: string }) => {
-      return sum + (q.finalPrice ?? serviceMap.get(q.serviceId) ?? 0);
-    }, 0);
+    const revenue = completedQueueItems.reduce(
+      (sum: number, q: { finalPrice: number | null; serviceId: string }) => {
+        return sum + (q.finalPrice ?? serviceMap.get(q.serviceId) ?? 0);
+      },
+      0
+    );
 
     const uniqueCustomers = new Set(
       completedQueueItems
@@ -112,9 +98,7 @@ export class CancellationContextUseCase {
     const startRef = subscription?.startDate ?? barbershop.createdAt;
     const usageDays = Math.max(
       0,
-      Math.floor(
-        (Date.now() - startRef.getTime()) / (1000 * 60 * 60 * 24)
-      )
+      Math.floor((Date.now() - startRef.getTime()) / (1000 * 60 * 60 * 24))
     );
 
     let savingsSoFar = 0;
@@ -122,17 +106,7 @@ export class CancellationContextUseCase {
     let currentBillingCycle: "MONTHLY" | "YEARLY" | null = null;
 
     if (subscription) {
-      const plans = await prisma.plan.findMany({
-        where: { active: true },
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          billingCycle: true,
-          tierKey: true,
-          hasDashboard: true,
-        },
-      });
+      const plans = await cancellationContextRepository.listPlan();
 
       const economics = computePlanEconomics({
         plans,
@@ -146,10 +120,7 @@ export class CancellationContextUseCase {
     }
 
     const hasUsage =
-      appointmentsCompleted > 0 ||
-      queueCompleted > 0 ||
-      postsPublished > 0 ||
-      revenue > 0;
+      appointmentsCompleted > 0 || queueCompleted > 0 || postsPublished > 0 || revenue > 0;
 
     let proratedRefundAvailable = false;
     let refundProvider: "ABACATEPAY" | "MERCADOPAGO" | "ASAAS" | null = null;

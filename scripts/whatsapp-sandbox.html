@@ -58,24 +58,24 @@
         <p>Teste os bots do AgendAI com dados fictícios. As mensagens ficam neste ambiente local.</p>
       </header>
       <div class="controls" role="group" aria-label="Escolha o bot">
-        <button data-bot="client" aria-pressed="true">Bot do cliente</button>
-        <button data-bot="owner" aria-pressed="false">Bot do dono</button>
-        <button id="reset">Reiniciar cenário</button>
+        <button type="button" data-bot="client" aria-pressed="true">Bot do cliente</button>
+        <button type="button" data-bot="owner" aria-pressed="false">Bot do dono</button>
+        <button type="button" id="reset">Reiniciar cenário</button>
       </div>
       <section class="panel" aria-labelledby="bot-title">
         <div class="panel-head">
           <h2 id="bot-title">Bot do cliente</h2>
           <p class="details">Estúdio Horizonte · <span id="appointments">0 reservas simuladas</span></p>
         </div>
-        <div id="thread" role="log" aria-label="Histórico da conversa" tabindex="0"></div>
+        <div id="thread" role="log" aria-live="polite" aria-label="Histórico da conversa" tabindex="0"></div>
         <div class="compose">
           <div class="suggestions" role="group" aria-label="Mensagens de exemplo"></div>
           <form>
             <label for="message">Sua mensagem</label>
-            <input id="message" maxlength="500" required autocomplete="off">
+            <input id="message" maxlength="500" required autocomplete="off" aria-describedby="status">
             <button type="submit">Enviar</button>
           </form>
-          <p id="status" role="status"></p>
+          <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
         </div>
       </section>
     </main>
@@ -111,7 +111,7 @@
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = example;
-          button.onclick = () => { field.value = example; field.focus(); };
+          button.onclick = () => { if (waiting) return; field.value = example; field.focus(); };
           return button;
         }));
       }
@@ -120,45 +120,98 @@
         document.querySelectorAll("button").forEach((button) => { button.disabled = value; });
         field.readOnly = value;
       }
+      const REQUEST_TIMEOUT_MS = 15000;
+      const INVALID_RESPONSE = "O simulador retornou uma resposta inválida. Tente de novo; se persistir, abra http://127.0.0.1:3344 diretamente no Chrome.";
+      function failure(message, kind) {
+        const error = new Error(message);
+        error.kind = kind;
+        return error;
+      }
       async function post(path, payload) {
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
         let response;
         try {
-          response = await fetch(path, {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-          });
-        } catch {
-          throw new Error("Sem conexão com o simulador. Abra http://127.0.0.1:3344 diretamente no Chrome e tente de novo.");
+          try {
+            response = await fetch(path, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+              ...(controller ? { signal: controller.signal } : {}),
+            });
+          } catch (error) {
+            if (error && error.name === "AbortError") {
+              throw failure("O simulador demorou para responder. Tente de novo.", "timeout");
+            }
+            throw failure("Sem conexão com o simulador. Abra http://127.0.0.1:3344 diretamente no Chrome e tente de novo.", "network");
+          }
+          let data = null;
+          try {
+            data = await response.json();
+          } catch (error) {
+            if (error && error.name === "AbortError") {
+              throw failure("O simulador demorou para responder. Tente de novo.", "timeout");
+            }
+            if (response.ok) throw failure(INVALID_RESPONSE, "invalid");
+          }
+          if (!response.ok) {
+            const message = data && typeof data.error === "string" && data.error.trim()
+              ? data.error : "Erro ao consultar o simulador.";
+            throw failure(message, "http");
+          }
+          if (!data || typeof data !== "object") throw failure(INVALID_RESPONSE, "invalid");
+          return data;
+        } finally {
+          if (timer !== null) clearTimeout(timer);
         }
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Erro ao consultar o simulador.");
-        return data;
       }
       selectors.forEach((button) => {
-        button.onclick = () => { bot = button.dataset.bot; field.value = ""; status.textContent = ""; render(); };
+        button.onclick = () => {
+          if (waiting) return;
+          bot = button.dataset.bot; field.value = ""; status.textContent = ""; render();
+        };
       });
       form.onsubmit = async (event) => {
         event.preventDefault();
         const text = field.value.trim();
         if (!text || waiting) return;
+        const submittedBot = bot;
         lock(true);
         status.textContent = "Processando…";
         try {
-          const result = await post("/chat", { bot, text });
-          histories[bot].push(["me", text]);
+          const result = await post("/chat", { bot: submittedBot, text });
+          if (!Array.isArray(result.replies) || !result.replies.every(reply => typeof reply === "string")
+              || !Number.isSafeInteger(result.appointments) || result.appointments < 0) {
+            throw failure(INVALID_RESPONSE, "invalid");
+          }
+          const entries = [["me", text]];
           if (result.replies.length) {
-            result.replies.forEach((reply) => histories[bot].push(["bot", reply]));
+            result.replies.forEach((reply) => entries.push(["bot", reply]));
           } else {
-            histories[bot].push(["notice", result.status === "transferred_human"
+            entries.push(["notice", result.status === "transferred_human"
               ? "A mensagem ficou com o atendente humano."
               : "O bot não enviou uma resposta."]);
           }
+          entries.forEach((entry) => histories[submittedBot].push(entry));
           el("appointments").textContent = result.appointments === 1
             ? "1 reserva simulada" : result.appointments + " reservas simuladas";
           field.value = "";
-          render();
+          if (submittedBot === bot) {
+            const empty = thread.querySelector(".empty");
+            if (empty) empty.remove();
+            entries.forEach(([kind, content]) => line(kind, content));
+            thread.scrollTop = thread.scrollHeight;
+          } else {
+            render();
+          }
           status.textContent = "Mensagem processada.";
         } catch (error) {
-          status.textContent = error.message;
+          field.value = text;
+          const kind = error && error.kind;
+          const message = error && typeof error.message === "string" && error.message
+            ? error.message : "Erro ao consultar o simulador.";
+          const note = ["network", "timeout", "invalid"].includes(kind)
+            ? " A mensagem pode ter sido processada. Consulte a agenda antes de repetir uma reserva."
+            : "";
+          status.textContent = message + note;
         } finally {
           lock(false);
           field.focus();
@@ -176,13 +229,22 @@
           render();
           status.textContent = "Cenário reiniciado.";
         } catch (error) {
-          status.textContent = error.message;
+          const kind = error && error.kind;
+          const message = error && typeof error.message === "string" && error.message
+            ? error.message : "Erro ao consultar o simulador.";
+          const note = ["network", "timeout", "invalid"].includes(kind)
+            ? " O resultado é incerto. Quando a conexão voltar, reinicie o cenário novamente."
+            : "";
+          status.textContent = message + note;
         } finally {
           lock(false);
           field.focus();
         }
       };
       render();
+      if (globalThis.location && globalThis.location.protocol === "file:") {
+        status.textContent = "Abra http://127.0.0.1:3344 diretamente no Chrome para usar o simulador.";
+      }
     </script>
   </body>
 </html>

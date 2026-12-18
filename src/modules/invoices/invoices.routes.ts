@@ -2,6 +2,7 @@ import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInter
 import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
 import type { FastifyInstance } from "fastify";
+import { verifyFiscalAdmin } from "@/shared/infra/http/middlewares/verifyFiscalAdmin";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
 import { authorize } from "@/shared/infra/http/middlewares/authorize";
 import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscription";
@@ -16,6 +17,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   const ownerGuard = [
     authenticate,
     authorize(["MASTER_ADMIN", "OWNER"]),
+    verifyFiscalAdmin,
     checkSubscription,
     checkDashboardAccess,
     setRlsContext,

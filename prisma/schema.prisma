@@ -102,6 +102,7 @@ model User {
 
   @@index([cpf])
   @@index([deletedAt])
+  @@index([barbershopId])
   @@map("users")
 }
 
@@ -744,6 +745,7 @@ model Barbershop {
   nfeRecords                     NfeRecord[]
   taxInvoiceSettings             TaxInvoiceSettings?
   taxInvoices                    TaxInvoice[]
+  fiscalTasks                    FiscalTask[]
   integrations                   Integration[]
   dismissedRecommendations       DismissedRecommendation[]
   salonEmailPreferences          SalonEmailPreference[]
@@ -967,6 +969,7 @@ model Service {
   staffServices            StaffService[]
   addonLinks               ServiceAddonLink[]
 
+  @@index([barbershopId])
   @@map("services")
 }
 
@@ -6425,7 +6428,9 @@ enum TaxInvoiceProviderKind {
 
 model FiscalTask {
   id String @id
+  issuer Json?
   barbershopId String @db.Uuid
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   sourceId String @db.Uuid
   kind String
   attempts Int @default(0)
@@ -6433,6 +6438,7 @@ model FiscalTask {
   completedAt DateTime?
   createdAt DateTime @default(now())
   @@index([completedAt, availableAt])
+  @@index([barbershopId, createdAt])
   @@map("fiscal_tasks")
 }
 
@@ -6517,6 +6523,7 @@ model TaxInvoice {
   barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
 
   @@unique([barbershopId, idempotencyKey])
+  @@index([barbershopId, appointmentId])
   @@index([barbershopId, status])
   @@index([barbershopId, createdAt])
   /// Webhook da Notaas localiza a nota pelo id do provedor.

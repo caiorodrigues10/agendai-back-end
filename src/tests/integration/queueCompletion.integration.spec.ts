@@ -50,6 +50,17 @@ describe("queue completion — atomicidade, idempotência e arquivamento (DB rea
     return row.id;
   }
 
+  // A conexão de inspeção não tem a extensão RLS da aplicação. Use a mesma
+  // transação para definir o salão e conferir os lançamentos, sem BYPASSRLS.
+  function countSales(id: string) {
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_barbershop_id', ${shopId}, true)`;
+      return tx.cashMovement.count({
+        where: { barbershopId: shopId, sourceType: "QUEUE_ITEM", sourceId: id, type: "SERVICE_SALE" },
+      });
+    });
+  }
+
   beforeAll(async () => {
     harness = await startPostgresHarness();
     const helpers = await import("../helpers/createTestApp");
@@ -153,9 +164,7 @@ describe("queue completion — atomicidade, idempotência e arquivamento (DB rea
     const fiados = await prisma.fiado.count({ where: { barbershopId: shopId, notes: { contains: `(${id})` } } });
     expect(fiados).toBe(1);
 
-    const ledger = await prisma.cashMovement.count({
-      where: { barbershopId: shopId, sourceType: "QUEUE_ITEM", sourceId: id, type: "SERVICE_SALE" },
-    });
+    const ledger = await countSales(id);
     expect(ledger).toBe(1);
   });
 
@@ -183,9 +192,7 @@ describe("queue completion — atomicidade, idempotência e arquivamento (DB rea
 
     const fiados = await prisma.fiado.count({ where: { barbershopId: shopId, notes: { contains: `(${id})` } } });
     expect(fiados).toBe(1);
-    const ledger = await prisma.cashMovement.count({
-      where: { barbershopId: shopId, sourceType: "QUEUE_ITEM", sourceId: id, type: "SERVICE_SALE" },
-    });
+    const ledger = await countSales(id);
     expect(ledger).toBe(1);
   });
 

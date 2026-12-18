@@ -103,30 +103,26 @@ export class PrismaServiceAddonLinkRepository implements IServiceAddonLinkReposi
     serviceId: string,
     links: readonly ServiceAddonLinkInput[]
   ): Promise<ServiceAddonLinkDto[]> {
-    const service = await prisma.service.findFirst({
-      where: { id: serviceId, barbershopId },
-      select: { id: true },
+    await prisma.$transaction(async (tx) => {
+      const service = await tx.service.findFirst({
+        where: { id: serviceId, barbershopId },
+        select: { id: true },
+      });
+      if (!service) throw new AppError(MESSAGES.addons.serviceNotFound, 404);
+      await tx.serviceAddonLink.deleteMany({ where: { barbershopId, serviceId } });
+      if (links.length) {
+        await tx.serviceAddonLink.createMany({
+          data: links.map((link, index) => ({
+            barbershopId,
+            serviceId,
+            addonId: link.addonId,
+            priceOverride: link.priceOverride ?? null,
+            timeOverride: link.timeOverride ?? null,
+            sortOrder: link.sortOrder ?? index,
+          })),
+        });
+      }
     });
-    if (!service) throw new AppError(MESSAGES.addons.serviceNotFound, 404);
-
-    // Substituição atômica dos vínculos do serviço.
-    await prisma.$transaction([
-      prisma.serviceAddonLink.deleteMany({ where: { barbershopId, serviceId } }),
-      ...(links.length > 0
-        ? [
-            prisma.serviceAddonLink.createMany({
-              data: links.map((link, index) => ({
-                barbershopId,
-                serviceId,
-                addonId: link.addonId,
-                priceOverride: link.priceOverride ?? null,
-                timeOverride: link.timeOverride ?? null,
-                sortOrder: link.sortOrder ?? index,
-              })),
-            }),
-          ]
-        : []),
-    ]);
 
     return this.listByService(barbershopId, serviceId);
   }

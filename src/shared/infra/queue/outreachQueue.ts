@@ -10,12 +10,8 @@ import { Queue } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
 
-export interface OutreachJobData {
-  campaignId: string;
-  correlationId?: string;
-}
-
-export const OUTREACH_QUEUE_NAME = "outreach";
+import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
+export { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
 
 let _queue: Queue<OutreachJobData> | null = null;
 

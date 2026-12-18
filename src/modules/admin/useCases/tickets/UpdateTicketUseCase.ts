@@ -1,6 +1,7 @@
+import { runTransaction } from "@/shared/infra/persistence/transactions";
+import { updateTicketRepository } from "@/modules/admin/infra/persistence/updateTicketRepository";
 import type { Prisma, TicketStatus, TicketPriority, TicketCategory } from "@prisma/client";
 import { AppError } from "@/shared/errors/AppError";
-import { prisma } from "@/libs/prismaClient";
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   OPEN: ["IN_PROGRESS", "CANCELLED"],
@@ -24,18 +25,7 @@ export class UpdateTicketUseCase {
   }) {
     const { ticketId, performedById, version, ...updates } = data;
 
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      select: {
-        id: true,
-        status: true,
-        priority: true,
-        assignedToId: true,
-        category: true,
-        version: true,
-        barbershopId: true,
-      },
-    });
+    const ticket = await updateTicketRepository.findTicket(ticketId);
 
     if (!ticket) {
       throw new AppError("Chamado não encontrado", 404);
@@ -72,16 +62,16 @@ export class UpdateTicketUseCase {
 
     // Validate assignedToId is active
     if (updates.assignedToId) {
-      const assignee = await prisma.user.findUnique({
-        where: { id: updates.assignedToId },
-        select: { id: true, active: true, role: true },
-      });
+      const assignee = await updateTicketRepository.findUserForAssignee(updates.assignedToId);
       if (!assignee || !assignee.active || assignee.role !== "MASTER_ADMIN") {
         throw new AppError("Responsável inválido ou inativo", 422);
       }
     }
 
-    const historyEntries: Pick<Prisma.TicketHistoryCreateManyInput, "field" | "oldValue" | "newValue" | "reason">[] = [];
+    const historyEntries: Pick<
+      Prisma.TicketHistoryCreateManyInput,
+      "field" | "oldValue" | "newValue" | "reason"
+    >[] = [];
     const txData: Prisma.TicketUncheckedUpdateManyInput = {};
 
     // Track changes
@@ -90,7 +80,12 @@ export class UpdateTicketUseCase {
         field: "status",
         oldValue: ticket.status,
         newValue: updates.status,
-        reason: updates.status === "CANCELLED" ? updates.cancelReason : updates.status === "RESOLVED" ? updates.resolveNote : null,
+        reason:
+          updates.status === "CANCELLED"
+            ? updates.cancelReason
+            : updates.status === "RESOLVED"
+              ? updates.resolveNote
+              : null,
       });
       txData.status = updates.status;
       if (updates.status === "RESOLVED") {
@@ -140,7 +135,7 @@ export class UpdateTicketUseCase {
       txData.category = updates.category;
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await runTransaction(async (tx) => {
       const write = await tx.ticket.updateMany({
         where: { id: ticketId, version },
         data: { ...txData, version: { increment: 1 } },
@@ -189,7 +184,7 @@ export class UpdateTicketUseCase {
           resource: "Ticket",
           resourceId: ticketId,
           details: JSON.stringify({ changes: historyEntries }),
-          barbershopId: ticket.barbershopId
+          barbershopId: ticket.barbershopId,
         },
       });
 

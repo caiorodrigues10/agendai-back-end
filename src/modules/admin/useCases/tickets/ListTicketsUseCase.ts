@@ -1,5 +1,11 @@
-import type { Prisma, TicketStatus, TicketPriority, TicketChannel, TicketCategory } from "@prisma/client";
-import { prisma } from "@/libs/prismaClient";
+import { listTicketsRepository } from "@/modules/admin/infra/persistence/listTicketsRepository";
+import type {
+  Prisma,
+  TicketStatus,
+  TicketPriority,
+  TicketChannel,
+  TicketCategory,
+} from "@prisma/client";
 
 export class ListTicketsUseCase {
   async execute(params: {
@@ -36,33 +42,8 @@ export class ListTicketsUseCase {
     if (filters.unassigned) where.assignedToId = null;
 
     const [tickets, total] = await Promise.all([
-      prisma.ticket.findMany({
-        where,
-        select: {
-          id: true,
-          protocol: true,
-          title: true,
-          channel: true,
-          category: true,
-          priority: true,
-          status: true,
-          barbershopId: true,
-          createdAt: true,
-          updatedAt: true,
-          resolvedAt: true,
-          createdBy: { select: { id: true, name: true, email: true } },
-          assignedTo: { select: { id: true, name: true } },
-          barbershop: { select: { id: true, name: true } },
-          _count: { select: { comments: true, history: true, tasks: true } },
-        },
-        orderBy: [
-          { priority: "desc" },
-          { createdAt: "desc" },
-        ],
-        skip,
-        take: limit,
-      }),
-      prisma.ticket.count({ where }),
+      listTicketsRepository.listTicket({ where, skip, limit }),
+      listTicketsRepository.countTicket(where),
     ]);
 
     return {

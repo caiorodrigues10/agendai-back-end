@@ -1,4 +1,5 @@
-import { prisma } from "@/libs/prismaClient";
+import { notifyLateAppointmentsRepository } from "@/modules/appointments/infra/persistence/notifyLateAppointmentsRepository";
+
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
 import {
@@ -63,23 +64,7 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
   // Janela larga cobre viradas de fuso; o filtro fino acontece por salão
   // (cada qual com SUA data civil de hoje).
   const dayMs = 86_400_000;
-  const candidates = await prisma.appointment.findMany({
-    where: {
-      status: "CONFIRMED",
-      date: { gte: new Date(now.getTime() - dayMs), lte: new Date(now.getTime() + dayMs) },
-    },
-    select: {
-      id: true,
-      barbershopId: true,
-      customerName: true,
-      whatsapp: true,
-      time: true,
-      date: true,
-      clientId: true,
-      publicAccessVersion: true,
-      service: { select: { name: true } },
-    },
-  });
+  const candidates = await notifyLateAppointmentsRepository.listAppointment(now, dayMs);
 
   const shopCtx = new Map<string, ShopContext | null>();
 
@@ -218,16 +203,8 @@ async function loadShopContext(
   anyAppointmentDate: Date,
   now: Date
 ): Promise<ShopContextWithDay | null> {
-  const shop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: {
-      name: true,
-      whatsapp: true,
-      queueAlertPhone: true,
-      evolutionInstanceName: true,
-      timezone: true,
-    },
-  });
+  const shop =
+    await notifyLateAppointmentsRepository.findBarbershopForLoadShopContext(barbershopId);
   if (!shop) return null;
 
   const timezone = shop.timezone || DEFAULT_SHOP_TIMEZONE;
@@ -238,14 +215,8 @@ async function loadShopContext(
   const dayOfWeek = civilDayOfWeek(y, mo, d);
 
   const [schedule, policy] = await Promise.all([
-    prisma.schedule.findFirst({
-      where: { barbershopId, dayOfWeek },
-      select: { isOpen: true, openTime: true, closeTime: true },
-    }),
-    prisma.appointmentPolicy.findUnique({
-      where: { barbershopId },
-      select: { lateToleranceMinutes: true },
-    }),
+    notifyLateAppointmentsRepository.findScheduleForLoadShopContext(barbershopId, dayOfWeek),
+    notifyLateAppointmentsRepository.findAppointmentPolicyForLoadShopContext(barbershopId),
   ]);
 
   const closeTime = schedule?.isOpen ? schedule.closeTime : null;
@@ -258,10 +229,9 @@ async function loadShopContext(
     closeAt = civilInstantInTimezone(y, mo, closesNextDay ? d + 1 : d, ch || 0, cm || 0, timezone);
   }
 
-  const ownerPrefs = await getOwnerBotPreferences(
-    new OwnerBotRepository(),
-    barbershopId
-  ).catch(() => null);
+  const ownerPrefs = await getOwnerBotPreferences(new OwnerBotRepository(), barbershopId).catch(
+    () => null
+  );
 
   return {
     timezone,

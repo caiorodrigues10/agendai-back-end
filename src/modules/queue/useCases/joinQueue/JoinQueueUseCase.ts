@@ -1,3 +1,4 @@
+import { joinQueueRepository } from "@/modules/queue/infra/persistence/joinQueueRepository";
 import { inject, injectable } from "tsyringe";
 import { randomUUID } from "node:crypto";
 import { IQueueRepository } from "../../repositories/IQueueRepository";
@@ -7,7 +8,7 @@ import { IQueueItemResponseDTO } from "../../dtos/IQueueItemResponseDTO";
 import { AppError } from "@/shared/errors/AppError";
 import { assertPublicShopOperationalAccess } from "@/shared/utils/assertPublicShopOperationalAccess";
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
-import { prisma } from "@/libs/prismaClient";
+
 import { notifyCustomerJoinedQueue } from "../notifyQueuePositionUpdates/NotifyQueuePositionUpdatesUseCase";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
 import { computeIdentityKey } from "../../utils/identityKey";
@@ -24,11 +25,11 @@ export class JoinQueueUseCase {
     private barbershopRepository: IBarbershopRepository,
     @inject("SalonClientRepository")
     private salonClients?: ISalonClientRepository
-  ) { }
+  ) {}
 
   async execute(data: IJoinQueueDTO): Promise<IQueueItemResponseDTO> {
     await assertPublicShopOperationalAccess(data.barbershopId);
-    await assertOperationEnabled(data.barbershopId, 'queue');
+    await assertOperationEnabled(data.barbershopId, "queue");
 
     if (!data.addedByStaff) {
       const { getShopOpenState } = await import("@/modules/barbershops/utils/getShopOpenState");
@@ -46,14 +47,7 @@ export class JoinQueueUseCase {
       }
     }
 
-    const service = await prisma.service.findFirst({
-      where: {
-        id: data.serviceId,
-        barbershopId: data.barbershopId,
-        active: true,
-      },
-      select: { id: true },
-    });
+    const service = await joinQueueRepository.findService(data.serviceId, data.barbershopId);
     if (!service) {
       throw new AppError("Serviço inválido para este estabelecimento", 400);
     }
@@ -75,14 +69,10 @@ export class JoinQueueUseCase {
       throw new AppError("Você já está na fila", 409);
     }
 
-    const existingByKey = await prisma.queueItem.findFirst({
-      where: {
-        barbershopId: data.barbershopId,
-        activeIdentityKey,
-        status: { in: ["WAITING", "IN_CHAIR"] },
-      },
-      select: { id: true },
-    });
+    const existingByKey = await joinQueueRepository.findQueueItemForExistingByKey(
+      data.barbershopId,
+      activeIdentityKey
+    );
     if (existingByKey) {
       throw new AppError("Pessoa já está na fila", 409);
     }
@@ -119,21 +109,17 @@ export class JoinQueueUseCase {
       const client = sharesContact
         ? { id: responsible.clientId! }
         : await this.salonClients?.upsertFromVisit(
-          item.barbershopId,
-          item.customerName,
-          item.whatsapp
-        );
+            item.barbershopId,
+            item.customerName,
+            item.whatsapp
+          );
       if (client) await this.queueRepository.assignClient(item.id, client.id);
     } catch {
       // CRM não bloqueia entrada na fila
     }
 
     try {
-      await notifyCustomerJoinedQueue(
-        item,
-        this.queueRepository,
-        this.barbershopRepository
-      );
+      await notifyCustomerJoinedQueue(item, this.queueRepository, this.barbershopRepository);
     } catch {
       // notificação não bloqueia entrada na fila
     }

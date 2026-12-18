@@ -1,32 +1,17 @@
+import { plansControllerRepository } from "@/modules/plans/infra/persistence/plansControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { createPlanSchema, updatePlanSchema } from "@/modules/plans/schemas/planSchemas";
-
-const planSelect = {
-  id: true,
-  name: true,
-  description: true,
-  price: true,
-  billingCycle: true,
-  maxEmployees: true,
-  hasDashboard: true,
-  tierKey: true,
-  features: true,
-  active: true,
-  createdAt: true,
-} as const;
 
 export class PlansController {
   async list(request: FastifyRequest, reply: FastifyReply) {
     const { all } = request.query as { all?: string };
     const onlyActive = all !== "true";
 
-    const plans = await prisma.plan.findMany({
-      where: onlyActive ? { active: true } : {},
-      orderBy: { price: "asc" },
-      select: planSelect,
-    });
+    const plans = await plansControllerRepository.listPlanForList(
+      onlyActive ? { active: true } : {}
+    );
 
     return reply.send({ success: true, data: plans });
   }
@@ -34,10 +19,7 @@ export class PlansController {
   async get(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
 
-    const plan = await prisma.plan.findUnique({
-      where: { id },
-      select: planSelect,
-    });
+    const plan = await plansControllerRepository.findPlanForGet({ id });
 
     if (!plan) throw new AppError("Plano não encontrado", 404);
 
@@ -47,21 +29,16 @@ export class PlansController {
   async create(request: FastifyRequest, reply: FastifyReply) {
     const data = createPlanSchema.parse(request.body);
 
-    const plan = await prisma.plan.create({
-      data,
-      select: planSelect,
-    });
+    const plan = await plansControllerRepository.createPlanForCreate(data);
 
     if (request.user) {
-      await prisma.auditLog.create({
-        data: {
-          userId: request.user.id,
-          action: "CREATE_PLAN",
-          resource: "Plan",
-          resourceId: plan.id,
-          details: JSON.stringify(data),
-          ipAddress: request.ip
-        }
+      await plansControllerRepository.createAuditLogForCreate({
+        userId: request.user.id,
+        action: "CREATE_PLAN",
+        resource: "Plan",
+        resourceId: plan.id,
+        details: JSON.stringify(data),
+        ipAddress: request.ip,
       });
     }
 
@@ -72,26 +49,20 @@ export class PlansController {
     const { id } = request.params as { id: string };
     const data = updatePlanSchema.parse(request.body);
 
-    const existing = await prisma.plan.findUnique({ where: { id } });
+    const existing = await plansControllerRepository.findPlanForUpdate(id);
     if (!existing) throw new AppError("Plano não encontrado", 404);
 
-    const plan = await prisma.plan.update({
-      where: { id },
-      data,
-      select: planSelect,
-    });
+    const plan = await plansControllerRepository.updatePlanForUpdate({ where: { id }, data });
 
     // Corrigido: auditLog faltava no update
     if (request.user) {
-      await prisma.auditLog.create({
-        data: {
-          userId: request.user.id,
-          action: "UPDATE_PLAN",
-          resource: "Plan",
-          resourceId: id,
-          details: JSON.stringify(data),
-          ipAddress: request.ip
-        }
+      await plansControllerRepository.createAuditLogForUpdate({
+        userId: request.user.id,
+        action: "UPDATE_PLAN",
+        resource: "Plan",
+        resourceId: id,
+        details: JSON.stringify(data),
+        ipAddress: request.ip,
       });
     }
 
@@ -101,27 +72,20 @@ export class PlansController {
   async deactivate(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
 
-    const existing = await prisma.plan.findUnique({ where: { id } });
+    const existing = await plansControllerRepository.findPlanForDeactivate(id);
     if (!existing) throw new AppError("Plano não encontrado", 404);
 
-    await prisma.plan.update({ where: { id }, data: { active: false } });
+    await plansControllerRepository.updatePlanForDeactivate(id);
 
-    const activeCount = await prisma.subscription.count({
-      where: {
-        planId: id,
-        status: { in: ["TRIALING", "ACTIVE", "PAST_DUE"] }
-      }
-    });
+    const activeCount = await plansControllerRepository.countSubscriptionForDeactivate(id);
 
     if (request.user) {
-      await prisma.auditLog.create({
-        data: {
-          userId: request.user.id,
-          action: "DEACTIVATE_PLAN",
-          resource: "Plan",
-          resourceId: id,
-          ipAddress: request.ip
-        }
+      await plansControllerRepository.createAuditLogForDeactivate({
+        userId: request.user.id,
+        action: "DEACTIVATE_PLAN",
+        resource: "Plan",
+        resourceId: id,
+        ipAddress: request.ip,
       });
     }
 
@@ -130,10 +94,11 @@ export class PlansController {
       message: "Plano desativado com sucesso.",
       data: {
         activeSubscriptionsRemaining: activeCount,
-        info: activeCount > 0
-          ? `${activeCount} salão(ões) ainda usam este plano até o vencimento. Após isso precisarão assinar um novo.`
-          : "Nenhum salão ativo neste plano."
-      }
+        info:
+          activeCount > 0
+            ? `${activeCount} salão(ões) ainda usam este plano até o vencimento. Após isso precisarão assinar um novo.`
+            : "Nenhum salão ativo neste plano.",
+      },
     });
   }
 }

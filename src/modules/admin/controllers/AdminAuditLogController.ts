@@ -1,7 +1,7 @@
+import { adminAuditLogControllerRepository } from "@/modules/admin/infra/persistence/adminAuditLogControllerRepository";
 import type { Prisma } from "@prisma/client";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { Readable } from "node:stream";
-import { prisma } from "@/libs/prismaClient";
 
 interface AuditLogQuery {
   page?: number;
@@ -78,7 +78,7 @@ const buildWhere = (query: AuditLogQuery): Prisma.AuditLogWhereInput => {
     orConditions.push(
       { action: { contains: query.search, mode: "insensitive" } },
       { resource: { contains: query.search, mode: "insensitive" } },
-      { details: { contains: query.search, mode: "insensitive" } },
+      { details: { contains: query.search, mode: "insensitive" } }
     );
   }
   if (orConditions.length > 0) where.OR = orConditions;
@@ -105,7 +105,7 @@ const csvLine = (log: AuditLogRow, shopNames: Map<string, string>): string =>
     log.userId,
     log.ipAddress ?? "",
     log.barbershopId ?? "",
-    log.barbershopId ? shopNames.get(log.barbershopId) ?? "" : "",
+    log.barbershopId ? (shopNames.get(log.barbershopId) ?? "") : "",
     (log.details ?? "").replace(/\r?\n/g, " "),
   ]
     .map(csvCell)
@@ -117,10 +117,8 @@ const CSV_HEADER =
 const loadShopNames = async (ids: Array<string | null>): Promise<Map<string, string>> => {
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (unique.length === 0) return new Map();
-  const shops: Array<{ id: string; name: string }> = await prisma.barbershop.findMany({
-    where: { id: { in: unique } },
-    select: { id: true, name: true },
-  });
+  const shops: Array<{ id: string; name: string }> =
+    await adminAuditLogControllerRepository.listBarbershopForShops(unique);
   return new Map(shops.map((shop) => [shop.id, shop.name]));
 };
 
@@ -129,23 +127,13 @@ async function* auditCsvRows(where: Prisma.AuditLogWhereInput): AsyncGenerator<s
   yield CSV_HEADER;
   let cursor: string | undefined;
   for (;;) {
-    const batch: AuditLogRow[] = await prisma.auditLog.findMany({
-      where,
-      take: EXPORT_BATCH,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: {
-        id: true,
-        userId: true,
-        action: true,
-        resource: true,
-        resourceId: true,
-        details: true,
-        ipAddress: true,
-        barbershopId: true,
-        createdAt: true,
-      },
-    });
+    const batch: AuditLogRow[] =
+      await adminAuditLogControllerRepository.listAuditLogForAuditCsvRows({
+        where,
+        take: EXPORT_BATCH,
+        cursor,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      });
     if (batch.length === 0) return;
     const shopNames = await loadShopNames(batch.map((log) => log.barbershopId));
     for (const log of batch) yield `${csvLine(log, shopNames)}\r\n`;
@@ -157,10 +145,7 @@ async function* auditCsvRows(where: Prisma.AuditLogWhereInput): AsyncGenerator<s
 const loadUsers = async (ids: string[]): Promise<Map<string, UserRow>> => {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
-  const users: UserRow[] = await prisma.user.findMany({
-    where: { id: { in: unique } },
-    select: { id: true, name: true, email: true },
-  });
+  const users: UserRow[] = await adminAuditLogControllerRepository.listUser(unique);
   return new Map(users.map((user: UserRow) => [user.id, user]));
 };
 
@@ -172,13 +157,8 @@ export class AdminAuditLogController {
     const where = buildWhere(query);
 
     const [logs, total] = await Promise.all([
-      prisma.auditLog.findMany({
-        where,
-        skip: (page - 1) * limit,
-        take: limit,
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.auditLog.count({ where }),
+      adminAuditLogControllerRepository.listAuditLogForList({ where, page, limit }),
+      adminAuditLogControllerRepository.countAuditLogForList(where),
     ]);
 
     return reply.status(200).send({
@@ -204,12 +184,9 @@ export class AdminAuditLogController {
   /** Facetas para os filtros: recursos distintos, usuários com logs e salões com logs. */
   async facets(_request: FastifyRequest, reply: FastifyReply) {
     const [resourceRows, userIdRows, shopIdRows] = await Promise.all([
-      prisma.auditLog.groupBy({ by: ["resource"], orderBy: { resource: "asc" } }),
-      prisma.auditLog.groupBy({ by: ["userId"] }),
-      prisma.auditLog.groupBy({
-        by: ["barbershopId"],
-        where: { barbershopId: { not: null } },
-      }),
+      adminAuditLogControllerRepository.groupResource(),
+      adminAuditLogControllerRepository.groupUserId(),
+      adminAuditLogControllerRepository.groupShopId(),
     ]);
 
     const shopIds = shopIdRows
@@ -219,11 +196,7 @@ export class AdminAuditLogController {
     const [users, shops] = await Promise.all([
       loadUsers(userIdRows.map((row: { userId: string }) => row.userId)),
       shopIds.length > 0
-        ? prisma.barbershop.findMany({
-            where: { id: { in: shopIds } },
-            select: { id: true, name: true },
-            orderBy: { name: "asc" },
-          })
+        ? adminAuditLogControllerRepository.listBarbershopForFacets(shopIds)
         : Promise.resolve([]),
     ]);
 
@@ -231,9 +204,7 @@ export class AdminAuditLogController {
       success: true,
       data: {
         resources: resourceRows.map((row: { resource: string }) => row.resource),
-        users: [...users.values()].sort((a: UserRow, b: UserRow) =>
-          a.name.localeCompare(b.name),
-        ),
+        users: [...users.values()].sort((a: UserRow, b: UserRow) => a.name.localeCompare(b.name)),
         shops: shops.map((shop: { id: string; name: string }) => ({
           id: shop.id,
           name: shop.name,
@@ -245,11 +216,10 @@ export class AdminAuditLogController {
   /** Ações sensíveis das últimas 24h agrupadas + eventos recentes. */
   async alerts(_request: FastifyRequest, reply: FastifyReply) {
     const since = new Date(Date.now() - ALERTS_WINDOW_MS);
-    const logs: AuditLogRow[] = await prisma.auditLog.findMany({
-      where: { createdAt: { gte: since } },
-      orderBy: { createdAt: "desc" },
-      take: ALERTS_TAKE,
-    });
+    const logs: AuditLogRow[] = await adminAuditLogControllerRepository.listAuditLogForAlerts(
+      since,
+      ALERTS_TAKE
+    );
 
     const sensitive = logs.filter((log: AuditLogRow) => isSensitive(log.action));
     const counts = new Map<string, number>();

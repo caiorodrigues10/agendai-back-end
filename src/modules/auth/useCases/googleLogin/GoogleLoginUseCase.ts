@@ -1,3 +1,4 @@
+import { googleLoginRepository } from "@/modules/auth/infra/persistence/googleLoginRepository";
 import { inject, injectable } from "tsyringe";
 import { FastifyReply } from "fastify";
 import { OAuth2Client } from "google-auth-library";
@@ -7,7 +8,6 @@ import { checkBarbershopAccess } from "@/modules/subscriptions/utils/checkBarber
 import { checkLock, recordFailure, resetAttempts } from "@/shared/services/bruteForceProtection";
 import { issueAuthSession } from "../../services/issueAuthSession";
 import type { SessionContext } from "../../services/userSessionService";
-import { prisma } from "@/libs/prismaClient";
 
 const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
 
@@ -58,7 +58,7 @@ export class GoogleLoginUseCase {
     if (lock.locked) {
       throw new AppError(
         `Conta bloqueada por múltiplas tentativas. Tente novamente em ${lock.retryAfterSeconds} segundos.`,
-        423,
+        423
       );
     }
 
@@ -109,10 +109,7 @@ export class GoogleLoginUseCase {
       }
 
       if (Object.keys(needsUpdate).length > 0) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: needsUpdate,
-        });
+        await googleLoginRepository.updateUser(user.id, needsUpdate);
       }
 
       const userLike: UserLike = {
@@ -139,7 +136,7 @@ export class GoogleLoginUseCase {
         if (failure.locked) {
           throw new AppError(
             `Conta bloqueada por múltiplas tentativas. Tente novamente em ${failure.retryAfterSeconds} segundos.`,
-            423,
+            423
           );
         }
       }

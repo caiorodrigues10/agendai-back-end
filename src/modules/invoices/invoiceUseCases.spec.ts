@@ -257,6 +257,23 @@ describe("InvoiceUseCases", () => {
     expect(repo.reserveResend).toHaveBeenCalledWith("b1", "i1", "WHATSAPP");
   });
 
+  it("formata a emissão na legenda em Brasília sem vírgula", async () => {
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        status: "AUTHORIZED",
+        number: "000042",
+        issuedAt: new Date("2026-12-22T12:30:00Z"),
+        appointmentId: "a1",
+      })
+    );
+    repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "(11) 99999-8888"]]));
+    await uc.resend("b1", "i1", "WHATSAPP");
+    const caption = channels.sendWhatsApp.mock.calls[0][0].caption;
+    expect(caption).toContain("Nota fiscal SIMULADA (nº 000042)");
+    expect(caption).toContain("Emissão: 22/12/2026 09:30");
+    expect(caption).not.toContain("22/12/2026, 09:30");
+  });
+
   it("destinatário inválido no corpo é recusado antes de enviar", async () => {
     repo.findById.mockResolvedValue(
       makeInvoice({ status: "AUTHORIZED", recipientEmail: "a@b.com" })
@@ -947,6 +964,7 @@ describe("InvoiceUseCases com a Notaas", () => {
     });
     provider.getStatus.mockResolvedValue({ status: "AUTHORIZED", number: "9", protocol: "C" });
     const out = await uc.list("b1", { page: 1, pageSize: 20 });
+    expect(repo.getSettings).toHaveBeenCalledTimes(1);
     expect(provider.getStatus).toHaveBeenCalledTimes(1);
     expect(out.items.map((i) => i.status)).toEqual(["ISSUED", "ISSUED"]);
   });

@@ -1,26 +1,13 @@
+import { getSubscriptionControllerRepository } from "@/modules/subscriptions/infra/persistence/getSubscriptionControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
+
 import { AppError } from "@/shared/errors/AppError";
 import { buildSubscriptionResponse } from "../../utils/subscriptionMapper";
 import { computePlanEconomics } from "../../utils/planEconomics";
 import { TRIAL_DAYS } from "@/shared/constants/subscription";
 
 async function loadActivePlans() {
-  return prisma.plan.findMany({
-    where: { active: true },
-    select: {
-      id: true,
-      name: true,
-      price: true,
-      billingCycle: true,
-      hasDashboard: true,
-      tierKey: true,
-      maxEmployees: true,
-      features: true,
-      description: true,
-    },
-    orderBy: { price: "asc" },
-  });
+  return getSubscriptionControllerRepository.listPlan();
 }
 
 export class GetSubscriptionController {
@@ -39,53 +26,25 @@ export class GetSubscriptionController {
       barbershopId = user.barbershopId;
     }
 
-    const barbershop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: {
-        id: true,
-        createdAt: true,
-        active: true,
-        adminPlanGrant: {
-          select: {
-            planId: true,
-            grantedAt: true,
-            revokedAt: true,
-            plan: {
-              select: {
-                name: true,
-                price: true,
-                billingCycle: true,
-                hasDashboard: true,
-                tierKey: true,
-              },
-            },
-          },
-        },
-      }
-    });
+    const barbershop = await getSubscriptionControllerRepository.findBarbershop(barbershopId);
 
     if (!barbershop) throw new AppError("Salão não encontrado", 404);
 
-    const subscription = await prisma.subscription.findUnique({
-      where: { barbershopId },
-      include: {
-        plan: true,
-        invoices: { orderBy: { createdAt: "desc" }, take: 5 }
-      }
-    });
+    const subscription = await getSubscriptionControllerRepository.findSubscription(barbershopId);
 
     const plans = await loadActivePlans();
-    const adminPlanGrant = barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt
-      ? {
-          planId: barbershop.adminPlanGrant.planId,
-          planName: barbershop.adminPlanGrant.plan.name,
-          planPrice: barbershop.adminPlanGrant.plan.price,
-          planBillingCycle: barbershop.adminPlanGrant.plan.billingCycle,
-          planHasDashboard: barbershop.adminPlanGrant.plan.hasDashboard,
-          planTierKey: barbershop.adminPlanGrant.plan.tierKey,
-          grantedAt: barbershop.adminPlanGrant.grantedAt,
-        }
-      : null;
+    const adminPlanGrant =
+      barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt
+        ? {
+            planId: barbershop.adminPlanGrant.planId,
+            planName: barbershop.adminPlanGrant.plan.name,
+            planPrice: barbershop.adminPlanGrant.plan.price,
+            planBillingCycle: barbershop.adminPlanGrant.plan.billingCycle,
+            planHasDashboard: barbershop.adminPlanGrant.plan.hasDashboard,
+            planTierKey: barbershop.adminPlanGrant.plan.tierKey,
+            grantedAt: barbershop.adminPlanGrant.grantedAt,
+          }
+        : null;
 
     // Trial: quando existe assinatura TRIALING, o fim real é o endDate
     // (trialDays customizado no assistente / extend-trial). Sem assinatura,
@@ -98,10 +57,7 @@ export class GetSubscriptionController {
     const now = new Date();
     const isInTrial = now <= trialEndsAt;
     const daysRemainingInTrial = isInTrial
-      ? Math.max(
-          0,
-          Math.ceil((trialEndsAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
-        )
+      ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
       : 0;
     const trial = {
       isInTrial,
