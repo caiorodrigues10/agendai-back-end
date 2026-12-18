@@ -95,6 +95,7 @@ function makeTask(over: Partial<FiscalTask> = {}): FiscalTask {
     availableAt: new Date(),
     completedAt: null,
     createdAt: new Date(),
+    issuer: null,
     ...over,
   };
 }
