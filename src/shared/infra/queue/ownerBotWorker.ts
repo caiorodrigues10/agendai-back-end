@@ -50,6 +50,9 @@ function createWorker(): Worker<OwnerBotJobData> {
               messageId: job.data.messageId,
               phone: job.data.phone,
               text: job.data.text,
+              ...(job.data.mentionedPhone
+                ? { mentionedPhone: job.data.mentionedPhone }
+                : {}),
               instanceName: job.data.instanceName,
               ...(job.data.remoteJid ? { remoteJid: job.data.remoteJid } : {}),
               ...(job.data.media ? { media: job.data.media } : {}),

@@ -4,9 +4,9 @@ import { getRedisConnection, getQueueRedisConnection } from "@/shared/infra/queu
 import { runWorkerJob } from "@/shared/infra/queue/workerConcurrency";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { issueInvoiceSchema } from "./invoiceSchema";
-import { InvoiceUseCases, readAutoStatus, withAutoStatus } from "./invoiceUseCases";
+import { InvoiceUseCases, readAutoStatus, withAutoStatus, type AutoChannel } from "./invoiceUseCases";
 import { invoiceResendChannels } from "./invoiceResendChannels";
-import type { FiscalTask } from "@prisma/client";
+import type { FiscalTask, Prisma } from "@prisma/client";
 
 const log = getModuleLogger("fiscal-worker");
 const name = "fiscal-v1";
@@ -55,6 +55,10 @@ async function processTask(t: FiscalTask) {
     return;
   }
   if (!settings?.enabled || settings.provider !== "NOTAAS") return;
+  if (kind === "OWNER_WHATSAPP") {
+    await useCases.sendOwnerCopy(shop, id);
+    return;
+  }
   if (kind === "paid" && settings.autoIssue) {
     const a = await prisma.appointment.findFirst({
       where: {
@@ -156,7 +160,7 @@ export async function handleFiscalTask(id: string) {
     const attempts = t.attempts + 1;
     // Envio automático espaça em HORAS: WhatsApp desconectado ou PDF indisponível
     // não pode esgotar as 5 tentativas em minutos. Emissão mantém o backoff curto.
-    const automatic = t.kind === "EMAIL" || t.kind === "WHATSAPP";
+    const automatic = ["EMAIL", "WHATSAPP", "OWNER_WHATSAPP"].includes(t.kind);
     const nextIn = automatic ? 3600000 * attempts : 30000 * 2 ** attempts;
     let definitive = false;
     await prisma.$transaction(async (tx) => {
@@ -168,15 +172,20 @@ export async function handleFiscalTask(id: string) {
       if (attempts === 5 && automatic) {
         // Falha definitiva do envio automático: grava o estado para a tela
         // (pendente → falhou) e deixa o aviso ao dono pronto — uma única vez.
-        const channel = t.kind as "EMAIL" | "WHATSAPP";
+        let channel = t.kind as AutoChannel;
         const invoice = await tx.taxInvoice.findFirst({
           where: { id: t.sourceId, barbershopId: t.barbershopId },
           select: { autoDelivery: true },
         });
+        // PDF já entregue ao dono: o que falhou foi o XML.
+        if (channel === "OWNER_WHATSAPP" && readAutoStatus(invoice, channel) === "SENT")
+          channel = "OWNER_XML";
         if (invoice && readAutoStatus(invoice, channel) !== "SENT") {
           await tx.taxInvoice.update({
             where: { id: t.sourceId },
-            data: { autoDelivery: withAutoStatus(invoice, channel, "FAILED") },
+            data: {
+              autoDelivery: withAutoStatus(invoice, channel, "FAILED") as Prisma.InputJsonObject,
+            },
           });
           definitive = true;
         }
@@ -247,7 +256,8 @@ async function notifyAutoSendFailure(t: FiscalTask) {
       log.warn({ taskId: t.id }, "Sem e-mail verificado do dono para avisar da falha automática");
       return;
     }
-    const canal = t.kind === "EMAIL" ? "e-mail" : "WhatsApp";
+    const canal =
+      t.kind === "EMAIL" ? "e-mail" : t.kind === "WHATSAPP" ? "WhatsApp" : "WhatsApp (sua cópia)";
     const text =
       `Não foi possível enviar a nota fiscal por ${canal} automaticamente após cinco tentativas. ` +
       "Confira a conexão do WhatsApp do salão, o e-mail e o telefone do cliente e a disponibilidade " +

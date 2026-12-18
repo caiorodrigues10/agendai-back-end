@@ -29,6 +29,8 @@ export interface ResendChannels {
     pdf: Buffer;
     caption: string;
     fileName: string;
+    /** Padrão: application/pdf. */
+    mimeType?: string;
   }): Promise<ResendWhatsAppResult>;
   /** Baixa o PDF oficial hospedado (`pdfUrl`) para anexar. */
   fetchPdf(url: string): Promise<Buffer>;
@@ -45,10 +47,10 @@ export const invoiceResendChannels: ResendChannels = {
     return requireOpenShopWhatsAppInstance(shop);
   },
 
-  async sendWhatsApp({ instanceName, phone, pdf, caption, fileName }) {
+  async sendWhatsApp({ instanceName, phone, pdf, caption, fileName, mimeType }) {
     const result = await sendWhatsAppDocumentDetailed(
       phone,
-      { base64: pdf.toString("base64"), fileName, mimeType: "application/pdf" },
+      { base64: pdf.toString("base64"), fileName, mimeType: mimeType ?? "application/pdf" },
       caption,
       { instanceName }
     );

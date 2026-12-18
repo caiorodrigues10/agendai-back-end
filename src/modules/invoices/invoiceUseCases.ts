@@ -221,6 +221,8 @@ export function toInvoiceDto(
 const isRealProviderInvoice = (i: TaxInvoice): i is TaxInvoice & { externalId: string } =>
   Boolean(i.externalId) && !i.externalId!.startsWith("SIM-");
 
+export type AutoChannel = "EMAIL" | "WHATSAPP" | "OWNER_WHATSAPP" | "OWNER_XML";
+
 /** Estados do envio automático por canal gravados em `tax_invoices.autoDelivery`. */
 export type AutoSendStatus = "PENDING" | "SENT" | "FAILED";
 
@@ -230,7 +232,7 @@ export type AutoSendStatus = "PENDING" | "SENT" | "FAILED";
  */
 export function readAutoStatus(
   invoice: { autoDelivery: unknown } | null,
-  channel: "EMAIL" | "WHATSAPP"
+  channel: AutoChannel
 ): AutoSendStatus | null {
   const entry = (invoice?.autoDelivery as Record<string, { status?: unknown }> | null)?.[channel];
   const status = entry?.status;
@@ -243,7 +245,7 @@ export function readAutoStatus(
  */
 export function withAutoStatus(
   invoice: { autoDelivery: unknown } | null,
-  channel: "EMAIL" | "WHATSAPP",
+  channel: AutoChannel,
   status: AutoSendStatus | null
 ): Record<string, unknown> {
   const current: Record<string, unknown> = {
@@ -252,6 +254,61 @@ export function withAutoStatus(
   if (status) current[channel] = { status, updatedAt: new Date().toISOString() };
   else delete current[channel];
   return current;
+}
+
+/** "AAAA-MM-DD" vira "DD/MM/AAAA"; outros formatos (ex.: "AAAA-MM") ficam como estão. */
+function formatCompetence(value: string): string {
+  return value.replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$3/$2/$1");
+}
+
+const brl = (value: number) =>
+  `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Cópia do dono: todos os dados gravados na nota, inclusive CPF/CNPJ do cliente. */
+function ownerCaption(
+  invoice: TaxInvoice,
+  simulated: boolean,
+  salonName: string | null,
+  customerPhone: string | null
+): string {
+  const snap = (invoice.fiscalSnapshot ?? {}) as {
+    cnpj?: string;
+    serviceCode?: string;
+    municipalServiceCode?: string;
+    issRate?: number;
+    environment?: string;
+  };
+  const rows: Array<[string, string | null | undefined]> = [
+    ["Número", invoice.number],
+    ["Protocolo", invoice.protocol],
+    [
+      "Emissão",
+      invoice.issuedAt?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+    ],
+    ["Competência", invoice.competence && formatCompetence(invoice.competence)],
+    ["Ambiente", snap.environment === "PRODUCTION" ? "Produção" : "Homologação"],
+    ["Emitente", salonName],
+    ["CNPJ do emitente", snap.cnpj],
+    ["Cliente", invoice.recipientName],
+    ["CPF/CNPJ do cliente", invoice.recipientDoc],
+    ["E-mail do cliente", invoice.recipientEmail],
+    ["Telefone do cliente", customerPhone],
+    ["Código do serviço", snap.serviceCode],
+    ["Código municipal", snap.municipalServiceCode],
+  ];
+  return [
+    simulated ? "Cópia da nota fiscal — sem valor fiscal." : "Cópia da nota fiscal emitida.",
+    ...rows.filter(([, v]) => Boolean(v)).map(([k, v]) => `${k}: ${v}`),
+    "Itens:",
+    ...readItems(invoice).map(
+      (it) =>
+        `- ${it.quantity}x ${it.description}: ${brl(it.unitAmountCents / 100)} cada, ` +
+        `total ${brl((it.quantity * it.unitAmountCents) / 100)}`
+    ),
+    `Valor total: ${brl(Number(invoice.serviceValue))}`,
+    ...(snap.issRate !== undefined ? [`Alíquota do ISS: ${snap.issRate.toLocaleString("pt-BR")}%`] : []),
+    `Valor do ISS: ${brl(Number(invoice.issValue))}`,
+  ].join("\n");
 }
 
 /**
@@ -285,7 +342,7 @@ function resendCaption(invoice: TaxInvoice, simulated: boolean, salonName: strin
         hourCycle: "h23",
       }).replace(", ", " ")}`
     );
-  if (invoice.competence) lines.push(`Competência: ${invoice.competence}`);
+  if (invoice.competence) lines.push(`Competência: ${formatCompetence(invoice.competence)}`);
   if (invoice.protocol) lines.push(`Protocolo: ${invoice.protocol}`);
   lines.push("PDF da nota em anexo.");
   return lines.join("\n");
@@ -859,7 +916,9 @@ export class InvoiceUseCases {
     if (invoice.status !== "AUTHORIZED") {
       // Nota saiu de circulação com o envio pendente: limpa o estado para a tela.
       if (status === "PENDING")
-        await this.repo.update(invoice.id, withAutoStatus(invoice, channel, null));
+        await this.repo.update(invoice.id, {
+        autoDelivery: withAutoStatus(invoice, channel, null) as Prisma.InputJsonObject,
+      });
       return { channel, sent: false };
     }
     const prepared = await this.prepareResend(barbershopId, invoice, channel);
@@ -877,8 +936,75 @@ export class InvoiceUseCases {
         502
       );
     }
-    await this.repo.update(invoice.id, withAutoStatus(invoice, channel, "SENT"));
+    await this.repo.update(invoice.id, {
+        autoDelivery: withAutoStatus(invoice, channel, "SENT") as Prisma.InputJsonObject,
+      });
     return { channel, sent: true, to: prepared.recipient };
+  }
+
+  /**
+   * Cópia completa para o WhatsApp do dono: PDF com todos os dados na legenda e,
+   * em nota real, o XML. Cada arquivo é marcado como SENT para não repetir.
+   */
+  async sendOwnerCopy(barbershopId: string, id: string) {
+    const invoice = await this.mustFind(barbershopId, id);
+    if (invoice.status !== "AUTHORIZED") return;
+    const pdfSent = readAutoStatus(invoice, "OWNER_WHATSAPP") === "SENT";
+    const needsXml =
+      isRealProviderInvoice(invoice) && readAutoStatus(invoice, "OWNER_XML") !== "SENT";
+    if (pdfSent && !needsXml) return;
+
+    const phone = normalizeBrazilPhone((await this.repo.findOwnerPhone(barbershopId)) ?? "");
+    if (!phone) throw new AppError("WhatsApp do dono não cadastrado.", 400);
+    const instanceName = await this.channels.requireWhatsAppInstance(barbershopId);
+    const fileBase = `nfse-${invoice.number ?? invoice.id}`;
+    let autoDelivery = invoice.autoDelivery;
+    const send = async (
+      channel: AutoChannel,
+      file: Buffer,
+      fileName: string,
+      caption: string,
+      mimeType?: string
+    ) => {
+      const result = await this.channels.sendWhatsApp({
+        instanceName,
+        phone,
+        pdf: file,
+        fileName,
+        caption,
+        mimeType,
+      });
+      if (!result.ok) throw new AppError("Não foi possível enviar a cópia ao dono.", 502);
+      autoDelivery = withAutoStatus({ autoDelivery }, channel, "SENT") as Prisma.JsonObject;
+      await this.repo.update(invoice.id, {
+        autoDelivery: autoDelivery as Prisma.InputJsonObject,
+      });
+    };
+
+    if (!pdfSent) {
+      const simulated =
+        !isRealProviderInvoice(invoice) ||
+        (invoice.fiscalSnapshot as { environment?: string } | null)?.environment === "HOMOLOGATION";
+      const phones = await this.repo.findAppointmentPhones(barbershopId, [invoice.appointmentId]);
+      const caption = ownerCaption(
+        invoice,
+        simulated,
+        await this.repo.getShopName(barbershopId),
+        (invoice.appointmentId && phones.get(invoice.appointmentId)) || null
+      );
+      const pdf = await this.resendPdf(barbershopId, invoice);
+      await send("OWNER_WHATSAPP", pdf, `${fileBase}.pdf`, caption);
+    }
+    if (needsXml) {
+      const xml = await this.getXml(barbershopId, id);
+      await send(
+        "OWNER_XML",
+        Buffer.from(xml, "utf-8"),
+        `${fileBase}.xml`,
+        "XML da nota fiscal.",
+        "application/xml"
+      );
+    }
   }
 
   async cancel(barbershopId: string, id: string, reason: string) {
@@ -1082,12 +1208,14 @@ export class InvoiceUseCases {
     if (!isRealProviderInvoice(invoice)) {
       return buildSimplePdf([
         "*** NFS-e SIMULADA - SEM VALOR FISCAL ***",
-        `Numero: ${invoice.number ?? "-"}`,
+        `Emitente: ${(await this.repo.getShopName(barbershopId)) ?? "-"}`,
+        `CNPJ: ${(invoice.fiscalSnapshot as { cnpj?: string } | null)?.cnpj ?? "-"}`,
+        `Número: ${invoice.number ?? "-"}`,
         `Emitida em: ${invoice.issuedAt?.toISOString() ?? "-"}`,
         `Tomador: ${invoice.recipientName} (${invoice.recipientDoc ?? "consumidor final"})`,
-        `Servico: ${invoice.description}`,
+        `Serviço: ${invoice.description}`,
         `Valor: R$ ${Number(invoice.serviceValue).toFixed(2)}  ISS: R$ ${Number(invoice.issValue).toFixed(2)}`,
-        "Documento auxiliar gerado pelo Agenda Ja em modo de teste.",
+        "Documento auxiliar gerado pelo Agenda Já em modo de teste.",
       ]);
     }
 

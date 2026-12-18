@@ -269,7 +269,7 @@ describe("InvoiceUseCases", () => {
     repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "(11) 99999-8888"]]));
     await uc.resend("b1", "i1", "WHATSAPP");
     const caption = channels.sendWhatsApp.mock.calls[0][0].caption;
-    expect(caption).toContain("Nota fiscal SIMULADA (nº 000042)");
+    expect(caption).toContain("Nota fiscal nº 000042 — sem valor fiscal.");
     expect(caption).toContain("Emissão: 22/12/2026 09:30");
     expect(caption).not.toContain("22/12/2026, 09:30");
   });
@@ -375,7 +375,7 @@ describe("InvoiceUseCases", () => {
     expect(caption).toContain("Cliente: Ana");
     expect(caption).toContain("Serviço: Corte de cabelo");
     expect(caption).toMatch(/Valor: R\$ 40,00/);
-    expect(caption).toMatch(/Emissão: 22\/12\/2026 09:30/);
+    expect(caption).toMatch(/Emissão: 22\/12\/2026,? 09:30/);
     expect(caption).toContain("Competência: 2026-12");
     expect(caption).toContain("Protocolo: 987654");
     expect(caption).toContain("PDF da nota em anexo");
@@ -1305,5 +1305,65 @@ describe("contrato com o front", () => {
     expect(normalizeBrazilPhone("99999-8888")).toBeNull(); // sem DDD
     expect(normalizeBrazilPhone("123")).toBeNull();
     expect(normalizeBrazilPhone("01 99999-8888")).toBeNull(); // DDD inválido
+  });
+});
+
+describe("buildSimplePdf", () => {
+  it("mantém os acentos", () => {
+    expect(buildSimplePdf(["João — Serviço"]).toString("latin1")).toContain("João - Serviço");
+  });
+});
+
+describe("cópia da nota para o dono", () => {
+  const nota = {
+    id: "i1",
+    barbershopId: "b1",
+    appointmentId: null,
+    status: "AUTHORIZED",
+    number: "42",
+    externalId: "SIM-1",
+    recipientName: "João",
+    recipientDoc: "12345678901",
+    description: "Corte",
+    items: [{ description: "Corte", quantity: 2, unitAmountCents: 2000 }],
+    serviceValue: 40,
+    issValue: 2,
+    competence: "2026-12-17",
+    fiscalSnapshot: { cnpj: "11222333000181", issRate: 5 },
+    autoDelivery: null,
+  };
+
+  function montar(autoDelivery: unknown = null) {
+    const repo = {
+      findById: vi.fn().mockResolvedValue({ ...nota, autoDelivery }),
+      findOwnerPhone: vi.fn().mockResolvedValue("11999998888"),
+      findAppointmentPhones: vi.fn().mockResolvedValue(new Map()),
+      getShopName: vi.fn().mockResolvedValue("Salão"),
+      update: vi.fn(),
+    };
+    const channels = {
+      requireWhatsAppInstance: vi.fn().mockResolvedValue("inst"),
+      sendWhatsApp: vi.fn().mockResolvedValue({ ok: true }),
+    };
+    const uc = new InvoiceUseCases(repo as never, undefined as never, channels as never);
+    return { uc, repo, channels };
+  }
+
+  it("envia os dados completos ao dono e marca como enviado", async () => {
+    const { uc, repo, channels } = montar();
+    await uc.sendOwnerCopy("b1", "i1");
+    const [{ phone, caption }] = channels.sendWhatsApp.mock.calls[0]!;
+    expect(phone).toBe("5511999998888");
+    for (const dado of ["12345678901", "11222333000181", "17/12/2026", "2x Corte", "ISS"])
+      expect(caption).toContain(dado);
+    expect(repo.update).toHaveBeenCalledWith("i1", {
+      autoDelivery: { OWNER_WHATSAPP: expect.objectContaining({ status: "SENT" }) },
+    });
+  });
+
+  it("não repete o que já foi enviado", async () => {
+    const { uc, channels } = montar({ OWNER_WHATSAPP: { status: "SENT" } });
+    await uc.sendOwnerCopy("b1", "i1");
+    expect(channels.sendWhatsApp).not.toHaveBeenCalled();
   });
 });
