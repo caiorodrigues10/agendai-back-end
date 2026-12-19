@@ -1,6 +1,6 @@
 import { accountingFilter } from "./accountingFilter";
 import { prisma } from "@/libs/prismaClient";
-import type { Prisma, TaxInvoiceStatus } from "@prisma/client";
+import type { Prisma, TaxInvoiceProviderKind, TaxInvoiceStatus } from "@prisma/client";
 
 export interface InvoiceListFilters {
   /** Status do banco (o use case traduz os status do front). */
@@ -74,7 +74,7 @@ export class InvoiceRepository {
       certificateFileName: string;
       certificateExpiresAt: Date;
     },
-    expected: { cnpj: string; provider: "SIMULATED" | "NOTAAS"; updatedAt: Date }
+    expected: { cnpj: string; provider: TaxInvoiceProviderKind; updatedAt: Date }
   ) {
     return prisma.taxInvoiceSettings.update({
       where: { barbershopId, ...expected },

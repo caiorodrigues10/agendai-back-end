@@ -6424,6 +6424,8 @@ enum TaxInvoiceStatus {
 enum TaxInvoiceProviderKind {
   SIMULATED
   NOTAAS
+  /// Focus NFe — NFS-e Nacional (POST/GET/DELETE /v2/nfsen).
+  FOCUS_NFE
 }
 
 model FiscalTask {
@@ -6472,6 +6474,22 @@ model TaxInvoiceSettings {
   certificateExpiresAt  DateTime?
   /// Chave de projeto da Notaas, cifrada (AES-256-GCM). Nunca devolvida ao front.
   notaasApiKeyEnc       String?                @db.Text
+  /// Token da API da Focus NFe, cifrado (AES-256-GCM). Nunca devolvido ao front.
+  focusNfeApiTokenEnc   String?                @db.Text
+  /// Código IBGE (7 dígitos) do município: emissor, prestação e endereço do prestador.
+  municipalityCode      String?                @db.VarChar(7)
+  /// Série da DPS (Focus: 1 a 49999).
+  focusNfeSerie         Int                    @default(1)
+  /// Situação perante o Simples Nacional (Focus: 1 não optante, 2 MEI, 3 ME/EPP).
+  focusNfeSimplesNacionalOption Int?
+  /// Regime especial de tributação municipal (Focus: 0,1..6,9).
+  focusNfeRegimeEspecialTributacao Int?
+  /// Tributação do ISSQN (Focus: 1 tributável, 2 imunidade, 3 exportação, 4 não incidência).
+  focusNfeTributacaoIss Int?
+  /// O usuário DECLARA que o prestador está cadastrado/habilitado na Focus. Não é verificação oficial.
+  focusNfePrestadorDeclared Boolean            @default(false)
+  /// O usuário DECLARA o cadastro do CPF autônomo pelo município no CNC. Não é verificação oficial.
+  focusNfeCncDeclared   Boolean                @default(false)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 

@@ -269,7 +269,7 @@ describe("InvoiceUseCases", () => {
     repo.findAppointmentPhones.mockResolvedValue(new Map([["a1", "(11) 99999-8888"]]));
     await uc.resend("b1", "i1", "WHATSAPP");
     const caption = channels.sendWhatsApp.mock.calls[0][0].caption;
-    expect(caption).toContain("Nota fiscal SIMULADA (nº 000042)");
+    expect(caption).toContain("Nota fiscal nº 000042 — sem valor fiscal.");
     expect(caption).toContain("Emissão: 22/12/2026 09:30");
     expect(caption).not.toContain("22/12/2026, 09:30");
   });
@@ -1208,6 +1208,178 @@ describe("InvoiceUseCases com a Notaas", () => {
     expect(() => fiscalSettingsSchema.parse({ ...base, notaasApiKey: "abc" })).toThrow();
     expect(fiscalSettingsSchema.parse({ ...base, notaasApiKey: "" }).notaasApiKey).toBeUndefined();
   });
+
+  it("Focus: processa a emissão com CPF reservando a DPS por tentativa", async () => {
+    const focusSettings = {
+      ...settings,
+      provider: "FOCUS_NFE",
+      cnpj: "52998224725",
+      municipalRegistration: "123",
+      focusNfeApiTokenEnc: encryptForTest("token-de-teste"),
+      municipalityCode: "4106902",
+      focusNfeSerie: 1,
+      focusNfeSimplesNacionalOption: 1,
+      focusNfeRegimeEspecialTributacao: 0,
+      focusNfeTributacaoIss: 1,
+      focusNfePrestadorDeclared: true,
+      focusNfeCncDeclared: true,
+    };
+    repo.getSettings.mockResolvedValue(focusSettings);
+    repo.reserveNumber.mockResolvedValue(1);
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        fiscalSnapshot: {
+          provider: "FOCUS_NFE",
+          cnpj: "52998224725",
+          environment: "HOMOLOGATION",
+          serviceCode: "060101",
+          issRate: 5,
+        },
+        recipientDoc: "52998224725",
+        providerAttempt: 1,
+        competence: "2026-12-19",
+      })
+    );
+    const issue = vi.fn().mockResolvedValue({
+      status: "PROCESSING",
+      externalId: "ref-1",
+      protocol: "p1",
+    });
+    const local = new InvoiceUseCases(
+      repo as unknown as InvoiceRepository,
+      (() => ({ kind: "FOCUS_NFE", issue, cancel: vi.fn() })) as never,
+      channels as unknown as ResendChannels
+    );
+
+    await local.processIssue("b1", "i1", 1);
+
+    expect(repo.reserveNumber).toHaveBeenCalledTimes(1);
+    const [cfg, input] = issue.mock.calls[0]!;
+    expect(cfg.cnpj).toBe("52998224725");
+    expect(input.dps).toEqual(
+      expect.objectContaining({ serie: 1, numero: 1, dataCompetencia: "2026-12-19" })
+    );
+  });
+
+  it("Focus: repetir a MESMA tentativa reutiliza a DPS persistida (idempotência)", async () => {
+    const focusSettings = {
+      ...settings,
+      provider: "FOCUS_NFE",
+      cnpj: "12345678000195",
+      focusNfeApiTokenEnc: encryptForTest("token-de-teste"),
+      municipalityCode: "4106902",
+      focusNfeSimplesNacionalOption: 1,
+      focusNfeRegimeEspecialTributacao: 0,
+      focusNfeTributacaoIss: 1,
+      focusNfePrestadorDeclared: true,
+    };
+    repo.getSettings.mockResolvedValue(focusSettings);
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        fiscalSnapshot: {
+          provider: "FOCUS_NFE",
+          cnpj: "12345678000195",
+          environment: "HOMOLOGATION",
+          serviceCode: "060101",
+          issRate: 5,
+          focusDps: {
+            attempt: 1,
+            serie: 1,
+            numero: 99,
+            dataEmissao: "2026-12-19T12:00:00.000Z",
+            dataCompetencia: "2026-12-19",
+          },
+        },
+        recipientDoc: "52998224725",
+        providerAttempt: 1,
+      })
+    );
+    const issue = vi.fn().mockResolvedValue({ status: "PROCESSING", externalId: "ref-1" });
+    const local = new InvoiceUseCases(
+      repo as unknown as InvoiceRepository,
+      (() => ({ kind: "FOCUS_NFE", issue, cancel: vi.fn() })) as never,
+      channels as unknown as ResendChannels
+    );
+
+    await local.processIssue("b1", "i1", 1);
+
+    expect(repo.reserveNumber).not.toHaveBeenCalled();
+    expect(issue.mock.calls[0]![1].dps).toEqual(
+      expect.objectContaining({ numero: 99, dataEmissao: "2026-12-19T12:00:00.000Z" })
+    );
+  });
+
+  it("Focus: erro 4xx do provedor vira ERROR visível, não retry infinito", async () => {
+    repo.getSettings.mockResolvedValue({
+      ...settings,
+      provider: "FOCUS_NFE",
+      cnpj: "52998224725",
+      focusNfeApiTokenEnc: encryptForTest("token-de-teste"),
+      municipalityCode: "4106902",
+      focusNfeSimplesNacionalOption: 1,
+      focusNfeRegimeEspecialTributacao: 0,
+      focusNfeTributacaoIss: 1,
+      focusNfePrestadorDeclared: true,
+      focusNfeCncDeclared: true,
+    });
+    repo.findById.mockResolvedValue(
+      makeInvoice({
+        fiscalSnapshot: {
+          provider: "FOCUS_NFE",
+          cnpj: "52998224725",
+          environment: "HOMOLOGATION",
+          serviceCode: "060101",
+          issRate: 5,
+        },
+        recipientDoc: "52998224725",
+        providerAttempt: 1,
+        competence: "2026-12-19",
+      })
+    );
+    const local = new InvoiceUseCases(
+      repo as unknown as InvoiceRepository,
+      (() => ({
+        kind: "FOCUS_NFE",
+        issue: vi.fn().mockRejectedValue(new AppError("Token da Focus NFe inválido.", 400)),
+        cancel: vi.fn(),
+      })) as never,
+      channels as unknown as ResendChannels
+    );
+
+    await local.processIssue("b1", "i1", 1);
+
+    expect(repo.update).toHaveBeenLastCalledWith(
+      "i1",
+      expect.objectContaining({ status: "ERROR", errorMessage: expect.stringMatching(/Token/) })
+    );
+  });
+
+  it("Focus: pendências bloqueiam a emissão e vão no payload do erro", async () => {
+    repo.getSettings.mockResolvedValue({
+      ...settings,
+      provider: "FOCUS_NFE",
+      cnpj: "52998224725",
+      focusNfeApiTokenEnc: encryptForTest("token-de-teste"),
+      municipalityCode: "4106902",
+      focusNfeSimplesNacionalOption: 1,
+      focusNfeRegimeEspecialTributacao: 0,
+      focusNfeTributacaoIss: 1,
+      focusNfePrestadorDeclared: false,
+      focusNfeCncDeclared: false,
+      municipalRegistration: null,
+    });
+
+    await expect(uc.issue("b1", issueInput)).rejects.toMatchObject({
+      statusCode: 400,
+      errors: {
+        pendingRequirements: expect.arrayContaining([
+          expect.objectContaining({ key: "prestador_registration", status: "PENDING" }),
+          expect.objectContaining({ key: "cnc_registration", status: "PENDING" }),
+        ]),
+      },
+    });
+    expect(repo.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("contrato com o front", () => {
@@ -1305,5 +1477,32 @@ describe("contrato com o front", () => {
     expect(normalizeBrazilPhone("99999-8888")).toBeNull(); // sem DDD
     expect(normalizeBrazilPhone("123")).toBeNull();
     expect(normalizeBrazilPhone("01 99999-8888")).toBeNull(); // DDD inválido
+  });
+
+  it("Focus: pendências somem do DTO quando atendidas e voltam quando reaparecem", () => {
+    const focus = {
+      ...settings,
+      provider: "FOCUS_NFE",
+      cnpj: "52998224725",
+      focusNfeApiTokenEnc: "x",
+      municipalityCode: "4106902",
+      focusNfeSimplesNacionalOption: 1,
+      focusNfeRegimeEspecialTributacao: 0,
+      focusNfeTributacaoIss: 1,
+      focusNfePrestadorDeclared: true,
+      focusNfeCncDeclared: true,
+      municipalRegistration: "123",
+    };
+    const ready = toSettingsDto(focus as never);
+    expect(ready.documentType).toBe("CPF");
+    expect(ready.focusNfeKeyConfigured).toBe(true);
+    expect(ready).not.toHaveProperty("pendingRequirements");
+    expect(ready.focusVerification).toMatchObject({ eligibility: "DECLARED" });
+    expect(toSettingsDto({ ...focus, cnpj: "12345678000195" } as never).documentType).toBe("CNPJ");
+
+    const missing = toSettingsDto({ ...focus, focusNfeTributacaoIss: null } as never);
+    expect(missing.pendingRequirements).toEqual([
+      expect.objectContaining({ key: "tributacao_iss", status: "PENDING" }),
+    ]);
   });
 });

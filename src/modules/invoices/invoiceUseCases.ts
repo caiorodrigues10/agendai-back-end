@@ -21,10 +21,19 @@ import type { SendEmailInput } from "@/shared/container/providers/EmailProvider/
 import { verifyProject } from "./fiscalAdmin";
 import {
   serviceTaxesSchema,
+  isValidCnpj,
   isValidNationalServiceCode,
   normalizeDocument,
   normalizeBrazilPhone,
 } from "./invoiceSchema";
+import {
+  evaluateFocusNfeRequirements,
+  focusDocumentKind,
+  isFocusServiceCode,
+  pendingFocusRequirements,
+  type FocusEmissionContext,
+  type FocusRequirement,
+} from "./focusNfeRequirements";
 import type {
   FiscalSettingsInput,
   FrontInvoiceStatus,
@@ -52,7 +61,7 @@ export type InvoiceWebhookOutcome = "ignored" | "unchanged" | "updated";
 
 const log = getModuleLogger("invoices");
 
-type ProviderKind = "SIMULATED" | "NOTAAS";
+type ProviderKind = "SIMULATED" | "NOTAAS" | "FOCUS_NFE";
 type ProviderFactory = (kind: ProviderKind) => InvoiceProvider;
 
 /** Banco → front. ERROR vira REJECTED (a tela mostra o motivo e oferece reemitir). */
@@ -103,14 +112,62 @@ const escapeHtml = (value: string): string =>
 const isPdfBuffer = (b: Buffer | null | undefined): b is Buffer =>
   Boolean(b && b.length > 4 && b.subarray(0, 4).toString("latin1") === "%PDF");
 
+/**
+ * Requisitos locais da Focus a partir da configuração salva. A lista NÃO afirma
+ * cadastro/habilitação: o que não é verificável aparece como NOT_VERIFIED ou DECLARED.
+ */
+function focusRequirementsFor(
+  s: Pick<
+    TaxInvoiceSettings,
+    | "cnpj"
+    | "focusNfeApiTokenEnc"
+    | "municipalityCode"
+    | "focusNfeSimplesNacionalOption"
+    | "focusNfeRegimeEspecialTributacao"
+    | "focusNfeTributacaoIss"
+    | "focusNfePrestadorDeclared"
+    | "focusNfeCncDeclared"
+    | "municipalRegistration"
+  >,
+  context: FocusEmissionContext = {}
+): FocusRequirement[] {
+  return evaluateFocusNfeRequirements(
+    {
+      document: s.cnpj,
+      apiTokenConfigured: Boolean(s.focusNfeApiTokenEnc),
+      municipalityCode: s.municipalityCode,
+      simplesNacionalOption: s.focusNfeSimplesNacionalOption,
+      regimeEspecialTributacao: s.focusNfeRegimeEspecialTributacao,
+      tributacaoIss: s.focusNfeTributacaoIss,
+      prestadorDeclared: s.focusNfePrestadorDeclared,
+      cncDeclared: s.focusNfeCncDeclared,
+      municipalRegistration: s.municipalRegistration,
+    },
+    context
+  );
+}
+
 export function toSettingsDto(s: TaxInvoiceSettings | null) {
   const hasCertificate = Boolean(s?.certificateEnc);
   const notaasKeyConfigured = Boolean(s?.notaasApiKeyEnc);
+  const focusNfeKeyConfigured = Boolean(s?.focusNfeApiTokenEnc);
+  const provider = s?.provider ?? "SIMULATED";
+  const document = s?.cnpj ?? "";
+  const documentType = document.length === 11 ? "CPF" : document.length === 14 ? "CNPJ" : null;
+  const focusRequirements: FocusRequirement[] =
+    s && provider === "FOCUS_NFE" ? focusRequirementsFor(s) : [];
+  const focusPending = pendingFocusRequirements(focusRequirements);
+  const focusDeclared = focusRequirements.filter((r) => r.status === "DECLARED");
+  const focusUnverified = focusRequirements.filter((r) => r.status === "NOT_VERIFIED");
   let integrationStatus: "NOT_CONFIGURED" | "IN_REVIEW" | "ACTIVE" = "NOT_CONFIGURED";
   if (s?.enabled) {
-    // Provedor real sem a chave da Notaas ainda não pode emitir: fica "em análise".
-    integrationStatus =
-      s.provider === "SIMULATED" || (notaasKeyConfigured && s.projectId) ? "ACTIVE" : "IN_REVIEW";
+    // Provedor real sem credencial ainda não pode emitir: fica "em análise".
+    if (provider === "SIMULATED") integrationStatus = "ACTIVE";
+    else if (provider === "NOTAAS")
+      integrationStatus = notaasKeyConfigured && s.projectId ? "ACTIVE" : "IN_REVIEW";
+    else
+      integrationStatus =
+        focusNfeKeyConfigured && focusPending.length === 0 ? "ACTIVE" : "IN_REVIEW";
   }
   return {
     autoIssue: s?.autoIssue ?? false,
@@ -138,6 +195,28 @@ export function toSettingsDto(s: TaxInvoiceSettings | null) {
     certificateFileName: s?.certificateFileName ?? null,
     // A chave nunca volta ao front: só o fato de existir.
     notaasKeyConfigured,
+    // ── Focus NFe (NFS-e Nacional) ──
+    documentType,
+    focusNfeKeyConfigured,
+    municipalityCode: s?.municipalityCode ?? "",
+    focusNfeSerie: s?.focusNfeSerie ?? 1,
+    focusNfeSimplesNacionalOption: s?.focusNfeSimplesNacionalOption ?? null,
+    focusNfeRegimeEspecialTributacao: s?.focusNfeRegimeEspecialTributacao ?? null,
+    focusNfeTributacaoIss: s?.focusNfeTributacaoIss ?? null,
+    focusNfePrestadorDeclared: s?.focusNfePrestadorDeclared ?? false,
+    focusNfeCncDeclared: s?.focusNfeCncDeclared ?? false,
+    // A lista de PENDÊNCIAS é omitida quando vazia e reaparece se algo voltar a faltar.
+    ...(focusPending.length ? { pendingRequirements: focusPending } : {}),
+    // Verificação separada: o que é declaração do usuário e o que não pôde ser verificado.
+    ...(provider === "FOCUS_NFE"
+      ? {
+          focusVerification: {
+            eligibility: s?.focusNfePrestadorDeclared ? "DECLARED" : "NOT_VERIFIED",
+            declared: focusDeclared,
+            notVerified: focusUnverified,
+          },
+        }
+      : {}),
   };
 }
 
@@ -164,6 +243,11 @@ export function toInvoiceDto(
   const status = STATUS_TO_FRONT[i.status];
   const hasPdf = Boolean(i.pdfUrl) || i.status === "AUTHORIZED" || i.status === "CANCELED";
   const failed = i.status === "REJECTED" || i.status === "ERROR";
+  // A Focus NFS-e Nacional não documenta download de XML: não oferecemos um link que daria 404.
+  const snapshotProvider = (i.fiscalSnapshot as { provider?: unknown } | null)?.provider;
+  const xmlAvailable =
+    Boolean(i.xmlContent) ||
+    (isRealProviderInvoice(i) && hasPdf && snapshotProvider !== "FOCUS_NFE");
   return {
     id: i.id,
     competence: i.competence,
@@ -182,8 +266,7 @@ export function toInvoiceDto(
     cancelReason: i.cancelReason,
     // Endpoints autenticados; o front baixa via `invoicesApi.download`.
     pdfUrl: hasPdf ? `/api/invoices/${i.id}/pdf` : null,
-    xmlUrl:
-      i.xmlContent || (isRealProviderInvoice(i) && hasPdf) ? `/api/invoices/${i.id}/xml` : null,
+    xmlUrl: xmlAvailable ? `/api/invoices/${i.id}/xml` : null,
     cancellationXmlUrl:
       i.status === "CANCELED" && isRealProviderInvoice(i)
         ? `/api/invoices/${i.id}/xml?type=cancel`
@@ -245,9 +328,9 @@ export function withAutoStatus(
   invoice: { autoDelivery: unknown } | null,
   channel: "EMAIL" | "WHATSAPP",
   status: AutoSendStatus | null
-): Record<string, unknown> {
-  const current: Record<string, unknown> = {
-    ...((invoice?.autoDelivery as Record<string, unknown> | null) ?? {}),
+): Prisma.InputJsonObject {
+  const current: Record<string, Prisma.InputJsonValue> = {
+    ...((invoice?.autoDelivery as Record<string, Prisma.InputJsonValue> | null) ?? {}),
   };
   if (status) current[channel] = { status, updatedAt: new Date().toISOString() };
   else delete current[channel];
@@ -275,15 +358,17 @@ function resendCaption(invoice: TaxInvoice, simulated: boolean, salonName: strin
   );
   if (invoice.issuedAt)
     lines.push(
-      `Emissão: ${invoice.issuedAt.toLocaleString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }).replace(", ", " ")}`
+      `Emissão: ${invoice.issuedAt
+        .toLocaleString("pt-BR", {
+          timeZone: "America/Sao_Paulo",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        })
+        .replace(", ", " ")}`
     );
   if (invoice.competence) lines.push(`Competência: ${invoice.competence}`);
   if (invoice.protocol) lines.push(`Protocolo: ${invoice.protocol}`);
@@ -340,6 +425,11 @@ function buildResendEmail(
   };
 }
 
+/** Data de hoje em São Paulo como AAAA-MM-DD (competência padrão da DPS). */
+export function todayInSaoPaulo(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
+}
+
 /** Início do mês corrente no fuso de Brasília (UTC-3), em UTC. */
 export function startOfMonthBrt(now = new Date()): Date {
   const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
@@ -369,6 +459,14 @@ export class InvoiceUseCases {
     );
     if (current?.projectId && (input.notaasApiKey || input.cnpj !== current.cnpj))
       throw new AppError("Projeto gerenciado. Solicite alteração ao administrador.", 409);
+    const provider = input.provider ?? current?.provider ?? "SIMULATED";
+    if (provider === "NOTAAS" && !isValidCnpj(input.cnpj))
+      throw new AppError("A Notaas exige CNPJ do prestador (14 caracteres).", 400);
+    if (provider === "FOCUS_NFE" && !focusDocumentKind(input.cnpj))
+      throw new AppError(
+        "A Focus exige CPF (11 dígitos) ou CNPJ numérico (14 dígitos) do prestador.",
+        400
+      );
     if (
       input.serviceTaxes?.length &&
       !(await this.repo.checkServices(
@@ -385,7 +483,7 @@ export class InvoiceUseCases {
         autoWhatsapp: input.autoWhatsapp,
         serviceTaxes: input.serviceTaxes,
         enabled: input.enabled ?? current?.enabled ?? true,
-        provider: input.provider ?? current?.provider ?? "SIMULATED",
+        provider,
         environment: input.environment ?? current?.environment ?? "HOMOLOGATION",
         cnpj: input.cnpj,
         legalName: input.legalName,
@@ -402,6 +500,9 @@ export class InvoiceUseCases {
               certificateFileName: null,
               certificateExpiresAt: null,
               certificateUploadedAt: null,
+              // Declarações valem para o documento anterior; não herdam para o novo.
+              focusNfePrestadorDeclared: false,
+              focusNfeCncDeclared: false,
             }
           : {}),
         taxRegime: input.taxRegime,
@@ -410,6 +511,26 @@ export class InvoiceUseCases {
         issRate: input.issRate,
         // Só troca a chave quando uma nova foi informada; omitir mantém a salva.
         ...(input.notaasApiKey ? { notaasApiKeyEnc: encrypt(input.notaasApiKey) } : {}),
+        ...(input.focusNfeApiToken ? { focusNfeApiTokenEnc: encrypt(input.focusNfeApiToken) } : {}),
+        ...(input.municipalityCode !== undefined
+          ? { municipalityCode: input.municipalityCode || null }
+          : {}),
+        ...(input.focusNfeSerie !== undefined ? { focusNfeSerie: input.focusNfeSerie } : {}),
+        ...(input.focusNfeSimplesNacionalOption !== undefined
+          ? { focusNfeSimplesNacionalOption: input.focusNfeSimplesNacionalOption }
+          : {}),
+        ...(input.focusNfeRegimeEspecialTributacao !== undefined
+          ? { focusNfeRegimeEspecialTributacao: input.focusNfeRegimeEspecialTributacao }
+          : {}),
+        ...(input.focusNfeTributacaoIss !== undefined
+          ? { focusNfeTributacaoIss: input.focusNfeTributacaoIss }
+          : {}),
+        ...(input.focusNfePrestadorDeclared !== undefined
+          ? { focusNfePrestadorDeclared: input.focusNfePrestadorDeclared }
+          : {}),
+        ...(input.focusNfeCncDeclared !== undefined
+          ? { focusNfeCncDeclared: input.focusNfeCncDeclared }
+          : {}),
       },
       current?.updatedAt
     );
@@ -421,8 +542,14 @@ export class InvoiceUseCases {
     const settings = await this.repo.getSettings(barbershopId);
     if (!settings)
       throw new AppError("Salve a configuração fiscal antes de testar a conexão.", 400);
-    if (settings.provider !== "NOTAAS") {
+    if (settings.provider === "SIMULATED") {
       return { ok: true, message: "Modo de teste (simulado): não há conexão externa a validar." };
+    }
+    if (settings.provider === "FOCUS_NFE") {
+      const focus = this.providerFactory("FOCUS_NFE");
+      if (!focus.testConnection)
+        throw new AppError("Este provedor não permite testar a conexão.", 400);
+      return focus.testConnection(this.providerSettings(settings, 0));
     }
     if (!settings.notaasApiKeyEnc)
       throw new AppError("Vincule o projeto Notaas no painel administrativo antes de testar.", 400);
@@ -441,6 +568,12 @@ export class InvoiceUseCases {
     const settings = await this.repo.getSettings(barbershopId);
     if (!settings)
       throw new AppError("Salve a configuração fiscal antes de enviar o certificado.", 400);
+    if (settings.provider === "FOCUS_NFE") {
+      throw new AppError(
+        "A Focus NFe gerencia o certificado digital no painel dela; não envie certificado por aqui.",
+        400
+      );
+    }
     if (!/\.(pfx|p12)$/i.test(file.filename)) {
       throw new AppError("O certificado deve ser um arquivo .pfx ou .p12.", 400);
     }
@@ -592,11 +725,11 @@ export class InvoiceUseCases {
       const issuer = expectedIssuer as Record<string, unknown> | null;
       if (
         !issuer ||
-        settings.provider !== "NOTAAS" ||
+        settings.provider === "SIMULATED" ||
         !settings.autoIssue ||
         issuer.environment !== settings.environment ||
         issuer.cnpj !== settings.cnpj ||
-        issuer.projectId !== settings.projectId
+        issuer.projectId !== (settings.projectId ?? null)
       )
         throw new AppError("Emissor alterado desde o pagamento. Revise a emissão automática.", 409);
     }
@@ -632,18 +765,24 @@ export class InvoiceUseCases {
     if (new Set(taxes.map((t) => JSON.stringify(t))).size !== 1)
       throw new AppError("Serviços com tributação diferente exigem notas separadas.", 400);
     const tax = taxes[0]!;
-    const real = settings.provider === "NOTAAS";
-    if (real && !settings.projectId)
+    const real = settings.provider !== "SIMULATED";
+    if (settings.provider === "NOTAAS" && !settings.projectId)
       throw new AppError("Vincule o projeto Notaas no painel administrativo.", 409);
     if (
       real &&
       (!tax.serviceCode ||
         !isValidNationalServiceCode(tax.serviceCode) ||
+        (settings.provider === "FOCUS_NFE" && !isFocusServiceCode(tax.serviceCode)) ||
         tax.issRate < 0 ||
         tax.issRate > 5 ||
         (tax.municipalServiceCode && !/^\d{3}$/.test(tax.municipalServiceCode)))
     )
       throw new AppError("Revise a tributação do serviço.", 400);
+    if (settings.provider === "FOCUS_NFE")
+      this.assertFocusReady(settings, {
+        serviceCode: tax.serviceCode,
+        recipientDoc: input.customerDocument ?? "",
+      });
     if (
       real &&
       input.appointmentId &&
@@ -750,11 +889,17 @@ export class InvoiceUseCases {
           }
         : {};
     if (isRealProviderInvoice(invoice)) {
-      if (settings.provider !== "NOTAAS") throw new AppError("Selecione o provedor original.", 409);
+      if (this.kindFor(invoice, settings) !== settings.provider)
+        throw new AppError("Selecione o provedor original.", 409);
       // Ainda na fila do provedor: reemitir criaria uma segunda nota. Só consulta o andamento
       // (sincronizar não emite, então não exige certificado válido).
       if (invoice.status === "PROCESSING")
         return toInvoiceDto(await this.syncInvoice(settings, invoice));
+      if (settings.provider === "FOCUS_NFE")
+        this.assertFocusReady(settings, {
+          serviceCode: String(snapshot?.serviceCode ?? settings.serviceCode ?? ""),
+          recipientDoc: invoice.recipientDoc ?? "",
+        });
       this.assertCertificateNotExpired(settings);
       // O provedor já concluiu essa tentativa com falha: a nova emissão precisa de uma nova chave de idempotência.
       const next = await this.repo.update(
@@ -773,6 +918,11 @@ export class InvoiceUseCases {
 
     // Sem identificador do provedor (ex.: falha de rede no envio): repete a MESMA tentativa — o provedor
     // reconhece a chave de idempotência e não duplica a nota.
+    if (settings.provider === "FOCUS_NFE")
+      this.assertFocusReady(settings, {
+        serviceCode: String(snapshot?.serviceCode ?? settings.serviceCode ?? ""),
+        recipientDoc: invoice.recipientDoc ?? "",
+      });
     this.assertCertificateNotExpired(settings);
     const updated = await this.repo.update(
       invoice.id,
@@ -783,8 +933,9 @@ export class InvoiceUseCases {
       },
       { status: invoice.status, providerAttempt: invoice.providerAttempt }
     );
+    // Provedor real volta para a fila assíncrona (trigger do banco); o simulado emite aqui.
     return toInvoiceDto(
-      settings.provider === "NOTAAS" ? updated : await this.runIssue(settings, updated)
+      settings.provider === "SIMULATED" ? await this.runIssue(settings, updated) : updated
     );
   }
 
@@ -859,7 +1010,9 @@ export class InvoiceUseCases {
     if (invoice.status !== "AUTHORIZED") {
       // Nota saiu de circulação com o envio pendente: limpa o estado para a tela.
       if (status === "PENDING")
-        await this.repo.update(invoice.id, withAutoStatus(invoice, channel, null));
+        await this.repo.update(invoice.id, {
+          autoDelivery: withAutoStatus(invoice, channel, null),
+        });
       return { channel, sent: false };
     }
     const prepared = await this.prepareResend(barbershopId, invoice, channel);
@@ -877,7 +1030,9 @@ export class InvoiceUseCases {
         502
       );
     }
-    await this.repo.update(invoice.id, withAutoStatus(invoice, channel, "SENT"));
+    await this.repo.update(invoice.id, {
+      autoDelivery: withAutoStatus(invoice, channel, "SENT"),
+    });
     return { channel, sent: true, to: prepared.recipient };
   }
 
@@ -932,8 +1087,8 @@ export class InvoiceUseCases {
       }
       if (invoice.cancellationXmlContent) return invoice.cancellationXmlContent;
       const settings = await this.repo.getSettings(barbershopId);
-      const provider = this.providerFactory("NOTAAS");
-      if (!settings || !provider.fetchXml)
+      const provider = settings ? this.providerFactory(this.kindFor(invoice, settings)) : null;
+      if (!settings || !provider?.fetchXml)
         throw new AppError("XML de cancelamento indisponível.", 404);
       const xml = await provider.fetchXml(this.providerSettings(settings, 0), {
         externalId: invoice.externalId,
@@ -950,8 +1105,8 @@ export class InvoiceUseCases {
       ["AUTHORIZED", "CANCELED"].includes(invoice.status)
     ) {
       const settings = await this.repo.getSettings(barbershopId);
-      const provider = this.providerFactory("NOTAAS");
-      if (settings && provider.fetchXml) {
+      const provider = settings ? this.providerFactory(this.kindFor(invoice, settings)) : null;
+      if (settings && provider?.fetchXml) {
         const xml = await provider.fetchXml(this.providerSettings(settings, 0), {
           externalId: invoice.externalId,
         });
@@ -981,10 +1136,10 @@ export class InvoiceUseCases {
         );
       }
       const settings = await this.repo.getSettings(barbershopId);
-      const provider = this.providerFactory("NOTAAS");
-      if (!settings || !provider.fetchPdf) {
+      const provider = settings ? this.providerFactory(this.kindFor(invoice, settings)) : null;
+      if (!settings || !provider?.fetchPdf) {
         throw new AppError(
-          "Configure a chave da API da Notaas na configuração fiscal para baixar o PDF oficial.",
+          "Configure o provedor fiscal para baixar o PDF oficial desta nota.",
           400
         );
       }
@@ -1093,11 +1248,15 @@ export class InvoiceUseCases {
 
     const attempts: Array<() => Promise<Buffer>> = [];
     if (invoice.pdfUrl) attempts.push(() => this.channels.fetchPdf(invoice.pdfUrl!));
-    if (invoice.protocol) {
+    const settings = await this.repo.getSettings(barbershopId);
+    const kind = settings ? this.kindFor(invoice, settings) : null;
+    // Notaas só tenta o PDF oficial com protocolo da prefeitura; a Focus não devolve
+    // protocolo na autorização, então ela pode ser consultada pelo `ref`.
+    if (invoice.protocol || kind === "FOCUS_NFE") {
       attempts.push(async () => {
-        const settings = await this.repo.getSettings(barbershopId);
-        const provider = this.providerFactory("NOTAAS");
-        if (!settings || !provider.fetchPdf) throw new Error("provedor sem PDF");
+        if (!settings || !kind) throw new Error("provedor sem configuração");
+        const provider = this.providerFactory(kind);
+        if (!provider.fetchPdf) throw new Error("provedor sem PDF");
         return provider.fetchPdf(this.providerSettings(settings, 0), {
           externalId: invoice.externalId,
         });
@@ -1190,13 +1349,48 @@ export class InvoiceUseCases {
     if (!settings) throw new AppError("Configure os dados fiscais antes de emitir notas.", 400);
     if (!settings.enabled)
       throw new AppError("A emissão de notas está desativada na configuração fiscal.", 400);
-    if (settings.provider === "NOTAAS" && !settings.notaasApiKeyEnc) {
-      throw new AppError(
-        "Informe a chave da API da Notaas na configuração fiscal antes de emitir notas.",
-        400
-      );
+    if (settings.provider === "NOTAAS") {
+      if (!settings.notaasApiKeyEnc) {
+        throw new AppError(
+          "Informe a chave da API da Notaas na configuração fiscal antes de emitir notas.",
+          400
+        );
+      }
+      if (!isValidCnpj(settings.cnpj))
+        throw new AppError("A Notaas exige CNPJ do prestador (14 caracteres).", 400);
+    }
+    if (settings.provider === "FOCUS_NFE") {
+      const pending = pendingFocusRequirements(focusRequirementsFor(settings));
+      if (pending.length) {
+        throw new AppError(
+          "Complete a configuração fiscal da Focus NFe: " + pending.map((r) => r.label).join("; "),
+          400,
+          { pendingRequirements: pending }
+        );
+      }
     }
     return settings;
+  }
+
+  /**
+   * Pendências da Focus no contexto de emissão. Só PENDING bloqueia: o que não dá
+   * para verificar (cadastro/habilitação) é exposto como NOT_VERIFIED/DECLARED.
+   */
+  private assertFocusReady(settings: TaxInvoiceSettings, context: FocusEmissionContext): void {
+    const requirements = focusRequirementsFor(settings, context);
+    const pending = pendingFocusRequirements(requirements);
+    if (pending.length === 0) return;
+    throw new AppError(
+      "Pendências para emitir pela Focus NFe: " + pending.map((r) => r.label).join("; "),
+      400,
+      { pendingRequirements: pending }
+    );
+  }
+
+  private providerReady(settings: TaxInvoiceSettings, kind: ProviderKind): boolean {
+    if (kind === "NOTAAS") return Boolean(settings.notaasApiKeyEnc);
+    if (kind === "FOCUS_NFE") return Boolean(settings.focusNfeApiTokenEnc);
+    return true;
   }
 
   /**
@@ -1230,12 +1424,22 @@ export class InvoiceUseCases {
       certificatePfxBase64: s.certificateEnc ? decrypt(s.certificateEnc) : null,
       certificatePassword: s.certificatePasswordEnc ? decrypt(s.certificatePasswordEnc) : null,
       notaasApiKey: s.notaasApiKeyEnc ? decrypt(s.notaasApiKeyEnc) : null,
+      focusNfeApiToken: s.focusNfeApiTokenEnc ? decrypt(s.focusNfeApiTokenEnc) : null,
+      municipalityCode: s.municipalityCode,
+      focusNfeSerie: s.focusNfeSerie,
+      focusNfeSimplesNacionalOption: s.focusNfeSimplesNacionalOption,
+      focusNfeRegimeEspecialTributacao: s.focusNfeRegimeEspecialTributacao,
+      focusNfeTributacaoIss: s.focusNfeTributacaoIss,
     };
   }
 
   /** Quem atende uma nota já emitida é quem a emitiu, não o provedor escolhido hoje na configuração. */
   private kindFor(invoice: TaxInvoice, settings: TaxInvoiceSettings): ProviderKind {
+    const snapshot = invoice.fiscalSnapshot as { provider?: unknown } | null;
+    if (snapshot?.provider === "FOCUS_NFE") return "FOCUS_NFE";
+    if (snapshot?.provider === "NOTAAS") return "NOTAAS";
     if (!invoice.externalId) return settings.provider;
+    // Notas antigas (antes do snapshot): provedor real era a Notaas.
     return isRealProviderInvoice(invoice) ? "NOTAAS" : "SIMULATED";
   }
 
@@ -1264,8 +1468,9 @@ export class InvoiceUseCases {
     invoice: TaxInvoice
   ): Promise<TaxInvoice> {
     if (!isRealProviderInvoice(invoice) || !this.needsSync(invoice)) return invoice;
-    const provider = this.providerFactory("NOTAAS");
-    if (!provider.getStatus || !settings.notaasApiKeyEnc) return invoice;
+    const kind = this.kindFor(invoice, settings);
+    const provider = this.providerFactory(kind);
+    if (!provider.getStatus || !this.providerReady(settings, kind)) return invoice;
     try {
       const remote = await provider.getStatus(this.providerSettings(settings, 0), {
         externalId: invoice.externalId,
@@ -1323,8 +1528,10 @@ export class InvoiceUseCases {
   private async refreshFromProvider(invoice: TaxInvoice): Promise<InvoiceWebhookOutcome> {
     if (!isRealProviderInvoice(invoice) || !this.needsSync(invoice)) return "unchanged";
     const settings = await this.repo.getSettings(invoice.barbershopId);
-    if (!settings?.notaasApiKeyEnc) return "unchanged";
-    const provider = this.providerFactory("NOTAAS");
+    if (!settings) return "unchanged";
+    const kind = this.kindFor(invoice, settings);
+    if (!this.providerReady(settings, kind)) return "unchanged";
+    const provider = this.providerFactory(kind);
     if (!provider.getStatus) return "unchanged";
     const remote = await provider.getStatus(this.providerSettings(settings, 0), {
       externalId: invoice.externalId,
@@ -1346,10 +1553,11 @@ export class InvoiceUseCases {
     if (remote.status === "CANCELED") {
       return this.repo.update(invoice.id, {
         status: "CANCELED",
-        // Data da decisão quando a Notaas devolve `cancelledAt`; senão, o momento do sync.
+        // Data da decisão quando o provedor a devolve; senão, o momento do sync.
         canceledAt: remote.canceledAt ?? new Date(),
         cancelRequestedAt: null,
         number: invoice.number ?? remote.number ?? null,
+        pdfUrl: remote.pdfUrl ?? invoice.pdfUrl ?? null,
         // Aviso de análise (se havia) não vale mais: a nota está cancelada.
         errorMessage: null,
       });
@@ -1369,6 +1577,7 @@ export class InvoiceUseCases {
           number: remote.number ?? null,
           protocol: remote.protocol ?? null,
           xmlContent: xmlContent ?? null,
+          pdfUrl: remote.pdfUrl ?? invoice.pdfUrl ?? null,
           issuedAt: remote.issuedAt ?? new Date(),
           errorMessage: null,
         });
@@ -1420,25 +1629,31 @@ export class InvoiceUseCases {
     )
       return;
     const s = await this.requireEnabledSettings(shop);
+    const kind = this.kindFor(invoice, s);
     this.assertCertificateNotExpired(s);
     const snap = invoice.fiscalSnapshot as Record<string, unknown> | null;
     if (
       !snap ||
-      snap.provider !== "NOTAAS" ||
-      s.provider !== "NOTAAS" ||
+      snap.provider !== kind ||
+      s.provider !== kind ||
       s.cnpj !== snap.cnpj ||
       s.environment !== snap.environment ||
-      !s.projectId ||
-      s.projectId !== snap.projectId
+      (kind === "NOTAAS" && (!s.projectId || s.projectId !== snap.projectId))
     )
-      throw new AppError("Vínculo fiscal divergente. Confira o projeto no painel.", 409);
-    await verifyProject(s);
+      throw new AppError("Vínculo fiscal divergente. Confira o provedor e os dados fiscais.", 409);
+    if (kind === "FOCUS_NFE")
+      this.assertFocusReady(s, {
+        serviceCode: String(snap.serviceCode ?? s.serviceCode ?? ""),
+        recipientDoc: invoice.recipientDoc ?? "",
+      });
+    if (kind === "NOTAAS") await verifyProject(s);
     return this.runIssue(s, invoice);
   }
 
   private async runIssue(settings: TaxInvoiceSettings, invoice: TaxInvoice): Promise<TaxInvoice> {
     const provider = this.providerFactory(settings.provider);
-    // A numeração sequencial é só do provedor simulado; na Notaas o número oficial vem do município.
+    // O simulado usa a numeração sequencial local. A Focus usa a mesma reserva para o
+    // número da DPS (persistido por tentativa); na Notaas o número oficial vem do município.
     const sequence =
       settings.provider === "SIMULATED" ? await this.repo.reserveNumber(settings.barbershopId) : 0;
     try {
@@ -1449,6 +1664,10 @@ export class InvoiceUseCases {
         cfg.municipalServiceCode = String(snapshot.municipalServiceCode || "") || null;
         cfg.issRate = Number(snapshot.issRate);
       }
+      const dps =
+        settings.provider === "FOCUS_NFE"
+          ? await this.reserveFocusDps(settings, invoice)
+          : undefined;
       const result = await provider.issue(cfg, {
         competence: invoice.competence,
         id: invoice.id,
@@ -1459,6 +1678,7 @@ export class InvoiceUseCases {
         serviceValue: Number(invoice.serviceValue),
         issValue: Number(invoice.issValue),
         attempt: invoice.providerAttempt || 1,
+        dps,
       });
       return await this.repo.update(
         invoice.id,
@@ -1475,12 +1695,62 @@ export class InvoiceUseCases {
         { status: "PROCESSING", providerAttempt: invoice.providerAttempt, externalId: null }
       );
     } catch (err) {
-      if (settings.provider === "NOTAAS") throw err;
+      // Focus: erro de configuração/autenticação (4xx) fica visível na nota e é reemissível.
+      // Falha transitória (5xx/rede) segue para o retry da tarefa fiscal.
+      if (settings.provider === "FOCUS_NFE" && err instanceof AppError && err.statusCode < 500) {
+        return this.repo.update(invoice.id, {
+          status: "ERROR",
+          errorMessage: err.message.slice(0, 1000),
+        });
+      }
+      // Provedor real: a tarefa fiscal tenta de novo a MESMA tentativa (idempotente).
+      if (settings.provider !== "SIMULATED") throw err;
       const message = err instanceof Error ? err.message : "Falha ao emitir a nota.";
       return this.repo.update(invoice.id, {
         status: "ERROR",
         errorMessage: message.slice(0, 1000),
       });
     }
+  }
+
+  /**
+   * Identidade da DPS por tentativa. Repetir a mesma tentativa reenvia o MESMO payload
+   * (mesma `ref`); uma nova tentativa reserva novo número para não colidir com a DPS
+   * anterior (erro documentado E0014 da Focus).
+   */
+  private async reserveFocusDps(settings: TaxInvoiceSettings, invoice: TaxInvoice) {
+    const snapshot = (invoice.fiscalSnapshot ?? {}) as Record<string, unknown>;
+    const attempt = invoice.providerAttempt || 1;
+    const saved = snapshot.focusDps as Record<string, unknown> | undefined;
+    if (
+      saved &&
+      saved.attempt === attempt &&
+      Number.isInteger(saved.serie) &&
+      Number.isInteger(saved.numero) &&
+      typeof saved.dataEmissao === "string" &&
+      typeof saved.dataCompetencia === "string"
+    ) {
+      return {
+        serie: saved.serie as number,
+        numero: saved.numero as number,
+        dataEmissao: saved.dataEmissao,
+        dataCompetencia: saved.dataCompetencia,
+      };
+    }
+    const numero = await this.repo.reserveNumber(settings.barbershopId);
+    const dps = {
+      attempt,
+      serie: settings.focusNfeSerie || 1,
+      numero,
+      dataEmissao: new Date().toISOString(),
+      dataCompetencia:
+        invoice.competence && /^\d{4}-\d{2}-\d{2}$/.test(invoice.competence)
+          ? invoice.competence
+          : todayInSaoPaulo(),
+    };
+    await this.repo.update(invoice.id, {
+      fiscalSnapshot: { ...snapshot, focusDps: dps } as Prisma.InputJsonValue,
+    });
+    return dps;
   }
 }

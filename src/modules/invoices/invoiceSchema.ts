@@ -136,7 +136,7 @@ export const serviceTaxesSchema = z.array(serviceTaxeSchema).superRefine((items,
 export const fiscalSettingsSchema = z.object({
   // O front não envia estes três: na primeira gravação a emissão nasce ativa, com provedor simulado.
   enabled: z.boolean().optional(),
-  provider: z.enum(["SIMULATED", "NOTAAS"]).optional(),
+  provider: z.enum(["SIMULATED", "NOTAAS", "FOCUS_NFE"]).optional(),
   environment: z.enum(["HOMOLOGATION", "PRODUCTION"]).optional(),
   /** Chave de PROJETO da Notaas (`ntaas_...`). Omitida/vazia = mantém a chave já salva. */
   notaasApiKey: z
@@ -148,10 +148,14 @@ export const fiscalSettingsSchema = z.object({
       "Chave inválida: use a chave de projeto da Notaas (começa com ntaas_), não o token de organização"
     ),
   legalName: z.string().trim().min(1, "Informe a razão social").max(200),
+  /**
+   * Documento do prestador. O nome do campo (`cnpj`) é legado: aceita CPF ou CNPJ.
+   * A Notaas continua exigindo CNPJ (validado no caso de uso); a Focus aceita os dois.
+   */
   cnpj: z
     .string()
     .transform(normalizeDocument)
-    .refine(isValidCnpj, "CNPJ inválido (14 caracteres alfanuméricos)"),
+    .refine(isValidCpfOrCnpj, "Documento inválido: informe CPF (11) ou CNPJ (14)"),
   municipalRegistration: z.string().trim().max(30).default(""),
   taxRegime: z.enum(TAX_REGIMES),
   serviceCode: nationalServiceCode(true).default(""),
@@ -173,6 +177,44 @@ export const fiscalSettingsSchema = z.object({
     .trim()
     .length(2, "Use a sigla da UF")
     .transform((v) => v.toUpperCase()),
+  /** Token da Focus NFe. Omitido/vazio = mantém o token já salvo. */
+  focusNfeApiToken: z
+    .string()
+    .trim()
+    .min(8, "Token da Focus NFe muito curto")
+    .max(500)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /** Código IBGE (7 dígitos) do município do prestador/prestação. */
+  municipalityCode: z
+    .string()
+    .trim()
+    .regex(/^\d{7}$/, "Código IBGE inválido (7 dígitos)")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  focusNfeSerie: z.coerce.number().int().min(1).max(49999).optional(),
+  focusNfeSimplesNacionalOption: z.coerce
+    .number()
+    .int()
+    .refine((v) => [1, 2, 3].includes(v), "Use 1 (não optante), 2 (MEI) ou 3 (ME/EPP)")
+    .nullable()
+    .optional(),
+  focusNfeRegimeEspecialTributacao: z.coerce
+    .number()
+    .int()
+    .refine((v) => [0, 1, 2, 3, 4, 5, 6, 9].includes(v), "Regime especial inválido (0–6 ou 9)")
+    .nullable()
+    .optional(),
+  focusNfeTributacaoIss: z.coerce
+    .number()
+    .int()
+    .refine((v) => [1, 2, 3, 4].includes(v), "Tributação do ISSQN inválida (1–4)")
+    .nullable()
+    .optional(),
+  /** Declaração do usuário (não é verificação oficial). */
+  focusNfePrestadorDeclared: z.boolean().optional(),
+  /** Declaração do usuário de cadastro do CPF autônomo no CNC (não é verificação oficial). */
+  focusNfeCncDeclared: z.boolean().optional(),
 });
 
 export const invoiceXmlQuerySchema = z.object({

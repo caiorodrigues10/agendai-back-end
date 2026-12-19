@@ -12,6 +12,18 @@ export interface ProviderSettings {
   certificatePassword: string | null;
   /** Chave de projeto da Notaas (`ntaas_...`) do próprio estabelecimento, já decifrada. */
   notaasApiKey: string | null;
+  /** Token da API da Focus NFe, já decifrado. */
+  focusNfeApiToken?: string | null;
+  /** Código IBGE (7 dígitos) usado como município emissor, de prestação e do prestador. */
+  municipalityCode?: string | null;
+  /** Série da DPS (1..49999). */
+  focusNfeSerie?: number;
+  /** Simples Nacional: 1 não optante, 2 MEI, 3 ME/EPP. */
+  focusNfeSimplesNacionalOption?: number | null;
+  /** Regime especial de tributação municipal: 0,1..6,9. */
+  focusNfeRegimeEspecialTributacao?: number | null;
+  /** Tributação do ISSQN: 1 tributável, 2 imunidade, 3 exportação, 4 não incidência. */
+  focusNfeTributacaoIss?: number | null;
 }
 
 export interface ProviderInvoiceInput {
@@ -29,6 +41,16 @@ export interface ProviderInvoiceInput {
    * confirmado pelo provedor) gera uma nova emissão.
    */
   attempt: number;
+  /**
+   * Identidade da DPS por tentativa (Focus). Persistida antes do primeiro envio para que
+   * repetir a MESMA tentativa reenvie exatamente o mesmo payload (idempotência por `ref`).
+   */
+  dps?: {
+    serie: number;
+    numero: number;
+    dataEmissao: string;
+    dataCompetencia: string;
+  };
 }
 
 export interface ProviderIssueResult {
@@ -54,6 +76,8 @@ export interface ProviderStatusResult {
   number?: string | null;
   protocol?: string | null;
   xmlContent?: string | null;
+  /** URL oficial do DANFSe devolvida pelo provedor (Focus: `url_danfse`). */
+  pdfUrl?: string | null;
   errorMessage?: string | null;
   issuedAt?: Date | null;
   /** Há um cancelamento em andamento e a nota continua válida até a decisão. */
@@ -77,7 +101,7 @@ export interface ProviderInvoiceRef {
 
 /** Contrato que todo provedor de emissão de NFS-e precisa cumprir. */
 export interface InvoiceProvider {
-  readonly kind: "SIMULATED" | "NOTAAS";
+  readonly kind: "SIMULATED" | "NOTAAS" | "FOCUS_NFE";
   issue(settings: ProviderSettings, invoice: ProviderInvoiceInput): Promise<ProviderIssueResult>;
   cancel(
     settings: ProviderSettings,

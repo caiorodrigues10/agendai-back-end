@@ -47,14 +47,14 @@ async function processTask(t: FiscalTask) {
   // limpa o PENDING da nota e conclui a tarefa sem enviar.
   if (kind === "EMAIL" || kind === "WHATSAPP") {
     const toggle = kind === "EMAIL" ? settings?.autoEmail : settings?.autoWhatsapp;
-    if (!settings?.enabled || settings.provider !== "NOTAAS" || !toggle) {
+    if (!settings?.enabled || settings.provider === "SIMULATED" || !toggle) {
       await clearAutoPending(shop, id, kind);
       return;
     }
     await useCases.autoResend(shop, id, kind);
     return;
   }
-  if (!settings?.enabled || settings.provider !== "NOTAAS") return;
+  if (!settings?.enabled || settings.provider === "SIMULATED") return;
   if (kind === "paid" && settings.autoIssue) {
     const a = await prisma.appointment.findFirst({
       where: {
@@ -108,7 +108,7 @@ async function processTask(t: FiscalTask) {
       t.issuer
     );
   }
-  if (kind === "expiry" && settings.certificateExpiresAt) {
+  if (kind === "expiry" && settings.provider === "NOTAAS" && settings.certificateExpiresAt) {
     const expiry = settings.certificateExpiresAt;
     if (!t.id.includes("-" + Math.round(expiry.getTime() / 1000) + "-")) return;
     const owner = await prisma.user.findFirst({
@@ -210,11 +210,7 @@ export async function handleFiscalTask(id: string) {
  * canal para a tela não prometer um envio que não vai acontecer (o SENT/FAILED
  * já gravado é preservado) e a tarefa conclui sem disparar nada.
  */
-async function clearAutoPending(
-  shop: string,
-  invoiceId: string,
-  channel: "EMAIL" | "WHATSAPP"
-) {
+async function clearAutoPending(shop: string, invoiceId: string, channel: "EMAIL" | "WHATSAPP") {
   const invoice = await prisma.taxInvoice.findFirst({
     where: { id: invoiceId, barbershopId: shop },
     select: { autoDelivery: true },

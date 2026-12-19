@@ -74,6 +74,11 @@ describe("fiscalSettingsSchema — documentos e códigos", () => {
     expect(out.cnpj).toBe(VALID_CNPJ);
   });
 
+  it("aceita CPF do prestador (Focus) normalizando a máscara", () => {
+    const out = fiscalSettingsSchema.parse({ ...baseSettings, cnpj: "529.982.247-25" });
+    expect(out.cnpj).toBe("52998224725");
+  });
+
   it("aceita CNPJ alfanumérico (com máscara ou minúsculas) preservando as letras", () => {
     expect(fiscalSettingsSchema.parse({ ...baseSettings, cnpj: "AB.123.456/7800-26" }).cnpj).toBe(
       VALID_CNPJ_ALNUM
