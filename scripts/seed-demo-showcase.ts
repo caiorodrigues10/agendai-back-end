@@ -960,6 +960,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       );
     } else {
       console.log(`[demo-showcase] mídia: usando ${mediaDirectory}`);
+      warnIfPostsModuleDisabled(true);
     }
     const report = await seedDemoShowcase({
       client,
@@ -1004,10 +1005,28 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     console.log(
       "Detalhes de logo/capa por negócio: rode `-- --verify` com a API de dev no ar.",
     );
+    warnIfPostsModuleDisabled(Boolean(mediaDirectory));
   } finally {
     await client.$disconnect().catch(() => undefined);
     if (server) await server.close().catch(() => undefined);
   }
+}
+
+/**
+ * O seed grava `PostMedia`/`FeedPost`, mas a API só os EXPÕE com
+ * `POSTS_ENABLED=true`: desligada (default), galeria e stories respondem
+ * 200 com lista vazia e o perfil mostra "0 publicações" mesmo com o banco
+ * populado. Avisa em voz alta em vez de deixar o seed "parecer" quebrado.
+ */
+function warnIfPostsModuleDisabled(mediaApplied: boolean): void {
+  if (!mediaApplied) return;
+  if (process.env.POSTS_ENABLED?.trim() === "true") return;
+  console.warn(
+    "\n⚠️  POSTS_ENABLED não é \"true\" neste ambiente: os posts e a galeria FORAM gravados no banco,\n" +
+      "    mas a API devolve lista vazia e o perfil continua com 0 publicações.\n" +
+      "    Conserto: no backend/.env coloque POSTS_ENABLED=true, no frontend/.env coloque\n" +
+      "    VITE_POSTS_ENABLED=true, reinicie a API (npm run dev) e o front, e atualize a página (F5).\n",
+  );
 }
 
 function isDirectExecution(): boolean {
