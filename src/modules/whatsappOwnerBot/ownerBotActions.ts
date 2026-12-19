@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createOwnerBotInvoiceActions, type OwnerBotInvoiceActions } from "./ownerBotInvoiceActions";
 import { container } from "tsyringe";
 import {
   CancelAppointmentUseCase,
@@ -122,7 +123,7 @@ export type OwnerBotExpenseInput = {
   categoryId?: string | null;
 };
 
-export interface OwnerBotActions {
+export interface OwnerBotActions extends OwnerBotInvoiceActions {
   // ─── Agenda ────────────────────────────────────────────────────────────────
   listServices(barbershopId: string): Promise<OwnerBotServiceItem[]>;
   listAppointments(barbershopId: string, date: string): Promise<IAppointmentResponseDTO[]>;
@@ -692,6 +693,7 @@ export function createOwnerBotActions(): OwnerBotActions {
   });
 
   return {
+    ...createOwnerBotInvoiceActions(),
     // ─── Agenda ──────────────────────────────────────────────────────────────
     async listServices(barbershopId) {
       const services = await container.resolve(ListServicesUseCase).execute(barbershopId);

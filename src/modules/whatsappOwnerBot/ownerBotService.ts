@@ -1970,19 +1970,23 @@ export class OwnerBotService {
     const flow = state.flow;
     if (!flow) return false;
 
-    if (intent.type === "DENY" || intent.type === "CANCEL") {
-      state.flow = undefined;
-      state.lastList = undefined;
-      await this.saveState(phone, state);
-      await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
-      return true;
-    }
-
-    // Abort universal dentro do fluxo: "não", "parar", "esquece", "sair" etc.
-    // não podem virar dado de etapa (ex.: nome do cliente).
-    if (
-      /\b(nao|não|cancelar|cancela|parar|esquece|sair|desfazer|desisto)\b/.test(normalizeText(text))
-    ) {
+    // Campo de texto livre (ex.: motivo do cancelamento da NFS-e): o texto pode
+    // legitimamente conter "não"/"cancelar" ("cliente não compareceu"). Aqui só a
+    // mensagem INTEIRA "não"/"cancelar"/"sair"... aborta; frase longa vira resposta.
+    const isFreeTextField =
+      flow.kind === "COMMAND" && flow.step === "FIELD" && flow.field?.input === "TEXT";
+    const abort = isFreeTextField
+      ? /^(?:quero |vou |melhor )?(?:nao|n|no|nunca|cancelar|cancela|cancele|parar|pare|esquece|esquecer|sair|desfazer|desisto|desistir)$/.test(
+          normalizeText(text).replace(/[\s.!?,…]+$/u, "").trim()
+        )
+      : intent.type === "DENY" ||
+        intent.type === "CANCEL" ||
+        // Abort universal dentro do fluxo: "não", "parar", "esquece", "sair" etc.
+        // não podem virar dado de etapa (ex.: nome do cliente).
+        /\b(nao|não|cancelar|cancela|parar|esquece|sair|desfazer|desisto)\b/.test(
+          normalizeText(text)
+        );
+    if (abort) {
       state.flow = undefined;
       state.lastList = undefined;
       await this.saveState(phone, state);

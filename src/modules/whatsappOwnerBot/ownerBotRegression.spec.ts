@@ -97,13 +97,23 @@ const FASE_1_COMMAND_IDS = [
   "help.general",
 ];
 
+/** Comandos acrescentados depois da Fase 1: NFS-e (FINANCEIRO). */
+const NFSE_COMMAND_IDS = [
+  "invoice.list",
+  "invoice.status",
+  "invoice.issue",
+  "invoice.cancel",
+  "invoice.reissue",
+  "invoice.resend",
+];
+
 const SEGMENT = null;
 
 describe("regressão dos comandos da Fase 1", () => {
-  it("mantém exatamente os 81 comandos da Fase 1, sem duplicar ids", () => {
+  it("mantém os 81 comandos da Fase 1 e só acrescenta os de NFS-e, sem duplicar ids", () => {
     const ids = OWNER_BOT_COMMANDS.map((command) => command.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect([...ids].sort()).toEqual([...FASE_1_COMMAND_IDS].sort());
+    expect([...ids].sort()).toEqual([...FASE_1_COMMAND_IDS, ...NFSE_COMMAND_IDS].sort());
   });
 
   it("todo comando tem categoria, risco, gatilhos, descrição e exemplos", () => {
