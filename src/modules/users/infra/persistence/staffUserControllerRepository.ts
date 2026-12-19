@@ -42,6 +42,18 @@ export const staffUserControllerRepository = {
   }) {
     return prisma.user.update({ where, data, select: publicSelect });
   },
+  findUserByCpf(cpf: string, excludeId: string) {
+    return prisma.user.findFirst({ where: { cpf, id: { not: excludeId } }, select: { id: true } });
+  },
+  countActiveInShop(barbershopId: string, ids: string[]) {
+    return prisma.user.count({ where: { id: { in: ids }, barbershopId, deletedAt: null } });
+  },
+  /** Grava a posição de cada id (0..n-1) numa única transação. */
+  reorder(ids: string[]) {
+    return prisma.$transaction(
+      ids.map((id, index) => prisma.user.update({ where: { id }, data: { staffOrder: index } })),
+    );
+  },
   updateUserForDelete(id: string) {
     return prisma.user.update({
       where: { id },

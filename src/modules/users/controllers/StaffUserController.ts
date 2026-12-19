@@ -6,7 +6,10 @@ import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 
 import { AppError } from "@/shared/errors/AppError";
-import { staffUpdateUserSchema, listTeamQuerySchema } from "../schemas/userSchemas";
+import { staffUpdateUserSchema, listTeamQuerySchema, reorderTeamSchema } from "../schemas/userSchemas";
+import type { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
+import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
+import { revokeAllSessionsForUser } from "@/modules/auth/services/userSessionService";
 import { ListTeamUseCase } from "../useCases/listTeam/ListTeamUseCase";
 import { buildPaginationMeta } from "@/shared/utils/pagination";
 
@@ -70,7 +73,18 @@ export class StaffUserController {
     const target = await this.findScopedUser(request, id);
 
     const parsed = staffUpdateUserSchema.parse(request.body);
-    const { name, email, role, active, avatarUrl, permissions } = parsed;
+    const { name, email, role, active, avatarUrl, permissions, cpf, password } = parsed;
+
+    // OWNER não mexe nos dados de outro proprietário (cada dono edita o próprio perfil).
+    const touchesIdentity = Boolean(name || email || cpf || password);
+    if (
+      requester.role === "OWNER" &&
+      target.role === "OWNER" &&
+      target.id !== requester.id &&
+      touchesIdentity
+    ) {
+      throw new AppError("Você não pode alterar os dados de outro proprietário", 403);
+    }
     // OWNER não pode rebaixar/alterar outro OWNER (evita golpe de acesso)
     if (
       requester.role === "OWNER" &&
@@ -86,6 +100,16 @@ export class StaffUserController {
       if (emailInUse) throw new AppError("E-mail já está em uso", 400);
     }
 
+    if (cpf) {
+      await assertCpfNotBlocked(cpf);
+      const cpfInUse = await staffUserControllerRepository.findUserByCpf(cpf, id);
+      if (cpfInUse) throw new AppError("CPF já cadastrado", 400);
+    }
+
+    const passwordHash = password
+      ? await container.resolve<IHashProvider>("HashProvider").hash(password)
+      : undefined;
+
     const updated = await staffUserControllerRepository.updateUserForUpdate({
       where: { id },
       data: {
@@ -95,10 +119,36 @@ export class StaffUserController {
         ...(active !== undefined && { active }),
         ...(avatarUrl !== undefined && { avatarUrl }),
         ...(permissions !== undefined && { permissions }),
+        ...(cpf && { cpf }),
+        ...(passwordHash && { password: passwordHash }),
       },
     });
 
+    // Senha redefinida pelo dono: derruba as sessões antigas do funcionário.
+    if (passwordHash) {
+      await revokeAllSessionsForUser(id, { revokedById: requester.id, reason: "password-reset-by-owner" }).catch(
+        () => undefined,
+      );
+    }
+
     return reply.status(200).send({ success: true, data: updated });
+  }
+
+  /** Salva a ordem manual da equipe (arrastar e soltar no painel). */
+  async reorder(request: FastifyRequest, reply: FastifyReply) {
+    const barbershopId = this.resolveBarbershopId(request);
+    const { ids } = reorderTeamSchema.parse(request.body);
+
+    if (new Set(ids).size !== ids.length) {
+      throw new AppError("Lista de membros com ids repetidos", 400);
+    }
+    const found = await staffUserControllerRepository.countActiveInShop(barbershopId, ids);
+    if (found !== ids.length) {
+      throw new AppError("A lista contém membros que não pertencem ao seu salão", 400);
+    }
+
+    await staffUserControllerRepository.reorder(ids);
+    return reply.status(200).send({ success: true });
   }
 
   async delete(request: FastifyRequest, reply: FastifyReply) {

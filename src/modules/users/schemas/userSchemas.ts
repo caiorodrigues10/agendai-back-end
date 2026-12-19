@@ -101,7 +101,14 @@ export const staffUpdateUserSchema = z.object({
   active: z.boolean().optional(),
   avatarUrl: z.string().url().max(500).nullable().optional(),
   permissions: permissionsSchema,
+  cpf: cpfSchema.optional(),
+  password: buildNewPasswordSchema(NEW_PASSWORD_MAX_LENGTH).optional(),
 }).strict();
+
+/** Nova ordem manual da equipe: lista completa de ids, na ordem desejada. */
+export const reorderTeamSchema = z
+  .object({ ids: z.array(z.string().uuid()).min(1).max(200) })
+  .strict();
 
 export type CreateUserDTO = z.infer<typeof createUserSchema>;
 export type UpdateUserDTO = z.infer<typeof updateUserSchema>;

@@ -9,7 +9,7 @@ export const listPublicStaffRepository = {
         role: { in: ["OWNER", "EMPLOYEE"] },
       },
       select: { id: true, name: true, avatarUrl: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ staffOrder: "asc" }, { createdAt: "asc" }],
     });
   },
 };

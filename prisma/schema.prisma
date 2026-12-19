@@ -30,6 +30,7 @@ model User {
   lgpdConsentAt    DateTime?
   avatarUrl        String?   @db.VarChar(500)
   permissions      String[]  @default([])
+  staffOrder       Int       @default(1000000)
 
   barbershop                Barbershop?                @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   refreshTokens             RefreshToken[]
