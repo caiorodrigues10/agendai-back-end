@@ -42,6 +42,7 @@
     "prisma:seed:qa-fixture": "tsx scripts/seed-qa-fixture.ts",
     "prisma:seed:demo-showcase": "tsx --env-file-if-exists=.env scripts/seed-demo-showcase.ts",
     "prisma:seed:last-account": "tsx scripts/seed-last-account.ts",
+    "demo:queue-refresh": "tsx --env-file-if-exists=.env scripts/refresh-demo-queue.ts",
     "traffic:backfill:user-activity": "node scripts/backfillUserActivity.cjs",
     "segments:parity": "tsx scripts/generateSegmentParity.ts",
     "security:audit-logs": "tsx scripts/remediateSensitiveAuditLogs.ts",
