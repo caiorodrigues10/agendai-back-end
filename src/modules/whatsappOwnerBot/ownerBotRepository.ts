@@ -1,10 +1,6 @@
 import { prisma } from "@/libs/prismaClient";
 import type { OwnerBotActionStatus } from "@prisma/client";
-import {
-  maskOwnerBotPhone,
-  sanitizeOwnerBotText,
-  sanitizeOwnerBotValue,
-} from "./privacy";
+import { sanitizeOwnerBotText, sanitizeOwnerBotValue } from "./ownerBotPrivacy";
 
 /**
  * Acesso a dados do assistente. Fica isolado aqui para que o serviço de
@@ -129,7 +125,15 @@ export class OwnerBotRepository {
         normalizedPhone: true,
         linkedAt: true,
         lastSeenAt: true,
-        user: { select: { id: true, name: true, role: true, active: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            active: true,
+            permissions: true,
+          },
+        },
         barbershop: {
           select: {
             id: true,
@@ -268,7 +272,7 @@ export class OwnerBotRepository {
       data: {
         barbershopId: data.barbershopId,
         userId: data.userId ?? null,
-        phoneMasked: data.phoneMasked ? maskOwnerBotPhone(data.phoneMasked) : null,
+        phoneMasked: data.phoneMasked ?? null,
         action: data.action,
         status: data.status ?? "SUCCESS",
         request: sanitizeOwnerBotValue(data.request ?? {}) as object,
@@ -278,7 +282,7 @@ export class OwnerBotRepository {
           : null,
         commandId: data.commandId ?? null,
         riskClass: data.riskClass ?? null,
-        affectedIds: sanitizeOwnerBotValue(data.affectedIds ?? []) as string[],
+        affectedIds: data.affectedIds ?? [],
         canUndo: data.canUndo ?? false,
       },
       select: { id: true },
@@ -298,7 +302,7 @@ export class OwnerBotRepository {
     } = {}
   ) {
     const limit = Math.min(Math.max(filters.limit ?? 20, 1), 100);
-    const logs = await prisma.ownerBotActionLog.findMany({
+    return prisma.ownerBotActionLog.findMany({
       where: {
         barbershopId,
         ...(filters.from || filters.to
@@ -331,17 +335,6 @@ export class OwnerBotRepository {
         undoneAt: true,
       },
     });
-
-    // Proteção de leitura: registros históricos podem ter sido gravados
-    // antes da política atual. A API nunca devolve PII completa.
-    return logs.map((log) => ({
-      ...log,
-      phoneMasked: log.phoneMasked ? maskOwnerBotPhone(log.phoneMasked) : null,
-      request: sanitizeOwnerBotValue(log.request),
-      result: sanitizeOwnerBotValue(log.result),
-      affectedIds: sanitizeOwnerBotValue(log.affectedIds) as string[],
-      errorMessage: log.errorMessage ? sanitizeOwnerBotText(log.errorMessage) : null,
-    }));
   }
 
   /** Marca a ação como desfeita (janela de 2 minutos após uma escrita). */
@@ -428,9 +421,14 @@ export class OwnerBotRepository {
     });
   }
 
-  /** Números dono vinculados a um estabelecimento (para empurrar briefing/resumo). */
-  async findActiveOwnerPhonesByShop(barbershopId: string) {
-    const links = await prisma.ownerBotLink.findMany({
+  /**
+   * Destinatários de mensagens proativas e seus Respectivos atores.
+   *
+   * O `userId` é obrigatório para revalidar CPF/subscription no canal
+   * proativo; um simples número não permite identificar o dono bloqueado.
+   */
+  async findActiveOwnerRecipientsByShop(barbershopId: string) {
+    return prisma.ownerBotLink.findMany({
       where: {
         barbershopId,
         revokedAt: null,
@@ -440,8 +438,13 @@ export class OwnerBotRepository {
         barbershop: { active: true },
       },
       orderBy: { linkedAt: "asc" },
-      select: { normalizedPhone: true },
+      select: { normalizedPhone: true, userId: true },
     });
+  }
+
+  /** Compatibilidade para callers que só precisam do número. */
+  async findActiveOwnerPhonesByShop(barbershopId: string) {
+    const links = await this.findActiveOwnerRecipientsByShop(barbershopId);
     return links.map((link) => link.normalizedPhone);
   }
 
@@ -473,8 +476,8 @@ export class OwnerBotRepository {
         userId: data.userId,
         kind: data.kind,
         audienceCount: data.audienceCount,
-        messagePreview: data.messagePreview,
-        recipientIds: data.recipientIds,
+        messagePreview: sanitizeOwnerBotText(data.messagePreview),
+        recipientIds: data.recipientIds.map((id) => sanitizeOwnerBotText(id)),
       },
       select: { id: true },
     });

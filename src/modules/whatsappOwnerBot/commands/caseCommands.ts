@@ -110,7 +110,7 @@ export const caseCommands: OwnerBotCommand[] = [
     segments: ["LAW_FIRM"],
     triggers: [
       /\b(processos|casos)\b.*\b(quantos|resumo|situacao|status|andamento)\b/,
-      /\b(quantos|resumo|situacao|status|andamento) (do|da|dos|das) (processos|casos)\b/,
+      /\bresumo dos processos\b/,
       /\bquantos (processos|casos)\b/,
       /\bquadro\b.*\b(processos|casos)\b/,
     ],

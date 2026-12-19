@@ -1,17 +1,15 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
-import { evaluateDashboardAccess, accessError } from "@/shared/services/accessPolicy";
+import {
+  evaluateDashboardAccess,
+  getBarbershopAccessSnapshot,
+} from "@/shared/services/barbershopAccessPolicy";
 
 /**
- * Bloqueia rotas de dashboard (financeiro / relatórios do salão)
- * quando o plano ativo tem hasDashboard = false.
+ * Adaptador HTTP da política compartilhada de dashboard.
  *
- * Regra de produto: os primeiros TRIAL_DAYS (desde barbershop.createdAt)
- * são sempre Pro completo — mesmo se o dono já escolheu/assinou Essencial.
- * Após o trial, aplica o plano efetivo (downgrade automático para Essencial).
- *
- * Adaptador: a regra mora em `shared/services/accessPolicy`
- * (`evaluateDashboardAccess`), a mesma que o assistente de WhatsApp aplica.
+ * O plano efetivo (grant, trial ou assinatura) é avaliado no serviço; este
+ * middleware só converte uma recusa no formato esperado pelo front.
  */
 export async function checkDashboardAccess(
   request: FastifyRequest,
@@ -24,7 +22,18 @@ export async function checkDashboardAccess(
     throw new AppError("Usuário não vinculado a nenhum salão", 400);
   }
 
-  const decision = await evaluateDashboardAccess(user.barbershopId);
-  if (decision.allowed) return;
-  throw accessError(decision);
+  const snapshot = await getBarbershopAccessSnapshot(user.barbershopId);
+  if (!snapshot) throw new AppError("Salão não encontrado", 404);
+
+  const access = evaluateDashboardAccess(snapshot, new Date());
+  if (access.allowed) return;
+
+  throw new AppError(
+    JSON.stringify({
+      code: access.code,
+      message: access.message,
+      ...(access.details ?? {}),
+    }),
+    access.statusCode
+  );
 }

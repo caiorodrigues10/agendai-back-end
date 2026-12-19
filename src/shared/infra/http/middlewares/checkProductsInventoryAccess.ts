@@ -1,11 +1,11 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
-import { evaluateProductsInventoryAccess, accessError } from "@/shared/services/accessPolicy";
+import {
+  evaluateProductsInventoryAccess,
+  getBarbershopAccessSnapshot,
+} from "@/shared/services/barbershopAccessPolicy";
 
-/**
- * Adaptador: a regra de capacidade de produtos/estoque mora em
- * `shared/services/accessPolicy` (`evaluateProductsInventoryAccess`).
- */
+/** Adaptador HTTP da política compartilhada de produtos/estoque. */
 export async function checkProductsInventoryAccess(
   request: FastifyRequest,
   _reply: FastifyReply
@@ -15,7 +15,18 @@ export async function checkProductsInventoryAccess(
   if (user.role === "MASTER_ADMIN") return;
   if (!user.barbershopId) throw new AppError("Usuário não vinculado a nenhum salão", 400);
 
-  const decision = await evaluateProductsInventoryAccess(user.barbershopId, user.role);
-  if (decision.allowed) return;
-  throw accessError(decision);
+  const snapshot = await getBarbershopAccessSnapshot(user.barbershopId);
+  if (!snapshot) throw new AppError("Salão não encontrado", 404);
+
+  const access = evaluateProductsInventoryAccess(snapshot, new Date());
+  if (access.allowed) return;
+
+  throw new AppError(
+    JSON.stringify({
+      code: access.code,
+      message: access.message,
+      ...(access.details ?? {}),
+    }),
+    access.statusCode
+  );
 }

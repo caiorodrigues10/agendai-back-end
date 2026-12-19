@@ -1,6 +1,6 @@
 import { formatBRL } from "./money";
-import { findById, findByName, numberedList, suggestionsLine, writeSummary } from "./helpers";
-import type { OwnerBotCommand } from "./types";
+import { findByIdOrName, findByName, numberedList, suggestionsLine } from "./helpers";
+import type { OwnerBotCommand, OwnerBotCommandContext, OwnerBotCommandOutcome } from "./types";
 
 /**
  * Comandos de serviços, preços e pacotes.
@@ -22,6 +22,9 @@ export const serviceCommands: OwnerBotCommand[] = [
       const match = findByName(services, entities.serviceName, (item) => item.name);
 
       if (match && entities.serviceName) {
+        if (match.ambiguousItems.length > 1) {
+          return serviceSelectionOutcome(ctx, match.ambiguousItems, "service.list");
+        }
         return {
           text: `${match.item.name} — ${formatBRL(match.item.price)} (${match.item.avgTimeMinutes} min).`,
           suggestions: [`mudar preço do ${match.item.name}`, "pacotes"],
@@ -63,34 +66,29 @@ export const serviceCommands: OwnerBotCommand[] = [
     risk: "SENSITIVE",
     triggers: [
       /\b(mudar|alterar|corrigir|ajustar|atualizar)\b.*\b(preco|preço|valor)\b/,
+      /\bdeixar\b.*\b(reais|valor|preco|preço)\b/,
       /\bpreco (do|da)\b/,
-      // "deixar o corte 45 reais" — valor direto, sem a palavra "preço".
-      /\b(deixar|colocar|definir)\b.*\b(reais|real)\b/,
     ],
     keywords: ["preco", "mudar", "valor"],
     description: "Alterar preço ou duração de um serviço",
     examples: ["mudar o preço do corte para 55", "deixar o corte 45 reais"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = entities.serviceId
-        ? findById(services, entities.serviceId)
-        : findByName(services, entities.serviceName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Qual ${ctx.labels.service}?\n${numberedList(
-            services.map((service) => ({ label: `${service.name} — ${formatBRL(service.price)}` }))
-          )}`,
-          list: {
-            kind: "SERVICES",
-            items: services.map((service) => ({ id: service.id, label: service.name })),
-            resume: {
-              mode: "ENTITY",
-              commandId: "service.price",
-              entityKey: "serviceId",
-            },
-          },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        services,
+        entities.serviceId,
+        entities.serviceName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!services.length) {
+          return {
+            text: `Nenhum ${ctx.labels.service} cadastrado neste estabelecimento.`,
+            suggestions: ["criar serviço"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : services;
+        return serviceSelectionOutcome(ctx, choices, "service.price");
       }
 
       const amount = entities.amount;
@@ -99,24 +97,23 @@ export const serviceCommands: OwnerBotCommand[] = [
           text: `Qual o novo valor do ${match.item.name}? (hoje é ${formatBRL(match.item.price)})`,
           flow: {
             kind: "COMMAND",
-            step: "AMOUNT",
+            step: "FIELD",
             commandId: "service.price",
+            pendingField: "amount",
+            prompt: `Qual o novo valor do ${match.item.name}? (ex.: 55)`,
             entities: { serviceId: match.item.id, serviceName: match.item.name },
           },
           suggestions: [],
         };
       }
 
-      const summary = writeSummary("Alterar preço", match.item.name, [
-        `De: ${formatBRL(match.item.price)}`,
-        `Para: ${formatBRL(amount)}`,
-      ]);
+      const summary = `Mudar o preço do ${match.item.name} de ${formatBRL(
+        match.item.price
+      )} para ${formatBRL(amount)}`;
       if (!ctx.confirmed) {
         return {
-          text:
-            `${summary}\n\n⚠️ O preço é exibido para os clientes.\n` +
-            "Para confirmar, digite CONFIRMAR.",
-          confirmation: { summary, strong: true },
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
         };
       }
 
@@ -142,35 +139,29 @@ export const serviceCommands: OwnerBotCommand[] = [
     examples: ["desativar o serviço coloração"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = entities.serviceId
-        ? findById(services, entities.serviceId)
-        : findByName(services, entities.serviceName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Qual ${ctx.labels.service}?\n${numberedList(
-            services.map((service) => ({ label: service.name }))
-          )}`,
-          list: {
-            kind: "SERVICES",
-            items: services.map((service) => ({ id: service.id, label: service.name })),
-            resume: {
-              mode: "ENTITY",
-              commandId: "service.toggle",
-              entityKey: "serviceId",
-            },
-          },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        services,
+        entities.serviceId,
+        entities.serviceName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!services.length) {
+          return {
+            text: `Nenhum ${ctx.labels.service} cadastrado neste estabelecimento.`,
+            suggestions: ["criar serviço"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : services;
+        return serviceSelectionOutcome(ctx, choices, "service.toggle");
       }
 
       const activate =
         /ativar|ativa|ligar/.test(entities.raw) && !/desativar|desativa/.test(entities.raw);
-      const summary = writeSummary(activate ? "Ativar" : "Desativar", match.item.name, [
-        `Tipo: ${ctx.labels.service}`,
-      ]);
+      const summary = `${activate ? "Ativar" : "Desativar"} o ${ctx.labels.service} ${match.item.name}`;
       if (!ctx.confirmed) {
         return {
-          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}?\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }
@@ -194,23 +185,38 @@ export const serviceCommands: OwnerBotCommand[] = [
     examples: ["criar serviço escova 55 40min"],
     async run(ctx, entities) {
       const amount = entities.amount;
-      const name = entities.serviceName ?? entities.subject;
-      if (!name || !amount) {
+      const name = entities.serviceName
+        ?.replace(/\s+(?:r\$\s*)?\d+(?:[.,]\d+)?(?:\s+reais?)?$/i, "")
+        .trim();
+      if (!name) {
         return {
-          text: `Para criar o ${ctx.labels.service}, me diga o nome e o preço. Ex.: "criar serviço escova 55".`,
+          text: `Qual o nome do ${ctx.labels.service}?`,
           flow: {
             kind: "COMMAND",
-            step: "AMOUNT",
+            step: "FIELD",
             commandId: "service.create",
-            ...(name ? { entities: { serviceName: name } } : {}),
+            pendingField: "serviceName",
+            prompt: `Qual o nome do ${ctx.labels.service}?`,
+          },
+          suggestions: [],
+        };
+      }
+      if (!amount) {
+        return {
+          text: `Qual o preço do ${name}? (ex.: 55)`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "service.create",
+            pendingField: "amount",
+            prompt: `Qual o preço do ${name}? (ex.: 55)`,
+            entities: { serviceName: name },
           },
           suggestions: [],
         };
       }
 
-      const summary = writeSummary(`Criar ${ctx.labels.service}`, name, [
-        `Preço: ${formatBRL(amount)}`,
-      ]);
+      const summary = `Criar ${ctx.labels.service} "${name}" por ${formatBRL(amount)}`;
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -256,5 +262,35 @@ export const serviceCommands: OwnerBotCommand[] = [
     },
   },
 ];
+
+function serviceSelectionOutcome<T extends { id: string; name: string; price?: number }>(
+  ctx: OwnerBotCommandContext,
+  services: T[],
+  commandId: string
+): OwnerBotCommandOutcome {
+  return {
+    text: `Qual ${ctx.labels.service}?\n${numberedList(
+      services.map((service) => ({
+        label:
+          service.price === undefined
+            ? service.name
+            : `${service.name} — ${formatBRL(service.price)}`,
+      }))
+    )}`,
+    list: {
+      kind: "SERVICES",
+      items: services.map((service) => ({ id: service.id, label: service.name })),
+      selection: { field: "serviceName", idField: "serviceId" },
+    },
+    flow: {
+      kind: "COMMAND",
+      step: "SELECT",
+      commandId,
+      pendingField: "serviceName",
+      prompt: `Qual ${ctx.labels.service}? Responda com o número da lista.`,
+    },
+    suggestions: [],
+  };
+}
 
 export { suggestionsLine };

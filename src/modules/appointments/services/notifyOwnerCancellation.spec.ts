@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   enqueueWhatsApp: vi.fn(),
   getPlatformWhatsAppSettings: vi.fn(),
   hasOwnerBotAccess: vi.fn(),
-  findActiveOwnerPhonesByShop: vi.fn(),
+  findActiveOwnerRecipientsByShop: vi.fn(),
+  evaluateAccess: vi.fn(),
   getPreferences: vi.fn(),
   loggerCalls: [] as Array<{ level: string; obj: Record<string, unknown>; msg?: string }>,
 }));
@@ -34,7 +35,7 @@ vi.mock("@/modules/whatsappOwnerBot/ownerBotSubscription", () => ({
 
 vi.mock("@/modules/whatsappOwnerBot/ownerBotRepository", () => ({
   OwnerBotRepository: class {
-    findActiveOwnerPhonesByShop = mocks.findActiveOwnerPhonesByShop;
+    findActiveOwnerRecipientsByShop = mocks.findActiveOwnerRecipientsByShop;
     getPreferences = mocks.getPreferences;
   },
 }));
@@ -70,7 +71,7 @@ const OWNER_PHONE = "5511988887777";
 const NOW = new Date("2027-01-20T17:00:00.000Z");
 
 function input(
-  overrides: Partial<NotifyOwnerCancellationInput> = {},
+  overrides: Partial<NotifyOwnerCancellationInput> = {}
 ): NotifyOwnerCancellationInput {
   return {
     appointmentId: APPOINTMENT_ID,
@@ -100,7 +101,10 @@ beforeEach(() => {
     aiGloballyEnabled: true,
   });
   mocks.hasOwnerBotAccess.mockResolvedValue(true);
-  mocks.findActiveOwnerPhonesByShop.mockResolvedValue([OWNER_PHONE]);
+  mocks.findActiveOwnerRecipientsByShop.mockResolvedValue([
+    { normalizedPhone: OWNER_PHONE, userId: "owner-1" },
+  ]);
+  mocks.evaluateAccess.mockResolvedValue({ allowed: true });
   mocks.getPreferences.mockResolvedValue(null);
 });
 
@@ -154,17 +158,11 @@ describe("buildOwnerCancellationMessage", () => {
 describe("isUrgentCancellation", () => {
   it("usa o fuso do salão para decidir a janela de 24h", () => {
     // 21/01/2027 10:00 em São Paulo = 13:00Z (20h depois de NOW).
-    expect(
-      isUrgentCancellation("2027-01-21", "10:00", "America/Sao_Paulo", NOW),
-    ).toBe(true);
+    expect(isUrgentCancellation("2027-01-21", "10:00", "America/Sao_Paulo", NOW)).toBe(true);
     // 25/01/2027 10:00 em São Paulo = 5 dias depois de NOW.
-    expect(
-      isUrgentCancellation("2027-01-25", "10:00", "America/Sao_Paulo", NOW),
-    ).toBe(false);
+    expect(isUrgentCancellation("2027-01-25", "10:00", "America/Sao_Paulo", NOW)).toBe(false);
     // Horário já passado não é urgente (e nem chega ao aviso).
-    expect(
-      isUrgentCancellation("2027-01-19", "10:00", "America/Sao_Paulo", NOW),
-    ).toBe(false);
+    expect(isUrgentCancellation("2027-01-19", "10:00", "America/Sao_Paulo", NOW)).toBe(false);
   });
 });
 
@@ -179,7 +177,10 @@ describe("buildOwnerCancellationKey", () => {
 
 describe("notifyOwnerCancellation", () => {
   it("avisa o dono pela instância da plataforma, com chave de idempotência", async () => {
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(1);
     const job = mocks.enqueueWhatsApp.mock.calls[0][0];
@@ -193,9 +194,15 @@ describe("notifyOwnerCancellation", () => {
   });
 
   it("avisa todos os números vinculados com chaves distintas", async () => {
-    mocks.findActiveOwnerPhonesByShop.mockResolvedValue([OWNER_PHONE, "5511999996666"]);
+    mocks.findActiveOwnerRecipientsByShop.mockResolvedValue([
+      { normalizedPhone: OWNER_PHONE, userId: "owner-1" },
+      { normalizedPhone: "5511999996666", userId: "owner-2" },
+    ]);
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(2);
     const keys = mocks.enqueueWhatsApp.mock.calls.map((call) => call[0].deduplicationKey);
@@ -203,8 +210,14 @@ describe("notifyOwnerCancellation", () => {
   });
 
   it("não repete o envio do mesmo cancelamento (chamada única)", async () => {
-    await notifyOwnerCancellation(input(), { now: () => NOW });
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     // A idempotência é garantida pela chave de deduplicação (mesma chave nos
     // dois disparos) — o ledger/fila descarta o segundo.
@@ -213,10 +226,10 @@ describe("notifyOwnerCancellation", () => {
   });
 
   it("não envia para tenant demo", async () => {
-    await notifyOwnerCancellation(
-      input({ barbershopId: "d0000000-0000-4000-8000-000000000001" }),
-      { now: () => NOW },
-    );
+    await notifyOwnerCancellation(input({ barbershopId: "d0000000-0000-4000-8000-000000000001" }), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
@@ -224,16 +237,19 @@ describe("notifyOwnerCancellation", () => {
   it.each(["CANCELLED", "COMPLETED", "NO_SHOW"])(
     "não avisa quando o agendamento já está %s",
     async (appointmentStatus) => {
-      await notifyOwnerCancellation(input({ appointmentStatus }), { now: () => NOW });
+      await notifyOwnerCancellation(input({ appointmentStatus }), {
+        now: () => NOW,
+        evaluateAccess: mocks.evaluateAccess,
+      });
 
       expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("não avisa quando o horário do agendamento já passou no fuso do salão", async () => {
     await notifyOwnerCancellation(
       input({ appointmentDate: "2027-01-19", appointmentTime: "10:00" }),
-      { now: () => NOW },
+      { now: () => NOW, evaluateAccess: mocks.evaluateAccess }
     );
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
@@ -242,7 +258,10 @@ describe("notifyOwnerCancellation", () => {
   it("não avisa sem acesso de plano/assinatura do assistente", async () => {
     mocks.hasOwnerBotAccess.mockResolvedValue(false);
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.hasOwnerBotAccess).toHaveBeenCalledWith(SHOP_ID);
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
@@ -251,7 +270,10 @@ describe("notifyOwnerCancellation", () => {
   it("respeita a preferência APPOINTMENT_CANCELED_OWNER desligada", async () => {
     mocks.notificationPreferenceFindUnique.mockResolvedValue({ enabled: false });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.notificationPreferenceFindUnique).toHaveBeenCalledWith({
       where: {
@@ -269,11 +291,13 @@ describe("notifyOwnerCancellation", () => {
   it("a preferência do aviso ao cliente NÃO bloqueia o aviso ao dono", async () => {
     // O serviço do dono consulta só o tipo SHOP; a preferência do cliente
     // (APPOINTMENT_CANCELED) fica intacta e não interfere.
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     const queriedType =
-      mocks.notificationPreferenceFindUnique.mock.calls[0][0].where
-        .barbershopId_channel_type.type;
+      mocks.notificationPreferenceFindUnique.mock.calls[0][0].where.barbershopId_channel_type.type;
     expect(queriedType).toBe("APPOINTMENT_CANCELED_OWNER");
     expect(queriedType).not.toBe("APPOINTMENT_CANCELED");
     expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(1);
@@ -293,7 +317,10 @@ describe("notifyOwnerCancellation", () => {
       language: "pt-BR",
     });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
@@ -312,7 +339,10 @@ describe("notifyOwnerCancellation", () => {
       language: "pt-BR",
     });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
@@ -324,7 +354,10 @@ describe("notifyOwnerCancellation", () => {
       aiGloballyEnabled: true,
     });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
@@ -336,33 +369,100 @@ describe("notifyOwnerCancellation", () => {
       aiGloballyEnabled: true,
     });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
 
   it("não avisa quando não há número do dono vinculado (só log)", async () => {
-    mocks.findActiveOwnerPhonesByShop.mockResolvedValue([]);
+    mocks.findActiveOwnerRecipientsByShop.mockResolvedValue([]);
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
     const logs = mocks.loggerCalls.filter((entry) => entry.obj.reason === "NO_OWNER_PHONE");
     expect(logs.length).toBe(1);
   });
 
+  it("não avisa owner com CPF bloqueado", async () => {
+    mocks.evaluateAccess.mockResolvedValue({
+      allowed: false,
+      code: "CPF_BLOCKED",
+      statusCode: 403,
+      message: "detalhe interno",
+      safeMessage: "Seu CPF está bloqueado.",
+    });
+
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
+
+    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
+    expect(mocks.evaluateAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        barbershopId: SHOP_ID,
+        userId: "owner-1",
+        role: "OWNER",
+        requirements: ["SUBSCRIPTION"],
+      })
+    );
+  });
+
+  it("entrega somente aos owners elegíveis do salão", async () => {
+    const eligiblePhone = "5511999996666";
+    mocks.findActiveOwnerRecipientsByShop.mockResolvedValue([
+      { normalizedPhone: OWNER_PHONE, userId: "owner-blocked" },
+      { normalizedPhone: eligiblePhone, userId: "owner-allowed" },
+    ]);
+    mocks.evaluateAccess.mockImplementation(async ({ userId }: { userId?: string | null }) =>
+      userId === "owner-allowed"
+        ? { allowed: true }
+        : {
+            allowed: false,
+            code: "CPF_BLOCKED",
+            statusCode: 403,
+            message: "detalhe interno",
+            safeMessage: "Seu CPF está bloqueado.",
+          }
+    );
+
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
+
+    expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueWhatsApp.mock.calls[0][0].phone).toBe(eligiblePhone);
+    expect(mocks.enqueueWhatsApp.mock.calls[0][0].barbershopId).toBe(SHOP_ID);
+  });
+
   it("respeita o opt-out do número do dono", async () => {
     mocks.notificationSuppressionFindFirst.mockResolvedValue({ id: "sup-1" });
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
 
   it("ignora número do dono inválido", async () => {
-    mocks.findActiveOwnerPhonesByShop.mockResolvedValue(["123"]);
+    mocks.findActiveOwnerRecipientsByShop.mockResolvedValue([
+      { normalizedPhone: "123", userId: "owner-invalid" },
+    ]);
 
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
@@ -370,17 +470,24 @@ describe("notifyOwnerCancellation", () => {
   it("nunca propaga falha do envio (fire-and-forget seguro)", async () => {
     mocks.enqueueWhatsApp.mockRejectedValue(new Error("fila fora do ar"));
 
-    await expect(notifyOwnerCancellation(input(), { now: () => NOW })).resolves.toBeUndefined();
+    await expect(
+      notifyOwnerCancellation(input(), { now: () => NOW, evaluateAccess: mocks.evaluateAccess })
+    ).resolves.toBeUndefined();
   });
 
   it("nunca propaga falha na preparação (ex.: banco fora)", async () => {
-    mocks.findActiveOwnerPhonesByShop.mockRejectedValue(new Error("banco fora"));
+    mocks.findActiveOwnerRecipientsByShop.mockRejectedValue(new Error("banco fora"));
 
-    await expect(notifyOwnerCancellation(input(), { now: () => NOW })).resolves.toBeUndefined();
+    await expect(
+      notifyOwnerCancellation(input(), { now: () => NOW, evaluateAccess: mocks.evaluateAccess })
+    ).resolves.toBeUndefined();
   });
 
   it("mascara o telefone do dono nos logs", async () => {
-    await notifyOwnerCancellation(input(), { now: () => NOW });
+    await notifyOwnerCancellation(input(), {
+      now: () => NOW,
+      evaluateAccess: mocks.evaluateAccess,
+    });
 
     const serialized = JSON.stringify(mocks.loggerCalls);
     expect(serialized).not.toContain(OWNER_PHONE);
@@ -390,7 +497,7 @@ describe("notifyOwnerCancellation", () => {
   it("marca a urgência quando o cancelamento é em cima da hora", async () => {
     await notifyOwnerCancellation(
       input({ appointmentDate: "2027-01-21", appointmentTime: "10:00" }),
-      { now: () => NOW },
+      { now: () => NOW, evaluateAccess: mocks.evaluateAccess }
     );
 
     const job = mocks.enqueueWhatsApp.mock.calls[0][0];
@@ -442,7 +549,7 @@ describe("mensagens de exemplo geradas pela função real", () => {
         urgentWithReason,
         "[END_OWNER_CANCELLATION_MESSAGES_REAL]",
         "",
-      ].join("\n"),
+      ].join("\n")
     );
   });
 });

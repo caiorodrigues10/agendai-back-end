@@ -427,7 +427,12 @@ describe("importação por mídia — ordem das checagens antes do download", ()
 
   it("recusa quando a cota de importações foi atingida, sem baixar", async () => {
     mocks.checkImportQuota.mockRejectedValue(
-      new AppError("Limite de 5 importações por hora atingido. Tente mais tarde.", 429)
+      new AppError(
+        "Limite de 5 importações por hora atingido. Tente mais tarde.",
+        429,
+        undefined,
+        "IMPORT_QUOTA_EXCEEDED"
+      )
     );
     const { service, sent } = buildService();
 
@@ -435,7 +440,7 @@ describe("importação por mídia — ordem das checagens antes do download", ()
 
     expect(mocks.download).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
-    expect(sent.join(" ")).toContain("Limite de 5 importações por hora");
+    expect(sent.join(" ")).toContain("Limite de importações por hora atingido");
   });
 
   it("não responde nem importa quando os envios estão pausados", async () => {

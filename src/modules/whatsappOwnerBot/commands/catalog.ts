@@ -1,5 +1,6 @@
 import type { BusinessSegment } from "@prisma/client";
 import { getOwnerBotSegmentProfile } from "../segmentProfiles";
+import { ownerBotCommandRuntimeAvailable, type OwnerBotRuntimeCapabilities } from "./access";
 import { commandApplies } from "./matcher";
 import { ownerBotRuntimeEnabled } from "./runtime";
 import type { OwnerBotCommand, OwnerBotCommandCategory, OwnerBotRiskClass } from "./types";
@@ -94,14 +95,16 @@ export function buildOwnerBotCommandCatalog(
 /** Catálogo do segmento (esconde o que não se aplica). */
 export function buildOwnerBotSegmentCatalog(
   commands: OwnerBotCommand[],
-  segment: BusinessSegment | null | undefined
+  segment: BusinessSegment | null | undefined,
+  capabilities: OwnerBotRuntimeCapabilities = {}
 ): OwnerBotCommandCatalog {
   const profile = getOwnerBotSegmentProfile(segment);
   const allowed = commands.filter(
     (command) =>
       commandApplies(command, segment) &&
       profile.categories.includes(command.category) &&
-      !profile.hiddenCommands?.includes(command.id)
+      !profile.hiddenCommands?.includes(command.id) &&
+      ownerBotCommandRuntimeAvailable(command, capabilities)
   );
   return buildOwnerBotCommandCatalog(allowed, profile.examples, profile.descriptions);
 }
@@ -114,7 +117,8 @@ export function buildOwnerBotSegmentCatalog(
  */
 export function ownerBotCommandsForSegment(
   commands: OwnerBotCommand[],
-  segment: BusinessSegment | null | undefined
+  segment: BusinessSegment | null | undefined,
+  capabilities: OwnerBotRuntimeCapabilities = {}
 ): OwnerBotCommand[] {
   const profile = getOwnerBotSegmentProfile(segment);
   return commands.filter(
@@ -122,7 +126,8 @@ export function ownerBotCommandsForSegment(
       ownerBotRuntimeEnabled(command) &&
       commandApplies(command, segment) &&
       profile.categories.includes(command.category) &&
-      !profile.hiddenCommands?.includes(command.id)
+      !profile.hiddenCommands?.includes(command.id) &&
+      ownerBotCommandRuntimeAvailable(command, capabilities)
   );
 }
 

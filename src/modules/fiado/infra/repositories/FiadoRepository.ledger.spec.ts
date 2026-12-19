@@ -22,6 +22,9 @@ function setup() {
         status: "PARTIAL",
       },
     ]),
+    fiadoPayment: {
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
     cashMovement: {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: "led-1" }),
@@ -102,6 +105,112 @@ describe("FiadoRepository.addPayment — recebimento alimenta o ledger", () => {
     expect(tx.cashMovement.create).not.toHaveBeenCalled();
   });
 
+  it("reprocessa a mesma chave idempotente sem duplicar pagamento nem caixa", async () => {
+    const { tx } = setup();
+    const idempotencyKey = "11111111-1111-4111-8111-111111111111";
+    tx.$queryRaw.mockResolvedValue([
+      {
+        id: "fiado-1",
+        originalAmount: 100,
+        paidAmount: 100,
+        creditAdjustedAmount: 0,
+        status: "PAID",
+      },
+    ]);
+    tx.fiadoPayment.findUnique.mockResolvedValue({
+      id: idempotencyKey,
+      fiadoId: "fiado-1",
+      amount: 60,
+      paymentMethod: "pix",
+      notes: null,
+      registeredById: "user-1",
+      createdAt: new Date("2026-10-27T12:00:00.000Z"),
+    });
+    const repo = new FiadoRepository();
+
+    const payment = await repo.addPayment({
+      fiadoId: "fiado-1",
+      barbershopId: "shop-1",
+      amount: 60,
+      paymentMethod: "pix",
+      registeredById: "user-1",
+      idempotencyKey,
+    });
+
+    expect(payment).toMatchObject({
+      id: idempotencyKey,
+      fiadoId: "fiado-1",
+      amount: 60,
+      paymentMethod: "pix",
+    });
+    expect(tx.fiadoPayment.findUnique).toHaveBeenCalledWith({
+      where: { id: idempotencyKey },
+    });
+    // Apenas o set_config da RLS: nenhum INSERT e nenhum lançamento no caixa.
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.cashMovement.findFirst).not.toHaveBeenCalled();
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("recusa reutilizar a chave idempotente para outro pagamento", async () => {
+    const { tx } = setup();
+    const idempotencyKey = "11111111-1111-4111-8111-111111111111";
+    tx.fiadoPayment.findUnique.mockResolvedValue({
+      id: idempotencyKey,
+      fiadoId: "fiado-2",
+      amount: 60,
+      paymentMethod: "pix",
+      notes: null,
+      registeredById: "user-1",
+      createdAt: new Date("2026-10-27T12:00:00.000Z"),
+    });
+    const repo = new FiadoRepository();
+
+    await expect(
+      repo.addPayment({
+        fiadoId: "fiado-1",
+        barbershopId: "shop-1",
+        amount: 60,
+        paymentMethod: "pix",
+        registeredById: "user-1",
+        idempotencyKey,
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: "Chave de idempotência já usada para outro pagamento",
+    });
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("recusa novo pagamento quando o fiado está encerrado", async () => {
+    const { tx } = setup();
+    tx.$queryRaw.mockResolvedValue([
+      {
+        id: "fiado-1",
+        originalAmount: 100,
+        paidAmount: 100,
+        creditAdjustedAmount: 0,
+        status: "PAID",
+      },
+    ]);
+    const repo = new FiadoRepository();
+
+    await expect(
+      repo.addPayment({
+        fiadoId: "fiado-1",
+        barbershopId: "shop-1",
+        amount: 10,
+        paymentMethod: "pix",
+        registeredById: "user-1",
+        idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Este fiado já está encerrado.",
+    });
+    expect(tx.cashMovement.create).not.toHaveBeenCalled();
+  });
+
   it("falha no ledger desfaz o pagamento inteiro", async () => {
     const { tx } = setup();
     tx.cashMovement.create.mockRejectedValue(new Error("caixa off"));
@@ -114,7 +223,7 @@ describe("FiadoRepository.addPayment — recebimento alimenta o ledger", () => {
         amount: 60,
         paymentMethod: "pix",
         registeredById: "user-1",
-      }),
+      })
     ).rejects.toThrow("caixa off");
   });
 });

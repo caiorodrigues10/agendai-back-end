@@ -44,11 +44,12 @@ import type {
 import { ImportBatchRepository } from "./repositories/ImportBatchRepository";
 import { ImportRowResultRepository } from "./repositories/ImportRowResultRepository";
 import { ImportCreatedEntityRepository } from "./repositories/ImportCreatedEntityRepository";
-import { validateImportFile, sanitizeFileName, type ValidatedImportFile } from "./utils/fileValidation";
 import {
-  readSpreadsheetPreview,
-  readSpreadsheetSheets,
-} from "./utils/spreadsheetParser";
+  validateImportFile,
+  sanitizeFileName,
+  type ValidatedImportFile,
+} from "./utils/fileValidation";
+import { readSpreadsheetPreview, readSpreadsheetSheets } from "./utils/spreadsheetParser";
 import {
   availableFields,
   detectColumns,
@@ -125,7 +126,7 @@ export class DataImportUseCases {
           "A importação por imagem está desativada. Ative OCR_IMPORT_ENABLED=on para enviar fotos.",
           400,
           undefined,
-          OCR_ERROR_CODES.desativado,
+          OCR_ERROR_CODES.desativado
         );
       }
       if (buffer.length > OCR_MAX_FILE_SIZE_BYTES) {
@@ -133,7 +134,7 @@ export class DataImportUseCases {
           `A imagem passa de ${Math.round(OCR_MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB. Envie uma imagem menor.`,
           413,
           undefined,
-          OCR_ERROR_CODES.imagemGrande,
+          OCR_ERROR_CODES.imagemGrande
         );
       }
       // O motor de leitura precisa estar instalado: sem traineddata local o
@@ -174,7 +175,7 @@ export class DataImportUseCases {
           larguraTabelaPx: resultado.operacao.larguraTabelaPx,
           abaixoDoPiso,
         },
-        "OCR de imagem concluído",
+        "OCR de imagem concluído"
       );
     } else {
       validatedFile = validateImportFile(fileName, buffer);
@@ -236,8 +237,19 @@ export class DataImportUseCases {
 
     if (userId) {
       const detalhes = imagemMime
-        ? { fileName: sanitizeFileName(fileName), fileSize: buffer.length, format: imagemMime, source: source ?? "WEB", origem: "ocr" }
-        : { fileName: validatedFile!.fileName, fileSize: validatedFile!.fileSize, format: validatedFile!.format, source: source ?? "WEB" };
+        ? {
+            fileName: sanitizeFileName(fileName),
+            fileSize: buffer.length,
+            format: imagemMime,
+            source: source ?? "WEB",
+            origem: "ocr",
+          }
+        : {
+            fileName: validatedFile!.fileName,
+            fileSize: validatedFile!.fileSize,
+            format: validatedFile!.format,
+            source: source ?? "WEB",
+          };
       await createAuditLog({
         userId,
         action: "DATA_IMPORT_UPLOAD",
@@ -255,13 +267,19 @@ export class DataImportUseCases {
       fileFormat: batch.fileFormat,
       targetType: batch.targetType,
       status: batch.status,
-      sheetNames: sheets.map((sheet) => sheet.selectedSheet).filter((name): name is string => !!name),
+      sheetNames: sheets
+        .map((sheet) => sheet.selectedSheet)
+        .filter((name): name is string => !!name),
       selectedSheet: first.selectedSheet,
       headers: first.headers,
       preview: first.rows.slice(0, 20),
       totalRows: first.rows.length,
       sheets: sheets.map((sheet) =>
-        this.toSheetInfo({ sheetName: sheet.selectedSheet, headers: sheet.headers, rows: sheet.rows }),
+        this.toSheetInfo({
+          sheetName: sheet.selectedSheet,
+          headers: sheet.headers,
+          rows: sheet.rows,
+        })
       ),
       createdAt: batch.createdAt,
       expiresAt: batch.expiresAt,
@@ -305,7 +323,12 @@ export class DataImportUseCases {
     const requested = params.sheets?.length
       ? params.sheets
       : params.targetType
-        ? [{ sheetName: params.sheetName ?? batch.sheetName ?? null, targetType: params.targetType }]
+        ? [
+            {
+              sheetName: params.sheetName ?? batch.sheetName ?? null,
+              targetType: params.targetType,
+            },
+          ]
         : [];
 
     if (!requested.length) {
@@ -316,14 +339,14 @@ export class DataImportUseCases {
       if (!allowedTargets.has(item.targetType)) {
         throw new AppError(
           `A importação de "${IMPORT_TARGET_LABELS[item.targetType]}" não está disponível para este estabelecimento.`,
-          400,
+          400
         );
       }
     }
 
     const parsedSheets = await readSpreadsheetSheets(batch.filePath, batch.fileFormat);
     const byName = new Map(
-      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const),
+      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const)
     );
 
     const plan: ImportPlan = { sheets: [] };
@@ -410,8 +433,7 @@ export class DataImportUseCases {
         ? [
             {
               sheetName: current.sheets[0]?.sheetName ?? batch.sheetName ?? null,
-              targetType:
-                current.sheets[0]?.targetType ?? (batch.targetType as ImportTargetType),
+              targetType: current.sheets[0]?.targetType ?? (batch.targetType as ImportTargetType),
               columns: params.columns,
               options: params.options,
             },
@@ -445,7 +467,7 @@ export class DataImportUseCases {
         const sheetLabel = input.sheetName ? `aba "${input.sheetName}"` : "aba";
         throw new AppError(
           `Falta mapear na ${sheetLabel}: ${missing.join(", ")}. Ajuste o mapa antes de continuar.`,
-          400,
+          400
         );
       }
 
@@ -476,7 +498,7 @@ export class DataImportUseCases {
 
     const parsedSheets = await readSpreadsheetSheets(batch.filePath, batch.fileFormat);
     const byName = new Map(
-      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const),
+      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const)
     );
 
     // Lote de imagem: a confiança por célula e o que o dono já revisou.
@@ -514,9 +536,7 @@ export class DataImportUseCases {
           const colunaParaCampo = this.colunaParaCampo(sheet);
 
           // Alinhamento entre as linhas do CSV e as linhas lidas pelo OCR.
-          const alinhamento = sidecar
-            ? alinharLinhasOcr(sidecar, parsed.rows)
-            : [];
+          const alinhamento = sidecar ? alinharLinhasOcr(sidecar, parsed.rows) : [];
           const celulasDaLinha = sidecar ? celulasPorLinha(sidecar) : new Map();
           const estados = sidecar ? indexarEstados(sidecar.celulas) : new Map();
 
@@ -528,7 +548,7 @@ export class DataImportUseCases {
               parsed.rows[index],
               context,
               sheet.targetType,
-              rowNumber,
+              rowNumber
             );
 
             // Gate do OCR: o veredito do `gateOcrLinha` vira `revisar` da linha.
@@ -558,7 +578,7 @@ export class DataImportUseCases {
       // vir errado (REPORT.md linha 265: 924 px para valor, 693 px para telefone).
       if (sidecar && sidecar.larguraTabelaPx < OCR_MIN_TABLE_WIDTH_PX_VALOR) {
         warnings.push(
-          `A tabela da foto tem ${sidecar.larguraTabelaPx} px de largura (mínimo para ler valor: ${OCR_MIN_TABLE_WIDTH_PX_VALOR} px). Confira os valores antes de confirmar.`,
+          `A tabela da foto tem ${sidecar.larguraTabelaPx} px de largura (mínimo para ler valor: ${OCR_MIN_TABLE_WIDTH_PX_VALOR} px). Confira os valores antes de confirmar.`
         );
       }
 
@@ -631,7 +651,7 @@ export class DataImportUseCases {
     const segment = await this.resolveSegment(params.barbershopId);
     const parsedSheets = await readSpreadsheetSheets(batch.filePath, batch.fileFormat);
     const byName = new Map(
-      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const),
+      parsedSheets.map((sheet) => [sheetKey(sheet.sheetName), sheet] as const)
     );
 
     // Todas as abas precisam estar mapeadas antes de confirmar.
@@ -651,7 +671,7 @@ export class DataImportUseCases {
         `Ainda há ${pendentes} célula(s) lidas da imagem esperando sua conferência. Corrija ou aceite cada uma antes de confirmar.`,
         409,
         undefined,
-        OCR_ERROR_CODES.revisaoPendente,
+        OCR_ERROR_CODES.revisaoPendente
       );
     }
 
@@ -689,10 +709,7 @@ export class DataImportUseCases {
     }
     const sidecar = await lerSidecarOcr(batch.filePath);
     if (!sidecar) {
-      throw new AppError(
-        "Este lote não veio de uma imagem: não há células para revisar.",
-        400,
-      );
+      throw new AppError("Este lote não veio de uma imagem: não há células para revisar.", 400);
     }
 
     await aplicarEdicaoOcr({
@@ -747,7 +764,7 @@ export class DataImportUseCases {
         Linha: String(row.rowNumber),
         Situacao: row.status === "FAILED" ? "Rejeitada" : "Ignorada",
         Motivo: row.errorMessage ?? "",
-      })),
+      }))
     );
 
     return {
@@ -763,7 +780,7 @@ export class DataImportUseCases {
       batch.filePath,
       batch.fileFormat,
       batch.sheetName,
-      20,
+      20
     );
     return {
       headers: parsed.headers,
@@ -807,6 +824,8 @@ export class DataImportUseCases {
       throw new AppError(
         `Limite de ${MAX_IMPORT_BATCHES_PER_HOUR} importações por hora atingido. Tente mais tarde.`,
         429,
+        undefined,
+        "IMPORT_QUOTA_EXCEEDED"
       );
     }
 
@@ -815,6 +834,8 @@ export class DataImportUseCases {
       throw new AppError(
         "Já existe uma importação em andamento. Conclua ou cancele antes de enviar outro arquivo.",
         409,
+        undefined,
+        "IMPORT_ALREADY_ACTIVE"
       );
     }
   }
@@ -850,7 +871,7 @@ export class DataImportUseCases {
     headers: string[],
     sheet: ImportSheetPlan,
     segment: BusinessSegment | null,
-    batch?: { id: string; createdById: string | null },
+    batch?: { id: string; createdById: string | null }
   ): ImportRowContext {
     const columnMap = new Map<ImportFieldKey, number>();
     for (const [column, field] of Object.entries(sheet.columns)) {
@@ -895,7 +916,7 @@ export class DataImportUseCases {
   private async contarRevisoesPendentes(
     batch: { filePath: string },
     plan: ImportPlan,
-    byName: Map<string, { rows: Array<Record<string, string>> }>,
+    byName: Map<string, { rows: Array<Record<string, string>> }>
   ): Promise<number> {
     const sidecar = await lerSidecarOcr(batch.filePath);
     if (!sidecar) return 0;
@@ -911,11 +932,7 @@ export class DataImportUseCases {
       const alinhamento = alinharLinhasOcr(sidecar, parsed.rows);
       for (const linhaOcr of alinhamento) {
         if (linhaOcr <= 0) continue;
-        const veredito = avaliarLinhaOcr(
-          celulas.get(linhaOcr) ?? [],
-          colunaParaCampo,
-          estados,
-        );
+        const veredito = avaliarLinhaOcr(celulas.get(linhaOcr) ?? [], colunaParaCampo, estados);
         pendentes += veredito.pendentes;
       }
     }
@@ -946,7 +963,7 @@ export class DataImportUseCases {
   private missingFields(
     targetType: ImportTargetType,
     columns: Record<string, string>,
-    segment: BusinessSegment | null,
+    segment: BusinessSegment | null
   ): string[] {
     const mapped = new Set(Object.values(columns));
     return availableFields(targetType, segment)
@@ -959,7 +976,7 @@ export class DataImportUseCases {
     sheet: ImportSheetPlan,
     headers: string[],
     rows: Array<Record<string, string>>,
-    segment: BusinessSegment | null,
+    segment: BusinessSegment | null
   ): ImportSheetPlanView {
     const fields: ImportFieldView[] = availableFields(sheet.targetType, segment).map((field) => ({
       key: field.key,

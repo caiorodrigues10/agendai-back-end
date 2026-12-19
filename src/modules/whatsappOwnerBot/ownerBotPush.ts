@@ -15,6 +15,11 @@ import { formatBRL } from "./commands/money";
 import { getBusinessSegment } from "@/shared/segments/segmentCache";
 import { getOwnerBotLabels, getOwnerBotSegmentProfile } from "./segmentProfiles";
 import { isModuleEnabled } from "@/shared/segments/segmentGate";
+import { ownerBotSafeLogError } from "./ownerBotPrivacy";
+import {
+  evaluateBarbershopAccess,
+  type BarbershopAccessDecision,
+} from "@/shared/services/barbershopAccessPolicy";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -51,6 +56,14 @@ export type OwnerBotPushDeps = {
   getTimezone?: (barbershopId: string) => Promise<string>;
   /** Segmento do estabelecimento (vocabulário e gate do resumo). */
   getSegment?: (barbershopId: string) => Promise<BusinessSegment | null>;
+  /** Revalida assinatura/trial/grant e CPF do owner destinatário. */
+  evaluateAccess?: (input: {
+    barbershopId: string;
+    userId?: string | null;
+    role?: string | null;
+    requirements?: Array<"SUBSCRIPTION" | "DASHBOARD" | "PRODUCTS_INVENTORY">;
+    now?: Date;
+  }) => Promise<BarbershopAccessDecision>;
 };
 
 type PushPreferenceRow = {
@@ -72,6 +85,7 @@ export class OwnerBotPushService {
   private now: () => Date;
   private getTimezone: (barbershopId: string) => Promise<string>;
   private getSegment: (barbershopId: string) => Promise<BusinessSegment | null>;
+  private evaluateAccess: NonNullable<OwnerBotPushDeps["evaluateAccess"]>;
 
   constructor(deps: OwnerBotPushDeps = {}) {
     this.repo = deps.repo ?? new OwnerBotRepository();
@@ -81,6 +95,7 @@ export class OwnerBotPushService {
     this.now = deps.now ?? (() => new Date());
     this.getTimezone = deps.getTimezone ?? getShopTimezone;
     this.getSegment = deps.getSegment ?? getBusinessSegment;
+    this.evaluateAccess = deps.evaluateAccess ?? evaluateBarbershopAccess;
   }
 
   /**
@@ -137,7 +152,10 @@ export class OwnerBotPushService {
           }
         }
       } catch (err) {
-        logger.warn({ err, barbershopId: row.barbershopId }, "Falha ao enviar push do assistente");
+        logger.warn(
+          { err: ownerBotSafeLogError(err), barbershopId: row.barbershopId },
+          "Falha ao enviar push do assistente"
+        );
         skipped += 1;
       }
     }
@@ -216,11 +234,50 @@ export class OwnerBotPushService {
   }
 
   private async sendToOwners(barbershopId: string, text: string): Promise<boolean> {
-    const phones = await this.repo.findActiveOwnerPhonesByShop(barbershopId);
-    if (!phones.length) return false;
+    const recipients = await this.repo.findActiveOwnerRecipientsByShop(barbershopId);
+    if (!recipients.length) return false;
 
-    let allSent = phones.length > 0;
-    for (const phone of phones) {
+    const eligible: string[] = [];
+    const seenPhones = new Set<string>();
+    for (const recipient of recipients) {
+      const phone = recipient.normalizedPhone.trim();
+      if (!phone || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+
+      try {
+        // O gate por salão não conhece o CPF. No push, cada destinatário
+        // precisa ser revalidado como o owner real antes de receber agenda
+        // ou dados financeiros.
+        const access = await this.evaluateAccess({
+          barbershopId,
+          userId: recipient.userId,
+          role: "OWNER",
+          requirements: ["SUBSCRIPTION"],
+          now: this.now(),
+        });
+        if (!access.allowed) {
+          logger.warn(
+            { barbershopId, userId: recipient.userId, code: access.code },
+            "Push do assistente bloqueado para o destinatário"
+          );
+          continue;
+        }
+        eligible.push(phone);
+      } catch (err) {
+        logger.warn(
+          {
+            err: ownerBotSafeLogError(err),
+            barbershopId,
+            userId: recipient.userId,
+          },
+          "Falha ao revalidar acesso do destinatário do push"
+        );
+      }
+    }
+    if (!eligible.length) return false;
+
+    let allSent = true;
+    for (const phone of eligible) {
       try {
         const sent = await this.messenger.send(phone, text);
         if (!sent) {
@@ -229,7 +286,10 @@ export class OwnerBotPushService {
         }
       } catch (err) {
         allSent = false;
-        logger.warn({ err, phone: maskPhone(phone) }, "Erro ao enviar push do assistente");
+        logger.warn(
+          { err: ownerBotSafeLogError(err), phone: maskPhone(phone) },
+          "Erro ao enviar push do assistente"
+        );
       }
     }
     return allSent;

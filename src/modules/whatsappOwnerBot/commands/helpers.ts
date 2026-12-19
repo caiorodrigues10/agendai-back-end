@@ -47,6 +47,17 @@ export function normalizeName(value: string): string {
   return normalizeText(value).replace(/\s+/g, " ").trim();
 }
 
+export type OwnerBotNameMatch<T> = {
+  /** Melhor item, preservado para compatibilidade com os comandos. */
+  item: T;
+  score: number;
+  /**
+   * Itens com a mesma pontuação máxima. Quando há mais de um, o comando
+   * deve mostrar a lista numerada em vez de escolher silenciosamente.
+   */
+  ambiguousItems: T[];
+};
+
 /**
  * Encontra o melhor item de uma lista pelo nome citado pelo dono.
  * Aceita correspondência parcial ("maria" para "Maria Silva") e tolerante a
@@ -56,12 +67,12 @@ export function findByName<T>(
   items: T[],
   query: string | undefined,
   getName: (item: T) => string
-): { item: T; score: number } | undefined {
+): OwnerBotNameMatch<T> | undefined {
   if (!query) return undefined;
   const target = normalizeName(query);
   if (!target) return undefined;
 
-  let best: { item: T; score: number } | undefined;
+  const scored: Array<{ item: T; score: number }> = [];
   for (const item of items) {
     const name = normalizeName(getName(item));
     if (!name) continue;
@@ -72,11 +83,32 @@ export function findByName<T>(
     if (first && (first.includes(target) || target.includes(first))) {
       score = Math.max(score, 0.85);
     }
-    if (!best || score > best.score) best = { item, score };
+    if (score >= 0.6) scored.push({ item, score });
   }
 
-  if (!best || best.score < 0.6) return undefined;
-  return best;
+  if (!scored.length) return undefined;
+  const bestScore = Math.max(...scored.map((candidate) => candidate.score));
+  const best = scored.find((candidate) => candidate.score === bestScore)!;
+  const ambiguousItems = scored
+    .filter((candidate) => candidate.score === bestScore)
+    .map((candidate) => candidate.item);
+  return { item: best.item, score: best.score, ambiguousItems };
+}
+
+/** Resolve por id selecionado e, como fallback, pelo nome citado. */
+export function findByIdOrName<T>(
+  items: T[],
+  id: string | undefined,
+  query: string | undefined,
+  getName: (item: T) => string
+): OwnerBotNameMatch<T> | undefined {
+  if (id) {
+    // Um id explícito nunca pode cair no fuzzy por nome: isso poderia operar
+    // em outro registro quando a seleção antiga estiver fora da página atual.
+    const byId = items.find((item) => (item as { id?: string }).id === id);
+    return byId ? { item: byId, score: 1, ambiguousItems: [] } : undefined;
+  }
+  return findByName(items, query, getName);
 }
 
 /** Encontra um item pelo id devolvido por uma lista numerada. */

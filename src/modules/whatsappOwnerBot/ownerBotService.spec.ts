@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { OwnerBotService } from "./ownerBotService";
-import { ACCESS_ALLOWED } from "@/shared/services/accessPolicy";
+import { OwnerBotService, type OwnerBotServiceDeps } from "./ownerBotService";
 import { InMemoryOwnerBotStore } from "./ownerBotStore";
 import { hashOwnerBotLinkCode } from "./linkCode";
 import type { OwnerBotActions } from "./ownerBotActions";
@@ -198,6 +197,7 @@ function makeActions(overrides: Partial<OwnerBotActions> = {}): OwnerBotActions 
     ),
     deleteExpense: vi.fn(async () => undefined),
     listFiados: vi.fn(async () => []),
+    getFiado: vi.fn(async () => ({}) as never),
     fiadoSummary: vi.fn(async () => ({}) as never),
     addFiadoPayment: vi.fn(async () => ({})),
     chargeFiado: vi.fn(async () => ({})),
@@ -265,6 +265,7 @@ function buildService(options: {
   repo?: ReturnType<typeof makeRepo>;
   actions?: OwnerBotActions;
   hasAccess?: boolean;
+  evaluateAccess?: OwnerBotServiceDeps["evaluateAccess"];
 }) {
   const { messenger, sent } = makeMessenger();
   const store = new InMemoryOwnerBotStore();
@@ -273,14 +274,8 @@ function buildService(options: {
     store,
     messenger,
     actions: options.actions,
-    hasAccess: async () => options.hasAccess ?? true,
-    // Gate de política de acesso (compartilhado com os middlewares): permissivo
-    // aqui — os testes de regra ficam nos próprios specs da política.
-    access: {
-      cpf: async () => ACCESS_ALLOWED,
-      dashboard: async () => ACCESS_ALLOWED,
-      products: async () => ACCESS_ALLOWED,
-    },
+    hasAccess: options.evaluateAccess ? undefined : async () => options.hasAccess ?? true,
+    evaluateAccess: options.evaluateAccess,
     now: () => new Date("2026-10-27T12:00:00Z"),
     isPaused: async () => false,
   });
@@ -485,11 +480,8 @@ describe("OwnerBotService", () => {
     const { service, sent } = buildService({ repo: makeRepo(), actions });
 
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "cancelar" });
-    // "cancelar" sem objeto: lista dos alvos canceláveis (Fase 2).
-    expect(sent.join(" ")).toContain("O que você quer cancelar?");
     await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
     await service.handleIncoming({ messageId: "m3", phone: OWNER_PHONE, text: "1" });
-    await service.handleIncoming({ messageId: "m4", phone: OWNER_PHONE, text: "1" });
 
     expect(actions.cancelAppointment).toHaveBeenCalledWith(
       "appt-1",
@@ -536,10 +528,8 @@ describe("OwnerBotService", () => {
     expect(actions.completeAppointment).not.toHaveBeenCalled();
 
     await service.handleIncoming({ messageId: "m4", phone: OWNER_PHONE, text: "pix" });
-
-    expect(sent.join(" ")).toContain("Encerrar atendimento");
-    expect(sent.join(" ")).toContain("Confirma");
     expect(actions.completeAppointment).not.toHaveBeenCalled();
+    expect(sent.join(" ")).toContain("Confirma");
 
     await service.handleIncoming({ messageId: "m5", phone: OWNER_PHONE, text: "1" });
 
@@ -797,5 +787,295 @@ describe("OwnerBotService", () => {
 
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
     expect(sent.join(" ")).not.toContain("não está vinculado");
+  });
+
+  it("mantém o operationId entre lista, campo e confirmação", async () => {
+    const actions = makeActions({
+      listServices: vi.fn(async () => [
+        { id: "service-1", name: "Corte", price: 60, avgTimeMinutes: 40 },
+        { id: "service-2", name: "Coloração", price: 120, avgTimeMinutes: 60 },
+      ]),
+      updateService: vi.fn(
+        async () =>
+          ({
+            id: "service-2",
+            name: "Coloração",
+            price: 70,
+            avgTimeMinutes: 60,
+            active: true,
+          }) as never
+      ),
+    });
+    const { service, store } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "s1",
+      phone: OWNER_PHONE,
+      text: "mudar o preço",
+    });
+    const firstState = await store.getState(OWNER_PHONE);
+    const operationId = firstState?.operationId;
+    expect(operationId).toBeTruthy();
+    expect(firstState?.flow?.step).toBe("SELECT");
+
+    await service.handleIncoming({
+      messageId: "s2",
+      phone: OWNER_PHONE,
+      text: "2",
+    });
+    const selectedState = await store.getState(OWNER_PHONE);
+    expect(selectedState?.operationId).toBe(operationId);
+    expect(selectedState?.flow?.step).toBe("FIELD");
+
+    await service.handleIncoming({
+      messageId: "s3",
+      phone: OWNER_PHONE,
+      text: "70",
+    });
+    const amountState = await store.getState(OWNER_PHONE);
+    expect(amountState?.operationId).toBe(operationId);
+    expect(amountState?.flow?.step).toBe("CONFIRM");
+
+    await service.handleIncoming({
+      messageId: "s4",
+      phone: OWNER_PHONE,
+      text: "CONFIRMAR",
+    });
+
+    expect(actions.updateService).toHaveBeenCalledWith(
+      "service-2",
+      { price: 70 },
+      expect.objectContaining({ barbershopId: "shop-1" })
+    );
+    expect((await store.getState(OWNER_PHONE))?.operationId).toBeUndefined();
+  });
+
+  it("cancela uma coleta genérica sem executar a escrita", async () => {
+    const actions = makeActions();
+    const { service, store } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "c1",
+      phone: OWNER_PHONE,
+      text: "mudar o preço",
+    });
+    await service.handleIncoming({
+      messageId: "c2",
+      phone: OWNER_PHONE,
+      text: "parar",
+    });
+
+    expect(actions.updateService).not.toHaveBeenCalled();
+    const state = await store.getState(OWNER_PHONE);
+    expect(state?.flow).toBeUndefined();
+    expect(state?.lastList).toBeUndefined();
+    expect(state?.operationId).toBeUndefined();
+  });
+
+  it("cadastra o cliente somente depois da confirmação", async () => {
+    const actions = makeActions({
+      createClient: vi.fn(
+        async () =>
+          ({
+            id: "client-1",
+            name: "Maria",
+            whatsapp: "5511988887777",
+          }) as never
+      ),
+    });
+    const { service } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "cc1",
+      phone: OWNER_PHONE,
+      text: "cadastrar cliente Maria 11988887777",
+    });
+    expect(actions.createClient).not.toHaveBeenCalled();
+
+    await service.handleIncoming({
+      messageId: "cc2",
+      phone: OWNER_PHONE,
+      text: "1",
+    });
+    expect(actions.createClient).toHaveBeenCalledWith(
+      { name: "maria", whatsapp: "5511988887777" },
+      expect.objectContaining({ barbershopId: "shop-1" })
+    );
+  });
+
+  it("coleta a mensagem do cliente em um campo e usa idempotencyKey", async () => {
+    const actions = makeActions({
+      listClients: vi.fn(async () => [
+        { id: "client-1", name: "João", whatsapp: "5511988887777" },
+      ]) as never,
+      sendToShopClient: vi.fn(async () => ({ ok: true })),
+    });
+    const { service, store } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "cm1",
+      phone: OWNER_PHONE,
+      text: "manda mensagem para o João",
+    });
+    expect(actions.sendToShopClient).not.toHaveBeenCalled();
+
+    await service.handleIncoming({
+      messageId: "cm2",
+      phone: OWNER_PHONE,
+      text: "Estou a caminho",
+    });
+    const operationId = (await store.getState(OWNER_PHONE))?.operationId;
+
+    await service.handleIncoming({
+      messageId: "cm3",
+      phone: OWNER_PHONE,
+      text: "1",
+    });
+    expect(actions.sendToShopClient).toHaveBeenCalledWith(
+      "shop-1",
+      "5511988887777",
+      "Estou a caminho",
+      expect.objectContaining({ idempotencyKey: operationId })
+    );
+  });
+
+  it("revalida o plano na confirmação e permite retry depois do acesso voltar", async () => {
+    let blocked = false;
+    const evaluateAccess = vi.fn(async ({ requirements }) => {
+      if (blocked && requirements?.includes("DASHBOARD")) {
+        return {
+          allowed: false as const,
+          code: "DASHBOARD_REQUIRED" as const,
+          statusCode: 403,
+          message: "sem dashboard",
+          safeMessage: "Seu plano não inclui dashboard. Faça upgrade para o Pro.",
+        };
+      }
+      return { allowed: true as const };
+    });
+    const actions = makeActions();
+    const { service, store } = buildService({
+      repo: makeRepo(),
+      actions,
+      evaluateAccess,
+    });
+
+    await service.handleIncoming({
+      messageId: "a1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 de produto",
+    });
+    blocked = true;
+    await service.handleIncoming({
+      messageId: "a2",
+      phone: OWNER_PHONE,
+      text: "1",
+    });
+
+    expect(actions.createExpense).not.toHaveBeenCalled();
+    expect((await store.getState(OWNER_PHONE))?.flow?.step).toBe("CONFIRM");
+
+    blocked = false;
+    await service.handleIncoming({
+      messageId: "a3",
+      phone: OWNER_PHONE,
+      text: "1",
+    });
+    expect(actions.createExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it("não expõe erro interno nem PII na resposta e na auditoria", async () => {
+    const repo = makeRepo();
+    const actions = makeActions({
+      createExpense: vi.fn(async () => {
+        throw new Error("falha interna 11988887777");
+      }),
+    });
+    const { service, sent } = buildService({ repo, actions });
+
+    await service.handleIncoming({
+      messageId: "e1",
+      phone: OWNER_PHONE,
+      text: "gastei 80 contato 11988887777",
+    });
+    await service.handleIncoming({
+      messageId: "e2",
+      phone: OWNER_PHONE,
+      text: "1",
+    });
+
+    const output = sent.join(" ");
+    expect(output).not.toContain("falha interna");
+    expect(output).not.toContain("11988887777");
+    const audit = JSON.stringify(repo.logAction.mock.calls);
+    expect(audit).not.toContain("11988887777");
+  });
+
+  it("propaga a operationId como idempotencyKey no lançamento de caixa", async () => {
+    const actions = makeActions();
+    const { service } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "cash1",
+      phone: OWNER_PHONE,
+      text: "lançar entrada de 200 no caixa",
+    });
+    await service.handleIncoming({
+      messageId: "cash2",
+      phone: OWNER_PHONE,
+      text: "CONFIRMAR",
+    });
+
+    expect(actions.registerCashMovement).toHaveBeenCalledWith(
+      "shop-1",
+      "user-1",
+      expect.objectContaining({ amount: 200, idempotencyKey: expect.any(String) })
+    );
+  });
+
+  it("aplica o limite diário de campanha antes do envio", async () => {
+    const inactive = [
+      {
+        whatsapp: "5511988887777",
+        customerName: "Maria",
+        lastVisitAt: "2026-01-01",
+        daysSince: 90,
+        visits: 1,
+      },
+    ];
+    const actions = makeActions({
+      insights: vi.fn(async () => ({
+        ...emptyInsights(),
+        inactiveCustomers: inactive,
+      })),
+      sendCampaignToClients: vi.fn(async () => ({ sent: 1, failed: 0, skipped: 0 })),
+    });
+    const { service, sent } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({
+      messageId: "camp1",
+      phone: OWNER_PHONE,
+      text: "campanha para clientes sumidos",
+    });
+    await service.handleIncoming({
+      messageId: "camp2",
+      phone: OWNER_PHONE,
+      text: "CONFIRMAR",
+    });
+    expect(actions.sendCampaignToClients).toHaveBeenCalledTimes(1);
+
+    await service.handleIncoming({
+      messageId: "camp3",
+      phone: OWNER_PHONE,
+      text: "campanha para clientes sumidos",
+    });
+    await service.handleIncoming({
+      messageId: "camp4",
+      phone: OWNER_PHONE,
+      text: "CONFIRMAR",
+    });
+
+    expect(actions.sendCampaignToClients).toHaveBeenCalledTimes(1);
+    expect(sent.join(" ")).toContain("Uma campanha já foi agendada para envio hoje");
   });
 });

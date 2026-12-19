@@ -53,6 +53,7 @@ export function getOwnerBotCommand(id: string): OwnerBotCommand | undefined {
 
 export * from "./types";
 export * from "./catalog";
+export * from "./access";
 export { matchOwnerBotCommand, commandApplies } from "./matcher";
 export { resolveOwnerBotPeriod, ownerBotToday } from "./periods";
 export { formatBRL, formatBRLShort, formatPercent } from "./money";

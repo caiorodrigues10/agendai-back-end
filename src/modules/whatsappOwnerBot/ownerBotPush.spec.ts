@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { OwnerBotPushService } from "./ownerBotPush";
+import { OwnerBotPushService, type OwnerBotPushDeps } from "./ownerBotPush";
 import type { OwnerBotActions } from "./ownerBotActions";
 import type { OwnerBotMessenger } from "./ownerBotMessenger";
 import type { BusinessSegment } from "@prisma/client";
+import type { BarbershopAccessDecision } from "@/shared/services/barbershopAccessPolicy";
 
 const SHOP = "shop-1";
 const OWNER = "551199999999";
@@ -27,6 +28,9 @@ function makeRepo(prefs: unknown[], overrides: Record<string, unknown> = {}) {
   return {
     listEnabledPreferences: vi.fn(async () => prefs),
     findActiveOwnerPhonesByShop: vi.fn(async () => [OWNER]),
+    findActiveOwnerRecipientsByShop: vi.fn(async () => [
+      { normalizedPhone: OWNER, userId: "owner-1" },
+    ]),
     markPushSent: vi.fn(async () => undefined),
     ...overrides,
   };
@@ -81,19 +85,24 @@ const AT_SUMMARY_TIME = new Date("2026-10-28T00:00:00Z"); // 21:00 SP no dia ant
 
 function buildService(options: {
   prefs?: unknown[];
+  repo?: ReturnType<typeof makeRepo>;
   actions?: OwnerBotActions;
   now?: Date;
   hasAccess?: boolean;
   segment?: BusinessSegment | null;
+  evaluateAccess?: NonNullable<OwnerBotPushDeps["evaluateAccess"]>;
 }) {
   const { messenger, sent } = makeMessenger();
-  const repo = makeRepo(options.prefs ?? [prefRow()]);
+  const repo = options.repo ?? makeRepo(options.prefs ?? [prefRow()]);
   const actions = options.actions ?? makeActions();
   const service = new OwnerBotPushService({
     repo: repo as never,
     messenger,
     actions,
     hasAccess: vi.fn(async () => options.hasAccess ?? true),
+    evaluateAccess:
+      options.evaluateAccess ??
+      vi.fn(async (): Promise<BarbershopAccessDecision> => ({ allowed: true })),
     now: () => options.now ?? AT_BRIEFING_TIME,
     getTimezone: vi.fn(async () => "America/Sao_Paulo"),
     getSegment: vi.fn(async () => options.segment ?? null),
@@ -106,6 +115,8 @@ describe("OwnerBotPushService", () => {
     const getTimezone = vi.fn(async () => "America/Sao_Paulo");
     const service = new OwnerBotPushService({
       repo: makeRepo([prefRow({ barbershop: { timezone: "America/Manaus" } })]) as never,
+      actions: makeActions(),
+      evaluateAccess: vi.fn(async (): Promise<BarbershopAccessDecision> => ({ allowed: true })),
       getTimezone,
       now: () => new Date("2026-10-27T10:30:00Z"),
     });
@@ -196,6 +207,7 @@ describe("OwnerBotPushService", () => {
       messenger,
       actions: makeActions(),
       hasAccess: vi.fn(async () => true),
+      evaluateAccess: vi.fn(async (): Promise<BarbershopAccessDecision> => ({ allowed: true })),
       now: () => AT_BRIEFING_TIME,
       getTimezone: vi.fn(async () => "America/Sao_Paulo"),
       getSegment: vi.fn(async () => null),
@@ -215,6 +227,64 @@ describe("OwnerBotPushService", () => {
 
     expect(report.skipped).toBe(1);
     expect(sent).toHaveLength(0);
+  });
+
+  it("não envia para owner com CPF bloqueado", async () => {
+    const repo = makeRepo([prefRow()], {
+      findActiveOwnerRecipientsByShop: vi.fn(async () => [
+        { normalizedPhone: OWNER, userId: "owner-blocked" },
+      ]),
+    });
+    const evaluateAccess = vi.fn(async (): Promise<BarbershopAccessDecision> => ({
+      allowed: false,
+      code: "CPF_BLOCKED",
+      statusCode: 403,
+      message: "detalhe interno",
+      safeMessage: "Seu CPF está bloqueado.",
+    }));
+    const { service, sent, repo: usedRepo } = buildService({ repo, evaluateAccess });
+
+    const report = await service.runDuePushes();
+
+    expect(report.briefing).toBe(0);
+    expect(sent).toHaveLength(0);
+    expect(usedRepo.markPushSent).not.toHaveBeenCalled();
+    expect(evaluateAccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        barbershopId: SHOP,
+        userId: "owner-blocked",
+        role: "OWNER",
+        requirements: ["SUBSCRIPTION"],
+      })
+    );
+  });
+
+  it("entrega apenas aos owners elegíveis do mesmo salão", async () => {
+    const secondOwner = "5511999996666";
+    const repo = makeRepo([prefRow()], {
+      findActiveOwnerRecipientsByShop: vi.fn(async () => [
+        { normalizedPhone: OWNER, userId: "owner-blocked" },
+        { normalizedPhone: secondOwner, userId: "owner-allowed" },
+      ]),
+    });
+    const evaluateAccess = vi.fn(
+      async ({ userId }: { userId?: string | null }): Promise<BarbershopAccessDecision> =>
+        userId === "owner-allowed"
+          ? { allowed: true }
+          : {
+              allowed: false,
+              code: "CPF_BLOCKED",
+              statusCode: 403,
+              message: "detalhe interno",
+              safeMessage: "Seu CPF está bloqueado.",
+            }
+    );
+    const { service, sent } = buildService({ repo, evaluateAccess });
+
+    const report = await service.runDuePushes();
+
+    expect(report.briefing).toBe(1);
+    expect(sent.map((item) => item.phone)).toEqual([secondOwner]);
   });
 
   it("agenda livre manda convite de agendar", async () => {

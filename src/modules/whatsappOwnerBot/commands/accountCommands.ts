@@ -1,7 +1,8 @@
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
 import { OWNER_BOT_ALERT_LABELS } from "../ownerBotPreferences";
-import { numberedList, suggestionsLine, writeSummary } from "./helpers";
+import { numberedList, suggestionsLine } from "./helpers";
+import type { OwnerBotActions } from "../ownerBotActions";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -124,48 +125,12 @@ export const accountCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(configurar assistente|configuracoes do assistente|preferencias|ajustar o bot)\b/,
-      /\b(briefing|resumo do dia|alertas)\b.*\b(ligar|desligar|ativar|desativar|horario)\b/,
-      // Ordem inversa: "ligar o briefing diário".
-      /\b(ligar|desligar|ativar|desativar)\b.*\b(briefing|resumo do dia|alertas)\b/,
     ],
     keywords: ["configurar", "assistente", "preferencias"],
     description: "Configurar o assistente (briefing, alertas, tom)",
-    examples: ["configurar assistente", "ligar o briefing diário"],
-    async run(ctx, entities) {
+    examples: ["configurar assistente", "minhas preferências"],
+    async run(ctx) {
       const prefs = ctx.preferences;
-
-      if (/briefing/.test(entities.raw)) {
-        const enable = !/desligar|desativa|parar/.test(entities.raw);
-        const time = entities.time;
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, {
-          briefingEnabled: enable,
-          ...(time ? { briefingTime: time } : {}),
-        });
-        return {
-          text: `Briefing diário ${enable ? "ligado" : "desligado"}${time ? ` para ${time}` : ""}.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
-
-      if (/alerta/.test(entities.raw)) {
-        const enable = !/desligar|desativa/.test(entities.raw);
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, { alertsEnabled: enable });
-        return {
-          text: `Alertas ${enable ? "ligados" : "desligados"}.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
-
-      if (/tom/.test(entities.raw)) {
-        const formal = /formal/.test(entities.raw);
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, {
-          tone: formal ? "FORMAL" : "FRIENDLY",
-        });
-        return {
-          text: `Tom ${formal ? "formal" : "descontraído"} ativado.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
 
       const alertLines = Object.entries(OWNER_BOT_ALERT_LABELS)
         .map(([type, label]) => `• ${label}${prefs.alertTypes.includes(type as never) ? " ✔" : ""}`)
@@ -190,6 +155,68 @@ export const accountCommands: OwnerBotCommand[] = [
       };
     },
   },
+  {
+    id: "account.preferences.update",
+    category: "CONTA",
+    risk: "WRITE",
+    triggers: [
+      /\b(briefing|resumo do dia|alertas)\b.*\b(ligar|desligar|ativar|desativar|horario)\b/,
+      /\b(ligar|desligar|ativar|desativar)\b.*\b(briefing|resumo do dia|alertas)\b/,
+      /\btom\s+(formal|descontraido|amigavel)\b/,
+    ],
+    keywords: ["briefing", "resumo", "alertas", "tom", "ligar", "desligar"],
+    description: "Alterar preferências do assistente",
+    examples: ["ligar o briefing diário", "desligar alertas", "tom formal"],
+    async run(ctx, entities) {
+      const raw = entities.raw;
+      let patch: Parameters<OwnerBotActions["updatePreferences"]>[1];
+      let summary: string;
+
+      if (/briefing/.test(raw)) {
+        const enable = !/desligar|desativa|parar/.test(raw);
+        const time = entities.time ?? ctx.preferences.briefingTime;
+        patch = {
+          briefingEnabled: enable,
+          ...(time ? { briefingTime: time } : {}),
+        };
+        summary = `${enable ? "Ligar" : "Desligar"} o briefing diário${time ? ` às ${time}` : ""}`;
+      } else if (/resumo/.test(raw)) {
+        const enable = !/desligar|desativa|parar/.test(raw);
+        const time = entities.time ?? ctx.preferences.summaryTime;
+        patch = {
+          summaryEnabled: enable,
+          ...(time ? { summaryTime: time } : {}),
+        };
+        summary = `${enable ? "Ligar" : "Desligar"} o resumo do dia${time ? ` às ${time}` : ""}`;
+      } else if (/alerta/.test(raw)) {
+        const enable = !/desligar|desativa/.test(raw);
+        patch = { alertsEnabled: enable };
+        summary = `${enable ? "Ligar" : "Desligar"} os alertas`;
+      } else if (/tom/.test(raw)) {
+        const formal = /formal/.test(raw);
+        patch = { tone: formal ? "FORMAL" : "FRIENDLY" };
+        summary = `Usar o tom ${formal ? "formal" : "descontraído"}`;
+      } else {
+        return {
+          text: "Não entendi qual preferência deseja mudar.",
+          suggestions: ["configurar assistente"],
+        };
+      }
+
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      await ctx.actions.updatePreferences(ctx.actor.barbershopId, patch);
+      return {
+        text: "Preferência do assistente atualizada.",
+        suggestions: ["configurar assistente"],
+      };
+    },
+  },
 
   {
     id: "account.block",
@@ -200,10 +227,10 @@ export const accountCommands: OwnerBotCommand[] = [
     description: "Bloquear o assistente neste estabelecimento",
     examples: ["bloquear assistente"],
     async run(ctx) {
-      const summary = writeSummary("Bloquear o assistente", "neste estabelecimento");
+      const summary = "Bloquear o assistente neste estabelecimento";
       if (!ctx.confirmed) {
         return {
-          text: `${summary}\n\nO WhatsApp deixa de responder até você reativar.\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          text: `${summary}?\n\nO WhatsApp deixa de responder até você reativar.\n\nConfirma? Responda 1-Sim ou 2-Não.`,
           confirmation: { summary },
         };
       }

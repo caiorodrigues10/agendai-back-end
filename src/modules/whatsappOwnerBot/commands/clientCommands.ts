@@ -1,9 +1,9 @@
 import { normalizeText } from "../dateParser";
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
-import { findById, findByName, numberedList, suggestionsLine, writeSummary } from "./helpers";
+import { findByIdOrName, numberedList, suggestionsLine } from "./helpers";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
-import type { OwnerBotCommand } from "./types";
+import type { OwnerBotCommand, OwnerBotCommandContext, OwnerBotCommandOutcome } from "./types";
 
 /**
  * Comandos de CRM: busca, ficha, cadastro, histórico, pacotes, fiado e
@@ -21,10 +21,8 @@ export const clientCommands: OwnerBotCommand[] = [
       /\b(quem e|qual e|sobre|info|informacoes|ficha)\b.*\b(cliente|paciente|aluno|tutor)\b/,
       /\bcliente\b.*\b(quem e|qual e)\b/,
       /\b(consultar|buscar|procurar)\b.*\bcliente\b/,
-      // Nome próprio citado direto: "quem é a Maria?", "ficha do João".
-      // O lookahead evita roubar "quem é o próximo" (agenda.next).
-      /\bquem e (o|a|os|as) (?!proxim\w*|dono|dona|que|voce|isso|melhor|pior|novo|nova)\w+\b/,
-      /\bficha (do|da|dos|das) \w+\b/,
+      /\b(quem e|qual e) (a|o) (?!minha|meu|faturamento|avaliacao|nota|preco|melhor|servico|produto|fila|caixa|horario|agenda|cliente|equipe|salao|loja|plano|assinatura)\b[a-z]/,
+      /\bficha (do|da)\b/,
     ],
     keywords: ["cliente", "quem", "ficha"],
     description: "Buscar um cliente",
@@ -34,25 +32,22 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
 
-      if (!match) {
+      if (!match || match.ambiguousItems.length > 1) {
         if (!clients.length) {
           return {
             text: `Não encontrei nenhum ${ctx.labels.client} com esse nome.`,
             suggestions: ["cadastrar cliente", "clientes sumidos"],
           };
         }
-        return {
-          text: `Qual ${ctx.labels.client}?\n${numberedList(
-            clients.map((item) => ({ label: `${item.name} — ${maskPhone(item.whatsapp)}` }))
-          )}`,
-          list: {
-            kind: "CLIENTS",
-            items: clients.map((item) => ({ id: item.id, label: item.name })),
-          },
-          suggestions: [],
-        };
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
+        return clientSelectionOutcome(ctx, choices, "client.search");
       }
 
       const client = match.item;
@@ -84,8 +79,7 @@ export const clientCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(historico|historico)\b.*\b(cliente|paciente|aluno|tutor)\b/,
-      // "histórico da Maria" — pessoa citada no lugar da palavra "cliente".
-      /\bhistorico (do|da|dos|das) \w+\b/,
+      /\bhistorico (do|da) (?!assistente|empresa|salao|loja|negocio)\b[a-z]/,
       /\b(quantas vezes|quantas vezes veio|visitas)\b/,
       /\bultima visita\b/,
       /\bquantos atendimentos\b/,
@@ -98,12 +92,21 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Não encontrei esse ${ctx.labels.client}.`,
-          suggestions: ["buscar cliente"],
-        };
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!clients.length) {
+          return {
+            text: `Não encontrei esse ${ctx.labels.client}.`,
+            suggestions: ["buscar cliente"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
+        return clientSelectionOutcome(ctx, choices, "client.visits");
       }
 
       const detail = await ctx.actions.getClient(match.item.id, ctx.actor);
@@ -136,10 +139,12 @@ export const clientCommands: OwnerBotCommand[] = [
     category: "CLIENTES",
     risk: "READ",
     triggers: [
-      /\b(clientes? sumid\w*|sumid\w*|sumiram|nao vem(em)?|pararam de vir|inativos|faz tempo que nao)\b/,
+      /(?<!post para )(?<!publicar post para )(?<!campanha para )(?<!massa para )\bclientes? sumid(?:os)?\b/,
+      /\b(sumiram|nao vem(em)?|pararam de vir|inativos|faz tempo que nao)\b/,
+      /\bclientes?\b.*\b(nao voltam|nao vem(em)? ha)\b/,
       /\bclientes?\b.*\b(30|45|60) dias\b/,
     ],
-    keywords: ["clientes", "sumidos", "inativos"],
+    keywords: ["inativos"],
     description: "Clientes que não vêm há um tempo",
     examples: ["clientes sumidos", "quem não vem há 45 dias"],
     async run(ctx) {
@@ -177,8 +182,8 @@ export const clientCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(melhores clientes|clientes que mais gastam|top (de )?clientes|clientes valiosos|clientes frequentes)\b/,
+      /\bquem mais gasta\b/,
       /\branking de clientes\b/,
-      /\bquem (mais|menos) (gasta|gastou|comprou|consome)\b/,
     ],
     keywords: ["melhores", "clientes", "gastam"],
     description: "Melhores clientes",
@@ -228,9 +233,14 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(fiados, entities.clientName, (item) => item.customerName);
+      const match = findByIdOrName(
+        fiados,
+        entities.fiadoId,
+        entities.clientName,
+        (item) => item.customerName
+      );
 
-      if (!match) {
+      if (!match || match.ambiguousItems.length > 1) {
         const open = await ctx.actions.listFiados(ctx.actor.barbershopId, { limit: 50 });
         const pending = open.filter(
           (item) => item.status === "PENDING" || item.status === "PARTIAL"
@@ -241,7 +251,8 @@ export const clientCommands: OwnerBotCommand[] = [
             suggestions: ["faturamento do mês", "caixa de hoje"],
           };
         }
-        const lines = pending.map(
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : pending;
+        const lines = choices.map(
           (item, index) =>
             `${index + 1}. ${item.customerName} — ${formatBRL(item.remainingAmount)}${
               item.isOverdue ? " (vencido)" : ""
@@ -249,6 +260,18 @@ export const clientCommands: OwnerBotCommand[] = [
         );
         return {
           text: `Fiados em aberto:\n${lines.join("\n")}`,
+          list: {
+            kind: "FIADOS",
+            items: choices.map((item) => ({ id: item.id, label: item.customerName })),
+            selection: { field: "clientName", idField: "fiadoId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "client.fiado",
+            pendingField: "clientName",
+            prompt: `Qual ${ctx.labels.client}? Responda com o número da lista.`,
+          },
           suggestions: ["receber fiado", "faturamento do mês"],
         };
       }
@@ -291,12 +314,21 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Não encontrei esse ${ctx.labels.client}.`,
-          suggestions: ["buscar cliente"],
-        };
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!clients.length) {
+          return {
+            text: `Não encontrei esse ${ctx.labels.client}.`,
+            suggestions: ["buscar cliente"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
+        return clientSelectionOutcome(ctx, choices, "client.packages");
       }
 
       const packages = await ctx.actions.listClientPackages(ctx.actor.barbershopId, match.item.id);
@@ -334,40 +366,49 @@ export const clientCommands: OwnerBotCommand[] = [
     description: "Cadastrar um cliente novo",
     examples: ["cadastrar cliente Maria 11988887777"],
     async run(ctx, entities) {
-      const name = entities.clientName ?? entities.subject;
+      const name = entities.clientName;
       if (!name) {
         return {
           text: `Qual o nome do ${ctx.labels.client}?`,
-          flow: { kind: "CLIENT_CREATE", step: "CLIENT_NAME" },
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "client.create",
+            pendingField: "clientName",
+            prompt: `Qual o nome do ${ctx.labels.client}?`,
+          },
           suggestions: [],
         };
       }
 
-      if (entities.phone) {
-        const summary = writeSummary(`Cadastrar ${ctx.labels.client}`, name, [
-          `WhatsApp: ${maskPhone(entities.phone)}`,
-        ]);
-        if (!ctx.confirmed) {
-          return {
-            text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
-            confirmation: { summary },
-          };
-        }
-        const created = await ctx.actions.createClient(
-          { name, whatsapp: entities.phone },
-          ctx.actor
-        );
+      if (!entities.phone) {
         return {
-          text: `${ctx.labels.client} ${created.name} cadastrado.`,
-          affectedIds: [created.id],
-          suggestions: ["ficha do cliente"],
+          text: `Qual o WhatsApp do ${name}? (DDD + número)`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "client.create",
+            pendingField: "phone",
+            prompt: `Qual o WhatsApp do ${name}? (DDD + número)`,
+            entities: { clientName: name },
+          },
+          suggestions: [],
         };
       }
 
+      const summary = `Cadastrar ${ctx.labels.client} ${name} (${maskPhone(entities.phone)})`;
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      const created = await ctx.actions.createClient({ name, whatsapp: entities.phone }, ctx.actor);
       return {
-        text: `Vou cadastrar ${name}. Qual o WhatsApp dele? (DDD + número)`,
-        flow: { kind: "CLIENT_CREATE", step: "CLIENT_PHONE", clientName: name },
-        suggestions: [],
+        text: `${ctx.labels.client} ${created.name} cadastrado.`,
+        affectedIds: [created.id],
+        suggestions: ["ficha do cliente", "agenda de hoje"],
       };
     },
   },
@@ -388,14 +429,21 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 10,
       });
-      const match = entities.clientId
-        ? findById(clients, entities.clientId)
-        : findByName(clients, entities.clientName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Não encontrei esse ${ctx.labels.client}.`,
-          suggestions: ["buscar cliente"],
-        };
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!clients.length) {
+          return {
+            text: `Não encontrei esse ${ctx.labels.client}.`,
+            suggestions: ["buscar cliente"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
+        return clientSelectionOutcome(ctx, choices, "client.update");
       }
 
       const phone = entities.phone;
@@ -403,19 +451,20 @@ export const clientCommands: OwnerBotCommand[] = [
         return {
           text: `Qual o novo WhatsApp de ${match.item.name}? (DDD + número)`,
           flow: {
-            kind: "CLIENT_UPDATE",
-            step: "CLIENT_PHONE",
-            clientId: match.item.id,
-            clientName: match.item.name,
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "client.update",
+            pendingField: "phone",
+            prompt: `Qual o novo WhatsApp de ${match.item.name}? (DDD + número)`,
+            entities: { clientId: match.item.id, clientName: match.item.name },
           },
           suggestions: [],
         };
       }
 
-      const summary = writeSummary("Atualizar WhatsApp", match.item.name, [
-        `De: ${maskPhone(match.item.whatsapp)}`,
-        `Para: ${maskPhone(phone)}`,
-      ]);
+      const summary = `Trocar o WhatsApp de ${match.item.name} (${maskPhone(
+        match.item.whatsapp
+      )}) para ${maskPhone(phone)}?`;
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -437,7 +486,8 @@ export const clientCommands: OwnerBotCommand[] = [
     category: "CLIENTES",
     risk: "WRITE",
     triggers: [
-      /\b(mandar|manda|enviar|envia|conversar|falar)\b.*\b(mensagem|msg)\b/,
+      /\b(mandar|enviar|conversar|falar)\b.*\b(mensagem|msg)\b.*\b(cliente|paciente|aluno|tutor)\b/,
+      /\bmanda(r)? mensagem\b.*\b(para (o|a)|ao)\b/,
       /\b(estou a caminho|esta pronto|está pronto|pode vir)\b/,
       /\bavisar (o|a|ao|à)\b/,
     ],
@@ -449,26 +499,22 @@ export const clientCommands: OwnerBotCommand[] = [
         search: entities.clientName,
         limit: 8,
       });
-      const match = entities.clientId
-        ? findById(clients, entities.clientId)
-        : findByName(clients, entities.clientName, (item) => item.name);
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
 
-      if (!match) {
-        return {
-          text: `Não encontrei esse ${ctx.labels.client}. Quem é?\n${numberedList(
-            clients.map((item) => ({ label: `${item.name} — ${maskPhone(item.whatsapp)}` }))
-          )}`,
-          list: {
-            kind: "CLIENTS",
-            items: clients.map((item) => ({ id: item.id, label: item.name })),
-            resume: {
-              mode: "ENTITY",
-              commandId: "client.message",
-              entityKey: "clientId",
-            },
-          },
-          suggestions: [],
-        };
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!clients.length) {
+          return {
+            text: `Nenhum ${ctx.labels.client} cadastrado neste estabelecimento.`,
+            suggestions: ["cadastrar cliente"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
+        return clientSelectionOutcome(ctx, choices, "client.message");
       }
 
       if (!match.item.whatsapp) {
@@ -478,21 +524,85 @@ export const clientCommands: OwnerBotCommand[] = [
         };
       }
 
-      return {
-        text: `Vou mandar para ${match.item.name} (${maskPhone(
-          match.item.whatsapp
-        )}) pelo WhatsApp do salão.\n\nO que você quer que eu envie?`,
-        flow: {
-          kind: "CLIENT_MESSAGE",
-          step: "CLIENT_MESSAGE_TEXT",
+      const collectedSubject = entities.collectedFields?.includes("subject")
+        ? entities.subject
+        : undefined;
+      if (!collectedSubject) {
+        return {
+          text: `O que você quer que eu envie para ${match.item.name} (${maskPhone(
+            match.item.whatsapp
+          )})?`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "client.message",
+            pendingField: "subject",
+            prompt: `O que você quer que eu envie para ${match.item.name}?`,
+            entities: { clientId: match.item.id, clientName: match.item.name },
+          },
+          suggestions: [],
+        };
+      }
+
+      const summary = `Enviar mensagem para ${match.item.name} (${maskPhone(
+        match.item.whatsapp
+      )}): "${collectedSubject.slice(0, 120)}"`;
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      const sent = await ctx.actions.sendToShopClient(
+        ctx.actor.barbershopId,
+        match.item.whatsapp,
+        collectedSubject,
+        {
           clientId: match.item.id,
-          clientName: match.item.name,
-        },
-        suggestions: [],
+          idempotencyKey: ctx.operationId,
+          type: "MANUAL",
+        }
+      );
+      if (!sent.ok) {
+        throw new Error(sent.error ?? "WhatsApp indisponível");
+      }
+
+      return {
+        text: `Mensagem agendada para envio para ${match.item.name}.`,
+        affectedIds: [match.item.id],
+        suggestions: ["ficha do cliente"],
       };
     },
   },
 ];
+
+function clientSelectionOutcome<T extends { id: string; name: string; whatsapp?: string | null }>(
+  ctx: OwnerBotCommandContext,
+  clients: T[],
+  commandId: string
+): OwnerBotCommandOutcome {
+  return {
+    text: `Qual ${ctx.labels.client}?\n${numberedList(
+      clients.map((item) => ({
+        label: `${item.name} — ${item.whatsapp ? maskPhone(item.whatsapp) : "sem WhatsApp"}`,
+      }))
+    )}`,
+    list: {
+      kind: "CLIENTS",
+      items: clients.map((item) => ({ id: item.id, label: item.name })),
+      selection: { field: "clientName", idField: "clientId" },
+    },
+    flow: {
+      kind: "COMMAND",
+      step: "SELECT",
+      commandId,
+      pendingField: "clientName",
+      prompt: `Qual ${ctx.labels.client}? Responda com o número da lista.`,
+    },
+    suggestions: [],
+  };
+}
 
 /** Nome do cliente extraído de frases como "da maria" (uso interno). */
 export function clientNameFromText(text: string): string | undefined {

@@ -12,8 +12,13 @@ import {
   shouldSendOwnerAlert,
 } from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
+import { ownerBotSafeLogError } from "@/modules/whatsappOwnerBot/ownerBotPrivacy";
 import { getShopTimezone, shopDateTimeInstant } from "@/modules/financial/ledger/shopTime";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
+import {
+  evaluateBarbershopAccess,
+  type BarbershopAccessDecision,
+} from "@/shared/services/barbershopAccessPolicy";
 import {
   NON_NOTIFIABLE_STATUSES,
   firstNameOf,
@@ -63,6 +68,14 @@ export interface NotifyOwnerCancellationInput {
 export interface NotifyOwnerCancellationDeps {
   /** Relógio de referência (testes determinísticos). */
   now?: () => Date;
+  /** Revalida assinatura/trial/grant e CPF de cada owner destinatário. */
+  evaluateAccess?: (input: {
+    barbershopId: string;
+    userId?: string | null;
+    role?: string | null;
+    requirements?: Array<"SUBSCRIPTION" | "DASHBOARD" | "PRODUCTS_INVENTORY">;
+    now?: Date;
+  }) => Promise<BarbershopAccessDecision>;
 }
 
 /**
@@ -73,7 +86,7 @@ export function isUrgentCancellation(
   date: Date | string,
   time: string,
   timezone: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): boolean {
   const instant = shopDateTimeInstant(toCalendarYmd(date), time, timezone);
   if (!instant) return false;
@@ -103,9 +116,7 @@ export function buildOwnerCancellationMessage(params: {
   const service = serviceName.trim() || "atendimento";
   const place = shop ? ` na *${shop}*` : "";
   const sanitizedReason = reason ? sanitizeCancellationReason(reason) : "";
-  const reasonLine = sanitizedReason
-    ? `\n\nMotivo informado pelo cliente: ${sanitizedReason}`
-    : "";
+  const reasonLine = sanitizedReason ? `\n\nMotivo informado pelo cliente: ${sanitizedReason}` : "";
 
   const header = urgent
     ? "*Cancelamento com menos de 24 horas — a agenda precisa ser reorganizada.*"
@@ -130,16 +141,13 @@ export function buildOwnerCancellationMessage(params: {
  * **vários** números vinculados: sem ele, o ledger trataria o 2º envio
  * como duplicata do 1º e apenas um dono receberia o aviso.
  */
-export function buildOwnerCancellationKey(
-  appointmentId: string,
-  destinationHash: string,
-): string {
+export function buildOwnerCancellationKey(appointmentId: string, destinationHash: string): string {
   return `appt-cancel-owner:${appointmentId}:${destinationHash.slice(0, 16)}`;
 }
 
 async function notifyOwnerCancellationInternal(
   params: NotifyOwnerCancellationInput,
-  deps: NotifyOwnerCancellationDeps,
+  deps: NotifyOwnerCancellationDeps
 ): Promise<void> {
   const {
     appointmentId,
@@ -154,12 +162,13 @@ async function notifyOwnerCancellationInternal(
   } = params;
 
   const now = deps.now?.() ?? new Date();
+  const evaluateAccess = deps.evaluateAccess ?? evaluateBarbershopAccess;
 
   // Guarda de tenants de demonstração/showcase (mesma do aviso ao cliente).
   if (isDemoTenant(barbershopId)) {
     logger.info(
       { appointmentId, barbershopId, reason: "DEMO_TENANT" },
-      "Cancelamento não notificado ao dono (tenant demo/showcase)",
+      "Cancelamento não notificado ao dono (tenant demo/showcase)"
     );
     return;
   }
@@ -167,8 +176,13 @@ async function notifyOwnerCancellationInternal(
   // Agendamento já encerrado: não há nada a comunicar.
   if (appointmentStatus && NON_NOTIFIABLE_STATUSES.has(appointmentStatus)) {
     logger.info(
-      { appointmentId, barbershopId, reason: "APPOINTMENT_NOT_NOTIFIABLE", status: appointmentStatus },
-      "Cancelamento não notificado ao dono: agendamento já encerrado",
+      {
+        appointmentId,
+        barbershopId,
+        reason: "APPOINTMENT_NOT_NOTIFIABLE",
+        status: appointmentStatus,
+      },
+      "Cancelamento não notificado ao dono: agendamento já encerrado"
     );
     return;
   }
@@ -180,7 +194,7 @@ async function notifyOwnerCancellationInternal(
   if (isAppointmentInPast(appointmentDate, appointmentTime, timezone, now)) {
     logger.info(
       { appointmentId, barbershopId, reason: "APPOINTMENT_IN_PAST", timezone },
-      "Cancelamento não notificado ao dono: horário do agendamento já passou",
+      "Cancelamento não notificado ao dono: horário do agendamento já passou"
     );
     return;
   }
@@ -189,7 +203,7 @@ async function notifyOwnerCancellationInternal(
   if (!(await hasOwnerBotAccess(barbershopId))) {
     logger.warn(
       { appointmentId, barbershopId },
-      "Cancelamento não notificado ao dono: plano/assinatura sem acesso ao assistente",
+      "Cancelamento não notificado ao dono: plano/assinatura sem acesso ao assistente"
     );
     return;
   }
@@ -208,7 +222,7 @@ async function notifyOwnerCancellationInternal(
   if (preference && !preference.enabled) {
     logger.info(
       { appointmentId, barbershopId, reason: "PREFERENCE_DISABLED" },
-      "Cancelamento não notificado ao dono: preferência desativada",
+      "Cancelamento não notificado ao dono: preferência desativada"
     );
     return;
   }
@@ -217,12 +231,12 @@ async function notifyOwnerCancellationInternal(
   // dono que desligou alertas no bot não recebe nem por este canal.
   // Falha de leitura não derruba o aviso (mesma degradação dos demais gates).
   const ownerPrefs = await getOwnerBotPreferences(ownerBotRepository, barbershopId).catch(
-    () => null,
+    () => null
   );
   if (ownerPrefs && !shouldSendOwnerAlert(ownerPrefs, "CANCELLATION")) {
     logger.info(
       { appointmentId, barbershopId, reason: "OWNER_BOT_PREFERENCE_DISABLED" },
-      "Cancelamento não notificado ao dono: alertas do assistente desativados",
+      "Cancelamento não notificado ao dono: alertas do assistente desativados"
     );
     return;
   }
@@ -236,17 +250,55 @@ async function notifyOwnerCancellationInternal(
         barbershopId,
         reason: platformSettings.outboundPaused ? "OUTBOUND_PAUSED" : "OWNER_BOT_DISABLED",
       },
-      "Cancelamento não notificado ao dono: envios de WhatsApp pausados",
+      "Cancelamento não notificado ao dono: envios de WhatsApp pausados"
     );
     return;
   }
 
-  // Destino: números vinculados ao robô do dono.
-  const phones = await ownerBotRepository.findActiveOwnerPhonesByShop(barbershopId);
-  if (!phones.length) {
+  // Destino: números vinculados ao robô do dono. Cada owner é revalidado
+  // individualmente para não entregar dados a um CPF bloqueado.
+  const recipients = await ownerBotRepository.findActiveOwnerRecipientsByShop(barbershopId);
+  if (!recipients.length) {
     logger.info(
       { appointmentId, barbershopId, reason: "NO_OWNER_PHONE" },
-      "Cancelamento não notificado ao dono: nenhum número vinculado",
+      "Cancelamento não notificado ao dono: nenhum número vinculado"
+    );
+    return;
+  }
+
+  const phones: string[] = [];
+  const seenPhones = new Set<string>();
+  for (const recipient of recipients) {
+    const rawPhone = recipient.normalizedPhone.trim();
+    if (!rawPhone || seenPhones.has(rawPhone)) continue;
+    seenPhones.add(rawPhone);
+    try {
+      const access = await evaluateAccess({
+        barbershopId,
+        userId: recipient.userId,
+        role: "OWNER",
+        requirements: ["SUBSCRIPTION"],
+        now,
+      });
+      if (!access.allowed) {
+        logger.warn(
+          { appointmentId, barbershopId, userId: recipient.userId, code: access.code },
+          "Cancelamento não notificado ao dono: acesso bloqueado"
+        );
+        continue;
+      }
+      phones.push(rawPhone);
+    } catch {
+      logger.warn(
+        { appointmentId, barbershopId, userId: recipient.userId },
+        "Cancelamento não notificado ao dono: falha ao revalidar acesso"
+      );
+    }
+  }
+  if (!phones.length) {
+    logger.info(
+      { appointmentId, barbershopId, reason: "NO_ELIGIBLE_OWNER" },
+      "Cancelamento não notificado ao dono: nenhum destinatário elegível"
     );
     return;
   }
@@ -267,7 +319,7 @@ async function notifyOwnerCancellationInternal(
       if (!/^\d{12,15}$/.test(phone)) {
         logger.warn(
           { appointmentId, barbershopId, phone: maskPhone(rawPhone ?? "") },
-          "Cancelamento não notificado: número do dono inválido",
+          "Cancelamento não notificado: número do dono inválido"
         );
         continue;
       }
@@ -286,7 +338,7 @@ async function notifyOwnerCancellationInternal(
       if (suppression) {
         logger.info(
           { appointmentId, barbershopId, reason: "DESTINATION_SUPPRESSED" },
-          "Cancelamento não notificado ao dono: destinatário com opt-out",
+          "Cancelamento não notificado ao dono: destinatário com opt-out"
         );
         continue;
       }
@@ -306,13 +358,13 @@ async function notifyOwnerCancellationInternal(
 
       logger.info(
         { appointmentId, barbershopId, phone: maskPhone(phone), urgent },
-        "Aviso de cancelamento enfileirado para o dono",
+        "Aviso de cancelamento enfileirado para o dono"
       );
     } catch (err) {
       // Um destinatário com problema não impede os demais.
       logger.warn(
-        { err, appointmentId, barbershopId },
-        "Falha ao preparar aviso de cancelamento para um dono",
+        { err: ownerBotSafeLogError(err), appointmentId, barbershopId },
+        "Falha ao preparar aviso de cancelamento para um dono"
       );
     }
   }
@@ -328,14 +380,18 @@ async function notifyOwnerCancellationInternal(
  */
 export async function notifyOwnerCancellation(
   params: NotifyOwnerCancellationInput,
-  deps: NotifyOwnerCancellationDeps = {},
+  deps: NotifyOwnerCancellationDeps = {}
 ): Promise<void> {
   try {
     await notifyOwnerCancellationInternal(params, deps);
   } catch (error) {
     logger.error(
-      { err: error, appointmentId: params.appointmentId, barbershopId: params.barbershopId },
-      "Falha ao preparar aviso de cancelamento para o dono",
+      {
+        err: ownerBotSafeLogError(error),
+        appointmentId: params.appointmentId,
+        barbershopId: params.barbershopId,
+      },
+      "Falha ao preparar aviso de cancelamento para o dono"
     );
   }
 }

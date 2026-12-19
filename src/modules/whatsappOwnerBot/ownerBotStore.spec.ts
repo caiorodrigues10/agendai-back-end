@@ -172,3 +172,162 @@ describe("ownerBotStore — processamento (begin/complete/release)", () => {
     }
   });
 });
+
+describe("ownerBotStore — proteção do estado Redis", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("criptografa o estado e usa uma chave sem o telefone", async () => {
+    redis.set.mockResolvedValue("OK");
+    const store = new RedisOwnerBotStore(redis as never);
+    const phone = "5511999999999";
+    const state = {
+      updatedAt: Date.now(),
+      flow: {
+        kind: "SCHEDULE" as const,
+        step: "CONFIRM" as const,
+        clientPhone: phone,
+        entities: { raw: "cpf 12345678909 e maria@exemplo.com" },
+      },
+    };
+
+    await store.setState(phone, state);
+
+    const [key, payload] = redis.set.mock.calls[0];
+    expect(key).not.toContain(phone);
+    expect(key).toMatch(/^ownerbot:state:[a-f0-9]{64}$/);
+    expect(payload).not.toContain(phone);
+    expect(payload).not.toContain("12345678909");
+    expect(payload).not.toContain("maria@exemplo.com");
+
+    redis.get.mockResolvedValue(payload);
+    await expect(store.getState(phone)).resolves.toEqual(state);
+  });
+
+  it("não grava o telefone do dono na chave da unidade selecionada", async () => {
+    redis.set.mockResolvedValue("OK");
+    redis.get.mockResolvedValue("shop-2");
+    const store = new RedisOwnerBotStore(redis as never);
+    const phone = "5511999999999";
+
+    await store.setSelectedShop(phone, "shop-2");
+
+    expect(redis.set.mock.calls[0][0]).not.toContain(phone);
+    await expect(store.getSelectedShop(phone)).resolves.toBe("shop-2");
+  });
+});
+
+describe("ownerBotStore — lifecycle da operação", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("permite apenas um claimant concorrente", async () => {
+    const store = new InMemoryOwnerBotStore();
+
+    const claims = await Promise.all([store.claimOperation("op-1"), store.claimOperation("op-1")]);
+
+    expect(claims.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("release libera a mesma operação para um retry posterior", async () => {
+    const store = new InMemoryOwnerBotStore();
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+    expect(await store.claimOperation("op-1")).toBe(false);
+
+    await store.releaseOperation("op-1");
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+  });
+
+  it("operação concluída não pode ser reivindicada novamente", async () => {
+    const store = new InMemoryOwnerBotStore();
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+    await store.completeOperation("op-1");
+    await store.releaseOperation("op-1");
+
+    expect(await store.claimOperation("op-1")).toBe(false);
+  });
+
+  it("expira a operação em processamento após o TTL de dez minutos", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new InMemoryOwnerBotStore();
+
+      expect(await store.claimOperation("op-1")).toBe(true);
+      expect(await store.claimOperation("op-1")).toBe(false);
+
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+
+      expect(await store.claimOperation("op-1")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Redis usa SET NX no claim e compare-and-delete no release", async () => {
+    redis.set
+      .mockResolvedValueOnce("OK")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("OK")
+      .mockResolvedValueOnce(null);
+    redis.eval.mockResolvedValueOnce(1);
+    const store = new RedisOwnerBotStore(redis as never);
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+    expect(await store.claimOperation("op-1")).toBe(false);
+    await store.completeOperation("op-1");
+    expect(await store.claimOperation("op-1")).toBe(false);
+    await store.releaseOperation("op-1");
+
+    expect(redis.set).toHaveBeenNthCalledWith(
+      1,
+      "ownerbot:op:op-1",
+      "PROCESSING",
+      "EX",
+      10 * 60,
+      "NX"
+    );
+    expect(redis.set).toHaveBeenNthCalledWith(
+      2,
+      "ownerbot:op:op-1",
+      "PROCESSING",
+      "EX",
+      10 * 60,
+      "NX"
+    );
+    expect(redis.set).toHaveBeenNthCalledWith(3, "ownerbot:op:op-1", "DONE", "EX", 10 * 60);
+    expect(redis.set).toHaveBeenNthCalledWith(
+      4,
+      "ownerbot:op:op-1",
+      "PROCESSING",
+      "EX",
+      10 * 60,
+      "NX"
+    );
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining('redis.call("GET", KEYS[1]) == "PROCESSING"'),
+      1,
+      "ownerbot:op:op-1"
+    );
+  });
+
+  it("usa o fallback em memória quando o Redis falha", async () => {
+    redis.set
+      .mockRejectedValueOnce(new Error("redis indisponível"))
+      .mockRejectedValueOnce(new Error("redis indisponível"))
+      .mockRejectedValueOnce(new Error("redis indisponível"));
+    redis.eval.mockRejectedValueOnce(new Error("redis indisponível"));
+    const store = new RedisOwnerBotStore(redis as never);
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+    expect(await store.claimOperation("op-1")).toBe(false);
+
+    await store.releaseOperation("op-1");
+
+    expect(await store.claimOperation("op-1")).toBe(true);
+  });
+});

@@ -10,13 +10,7 @@ import {
 } from "./linkCode";
 import { getOwnerBotSegmentProfile } from "./segmentProfiles";
 import { maskPhone } from "./messages";
-import { sanitizeOwnerBotText } from "./privacy";
-import { extractOwnerBotPhone } from "./commands/extractors";
-import {
-  isPlatformInstance,
-  parseEvolutionWebhook,
-  verifyWebhookSecret,
-} from "./ownerBotWebhook";
+import { isPlatformInstance, parseEvolutionWebhook, verifyWebhookSecret } from "./ownerBotWebhook";
 import { enqueueOwnerBotMessage } from "@/shared/infra/queue/ownerBotQueue";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import {
@@ -24,10 +18,7 @@ import {
   updateOwnerBotPreferences,
   type OwnerBotPreferences,
 } from "./ownerBotPreferences";
-import {
-  buildOwnerBotSegmentCatalog,
-  type OwnerBotCommandCatalog,
-} from "./commands/catalog";
+import { buildOwnerBotSegmentCatalog, type OwnerBotCommandCatalog } from "./commands/catalog";
 import { OWNER_BOT_COMMANDS } from "./commands/registry";
 import {
   barbershopParamsSchema,
@@ -35,6 +26,7 @@ import {
   ownerBotPreferencesUpdateSchema,
 } from "./ownerBotSchemas";
 import type { OwnerBotActionStatus } from "@prisma/client";
+import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
 const logger = getModuleLogger("owner-bot:controller");
 
@@ -228,14 +220,10 @@ export class OwnerBotController {
     }
 
     try {
-      const mentionedPhone = extractOwnerBotPhone(event.text);
       const jobData: Parameters<typeof enqueueOwnerBotMessage>[0] = {
         messageId: event.messageId,
         phone: event.phone,
-        // A fila não recebe texto livre com PII. O telefone necessário à
-        // operação segue em campo estruturado, com o TTL da própria fila.
-        text: sanitizeOwnerBotText(event.text),
-        ...(mentionedPhone ? { mentionedPhone } : {}),
+        text: event.text,
         instanceName: event.instanceName,
       };
       if (event.media) jobData.media = event.media;
@@ -243,7 +231,7 @@ export class OwnerBotController {
       await enqueueOwnerBotMessage(jobData);
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
-      logger.error({ err }, "Fila do assistente indisponível");
+      logger.error({ err: ownerBotSafeLogError(err) }, "Fila do assistente indisponível");
       reply.header("Retry-After", "5");
       throw new AppError("Fila do WhatsApp temporariamente indisponível", 503);
     }

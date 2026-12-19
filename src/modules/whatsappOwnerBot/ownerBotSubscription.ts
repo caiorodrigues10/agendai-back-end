@@ -1,14 +1,16 @@
-import { evaluateSubscriptionAccess } from "@/shared/services/accessPolicy";
+import { evaluateBarbershopAccess } from "@/shared/services/barbershopAccessPolicy";
 
 /**
- * Acesso do estabelecimento ao assistente.
+ * Compatibilidade com os callers que só precisam de um booleano.
  *
- * Mesma regra do middleware `checkSubscription` (fonte única em
- * `shared/services/accessPolicy`): salão ativo, concessão de plano do admin
- * (`adminPlanGrant` não revogado), trial de 30 dias sem cartão ou assinatura
- * paga. Sem acesso, o bot avisa e não executa nada.
+ * A regra completa (grant, trial, assinatura e bloqueio de CPF) vive na
+ * política compartilhada. O serviço do bot usa a decisão completa para
+ * mostrar a causa correta ao dono.
  */
 export async function hasOwnerBotAccess(barbershopId: string): Promise<boolean> {
-  const decision = await evaluateSubscriptionAccess(barbershopId);
+  const decision = await evaluateBarbershopAccess({
+    barbershopId,
+    requirements: ["SUBSCRIPTION"],
+  });
   return decision.allowed;
 }
