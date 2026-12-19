@@ -49,7 +49,7 @@ export async function countEligibleStaff(
  *
  * Quando `comboId` vem preenchido, a duração é a do **combo** (soma das
  * durações dos serviços) e o profissional precisa atender a todos os serviços
- * dele (interseção).
+ * dele (todos os profissionais, salvo restrição do combo).
  */
 export async function assertAppointmentBookable(
   data: ICreateAppointmentDTO,
@@ -154,27 +154,19 @@ export async function assertAppointmentBookable(
         400
       );
     }
-    // No combo, o profissional precisa atender a TODOS os serviços (interseção).
-    if (comboEligibleStaffIds) {
-      const eligible = await db.staffService.findMany({
-        where: {
-          barbershopId: data.barbershopId,
-          staffId: data.staffId,
-          isActive: true,
-          serviceId: { in: comboServiceIds },
-        },
-        select: { serviceId: true },
-      });
-      const covered = new Set(eligible.map((row) => row.serviceId));
-      const missing = comboServiceIds.filter((serviceId) => !covered.has(serviceId));
-      if (missing.length > 0) {
-        throw new AppError(
-          "O profissional escolhido não atende todos os serviços do combo",
-          400,
-          undefined,
-          "COMBO_STAFF_NOT_ELIGIBLE"
-        );
-      }
+    // Combo: todos os profissionais do salão atendem o combo. Só há restrição
+    // quando o dono limitou explicitamente os profissionais do combo.
+    if (
+      comboEligibleStaffIds &&
+      comboEligibleStaffIds.length > 0 &&
+      !comboEligibleStaffIds.includes(data.staffId)
+    ) {
+      throw new AppError(
+        "O profissional escolhido não atende este combo",
+        400,
+        undefined,
+        "COMBO_STAFF_NOT_ELIGIBLE"
+      );
     }
   } else {
     const eligible = await countEligibleStaff(data.barbershopId, db);
@@ -182,14 +174,6 @@ export async function assertAppointmentBookable(
       throw new AppError(
         "Nenhum profissional disponível neste estabelecimento",
         409
-      );
-    }
-    if (comboEligibleStaffIds && comboEligibleStaffIds.length === 0) {
-      throw new AppError(
-        "Nenhum profissional atende todos os serviços do combo",
-        409,
-        undefined,
-        "COMBO_STAFF_NOT_ELIGIBLE"
       );
     }
   }
