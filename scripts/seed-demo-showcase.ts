@@ -453,6 +453,29 @@ function printReferenceImagesTable(rows: DemoShowcaseCountRow[]): void {
   console.log("");
 }
 
+/**
+ * Notas fiscais de serviço (NFS-e) por status — uma linha por tenant.
+ * `AUTHORIZED` é sempre a maioria; o mix inclui pendentes, processamento,
+ * rejeição, erro e cancelamento.
+ */
+function printFiscalCountsTable(rows: DemoShowcaseCountRow[]): void {
+  console.log("");
+  console.log("### Notas fiscais de serviço (NFS-e)");
+  console.log("");
+  console.log(
+    "| id | notas | autorizadas | pendentes | processando | rejeitadas | erros | canceladas |",
+  );
+  console.log("|---|---:|---:|---:|---:|---:|---:|---:|");
+  for (const row of rows) {
+    const by = row.taxInvoicesByStatus;
+    console.log(
+      `| ${row.id} | ${row.taxInvoiceCount} | ${by.AUTHORIZED ?? 0} | ${by.PENDING ?? 0} | ` +
+        `${by.PROCESSING ?? 0} | ${by.REJECTED ?? 0} | ${by.ERROR ?? 0} | ${by.CANCELED ?? 0} |`,
+    );
+  }
+  console.log("");
+}
+
 function printAssetUrlsTable(
   rows: Array<{ id: string; name: string; logoUrl?: string; coverUrl?: string }>,
 ): void {
@@ -860,6 +883,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       printFinancialCountsTable(reports);
       printOffersTable(reports);
       printReferenceImagesTable(reports);
+      printFiscalCountsTable(reports);
       printPrivateScreensTable(reports);
       printRecommendationsTable(selected);
       printLoginTable(selected);
@@ -962,6 +986,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     printFinancialCountsTable(report.businesses);
     printOffersTable(report.businesses);
     printReferenceImagesTable(report.businesses);
+    printFiscalCountsTable(report.businesses);
     console.log(`Storage: ${report.storageProvider}`);
     console.log(`Mapeamentos confirmados no manifest (confirmar: true): ${report.guessedAssets.length}`);
     for (const guessed of report.guessedAssets) {
