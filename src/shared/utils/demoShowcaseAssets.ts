@@ -156,7 +156,8 @@ export async function locateDemoShowcaseMaterialsDirectory(projectRoot: string):
 
   const visit = async (directory: string, depth: number): Promise<void> => {
     if (depth > 2) return;
-    const entries = await readdir(directory, { withFileTypes: true });
+    // Pastas sem permissão (ex.: ~/Library no macOS) não podem derrubar a busca.
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "__MACOSX") {
@@ -218,7 +219,8 @@ async function locateDemoShowcaseDirectoryByName(
 
   const visit = async (directory: string, depth: number): Promise<void> => {
     if (depth > 2) return;
-    const entries = await readdir(directory, { withFileTypes: true });
+    // Pastas sem permissão (ex.: ~/Library no macOS) não podem derrubar a busca.
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "__MACOSX") {

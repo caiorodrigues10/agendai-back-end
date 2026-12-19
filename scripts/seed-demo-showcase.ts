@@ -244,6 +244,34 @@ export function demoShowcaseWorkspaceRoot(): string {
   return path.resolve(__dirname, "../..");
 }
 
+/**
+ * Raízes onde procurar `exemplos/` e `postsbusinesscategories/`. Quando `backend/`
+ * é um link simbólico (ex.: para outro clone), `__dirname` aponta para o destino
+ * real e a raiz do monorepo "some" — por isso também vale a pasta de onde o
+ * comando foi digitado (`PWD`/`INIT_CWD` mantêm o caminho lógico) e a variável
+ * `DEMO_SHOWCASE_ROOT`.
+ */
+export function demoShowcaseSearchRoots(): string[] {
+  const candidates = [
+    process.env.DEMO_SHOWCASE_ROOT,
+    process.env.PWD ? path.dirname(process.env.PWD) : undefined,
+    process.env.INIT_CWD ? path.dirname(process.env.INIT_CWD) : undefined,
+    path.dirname(process.cwd()),
+    demoShowcaseWorkspaceRoot(),
+  ];
+  return [...new Set(candidates.filter((item): item is string => Boolean(item)).map(item => path.resolve(item)))];
+}
+
+async function locateInSearchRoots(
+  locate: (root: string) => Promise<string | null>,
+): Promise<string | null> {
+  for (const root of demoShowcaseSearchRoots()) {
+    const found = await locate(root).catch(() => null);
+    if (found) return found;
+  }
+  return null;
+}
+
 function createClient(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não configurada");
@@ -280,8 +308,19 @@ async function prepareStorage(serveLocal = true): Promise<{
 }
 
 async function loadManifest(materialsOverride?: string) {
-  const materialsDirectory =
-    materialsOverride ?? (await locateDemoShowcaseMaterialsDirectory(demoShowcaseWorkspaceRoot()));
+  let materialsDirectory = materialsOverride;
+  if (!materialsDirectory) {
+    let lastError: unknown;
+    for (const root of demoShowcaseSearchRoots()) {
+      try {
+        materialsDirectory = await locateDemoShowcaseMaterialsDirectory(root);
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!materialsDirectory) throw lastError;
+  }
   const manifest = await readDemoShowcaseManifest(materialsDirectory);
   return { materialsDirectory, manifest };
 }
@@ -292,7 +331,7 @@ async function loadManifest(materialsOverride?: string) {
  */
 async function resolveDemoShowcaseMediaDirectory(explicit?: string): Promise<string | null> {
   const candidate =
-    explicit ?? (await locateDemoShowcaseMediaDirectory(demoShowcaseWorkspaceRoot()));
+    explicit ?? (await locateInSearchRoots(locateDemoShowcaseMediaDirectory));
   if (!candidate) return null;
 
   try {
@@ -875,7 +914,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     // (`<monorepo>/exemplos`, aceita `--examples=<dir>`). Nada é lido quando o
     // diretório não existe — o seed segue sem a fase.
     const examplesDirectory =
-      args.examples ?? (await locateDemoShowcaseExamplesDirectory(demoShowcaseWorkspaceRoot()));
+      args.examples ?? (await locateInSearchRoots(locateDemoShowcaseExamplesDirectory));
     if (args.refresh) {
       console.log(
         "[demo-showcase] refresh: imagens de referência reancoradas no banco " +
@@ -892,8 +931,11 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     if (!mediaDirectory) {
       console.log(
         "[demo-showcase] pasta postsbusinesscategories não encontrada — fotos de produto, " +
-          "galeria e posts ficam de fora (use --images=<dir> para apontar outra).",
+          "galeria e posts ficam de fora (use --images=<dir> para apontar outra).\n" +
+          `  Procurado em: ${demoShowcaseSearchRoots().join(", ")}`,
       );
+    } else {
+      console.log(`[demo-showcase] mídia: usando ${mediaDirectory}`);
     }
     const report = await seedDemoShowcase({
       client,
