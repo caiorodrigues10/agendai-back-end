@@ -69,3 +69,6 @@ venv/
 opencode-*.log
 *.pfx
 *.p12
+
+# Patches locais de trabalho (não versionar)
+*.patch
