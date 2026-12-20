@@ -114,15 +114,19 @@ export function calculateProfit(input: ProfitCalculationInput): ProfitCalculatio
 
   const serviceMap = new Map<string, ServiceAccumulator>();
   const staffMap = new Map<string, StaffAccumulator>();
-  const staffServiceCommissions = new Map<string, number>();
-
+  // O beneficiário do rateio pode ser diferente de quem concluiu o atendimento.
+  let commissionCents = 0;
   for (const c of commissions) {
-    const key = `${c.professionalId}:${c.serviceId}`;
-    staffServiceCommissions.set(key, (staffServiceCommissions.get(key) ?? 0) + Number(c.amount));
+    const cents = Math.round(Number(c.amount) * 100);
+    commissionCents += cents;
+    if (!c.professionalId) continue;
+    const staff = staffMap.get(c.professionalId) ?? { revenue: 0, commission: 0, count: 0 };
+    staff.commission = (Math.round(staff.commission * 100) + cents) / 100;
+    staffMap.set(c.professionalId, staff);
   }
 
   let serviceRevenue = 0;
-  let totalCommission = 0;
+  const totalCommission = commissionCents / 100;
 
   const creditService = (price: number, svcId: string | null, staffId: string | null): void => {
     serviceRevenue += price;
@@ -132,12 +136,9 @@ export function calculateProfit(input: ProfitCalculationInput): ProfitCalculatio
     }
     if (staffId && svcId) {
       const sPrev = staffMap.get(staffId) ?? { revenue: 0, commission: 0, count: 0 };
-      const commKey = `${staffId}:${svcId}`;
-      const commAmt = staffServiceCommissions.get(commKey) ?? 0;
-      totalCommission += commAmt;
       staffMap.set(staffId, {
         revenue: sPrev.revenue + price,
-        commission: sPrev.commission + commAmt,
+        commission: sPrev.commission,
         count: sPrev.count + 1,
       });
     }
