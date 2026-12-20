@@ -53,7 +53,8 @@ export function buildUserListWhere(
  * - `criado` => `{ createdAt: dir }`
  * - `id` sempre por último, como desempate estável para a paginação.
  *
- * Sem `sort`, o resultado é o ordenamento atual: `createdAt` asc, `id` asc.
+ * Sem `sort`, o resultado é a ordem manual da equipe (`staffOrder` asc), com
+ * `createdAt` asc e `id` asc como desempate.
  */
 export function buildUserListOrderBy(
   sort?: SortInput,
@@ -70,6 +71,6 @@ export function buildUserListOrderBy(
     case "criado":
       return [{ createdAt: dir }, { id: dir }];
     default:
-      return [{ createdAt: "asc" }, { id: "asc" }];
+      return [{ staffOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }];
   }
 }

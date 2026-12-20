@@ -85,6 +85,8 @@ export const DEMO_FIXTURE_UUID_PREFIXES = [
   "d1a0b030-",
   // Mídia de produtos/galeria (demoShowcaseMedia)
   "d1a0b031-",
+  // Fisco: settings + notas fiscais de serviço (demoShowcaseFiscal)
+  "d1a0b032-", "d1a0b033-",
 ] as const;
 
 // ─── Pools de dados fictícios ────────────────────────────────────────────────

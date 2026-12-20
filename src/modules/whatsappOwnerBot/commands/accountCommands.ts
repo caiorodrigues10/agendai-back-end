@@ -2,6 +2,7 @@ import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
 import { OWNER_BOT_ALERT_LABELS } from "../ownerBotPreferences";
 import { numberedList, suggestionsLine } from "./helpers";
+import type { OwnerBotActions } from "../ownerBotActions";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -67,7 +68,9 @@ export const accountCommands: OwnerBotCommand[] = [
         status.inTrial
           ? `Teste grátis até ${status.trialEndsAt?.toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}`
           : null,
-        status.endDate ? `Vence em ${status.endDate.toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}` : null,
+        status.endDate
+          ? `Vence em ${status.endDate.toLocaleDateString("pt-BR", { timeZone: ctx.timezone })}`
+          : null,
       ].filter(Boolean) as string[];
 
       return { text: lines.join("\n"), suggestions: ["ajuda", "faturamento do mês"] };
@@ -122,48 +125,12 @@ export const accountCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(configurar assistente|configuracoes do assistente|preferencias|ajustar o bot)\b/,
-      /\b(briefing|resumo do dia|alertas)\b.*\b(ligar|desligar|ativar|desativar|horario)\b/,
     ],
     keywords: ["configurar", "assistente", "preferencias"],
     description: "Configurar o assistente (briefing, alertas, tom)",
-    examples: ["configurar assistente", "ligar o briefing diário"],
-    async run(ctx, entities) {
+    examples: ["configurar assistente", "minhas preferências"],
+    async run(ctx) {
       const prefs = ctx.preferences;
-
-      if (/briefing/.test(entities.raw)) {
-        const enable = !/desligar|desativa|parar/.test(entities.raw);
-        const time = entities.time;
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, {
-          briefingEnabled: enable,
-          ...(time ? { briefingTime: time } : {}),
-        });
-        return {
-          text: `Briefing diário ${enable ? "ligado" : "desligado"}${
-            time ? ` para ${time}` : ""
-          }.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
-
-      if (/alerta/.test(entities.raw)) {
-        const enable = !/desligar|desativa/.test(entities.raw);
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, { alertsEnabled: enable });
-        return {
-          text: `Alertas ${enable ? "ligados" : "desligados"}.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
-
-      if (/tom/.test(entities.raw)) {
-        const formal = /formal/.test(entities.raw);
-        await ctx.actions.updatePreferences(ctx.actor.barbershopId, {
-          tone: formal ? "FORMAL" : "FRIENDLY",
-        });
-        return {
-          text: `Tom ${formal ? "formal" : "descontraído"} ativado.`,
-          suggestions: ["configurar assistente"],
-        };
-      }
 
       const alertLines = Object.entries(OWNER_BOT_ALERT_LABELS)
         .map(([type, label]) => `• ${label}${prefs.alertTypes.includes(type as never) ? " ✔" : ""}`)
@@ -182,9 +149,71 @@ export const accountCommands: OwnerBotCommand[] = [
           "Alertas disponíveis:",
           alertLines,
           "",
-          "Exemplos: \"ligar o briefing às 7:30\", \"desligar alertas\", \"tom formal\".",
+          'Exemplos: "ligar o briefing às 7:30", "desligar alertas", "tom formal".',
         ].join("\n"),
         suggestions: ["ajuda", "status do plano"],
+      };
+    },
+  },
+  {
+    id: "account.preferences.update",
+    category: "CONTA",
+    risk: "WRITE",
+    triggers: [
+      /\b(briefing|resumo do dia|alertas)\b.*\b(ligar|desligar|ativar|desativar|horario)\b/,
+      /\b(ligar|desligar|ativar|desativar)\b.*\b(briefing|resumo do dia|alertas)\b/,
+      /\btom\s+(formal|descontraido|amigavel)\b/,
+    ],
+    keywords: ["briefing", "resumo", "alertas", "tom", "ligar", "desligar"],
+    description: "Alterar preferências do assistente",
+    examples: ["ligar o briefing diário", "desligar alertas", "tom formal"],
+    async run(ctx, entities) {
+      const raw = entities.raw;
+      let patch: Parameters<OwnerBotActions["updatePreferences"]>[1];
+      let summary: string;
+
+      if (/briefing/.test(raw)) {
+        const enable = !/desligar|desativa|parar/.test(raw);
+        const time = entities.time ?? ctx.preferences.briefingTime;
+        patch = {
+          briefingEnabled: enable,
+          ...(time ? { briefingTime: time } : {}),
+        };
+        summary = `${enable ? "Ligar" : "Desligar"} o briefing diário${time ? ` às ${time}` : ""}`;
+      } else if (/resumo/.test(raw)) {
+        const enable = !/desligar|desativa|parar/.test(raw);
+        const time = entities.time ?? ctx.preferences.summaryTime;
+        patch = {
+          summaryEnabled: enable,
+          ...(time ? { summaryTime: time } : {}),
+        };
+        summary = `${enable ? "Ligar" : "Desligar"} o resumo do dia${time ? ` às ${time}` : ""}`;
+      } else if (/alerta/.test(raw)) {
+        const enable = !/desligar|desativa/.test(raw);
+        patch = { alertsEnabled: enable };
+        summary = `${enable ? "Ligar" : "Desligar"} os alertas`;
+      } else if (/tom/.test(raw)) {
+        const formal = /formal/.test(raw);
+        patch = { tone: formal ? "FORMAL" : "FRIENDLY" };
+        summary = `Usar o tom ${formal ? "formal" : "descontraído"}`;
+      } else {
+        return {
+          text: "Não entendi qual preferência deseja mudar.",
+          suggestions: ["configurar assistente"],
+        };
+      }
+
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      await ctx.actions.updatePreferences(ctx.actor.barbershopId, patch);
+      return {
+        text: "Preferência do assistente atualizada.",
+        suggestions: ["configurar assistente"],
       };
     },
   },
@@ -193,9 +222,7 @@ export const accountCommands: OwnerBotCommand[] = [
     id: "account.block",
     category: "CONTA",
     risk: "WRITE",
-    triggers: [
-      /\b(bloquear (o )?assistente|desativar (o )?assistente|desligar (o )?assistente)\b/,
-    ],
+    triggers: [/\b(bloquear (o )?assistente|desativar (o )?assistente|desligar (o )?assistente)\b/],
     keywords: ["bloquear", "assistente", "desligar"],
     description: "Bloquear o assistente neste estabelecimento",
     examples: ["bloquear assistente"],
@@ -222,9 +249,7 @@ export const accountCommands: OwnerBotCommand[] = [
     id: "account.unlink",
     category: "CONTA",
     risk: "WRITE",
-    triggers: [
-      /\b(desvincular|desligar (o )?(numero|vinculo)|sair do assistente)\b/,
-    ],
+    triggers: [/\b(desvincular|desligar (o )?(numero|vinculo)|sair do assistente)\b/],
     keywords: ["desvincular", "vinculo", "sair"],
     description: "Desvincular este número",
     examples: ["desvincular"],
@@ -237,9 +262,7 @@ export const accountCommands: OwnerBotCommand[] = [
     id: "account.about",
     category: "CONTA",
     risk: "READ",
-    triggers: [
-      /\b(sobre|quem e voce|quem é voce|seu nome|como voce funciona)\b/,
-    ],
+    triggers: [/\b(sobre|quem e voce|quem é voce|seu nome|como voce funciona)\b/],
     keywords: ["sobre", "assistente", "funciona"],
     description: "Sobre o assistente",
     examples: ["sobre", "quem é você"],
@@ -252,7 +275,7 @@ export const accountCommands: OwnerBotCommand[] = [
           "Para qualquer ação que altere algo, eu mostro o resumo e peço sua confirmação antes.",
           "",
           `Seu número vinculado: ${maskPhone(ctx.link.normalizedPhone)}`,
-          "Envie \"ajuda\" para ver todos os comandos.",
+          'Envie "ajuda" para ver todos os comandos.',
         ].join("\n"),
         suggestions: ["ajuda", "agenda de hoje"],
       };

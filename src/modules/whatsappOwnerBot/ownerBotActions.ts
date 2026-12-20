@@ -1,12 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { container } from "tsyringe";
+import { AppError } from "@/shared/errors/AppError";
 import {
   CancelAppointmentUseCase,
   CreateAppointmentUseCase,
   ListAppointmentsUseCase,
   UpdateAppointmentUseCase,
 } from "@/modules/appointments/useCases/appointmentUseCases";
-import { GetAvailabilityUseCase } from "@/modules/appointments/useCases/appointmentUseCases";
+import {
+  GetAvailabilityUseCase,
+  GetAvailableSlotsUseCase,
+} from "@/modules/appointments/useCases/appointmentUseCases";
 import { CheckInAppointmentUseCase } from "@/modules/appointments/useCases/checkIn/CheckInAppointmentUseCase";
 import { CompleteAppointmentUseCase } from "@/modules/appointments/useCases/complete/CompleteAppointmentUseCase";
 import { ListServicesUseCase } from "@/modules/services/useCases/listServices/ListServicesUseCase";
@@ -20,7 +24,8 @@ import { ListSalonClientsUseCase } from "@/modules/clients/useCases/clientUseCas
 import { GetSalonClientUseCase } from "@/modules/clients/useCases/clientUseCases";
 import { CreateSalonClientUseCase } from "@/modules/clients/useCases/clientUseCases";
 import { UpdateSalonClientUseCase } from "@/modules/clients/useCases/clientUseCases";
-import { DeleteSalonClientUseCase } from "@/modules/clients/useCases/clientUseCases";import { ListCrmClientsUseCase } from "@/modules/crm/useCases/crmUseCases";
+import { DeleteSalonClientUseCase } from "@/modules/clients/useCases/clientUseCases";
+import { ListCrmClientsUseCase } from "@/modules/crm/useCases/crmUseCases";
 import { GetCrmClientUseCase } from "@/modules/crm/useCases/crmUseCases";
 import {
   ListDeadlinesUseCase,
@@ -32,7 +37,7 @@ import { CreateExpenseUseCase } from "@/modules/expenses/useCases/expenseUseCase
 import { DeleteExpenseUseCase } from "@/modules/expenses/useCases/expenseUseCases";
 import { ListExpensesUseCase } from "@/modules/expenses/useCases/expenseUseCases";
 import { GetExpenseSummaryUseCase } from "@/modules/expenses/useCases/expenseUseCases";
-import { ListFiadosUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
+import { GetFiadoUseCase, ListFiadosUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { GetFiadoSummaryUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { AddFiadoPaymentUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { ChargeFiadoUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
@@ -47,6 +52,10 @@ import { ReputationUseCases } from "@/modules/reputation/reputationUseCases";
 import { ReputationRepository } from "@/modules/reputation/reputationRepository";
 import { GetSubscriptionStatusUseCase } from "@/modules/subscriptions/useCases/getSubscription/GetSubscriptionStatusUseCase";
 import { OwnerBotRepository } from "./ownerBotRepository";
+import {
+  createOwnerBotInvoiceActions,
+  type OwnerBotInvoiceActions,
+} from "./ownerBotInvoiceActions";
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
 import { ListServicePackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { ListClientPackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
@@ -65,20 +74,32 @@ import type { ICommissionRepository } from "@/modules/commissions/repositories/I
 import type { IAppointmentResponseDTO } from "@/modules/appointments/dtos/IAppointmentDTO";
 import type { IQueueItemResponseDTO } from "@/modules/queue/dtos/IQueueItemResponseDTO";
 import type { IExpenseResponseDTO, IExpenseSummary } from "@/modules/expenses/dtos/IExpenseDTO";
-import type { IFiadoResponseDTO, IFiadoSummary } from "@/modules/fiado/dtos/IFiadoDTO";
+import type { FiadoStatus, IFiadoResponseDTO, IFiadoSummary } from "@/modules/fiado/dtos/IFiadoDTO";
 import type { IServiceResponseDTO } from "@/modules/services/dtos/IServiceResponseDTO";
 import type { ISalonClientResponseDTO } from "@/modules/clients/dtos/ISalonClientDTO";
+import type { NotificationType } from "@/modules/notifications/services/notificationRegistry";
+
+/** Hash estável do destino para chaves de fila sem telefone em texto puro. */
+function ownerBotDestinationHash(value: string): string {
+  const secret =
+    process.env.OWNER_BOT_LINK_SECRET?.trim() ||
+    process.env.EVOLUTION_API_KEY?.trim() ||
+    "owner-bot-dev-secret";
+  return createHmac("sha256", secret).update(value.trim()).digest("hex");
+}
 
 /**
  * Remove os dados de caso/processo do agendamento antes de ele chegar ao
  * assistente. O dono vê cliente, horário e tipo do atendimento — a área de
  * atuação, o número do processo e o apelido do caso ficam no painel.
  */
-function stripCaseData(
-  appointment: IAppointmentResponseDTO
-): IAppointmentResponseDTO {
-  const { caseId: _caseId, caseName: _caseName, practiceArea: _practiceArea, ...rest } =
-    appointment;
+function stripCaseData(appointment: IAppointmentResponseDTO): IAppointmentResponseDTO {
+  const {
+    caseId: _caseId,
+    caseName: _caseName,
+    practiceArea: _practiceArea,
+    ...rest
+  } = appointment;
   return rest as IAppointmentResponseDTO;
 }
 
@@ -94,6 +115,8 @@ export type OwnerBotActor = {
   userId: string;
   role: string;
   barbershopId: string;
+  /** Permissões do funcionário; OWNER e MASTER_ADMIN são privilegiados. */
+  permissions?: string[];
 };
 
 export type OwnerBotServiceItem = {
@@ -120,7 +143,7 @@ export type OwnerBotExpenseInput = {
   categoryId?: string | null;
 };
 
-export interface OwnerBotActions {
+export interface OwnerBotActions extends OwnerBotInvoiceActions {
   // ─── Agenda ────────────────────────────────────────────────────────────────
   listServices(barbershopId: string): Promise<OwnerBotServiceItem[]>;
   listAppointments(barbershopId: string, date: string): Promise<IAppointmentResponseDTO[]>;
@@ -136,9 +159,16 @@ export interface OwnerBotActions {
     averageWaitMinutes?: number | null;
     [key: string]: unknown;
   }>;
-  availability(barbershopId: string, date: string): Promise<
-    Array<{ time: string; available: boolean; staffId?: string | null }>
-  >;
+  availability(
+    barbershopId: string,
+    date: string
+  ): Promise<Array<{ time: string; available: boolean; staffId?: string | null }>>;
+  availableSlots(
+    barbershopId: string,
+    serviceId: string,
+    date: string,
+    staffId: string
+  ): Promise<Array<{ time: string; staffId: string | null; durationMinutes: number }>>;
   createAppointment(
     input: {
       barbershopId: string;
@@ -184,7 +214,9 @@ export interface OwnerBotActions {
       id: string;
       customerName: string;
       whatsapp: string;
+      serviceId?: string | null;
       serviceName?: string | null;
+      preferredStaffId?: string | null;
       dateFrom?: Date | null;
       dateTo?: Date | null;
       status: string;
@@ -283,10 +315,7 @@ export interface OwnerBotActions {
   >;
 
   // ─── Financeiro ────────────────────────────────────────────────────────────
-  insights(
-    barbershopId: string,
-    period: "7d" | "30d" | "90d" | "1y"
-  ): Promise<OwnerBotInsights>;
+  insights(barbershopId: string, period: "7d" | "30d" | "90d" | "1y"): Promise<OwnerBotInsights>;
   periodProfit(
     barbershopId: string,
     monthKey: string
@@ -364,27 +393,36 @@ export interface OwnerBotActions {
       timeZone?: string;
     }
   ): Promise<IExpenseResponseDTO[]>;
-  expenseSummary(
-    barbershopId: string,
-    from?: Date,
-    to?: Date
-  ): Promise<IExpenseSummary>;
+  expenseSummary(barbershopId: string, from?: Date, to?: Date): Promise<IExpenseSummary>;
   createExpense(input: OwnerBotExpenseInput, actor: OwnerBotActor): Promise<IExpenseResponseDTO>;
   deleteExpense(expenseId: string, actor: OwnerBotActor): Promise<void>;
   listFiados(
     barbershopId: string,
-    query: { status?: string; search?: string; overdue?: boolean; limit?: number }
+    query: {
+      status?: FiadoStatus[];
+      search?: string;
+      overdue?: boolean;
+      limit?: number;
+    }
   ): Promise<IFiadoResponseDTO[]>;
+  getFiado(fiadoId: string, actor: OwnerBotActor): Promise<IFiadoResponseDTO>;
   fiadoSummary(barbershopId: string): Promise<IFiadoSummary>;
   addFiadoPayment(
-    input: { fiadoId: string; amount: number; paymentMethod?: string | null; notes?: string | null },
+    input: {
+      fiadoId: string;
+      amount: number;
+      paymentMethod?: string | null;
+      notes?: string | null;
+      idempotencyKey?: string;
+    },
     actor: OwnerBotActor
   ): Promise<unknown>;
   chargeFiado(
     fiadoId: string,
     payment: { pixKey?: string; cardPaymentLink?: string },
-    actor: OwnerBotActor
-  ): Promise<unknown>;
+    actor: OwnerBotActor,
+    idempotencyKey?: string
+  ): Promise<{ queued: boolean; skipped: boolean; status?: string }>;
   commissions(
     barbershopId: string,
     query: { from?: string; to?: string; professionalId?: string; limit?: number }
@@ -433,13 +471,19 @@ export interface OwnerBotActions {
       paymentMethod?: string | null;
       description?: string | null;
       occurredAt?: Date;
+      idempotencyKey?: string | null;
     }
   ): Promise<unknown>;
   closeCashDay(
     barbershopId: string,
     date: Date,
     userId: string,
-    declared: { cashReceived: number; pixReceived: number; cardReceived: number; balanceOpen: number }
+    declared: {
+      cashReceived: number;
+      pixReceived: number;
+      cardReceived: number;
+      balanceOpen: number;
+    }
   ): Promise<Record<string, unknown>>;
 
   // ─── Equipe ────────────────────────────────────────────────────────────────
@@ -534,18 +578,16 @@ export interface OwnerBotActions {
       active?: boolean;
     }>
   >;
-  productReports(
-    barbershopId: string,
-    from?: Date,
-    to?: Date
-  ): Promise<Record<string, unknown>>;
-  stockAlerts(barbershopId: string): Promise<
+  productReports(barbershopId: string, from?: Date, to?: Date): Promise<Record<string, unknown>>;
+  stockAlerts(
+    barbershopId: string
+  ): Promise<
     Array<{ id: string; name: string; stockQuantity?: number; minimumStock?: number | null }>
   >;
   /** Produtos em estoque baixo (definição única de `products`). */
-  lowStockProducts(barbershopId: string): Promise<
-    Array<{ id: string; name: string; stockQty: number; minStock: number }>
-  >;
+  lowStockProducts(
+    barbershopId: string
+  ): Promise<Array<{ id: string; name: string; stockQty: number; minStock: number }>>;
 
   // ─── auditing, preferências e campanhas ───────────────────────────────────
   actionLogs(
@@ -561,10 +603,7 @@ export interface OwnerBotActions {
       createdAt: Date;
     }>
   >;
-  updatePreferences(
-    barbershopId: string,
-    patch: Record<string, unknown>
-  ): Promise<void>;
+  updatePreferences(barbershopId: string, patch: Record<string, unknown>): Promise<void>;
   subscriptionStatus(barbershopId: string): Promise<{
     planName: string | null;
     status: string | null;
@@ -589,7 +628,12 @@ export interface OwnerBotActions {
   >;
   sendCampaignToClients(
     barbershopId: string,
-    recipients: Array<{ phone: string; name?: string; clientId?: string | null; optedIn?: boolean }>,
+    recipients: Array<{
+      phone: string;
+      name?: string;
+      clientId?: string | null;
+      optedIn?: boolean;
+    }>,
     message: string,
     options?: { respectOptOut?: boolean; type?: string }
   ): Promise<{ sent: number; failed: number; skipped: number }>;
@@ -625,7 +669,11 @@ export interface OwnerBotActions {
     barbershopId: string,
     phone: string,
     message: string,
-    options?: { clientId?: string | null; idempotencyKey?: string; type?: string }
+    options?: {
+      clientId?: string | null;
+      idempotencyKey?: string;
+      type?: NotificationType;
+    }
   ): Promise<{ ok: boolean; error?: string }>;
   scheduleClientNotification(input: {
     barbershopId: string;
@@ -689,6 +737,7 @@ export function createOwnerBotActions(): OwnerBotActions {
   });
 
   return {
+    ...createOwnerBotInvoiceActions(),
     // ─── Agenda ──────────────────────────────────────────────────────────────
     async listServices(barbershopId) {
       const services = await container.resolve(ListServicesUseCase).execute(barbershopId);
@@ -702,22 +751,18 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     async listAppointments(barbershopId, date) {
-      const result = await container.resolve(ListAppointmentsUseCase).execute(
-        barbershopId,
-        { page: 1, limit: 50, date },
-        { role: "OWNER", barbershopId }
-      );
+      const result = await container
+        .resolve(ListAppointmentsUseCase)
+        .execute(barbershopId, { page: 1, limit: 50, date }, { role: "OWNER", barbershopId });
       // Sigilo: o assistente do dono enxerga cliente, horário e tipo — nunca
       // área de atuação, número de processo ou dados do caso.
       return result.data.map(stripCaseData);
     },
 
     async listAppointmentsRange(barbershopId, from, to) {
-      const result = await container.resolve(ListAppointmentsUseCase).execute(
-        barbershopId,
-        { page: 1, limit: 100, from, to },
-        { role: "OWNER", barbershopId }
-      );
+      const result = await container
+        .resolve(ListAppointmentsUseCase)
+        .execute(barbershopId, { page: 1, limit: 100, from, to }, { role: "OWNER", barbershopId });
       return result.data.map(stripCaseData);
     },
 
@@ -744,11 +789,7 @@ export function createOwnerBotActions(): OwnerBotActions {
     async listOpenCaseTasks(barbershopId, options) {
       return container
         .resolve(ListOpenCaseTasksUseCase)
-        .execute(
-          barbershopId,
-          { limit: options?.limit ?? 10 },
-          { role: "OWNER", barbershopId }
-        );
+        .execute(barbershopId, { limit: options?.limit ?? 10 }, { role: "OWNER", barbershopId });
     },
 
     async casePipeline(barbershopId) {
@@ -797,6 +838,12 @@ export function createOwnerBotActions(): OwnerBotActions {
       }));
     },
 
+    async availableSlots(barbershopId, serviceId, date, staffId) {
+      return container
+        .resolve(GetAvailableSlotsUseCase)
+        .execute(barbershopId, serviceId, date, staffId);
+    },
+
     async createAppointment(input, actor) {
       return container.resolve(CreateAppointmentUseCase).execute(
         {
@@ -818,16 +865,18 @@ export function createOwnerBotActions(): OwnerBotActions {
           barbershopId: actor.barbershopId,
         },
         reason,
-        { notifyClient: true },
+        { notifyClient: true }
       );
     },
 
     async rescheduleAppointment(appointmentId, input, actor) {
-      return container.resolve(UpdateAppointmentUseCase).execute(
-        appointmentId,
-        { date: input.date, time: input.time },
-        { role: actor.role, barbershopId: actor.barbershopId }
-      );
+      return container
+        .resolve(UpdateAppointmentUseCase)
+        .execute(
+          appointmentId,
+          { date: input.date, time: input.time },
+          { role: actor.role, barbershopId: actor.barbershopId }
+        );
     },
 
     async checkIn(appointmentId, actor) {
@@ -851,11 +900,13 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     async markNoShow(appointmentId, actor) {
-      return container.resolve(UpdateAppointmentUseCase).execute(
-        appointmentId,
-        { status: "NO_SHOW" },
-        { role: actor.role, barbershopId: actor.barbershopId }
-      );
+      return container
+        .resolve(UpdateAppointmentUseCase)
+        .execute(
+          appointmentId,
+          { status: "NO_SHOW" },
+          { role: actor.role, barbershopId: actor.barbershopId }
+        );
     },
 
     async joinQueue(input, actor) {
@@ -879,7 +930,9 @@ export function createOwnerBotActions(): OwnerBotActions {
         id: entry.id,
         customerName: entry.customerName,
         whatsapp: entry.whatsapp,
+        serviceId: entry.serviceId,
         serviceName: entry.service?.name ?? null,
+        preferredStaffId: entry.preferredStaffId,
         dateFrom: entry.dateFrom,
         dateTo: entry.dateTo,
         status: entry.status,
@@ -896,15 +949,17 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     async removeWaitlistEntry(barbershopId, entryId) {
-      await waitlist.deleteWaitlistEntry(entryId, barbershopId);
+      await waitlist.deleteWaitlistEntry(barbershopId, entryId);
     },
 
     // ─── Clientes ────────────────────────────────────────────────────────────
     async listClients(barbershopId, query) {
-      const result = await container.resolve(ListSalonClientsUseCase).execute(
-        { barbershopId, page: query.page ?? 1, limit: query.limit ?? 20, search: query.search },
-        { role: "OWNER", barbershopId }
-      );
+      const result = await container
+        .resolve(ListSalonClientsUseCase)
+        .execute(
+          { barbershopId, page: query.page ?? 1, limit: query.limit ?? 20, search: query.search },
+          { role: "OWNER", barbershopId }
+        );
       return result.data;
     },
 
@@ -1008,12 +1063,9 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     async expenseSummary(barbershopId, from, to) {
-      return container.resolve(GetExpenseSummaryUseCase).execute(
-        barbershopId,
-        { role: "OWNER", barbershopId },
-        from,
-        to
-      );
+      return container
+        .resolve(GetExpenseSummaryUseCase)
+        .execute(barbershopId, { role: "OWNER", barbershopId }, from, to);
     },
 
     async createExpense(input, actor) {
@@ -1047,13 +1099,20 @@ export function createOwnerBotActions(): OwnerBotActions {
           barbershopId,
           page: 1,
           limit: query.limit ?? 20,
-          status: query.status as never,
+          status: query.status,
           search: query.search,
           overdue: query.overdue,
         },
         { role: "OWNER", barbershopId }
       );
       return result.data;
+    },
+
+    async getFiado(fiadoId, actor) {
+      return container.resolve(GetFiadoUseCase).execute(fiadoId, {
+        role: actor.role,
+        barbershopId: actor.barbershopId,
+      });
     },
 
     async fiadoSummary(barbershopId) {
@@ -1072,19 +1131,21 @@ export function createOwnerBotActions(): OwnerBotActions {
           paymentMethod: input.paymentMethod ?? null,
           notes: input.notes ?? null,
           registeredById: actor.userId,
+          idempotencyKey: input.idempotencyKey,
         },
         { role: actor.role, barbershopId: actor.barbershopId }
       );
     },
 
-    async chargeFiado(fiadoId, payment, actor) {
+    async chargeFiado(fiadoId, payment, actor, idempotencyKey) {
       return container.resolve(ChargeFiadoUseCase).execute(
         fiadoId,
         payment,
         {
           role: actor.role,
           barbershopId: actor.barbershopId,
-        }
+        },
+        idempotencyKey
       );
     },
 
@@ -1231,10 +1292,11 @@ export function createOwnerBotActions(): OwnerBotActions {
 
     async stockAlerts(barbershopId) {
       const useCase = container.resolve(ProductCatalogUseCase);
-      const alerts = (await useCase.stockAlerts(
+      const alerts = (await useCase.stockAlerts(barbershopId, {
+        id: "owner-bot",
+        role: "OWNER",
         barbershopId,
-        { id: "owner-bot", role: "OWNER", barbershopId }
-      )) as unknown as Record<string, unknown>;
+      })) as unknown as Record<string, unknown>;
       return (alerts?.items ?? []) as never;
     },
 
@@ -1267,36 +1329,42 @@ export function createOwnerBotActions(): OwnerBotActions {
       if (!instanceName) {
         return { ok: false, error: "O WhatsApp deste estabelecimento não está conectado." };
       }
-      // Com idempotencyKey, o envio vai pelo ledger com a chave declarada:
-      // reentregas da mesma operação não duplicam a mensagem ao cliente.
+      // Com idempotencyKey, usa o produtor oficial da fila. Ele respeita o
+      // modo do ledger (legacy/shadow/active) e leva a mesma chave até o
+      // worker; persistir só no ledger deixaria a mensagem pendente quando o
+      // modo V2 está desativado.
       if (options?.idempotencyKey) {
-        const delivery = await scheduleNotification({
-          barbershopId,
-          clientId: options.clientId ?? null,
-          channel: "WHATSAPP",
-          type: (options.type as never) ?? "GENERAL",
-          idempotencyKey: options.idempotencyKey,
-          destination: phone,
-          payload: {
-            channel: "WHATSAPP",
-            destination: phone,
-            whatsapp: { message, instanceName, platform: false },
-          },
-          contentForHash: message,
-        } as never).catch((err: unknown) => {
-          return { status: "FAILED", errorMessage: err instanceof Error ? err.message : "falha ao agendar" } as never;
-        });
-        const status = (delivery as { status?: string })?.status;
-        if (status === "SKIPPED" || status === "FAILED") {
+        try {
+          const delivery = await enqueueWhatsApp({
+            phone,
+            message,
+            instanceName,
+            deduplicationKey: options.idempotencyKey,
+            notificationType: options.type ?? "MANUAL",
+            barbershopId,
+            ...(options.clientId ? { clientId: options.clientId } : {}),
+            sourceType: "OWNER_BOT",
+            ...(options.idempotencyKey ? { sourceId: options.idempotencyKey } : {}),
+          });
+          if (delivery?.status === "SKIPPED" || delivery?.status === "FAILED") {
+            return {
+              ok: false,
+              error: "Não consegui enviar a mensagem agora.",
+            };
+          }
+          return { ok: true };
+        } catch {
           return {
             ok: false,
-            error: (delivery as { errorMessage?: string })?.errorMessage ?? "WhatsApp indisponível",
+            error: "Não consegui enviar a mensagem agora.",
           };
         }
-        return { ok: true };
       }
       const result = await sendWhatsAppMessageDetailed(phone, message, { instanceName });
-      return { ok: result.ok, error: result.error };
+      return {
+        ok: result.ok,
+        ...(result.ok ? {} : { error: "Não consegui enviar a mensagem agora." }),
+      };
     },
 
     async scheduleClientNotification(input) {
@@ -1431,8 +1499,10 @@ export function createOwnerBotActions(): OwnerBotActions {
               instanceName,
               barbershopId,
               clientId: recipient.clientId ?? undefined,
-              notificationType: "GENERAL" as never,
-              deduplicationKey: `ownerbot-campaign:${barbershopId}:${dayKey}:${recipient.phone}`,
+              notificationType: "CRM_CAMPAIGN",
+              deduplicationKey: `ownerbot-campaign:${barbershopId}:${dayKey}:${ownerBotDestinationHash(
+                recipient.phone
+              ).slice(0, 16)}`,
               sourceType: "OWNER_BOT_CAMPAIGN",
               sourceId: campaign?.id ?? undefined,
             })
@@ -1441,9 +1511,14 @@ export function createOwnerBotActions(): OwnerBotActions {
         for (const result of results) {
           if (result.status === "rejected") {
             failed += 1;
+          } else if (result.value?.status === "FAILED") {
+            failed += 1;
           } else if (result.value?.status === "SKIPPED") {
             campaignSkipped += 1;
           } else {
+            // PENDING/QUEUED (V2) e o retorno vazio (legado) significam apenas
+            // que a mensagem foi aceita pela fila. O provedor ainda não
+            // confirmou a entrega.
             sent += 1;
           }
         }
@@ -1452,11 +1527,23 @@ export function createOwnerBotActions(): OwnerBotActions {
       if (campaign) {
         await repo
           .updateCampaign(campaign.id, {
-            status: sent > 0 ? "SENT" : failed > 0 ? "FAILED" : "QUEUED",
+            status:
+              sent > 0 && failed > 0
+                ? "PARTIAL"
+                : sent > 0
+                  ? "QUEUED"
+                  : failed > 0
+                    ? "FAILED"
+                    : "SKIPPED",
             sentCount: sent,
-            sentAt: sent > 0 ? new Date() : undefined,
           })
           .catch(() => undefined);
+      }
+      // Falha de envio não consome a operação: o bot mantém a confirmação e
+      // permite retry da mesma campanha. A deduplicação por salão/dia/telefone
+      // evita reenviar quem já recebeu a mensagem em uma tentativa parcial.
+      if (failed > 0) {
+        throw new AppError("Falha transitória no envio da campanha", 503);
       }
       return { sent, failed, skipped: campaignSkipped };
     },

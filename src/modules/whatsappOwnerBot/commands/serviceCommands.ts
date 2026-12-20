@@ -1,6 +1,6 @@
 import { formatBRL } from "./money";
-import { findByName, numberedList, suggestionsLine } from "./helpers";
-import type { OwnerBotCommand } from "./types";
+import { findByIdOrName, findByName, numberedList, suggestionsLine } from "./helpers";
+import type { OwnerBotCommand, OwnerBotCommandContext, OwnerBotCommandOutcome } from "./types";
 
 /**
  * Comandos de serviços, preços e pacotes.
@@ -22,6 +22,9 @@ export const serviceCommands: OwnerBotCommand[] = [
       const match = findByName(services, entities.serviceName, (item) => item.name);
 
       if (match && entities.serviceName) {
+        if (match.ambiguousItems.length > 1) {
+          return serviceSelectionOutcome(ctx, match.ambiguousItems, "service.list");
+        }
         return {
           text: `${match.item.name} — ${formatBRL(match.item.price)} (${match.item.avgTimeMinutes} min).`,
           suggestions: [`mudar preço do ${match.item.name}`, "pacotes"],
@@ -60,9 +63,10 @@ export const serviceCommands: OwnerBotCommand[] = [
   {
     id: "service.price",
     category: "SERVICOS",
-    risk: "WRITE",
+    risk: "SENSITIVE",
     triggers: [
       /\b(mudar|alterar|corrigir|ajustar|atualizar)\b.*\b(preco|preço|valor)\b/,
+      /\bdeixar\b.*\b(reais|valor|preco|preço)\b/,
       /\bpreco (do|da)\b/,
     ],
     keywords: ["preco", "mudar", "valor"],
@@ -70,18 +74,21 @@ export const serviceCommands: OwnerBotCommand[] = [
     examples: ["mudar o preço do corte para 55", "deixar o corte 45 reais"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = findByName(services, entities.serviceName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Qual ${ctx.labels.service}?\n${numberedList(
-            services.map((service) => ({ label: `${service.name} — ${formatBRL(service.price)}` }))
-          )}`,
-          list: {
-            kind: "SERVICES",
-            items: services.map((service) => ({ id: service.id, label: service.name })),
-          },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        services,
+        entities.serviceId,
+        entities.serviceName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!services.length) {
+          return {
+            text: `Nenhum ${ctx.labels.service} cadastrado neste estabelecimento.`,
+            suggestions: ["criar serviço"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : services;
+        return serviceSelectionOutcome(ctx, choices, "service.price");
       }
 
       const amount = entities.amount;
@@ -90,8 +97,10 @@ export const serviceCommands: OwnerBotCommand[] = [
           text: `Qual o novo valor do ${match.item.name}? (hoje é ${formatBRL(match.item.price)})`,
           flow: {
             kind: "COMMAND",
-            step: "AMOUNT",
+            step: "FIELD",
             commandId: "service.price",
+            pendingField: "amount",
+            prompt: `Qual o novo valor do ${match.item.name}? (ex.: 55)`,
             entities: { serviceId: match.item.id, serviceName: match.item.name },
           },
           suggestions: [],
@@ -130,21 +139,25 @@ export const serviceCommands: OwnerBotCommand[] = [
     examples: ["desativar o serviço coloração"],
     async run(ctx, entities) {
       const services = await ctx.actions.listServices(ctx.actor.barbershopId);
-      const match = findByName(services, entities.serviceName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Qual ${ctx.labels.service}?\n${numberedList(
-            services.map((service) => ({ label: service.name }))
-          )}`,
-          list: {
-            kind: "SERVICES",
-            items: services.map((service) => ({ id: service.id, label: service.name })),
-          },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        services,
+        entities.serviceId,
+        entities.serviceName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!services.length) {
+          return {
+            text: `Nenhum ${ctx.labels.service} cadastrado neste estabelecimento.`,
+            suggestions: ["criar serviço"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : services;
+        return serviceSelectionOutcome(ctx, choices, "service.toggle");
       }
 
-      const activate = /ativar|ativa|ligar/.test(entities.raw) && !/desativar|desativa/.test(entities.raw);
+      const activate =
+        /ativar|ativa|ligar/.test(entities.raw) && !/desativar|desativa/.test(entities.raw);
       const summary = `${activate ? "Ativar" : "Desativar"} o ${ctx.labels.service} ${match.item.name}`;
       if (!ctx.confirmed) {
         return {
@@ -166,19 +179,39 @@ export const serviceCommands: OwnerBotCommand[] = [
     id: "service.create",
     category: "SERVICOS",
     risk: "WRITE",
-    triggers: [
-      /\b(criar|cadastrar|adicionar|novo)\b.*\b(servico|serviço|atendimento)\b/,
-    ],
+    triggers: [/\b(criar|cadastrar|adicionar|novo)\b.*\b(servico|serviço|atendimento)\b/],
     keywords: ["criar", "servico", "novo"],
     description: "Criar um serviço novo",
     examples: ["criar serviço escova 55 40min"],
     async run(ctx, entities) {
       const amount = entities.amount;
-      const name = entities.serviceName ?? entities.subject;
-      if (!name || !amount) {
+      const name = entities.serviceName
+        ?.replace(/\s+(?:r\$\s*)?\d+(?:[.,]\d+)?(?:\s+reais?)?$/i, "")
+        .trim();
+      if (!name) {
         return {
-          text: `Para criar o ${ctx.labels.service}, me diga o nome e o preço. Ex.: "criar serviço escova 55".`,
-          flow: { kind: "COMMAND", step: "AMOUNT", commandId: "service.create" },
+          text: `Qual o nome do ${ctx.labels.service}?`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "service.create",
+            pendingField: "serviceName",
+            prompt: `Qual o nome do ${ctx.labels.service}?`,
+          },
+          suggestions: [],
+        };
+      }
+      if (!amount) {
+        return {
+          text: `Qual o preço do ${name}? (ex.: 55)`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "service.create",
+            pendingField: "amount",
+            prompt: `Qual o preço do ${name}? (ex.: 55)`,
+            entities: { serviceName: name },
+          },
           suggestions: [],
         };
       }
@@ -191,10 +224,7 @@ export const serviceCommands: OwnerBotCommand[] = [
         };
       }
 
-      const created = await ctx.actions.createService(
-        { name, price: amount },
-        ctx.actor
-      );
+      const created = await ctx.actions.createService({ name, price: amount }, ctx.actor);
       return {
         text: `${created.name} criado — ${formatBRL(created.price)}.`,
         affectedIds: [created.id],
@@ -207,9 +237,7 @@ export const serviceCommands: OwnerBotCommand[] = [
     id: "service.packages",
     category: "SERVICOS",
     risk: "READ",
-    triggers: [
-      /\b(pacotes?|combos?)\b/,
-    ],
+    triggers: [/\b(pacotes?|combos?)\b/],
     keywords: ["pacotes", "combos"],
     description: "Pacotes e combos",
     examples: ["pacotes", "quais combos eu tenho"],
@@ -234,5 +262,35 @@ export const serviceCommands: OwnerBotCommand[] = [
     },
   },
 ];
+
+function serviceSelectionOutcome<T extends { id: string; name: string; price?: number }>(
+  ctx: OwnerBotCommandContext,
+  services: T[],
+  commandId: string
+): OwnerBotCommandOutcome {
+  return {
+    text: `Qual ${ctx.labels.service}?\n${numberedList(
+      services.map((service) => ({
+        label:
+          service.price === undefined
+            ? service.name
+            : `${service.name} — ${formatBRL(service.price)}`,
+      }))
+    )}`,
+    list: {
+      kind: "SERVICES",
+      items: services.map((service) => ({ id: service.id, label: service.name })),
+      selection: { field: "serviceName", idField: "serviceId" },
+    },
+    flow: {
+      kind: "COMMAND",
+      step: "SELECT",
+      commandId,
+      pendingField: "serviceName",
+      prompt: `Qual ${ctx.labels.service}? Responda com o número da lista.`,
+    },
+    suggestions: [],
+  };
+}
 
 export { suggestionsLine };

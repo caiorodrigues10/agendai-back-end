@@ -1,6 +1,7 @@
 import { sendWhatsAppMessageDetailed } from "@/shared/services/evolutionApiService";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
 /**
  * Envio das respostas do assistente.
@@ -25,8 +26,17 @@ export class EvolutionOwnerBotMessenger implements OwnerBotMessenger {
     if (!result.ok) {
       if (retryReply) {
         const { enqueueBotReplyRetry } = await import("@/shared/infra/queue/whatsappQueue");
-        await enqueueBotReplyRetry({ botReply: "owner", phone, message: text, platform: true })
-          .catch((err) => logger.error({ err }, "Falha ao agendar reenvio da resposta do assistente"));
+        await enqueueBotReplyRetry({
+          botReply: "owner",
+          phone,
+          message: text,
+          platform: true,
+        }).catch((err) =>
+          logger.error(
+            { err: ownerBotSafeLogError(err) },
+            "Falha ao agendar reenvio da resposta do assistente"
+          )
+        );
       }
       logger.warn(
         { errorCode: result.errorCode, httpStatus: result.httpStatus },

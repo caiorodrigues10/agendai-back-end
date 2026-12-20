@@ -39,6 +39,7 @@ vi.mock("@/modules/dataImport/dataImportUseCases", () => ({
   },
 }));
 
+import { ACCESS_ALLOWED } from "@/shared/services/accessPolicy";
 import { OwnerBotService } from "./ownerBotService";
 import { InMemoryOwnerBotStore } from "./ownerBotStore";
 
@@ -85,6 +86,12 @@ function buildService() {
       }),
     },
     hasAccess: vi.fn(async () => true),
+    // Gate de política de acesso: permissivo nos specs de mídia.
+    access: {
+      cpf: async () => ACCESS_ALLOWED,
+      dashboard: async () => ACCESS_ALLOWED,
+      products: async () => ACCESS_ALLOWED,
+    },
   });
   return { service, sent, repo };
 }

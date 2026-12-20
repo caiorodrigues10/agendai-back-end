@@ -165,7 +165,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "MASCULINO" },
-    suggestedOperationMode: "QUEUE_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Cortes", icon: "scissors" },

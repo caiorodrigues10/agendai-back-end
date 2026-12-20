@@ -1,6 +1,7 @@
+import { AppError } from "@/shared/errors/AppError";
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
-import { findByName, numberedList, suggestionsLine } from "./helpers";
+import { findByIdOrName, numberedList, suggestionsLine } from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -16,7 +17,7 @@ export const marketingCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(nota media|nota média|reputacao|reputação|avaliacao media|como estou avaliado)\b/,
-      /\b(quanto|qual) (minha )?(nota|avaliacao)\b/,
+      /\b(quanto|qual) (minha )?(nota(?! fiscal)|avaliacao)\b/,
     ],
     keywords: ["nota", "reputacao", "avaliacao"],
     description: "Nota média e reputação",
@@ -93,21 +94,52 @@ export const marketingCommands: OwnerBotCommand[] = [
     description: "Pedir avaliação a um cliente",
     examples: ["pedir avaliação para a Maria"],
     async run(ctx, entities) {
-      const clients = await ctx.actions.listClients(ctx.actor.barbershopId, {
-        search: entities.clientName,
-        limit: 8,
-      });
-      const match = findByName(clients, entities.clientName, (item) => item.name);
-      if (!match) {
+      const clients = entities.clientId
+        ? [await ctx.actions.getClient(entities.clientId, ctx.actor)]
+        : await ctx.actions.listClients(ctx.actor.barbershopId, {
+            search: entities.clientName,
+            limit: 8,
+          });
+      const match = findByIdOrName(
+        clients,
+        entities.clientId,
+        entities.clientName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!clients.length) {
+          return {
+            text: `Nenhum ${ctx.labels.client} cadastrado neste estabelecimento.`,
+            suggestions: ["clientes sumidos"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : clients;
         return {
           text: `Para qual ${ctx.labels.client}?\n${numberedList(
-            clients.map((item) => ({ label: `${item.name} — ${maskPhone(item.whatsapp)}` }))
+            choices.map((item) => ({
+              label: `${item.name}${item.whatsapp ? ` — ${maskPhone(item.whatsapp)}` : ""}`,
+            }))
           )}`,
           list: {
             kind: "CLIENTS",
-            items: clients.map((item) => ({ id: item.id, label: item.name })),
+            items: choices.map((item) => ({ id: item.id, label: item.name })),
+            selection: { field: "clientName", idField: "clientId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "rep.request",
+            pendingField: "clientName",
+            prompt: `Para qual ${ctx.labels.client}? Responda com o número da lista.`,
           },
           suggestions: [],
+        };
+      }
+
+      if (!match.item.whatsapp) {
+        return {
+          text: `Este ${ctx.labels.client} não tem WhatsApp cadastrado.`,
+          suggestions: ["atualizar telefone do cliente"],
         };
       }
 
@@ -123,18 +155,19 @@ export const marketingCommands: OwnerBotCommand[] = [
         ctx.actor.barbershopId,
         match.item.whatsapp,
         `Olá ${match.item.name}! Ficou tudo bem com seu último atendimento? Deixa uma avaliação? Obrigado!`,
-        { clientId: match.item.id, type: "REVIEW_REQUEST" }
+        {
+          clientId: match.item.id,
+          idempotencyKey: ctx.operationId,
+          type: "REVIEW_REQUESTED",
+        }
       );
 
       if (!sent.ok) {
-        return {
-          text: `Não consegui enviar agora: ${sent.error ?? "WhatsApp indisponível"}.`,
-          suggestions: ["avaliações pendentes"],
-        };
+        throw new AppError("Falha transitória no envio do pedido de avaliação", 503);
       }
 
       return {
-        text: `Pedido de avaliação enviado para ${match.item.name}.`,
+        text: `Pedido de avaliação agendado para envio para ${match.item.name}.`,
         affectedIds: [match.item.id],
         suggestions: ["nota média", "clientes sumidos"],
       };
@@ -152,6 +185,7 @@ export const marketingCommands: OwnerBotCommand[] = [
     keywords: ["campanha", "clientes", "sumidos"],
     description: "Campanha para clientes sumidos",
     examples: ["campanha para clientes sumidos"],
+    broadcast: true,
     async run(ctx) {
       const insights = await ctx.actions.insights(ctx.actor.barbershopId, "90d");
       const inactive = insights.inactiveCustomers ?? [];
@@ -182,9 +216,9 @@ export const marketingCommands: OwnerBotCommand[] = [
       );
 
       return {
-        text: `Campanha disparada: ${sent.sent} de ${inactive.length} mensagens enviadas.${
+        text: `Campanha agendada para envio: ${sent.sent} de ${inactive.length} mensagens.${
           sent.failed ? ` ${sent.failed} falharam.` : ""
-        }`,
+        }${sent.skipped ? ` ${sent.skipped} foram ignoradas.` : ""}`,
         suggestions: ["clientes sumidos", "faturamento do mês"],
       };
     },

@@ -45,9 +45,7 @@ export const operationCommands: OwnerBotCommand[] = [
     id: "op.shop.open",
     category: "OPERACAO",
     risk: "WRITE",
-    triggers: [
-      /\b(abrir|abre|abrir a loja|abrir o salao)\b/,
-    ],
+    triggers: [/\b(abrir|abre|abrir a loja|abrir o salao)\b/],
     keywords: ["abrir", "loja"],
     description: "Abrir a loja hoje",
     examples: ["abrir a loja"],
@@ -59,11 +57,7 @@ export const operationCommands: OwnerBotCommand[] = [
           confirmation: { summary },
         };
       }
-      await ctx.actions.setShopStatus(
-        ctx.actor.barbershopId,
-        { status: "OPEN" },
-        ctx.actor
-      );
+      await ctx.actions.setShopStatus(ctx.actor.barbershopId, { status: "OPEN" }, ctx.actor);
       return {
         text: "Loja aberta. Bom trabalho! 💈",
         suggestions: ["status da loja", "agenda de hoje"],
@@ -75,9 +69,7 @@ export const operationCommands: OwnerBotCommand[] = [
     id: "op.shop.close",
     category: "OPERACAO",
     risk: "WRITE",
-    triggers: [
-      /\b(fechar|fecha|fechar a loja|fechar o salao)\b/,
-    ],
+    triggers: [/\b(fechar|fecha|fechar a loja|fechar o salao)\b/],
     keywords: ["fechar", "loja"],
     description: "Fechar a loja hoje",
     examples: ["fechar a loja"],
@@ -89,11 +81,7 @@ export const operationCommands: OwnerBotCommand[] = [
           confirmation: { summary },
         };
       }
-      await ctx.actions.setShopStatus(
-        ctx.actor.barbershopId,
-        { status: "CLOSED" },
-        ctx.actor
-      );
+      await ctx.actions.setShopStatus(ctx.actor.barbershopId, { status: "CLOSED" }, ctx.actor);
       return {
         text: "Loja fechada. Até amanhã! 👋",
         suggestions: ["fechar o caixa do dia", "resumo de hoje"],
@@ -115,7 +103,9 @@ export const operationCommands: OwnerBotCommand[] = [
     async run(ctx) {
       const status = await ctx.actions.shopStatus(ctx.actor.barbershopId);
       const alreadyPaused = Boolean(status.queueClosed);
-      const summary = alreadyPaused ? "Reabrir a fila e os agendamentos online" : "Pausar a fila e os agendamentos online";
+      const summary = alreadyPaused
+        ? "Reabrir a fila e os agendamentos online"
+        : "Pausar a fila e os agendamentos online";
 
       if (!ctx.confirmed) {
         return {
@@ -154,15 +144,19 @@ export const operationCommands: OwnerBotCommand[] = [
       if (!time) {
         return {
           text: "Que horas? (ex.: 17:00)",
-          flow: { kind: "COMMAND", step: "TIME", commandId: "op.hours.today" },
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "op.hours.today",
+            pendingField: "time",
+            prompt: "Que horas? (ex.: 17:00)",
+          },
           suggestions: [],
         };
       }
 
       const schedule = await ctx.actions.schedule(ctx.actor.barbershopId);
-      const weekday = new Date(
-        `${ownerBotToday(ctx.timezone, ctx.now)}T12:00:00Z`
-      ).getUTCDay();
+      const weekday = new Date(`${ownerBotToday(ctx.timezone, ctx.now)}T12:00:00Z`).getUTCDay();
       const current = schedule.find((day) => day.dayOfWeek === weekday);
 
       const summary = `Mudar o horário de hoje para ${current?.openTime ?? ""}–${time}`;
@@ -188,7 +182,7 @@ export const operationCommands: OwnerBotCommand[] = [
   {
     id: "op.notify.today",
     category: "OPERACAO",
-    risk: "WRITE",
+    risk: "SENSITIVE",
     triggers: [
       /\b(avisar|avisa|mandar mensagem|comunicar)\b.*\b(clientes de hoje|clientes do dia|todos de hoje)\b/,
       /\b(atrasaremos|atraso|demoraremos|demora)\b.*\b(clientes|hoje)\b/,
@@ -196,12 +190,11 @@ export const operationCommands: OwnerBotCommand[] = [
     keywords: ["avisar", "clientes", "hoje"],
     description: "Avisar os clientes de hoje",
     examples: ["avisa os clientes de hoje que atrasaremos 20 min"],
+    broadcast: true,
     async run(ctx) {
       const today = ownerBotToday(ctx.timezone, ctx.now);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);
-      const pending = appointments.filter(
-        (item) => item.status === "CONFIRMED" && item.whatsapp
-      );
+      const pending = appointments.filter((item) => item.status === "CONFIRMED" && item.whatsapp);
 
       if (!pending.length) {
         return {
@@ -231,9 +224,9 @@ export const operationCommands: OwnerBotCommand[] = [
       );
 
       return {
-        text: `Aviso enviado para ${sent.sent} de ${pending.length} clientes.${
+        text: `Aviso agendado para envio para ${sent.sent} de ${pending.length} clientes.${
           sent.failed ? ` ${sent.failed} falharam.` : ""
-        }`,
+        }${sent.skipped ? ` ${sent.skipped} foram ignorados.` : ""}`,
         suggestions: ["agenda de hoje", "clientes atrasados"],
       };
     },

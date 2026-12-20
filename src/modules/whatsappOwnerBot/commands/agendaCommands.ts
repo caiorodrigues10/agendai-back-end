@@ -1,7 +1,13 @@
 import { ownerBotToday } from "./periods";
 import { formatBRL } from "./money";
 import { maskPhone } from "../messages";
-import { findByName, numberedList, periodOrDefault, shortDate, suggestionsLine } from "./helpers";
+import {
+  findByIdOrName,
+  numberedList,
+  periodOrDefault,
+  shortDate,
+  suggestionsLine,
+} from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -21,6 +27,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\b(hoje|de hoje|de hj)\b.*\b(agenda|horarios|atendimentos|clientes|pacientes|tutores|alunos|audiencias)\b/,
       /\bver (a )?agenda\b/,
       /\bminha agenda\b/,
+      /\bo que (eu )?tenho hoje\b/,
       /^agenda$/,
     ],
     keywords: ["agenda", "horarios", "hoje"],
@@ -101,7 +108,10 @@ export const agendaCommands: OwnerBotCommand[] = [
       const blocks = [...byDate.entries()].map(([date, items]) => {
         const lines = items
           .sort((a, b) => a.time.localeCompare(b.time))
-          .map((item) => `• ${item.time} ${item.customerName} (${item.serviceName ?? ctx.labels.service})`);
+          .map(
+            (item) =>
+              `• ${item.time} ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+          );
         return `${shortDate(date)}:\n${lines.join("\n")}`;
       });
 
@@ -159,10 +169,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "agenda.late",
     category: "AGENDA",
     risk: "READ",
-    triggers: [
-      /\b(atrasad|nao chegou|nao apareceram|atraso)\b/,
-      /\bclientes?\b.*\batrasad/,
-    ],
+    triggers: [/\b(atrasad|nao chegou|nao apareceram|atraso)\b/, /\bclientes?\b.*\batrasad/],
     keywords: ["atrasados", "clientes", "atraso"],
     description: "Clientes atrasados de hoje",
     examples: ["clientes atrasados", "quem ainda não chegou"],
@@ -202,6 +209,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\b(horarios|vagas|disponibilidade| livre|livres|vago|vaga)\b.*\b(hoje|amanha|amanhã|disponiveis|disponíveis|livres)\b/,
       /\bquando (posso|da pra|tenho)\b/,
       /\bhorarios livres\b/,
+      /\bagenda de amanha\b/,
     ],
     keywords: ["horarios", "livres", "vagas"],
     description: "Horários livres",
@@ -239,13 +247,36 @@ export const agendaCommands: OwnerBotCommand[] = [
     examples: ["agenda da Ana", "horários do João"],
     async run(ctx, entities) {
       const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
-      const match = findByName(staff, entities.staffName ?? entities.subject, (item) => item.name);
-      if (!match) {
+      const match = findByIdOrName(
+        staff,
+        entities.staffId,
+        entities.staffName ?? entities.subject,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!staff.length) {
+          return {
+            text: "Não há profissionais cadastrados.",
+            suggestions: ["agenda de hoje"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : staff;
         return {
           text: `Não encontrei esse profissional. Quem está na equipe?\n${numberedList(
-            staff.map((item) => ({ label: item.name }))
+            choices.map((item) => ({ label: item.name }))
           )}`,
-          list: { kind: "STAFF", items: staff.map((item) => ({ id: item.id, label: item.name })) },
+          list: {
+            kind: "STAFF",
+            items: choices.map((item) => ({ id: item.id, label: item.name })),
+            selection: { field: "staffName", idField: "staffId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "agenda.staff",
+            pendingField: "staffName",
+            prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+          },
           suggestions: ["agenda de hoje"],
         };
       }
@@ -265,8 +296,9 @@ export const agendaCommands: OwnerBotCommand[] = [
 
       const lines = mine
         .sort((a, b) => a.time.localeCompare(b.time))
-        .map((item, index) =>
-          `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+        .map(
+          (item, index) =>
+            `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
         );
       return {
         text: truncateAgenda(`Agenda de ${match.item.name} hoje:\n${lines.join("\n")}`),
@@ -331,6 +363,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(lista de espera|espera)\b/,
+      /\bquem (esta|ta) (na |nao )?esperando\b/,
       /\bquem (esta|ta) na espera\b/,
     ],
     keywords: ["lista", "espera"],
@@ -377,27 +410,151 @@ export const agendaCommands: OwnerBotCommand[] = [
     keywords: ["oferecer", "vaga", "espera"],
     description: "Oferecer vaga da lista de espera",
     examples: ["oferecer vaga da lista de espera"],
-    async run(ctx) {
+    async run(ctx, entities) {
       const entries = await ctx.actions.listWaitlist(ctx.actor.barbershopId, { status: "WAITING" });
       if (!entries.length) {
         return { text: "A lista de espera está vazia.", suggestions: ["agenda de hoje"] };
       }
 
+      const selected = entities.waitlistId
+        ? entries.find((entry) => entry.id === entities.waitlistId)
+        : undefined;
+      if (!selected) {
+        if (entities.waitlistId) {
+          return {
+            text: "Essa entrada da lista de espera não existe mais. Escolha outra.",
+            list: {
+              kind: "WAITLIST",
+              items: entries.map((entry) => ({
+                id: entry.id,
+                label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
+              })),
+              selection: { field: "subject", idField: "waitlistId" },
+            },
+            flow: {
+              kind: "COMMAND",
+              step: "SELECT",
+              commandId: "waitlist.offer",
+              pendingField: "subject",
+              prompt: "Para quem é a vaga? Responda com o número da lista.",
+            },
+            suggestions: [],
+          };
+        }
+        return {
+          text: `Para quem é a vaga?\n${numberedList(
+            entries.map((entry) => ({
+              label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
+            }))
+          )}`,
+          list: {
+            kind: "WAITLIST",
+            items: entries.map((entry) => ({
+              id: entry.id,
+              label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
+            })),
+            selection: { field: "subject", idField: "waitlistId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "waitlist.offer",
+            pendingField: "subject",
+            prompt: "Para quem é a vaga? Responda com o número da lista.",
+          },
+          suggestions: [],
+        };
+      }
+
+      if (!entities.date) {
+        return {
+          text: `Para que dia oferecer a vaga para ${selected.customerName}?`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "waitlist.offer",
+            pendingField: "date",
+            prompt: 'Para que dia? Responda "hoje", "amanha" ou dd/mm.',
+            entities: { waitlistId: selected.id },
+          },
+          suggestions: [],
+        };
+      }
+
+      if (!entities.time) {
+        return {
+          text: `Que horas oferecer a vaga para ${selected.customerName}?`,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "waitlist.offer",
+            pendingField: "time",
+            prompt: "Que horas? (ex.: 17:00)",
+            entities: { waitlistId: selected.id, date: entities.date },
+          },
+          suggestions: [],
+        };
+      }
+
+      const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
+      const explicitStaff = entities.staffId
+        ? staff.find((item) => item.id === entities.staffId)
+        : undefined;
+      const preferredStaff = selected.preferredStaffId
+        ? staff.find((item) => item.id === selected.preferredStaffId)
+        : undefined;
+      const selectedStaff =
+        explicitStaff ?? preferredStaff ?? (staff.length === 1 ? staff[0] : undefined);
+      if (!selectedStaff) {
+        if (!staff.length) {
+          return {
+            text: "Não há profissionais ativos neste estabelecimento para receber a oferta.",
+            suggestions: ["equipe"],
+          };
+        }
+        return {
+          text: `Qual ${ctx.labels.professional} deve receber a vaga?\n${numberedList(
+            staff.map((item) => ({ label: item.name }))
+          )}`,
+          list: {
+            kind: "STAFF",
+            items: staff.map((item) => ({ id: item.id, label: item.name })),
+            selection: { field: "staffName", idField: "staffId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "waitlist.offer",
+            pendingField: "staffName",
+            prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+            entities: {
+              waitlistId: selected.id,
+              date: entities.date,
+              time: entities.time,
+            },
+          },
+          suggestions: [],
+        };
+      }
+      const staffId = selectedStaff.id;
+
+      const summary = `Oferecer vaga para ${selected.customerName} em ${entities.date} às ${entities.time} com ${selectedStaff.name}`;
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      await ctx.actions.offerWaitlistSlot(ctx.actor.barbershopId, selected.id, {
+        date: entities.date,
+        time: entities.time,
+        staffId,
+      });
       return {
-        text: `Para quem é a vaga?\n${numberedList(
-          entries.map((entry) => ({
-            label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
-          }))
-        )}`,
-        list: {
-          kind: "WAITLIST",
-          items: entries.map((entry) => ({
-            id: entry.id,
-            label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
-          })),
-        },
-        flow: { kind: "WAITLIST_OFFER", step: "WAITLIST_DATE" },
-        suggestions: [],
+        text: `Vaga oferecida para ${selected.customerName}.`,
+        affectedIds: [selected.id],
+        suggestions: ["lista de espera"],
       };
     },
   },
@@ -413,27 +570,54 @@ export const agendaCommands: OwnerBotCommand[] = [
     keywords: ["remover", "espera"],
     description: "Remover alguém da lista de espera",
     examples: ["remover da lista de espera"],
-    async run(ctx) {
+    async run(ctx, entities) {
       const entries = await ctx.actions.listWaitlist(ctx.actor.barbershopId, { status: "WAITING" });
       if (!entries.length) {
         return { text: "A lista de espera está vazia.", suggestions: ["agenda de hoje"] };
       }
 
+      const selected = entities.waitlistId
+        ? entries.find((entry) => entry.id === entities.waitlistId)
+        : undefined;
+      if (!selected) {
+        return {
+          text: `Quem saiu da lista de espera?\n${numberedList(
+            entries.map((entry) => ({
+              label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
+            }))
+          )}`,
+          list: {
+            kind: "WAITLIST",
+            items: entries.map((entry) => ({
+              id: entry.id,
+              label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
+            })),
+            selection: { field: "subject", idField: "waitlistId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "waitlist.remove",
+            pendingField: "subject",
+            prompt: "Quem saiu da lista de espera? Responda com o número da lista.",
+          },
+          suggestions: [],
+        };
+      }
+
+      const summary = `Remover ${selected.customerName} da lista de espera`;
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      await ctx.actions.removeWaitlistEntry(ctx.actor.barbershopId, selected.id);
       return {
-        text: `Quem saiu da lista de espera?\n${numberedList(
-          entries.map((entry) => ({
-            label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
-          }))
-        )}`,
-        list: {
-          kind: "WAITLIST",
-          items: entries.map((entry) => ({
-            id: entry.id,
-            label: `${entry.customerName} (${entry.serviceName ?? ctx.labels.service})`,
-          })),
-        },
-        flow: { kind: "WAITLIST_REMOVE", step: "WAITLIST_CONFIRM" },
-        suggestions: [],
+        text: `${selected.customerName} removido da lista de espera.`,
+        affectedIds: [selected.id],
+        suggestions: ["lista de espera"],
       };
     },
   },
@@ -449,12 +633,10 @@ export const agendaCommands: OwnerBotCommand[] = [
     keywords: ["lembrete", "cliente", "reenviar"],
     description: "Reenviar lembrete ao cliente",
     examples: ["reenviar lembrete do horário de hoje"],
-    async run(ctx) {
+    async run(ctx, entities) {
       const today = ownerBotToday(ctx.timezone, ctx.now);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);
-      const pending = appointments.filter(
-        (item) => item.status === "CONFIRMED" && item.whatsapp
-      );
+      const pending = appointments.filter((item) => item.status === "CONFIRMED" && item.whatsapp);
 
       if (!pending.length) {
         return {
@@ -463,21 +645,61 @@ export const agendaCommands: OwnerBotCommand[] = [
         };
       }
 
+      const selected = entities.appointmentId
+        ? pending.find((item) => item.id === entities.appointmentId)
+        : undefined;
+      if (!selected?.whatsapp) {
+        return {
+          text: `Para quem é o lembrete?\n${numberedList(
+            pending.map((item) => ({
+              label: `${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`,
+            }))
+          )}`,
+          list: {
+            kind: "APPOINTMENTS",
+            items: pending.map((item) => ({
+              id: item.id,
+              label: `${item.time} — ${item.customerName}`,
+            })),
+            selection: { field: "subject", idField: "appointmentId" },
+          },
+          flow: {
+            kind: "COMMAND",
+            step: "SELECT",
+            commandId: "client.reminder",
+            pendingField: "subject",
+            prompt: "Para quem é o lembrete? Responda com o número da lista.",
+          },
+          suggestions: [],
+        };
+      }
+
+      const summary = `Reenviar lembrete para ${selected.customerName} às ${selected.time}`;
+      if (!ctx.confirmed) {
+        return {
+          text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
+          confirmation: { summary },
+        };
+      }
+
+      const sent = await ctx.actions.sendToShopClient(
+        ctx.actor.barbershopId,
+        selected.whatsapp,
+        `Olá ${selected.customerName}! Lembrete do seu horário às ${selected.time} (${selected.serviceName ?? ctx.labels.service}).`,
+        {
+          clientId: null,
+          idempotencyKey: ctx.operationId,
+          type: "APPOINTMENT_REMINDER",
+        }
+      );
+      if (!sent.ok) {
+        throw new Error(sent.error ?? "WhatsApp indisponível");
+      }
+
       return {
-        text: `Para quem é o lembrete?\n${numberedList(
-          pending.map((item) => ({
-            label: `${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`,
-          }))
-        )}`,
-        list: {
-          kind: "APPOINTMENTS",
-          items: pending.map((item) => ({
-            id: item.id,
-            label: `${item.time} — ${item.customerName}`,
-          })),
-        },
-        flow: { kind: "REMINDER", step: "REMINDER_CONFIRM" },
-        suggestions: [],
+        text: `Lembrete agendado para envio para ${selected.customerName}.`,
+        affectedIds: [selected.id],
+        suggestions: ["agenda de hoje"],
       };
     },
   },
@@ -488,7 +710,10 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.schedule",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(agendar|agende|marcar (um )?(horario|atendimento)|novo horario)\b/],
+    triggers: [
+      /\b(agendar|agende|marcar (um )?(horario|atendimento)|novo horario)\b/,
+      /\bmarcar\b.*\b(corte|servico|atendimento|audiencia|horario)\b/,
+    ],
     keywords: ["agendar", "horario", "marcar"],
     description: "Agendar um novo horário",
     examples: ["agendar um horário", "marcar corte amanhã às 10h"],
@@ -500,7 +725,10 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.cancel",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(cancelar|cancele|remover (o )?horario)\b/],
+    triggers: [
+      /\b(cancelar|cancele|remover (o )?horario)\b(?!\s+(?:nota fiscal|campanha|post|assinatura|plano|pedido|compra|estoque|produto|servico|voucher|oferta|promocao|combo)\b)/,
+      /\b(cancelar|cancele)\b.*\b(horario|atendimento|agendamento|agenda)\b/,
+    ],
     keywords: ["cancelar", "horario"],
     description: "Cancelar um horário",
     examples: ["cancelar o horário das 10h"],
@@ -524,7 +752,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.checkin",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(check ?in|registrar (a )?chegada|chegou)\b/],
+    triggers: [/\b(check[\s-]?in|registrar (a )?chegada|chegou)\b/],
     keywords: ["checkin", "chegada"],
     description: "Fazer check-in de quem chegou",
     examples: ["check-in da Maria", "a Maria chegou"],
@@ -536,7 +764,9 @@ export const agendaCommands: OwnerBotCommand[] = [
     id: "appointment.complete",
     category: "AGENDA",
     risk: "WRITE",
-    triggers: [/\b(encerrar|finalizar|terminar|concluir)\b.*\b(atendimento|servico|consulta|sessao)\b/],
+    triggers: [
+      /\b(encerrar|finalizar|terminar|concluir|finalizei)\b.*\b(atendimento|servico|corte|consulta|sessao|audiencia)\b/,
+    ],
     keywords: ["encerrar", "finalizar", "atendimento"],
     description: "Encerrar atendimento e chamar o próximo",
     examples: ["encerrar atendimento", "finalizei o corte do João"],

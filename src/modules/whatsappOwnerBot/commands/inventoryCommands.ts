@@ -1,6 +1,6 @@
 import { formatBRL } from "./money";
 import { isLowStock } from "@/modules/products/utils/lowStockRule";
-import { findByName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
+import { findByIdOrName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
 import type { OwnerBotCommand } from "./types";
 
 /**
@@ -15,7 +15,7 @@ export const inventoryCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(estoque|mercadoria)\b/,
-      /\bquanto (tem|tenho) (de|do)\b/,
+      /\bquanto (tem|tenho) de\b(?!\s+(?:fiado|dividas?|divida|clientes?|agenda|caixa|dinheiro|servico))\b/,
       /\b(lista|listar|ver|mostrar|consultar|quero)\b.*\b(produtos?|itens?)\b/,
       /\b(produtos?|itens?)\b.*\b(cadastrados|em estoque|disponiveis)\b/,
     ],
@@ -31,8 +31,13 @@ export const inventoryCommands: OwnerBotCommand[] = [
         };
       }
 
-      const match = findByName(products, entities.subject ?? entities.serviceName, (item) => item.name);
-      if (match) {
+      const match = findByIdOrName(
+        products,
+        entities.productId,
+        entities.subject ?? entities.serviceName,
+        (item) => item.name
+      );
+      if (match && match.ambiguousItems.length <= 1) {
         const stock = match.item.stockQty ?? 0;
         const low = isLowStock({
           trackStock: match.item.trackStock === true,
@@ -47,17 +52,28 @@ export const inventoryCommands: OwnerBotCommand[] = [
         };
       }
 
-      const lines = products.slice(0, 10).map(
-        (product, index) =>
-          `${index + 1}. ${product.name} — ${product.stockQty ?? 0} un. (${formatBRL(
-            product.salePrice
-          )})`
-      );
+      const choices = match?.ambiguousItems.length ? match.ambiguousItems : products;
+      const lines = choices
+        .slice(0, 10)
+        .map(
+          (product, index) =>
+            `${index + 1}. ${product.name} — ${product.stockQty ?? 0} un. (${formatBRL(
+              product.salePrice
+            )})`
+        );
       return {
         text: `Estoque:\n${lines.join("\n")}`,
         list: {
           kind: "PRODUCTS",
-          items: products.map((product) => ({ id: product.id, label: product.name })),
+          items: choices.map((product) => ({ id: product.id, label: product.name })),
+          selection: { field: "subject", idField: "productId" },
+        },
+        flow: {
+          kind: "COMMAND",
+          step: "SELECT",
+          commandId: "stock.list",
+          pendingField: "subject",
+          prompt: "Qual produto? Responda com o número da lista.",
         },
         suggestions: ["estoque baixo", "produtos mais vendidos"],
       };
@@ -83,10 +99,12 @@ export const inventoryCommands: OwnerBotCommand[] = [
           suggestions: ["estoque", "faturamento do mês"],
         };
       }
-      const lines = lowStock.slice(0, 10).map(
-        (product, index) =>
-          `${index + 1}. ${product.name} — ${product.stockQty} un. (mínimo ${product.minStock})`
-      );
+      const lines = lowStock
+        .slice(0, 10)
+        .map(
+          (product, index) =>
+            `${index + 1}. ${product.name} — ${product.stockQty} un. (mínimo ${product.minStock})`
+        );
       return {
         text: `Itens para repor:\n${lines.join("\n")}`,
         suggestions: ["estoque", "faturamento do mês"],

@@ -53,8 +53,13 @@ export function matchOwnerBotCommand(
   }
 
   if (exact.length) {
-    exact.sort((a, b) => b.score - a.score);
+    exact.sort((a, b) => b.score - a.score || a.command.id.localeCompare(b.command.id));
     const best = exact[0];
+    const exactTies = exact.filter((item) => item.score === best.score);
+    // Empate exato nunca é resolvido pelo ordem do registry: o dono escolhe.
+    if (exactTies.length > 1) {
+      return { alternatives: exactTies.slice(0, 4) };
+    }
     if (best.score >= EXACT_THRESHOLD) {
       return { best, alternatives: exact.slice(1, 4) };
     }
@@ -67,6 +72,10 @@ export function matchOwnerBotCommand(
 
   const fuzzy = fuzzyMatches(text, applicable);
   if (fuzzy.length && fuzzy[0].score >= FUZZY_THRESHOLD) {
+    const fuzzyTies = fuzzy.filter((item) => item.score === fuzzy[0].score);
+    if (fuzzyTies.length > 1) {
+      return { alternatives: fuzzyTies.slice(0, 4) };
+    }
     return { best: fuzzy[0], alternatives: fuzzy.slice(1, 4) };
   }
 
@@ -104,10 +113,7 @@ function fuzzyMatches(text: string, commands: OwnerBotCommand[]): OwnerBotComman
     let matched = 0;
     let strong = 0;
     for (const token of tokens) {
-      const best = keywords.reduce(
-        (acc, keyword) => Math.min(acc, similarity(token, keyword)),
-        1
-      );
+      const best = keywords.reduce((acc, keyword) => Math.max(acc, similarity(token, keyword)), 0);
       if (best >= FUZZY_THRESHOLD) {
         matched += 1;
         if (token.length >= 4) strong += 1;
@@ -118,7 +124,7 @@ function fuzzyMatches(text: string, commands: OwnerBotCommand[]): OwnerBotComman
     results.push({ command, score: coverage });
   }
 
-  results.sort((a, b) => b.score - a.score);
+  results.sort((a, b) => b.score - a.score || a.command.id.localeCompare(b.command.id));
   return results;
 }
 

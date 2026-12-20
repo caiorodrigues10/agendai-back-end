@@ -15,6 +15,8 @@ export interface OwnerBotJobData {
   messageId: string;
   phone: string;
   text: string;
+  /** Telefone citado pelo dono, separado do texto livre sanitizado. */
+  mentionedPhone?: string;
   instanceName?: string;
   correlationId?: string;
   media?: { type: "image" | "document" | "audio" | "video"; mimetype?: string; fileName?: string; fileLength?: number };

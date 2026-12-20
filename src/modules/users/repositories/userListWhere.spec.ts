@@ -77,6 +77,7 @@ describe("buildUserListWhere", () => {
 describe("buildUserListOrderBy", () => {
   it("sem sort: createdAt asc (ordenamento atual) com id de desempate", () => {
     expect(buildUserListOrderBy()).toEqual([
+      { staffOrder: "asc" },
       { createdAt: "asc" },
       { id: "asc" },
     ]);
@@ -103,6 +104,7 @@ describe("buildUserListOrderBy", () => {
 
   it("campo desconhecido cai no ordenamento padrão", () => {
     expect(buildUserListOrderBy({ field: "password", dir: "desc" })).toEqual([
+      { staffOrder: "asc" },
       { createdAt: "asc" },
       { id: "asc" },
     ]);

@@ -40,6 +40,10 @@ BEGIN
    VALUES ('issue-'||NEW.id||'-'||NEW."providerAttempt",NEW."barbershopId",NEW.id,'issue')
    ON CONFLICT(id) DO UPDATE SET "availableAt"=now(), attempts=0,"completedAt"=NULL WHERE fiscal_tasks.attempts>=5 OR fiscal_tasks."completedAt" IS NOT NULL;
   ELSIF NEW."status"='AUTHORIZED' AND NEW."fiscalSnapshot"->>'environment' IN ('PRODUCTION','HOMOLOGATION') AND (TG_OP='INSERT' OR OLD.status<>'AUTHORIZED') THEN
+   INSERT INTO fiscal_tasks(id,"barbershopId","sourceId",kind)
+   SELECT 'OWNER_WHATSAPP-'||NEW.id, NEW."barbershopId", NEW.id, 'OWNER_WHATSAPP'
+   FROM tax_invoice_settings WHERE "barbershopId"=NEW."barbershopId" AND enabled
+   ON CONFLICT DO NOTHING;
    SELECT array_agg(c.k) INTO canais
    FROM tax_invoice_settings CROSS JOIN (VALUES ('EMAIL'),('WHATSAPP')) AS c(k)
    WHERE "barbershopId"=NEW."barbershopId" AND enabled

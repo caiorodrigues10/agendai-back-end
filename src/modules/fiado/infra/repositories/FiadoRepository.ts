@@ -3,10 +3,7 @@ import { rlsTransaction } from "@/libs/prismaExtensions";
 import { AppError } from "@/shared/errors/AppError";
 import { toSkipTake } from "@/shared/utils/pagination";
 import { IFiadoRepository } from "../../repositories/IFiadoRepository";
-import {
-  buildFiadoListWhere,
-  buildFiadoOrderBy,
-} from "../../repositories/fiadoListWhere";
+import { buildFiadoListWhere, buildFiadoOrderBy } from "../../repositories/fiadoListWhere";
 import {
   ICreateFiadoDTO,
   ICreateFiadoPaymentDTO,
@@ -16,7 +13,7 @@ import {
   IFiadoSummary,
   IFiadoPaymentResponseDTO,
   FiadoStatus,
-} from "../../dtos/IFiadoDTO"
+} from "../../dtos/IFiadoDTO";
 import { mapFiadoToDTO } from "./fiadoMapper";
 import { recordLedgerEntry } from "@/modules/financial/ledger/financialLedger";
 
@@ -87,7 +84,13 @@ export class FiadoRepository implements IFiadoRepository {
       throw new AppError("O valor deve ser maior que zero", 400);
     }
 
-    const existing = data.amount !== undefined ? await prisma.fiado.findUnique({ where: { id }, select: { paidAmount: true, creditAdjustedAmount: true } }) : null;
+    const existing =
+      data.amount !== undefined
+        ? await prisma.fiado.findUnique({
+            where: { id },
+            select: { paidAmount: true, creditAdjustedAmount: true },
+          })
+        : null;
     if (existing && data.amount !== undefined) {
       const totalPaid = existing.paidAmount + (existing.creditAdjustedAmount ?? 0);
       if (data.amount < totalPaid) {
@@ -113,7 +116,10 @@ export class FiadoRepository implements IFiadoRepository {
   async delete(id: string): Promise<void> {
     const payments = await prisma.fiadoPayment.count({ where: { fiadoId: id } });
     if (payments > 0) {
-      throw new AppError("Não é possível excluir um fiado que já possui pagamentos registrados", 400);
+      throw new AppError(
+        "Não é possível excluir um fiado que já possui pagamentos registrados",
+        400
+      );
     }
     await prisma.fiado.delete({ where: { id } });
   }
@@ -142,6 +148,40 @@ export class FiadoRepository implements IFiadoRepository {
       const fiado = rows[0];
       if (!fiado) throw new AppError("Fiado não encontrado", 404);
 
+      const paymentId = data.idempotencyKey ? data.idempotencyKey : crypto.randomUUID();
+      if (
+        data.idempotencyKey &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          data.idempotencyKey
+        )
+      ) {
+        throw new AppError("Chave de idempotência inválida", 400);
+      }
+
+      // A chave durável é o próprio id do pagamento. O retry encontra a linha
+      // já persistida e devolve o mesmo resultado sem tocar no saldo do fiado
+      // nem criar outro lançamento no ledger.
+      const existingPayment = await tx.fiadoPayment.findUnique({
+        where: { id: paymentId },
+      });
+      if (existingPayment) {
+        if (
+          existingPayment.fiadoId !== data.fiadoId ||
+          Math.abs(Number(existingPayment.amount) - data.amount) > 0.001
+        ) {
+          throw new AppError("Chave de idempotência já usada para outro pagamento", 409);
+        }
+        return {
+          id: existingPayment.id,
+          fiadoId: existingPayment.fiadoId,
+          amount: Number(existingPayment.amount),
+          paymentMethod: existingPayment.paymentMethod,
+          notes: existingPayment.notes,
+          registeredById: existingPayment.registeredById,
+          createdAt: existingPayment.createdAt,
+        };
+      }
+
       const status = fiado.status as FiadoStatus;
       if (status === "PAID" || status === "FORGIVEN") {
         throw new AppError("Este fiado já está encerrado.", 400);
@@ -160,7 +200,6 @@ export class FiadoRepository implements IFiadoRepository {
       const newStatus: FiadoStatus =
         newPaidAmount + creditAdjustedAmount >= originalAmount ? "PAID" : "PARTIAL";
 
-      const paymentId = crypto.randomUUID();
       const createdAt = new Date();
 
       await tx.$executeRaw`

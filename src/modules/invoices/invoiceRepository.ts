@@ -153,6 +153,25 @@ export class InvoiceRepository {
     return prisma.taxInvoice.update({ where: { ...expected, id }, data });
   }
 
+  /** WhatsApp do dono: o número verificado no bot do dono; sem ele, o do salão. */
+  async findOwnerPhone(barbershopId: string): Promise<string | null> {
+    const link = await prisma.ownerBotLink.findFirst({
+      where: {
+        barbershopId,
+        revokedAt: null,
+        user: { barbershopId, role: "OWNER", active: true, deletedAt: null },
+      },
+      orderBy: { linkedAt: "desc" },
+      select: { normalizedPhone: true },
+    });
+    if (link) return link.normalizedPhone;
+    const shop = await prisma.barbershop.findUnique({
+      where: { id: barbershopId },
+      select: { whatsapp: true },
+    });
+    return shop?.whatsapp ?? null;
+  }
+
   /**
    * Telefone do cliente dos agendamentos ligados às notas — origem do destinatário
    * padrão do reenvio por WhatsApp (a nota não guarda telefone).

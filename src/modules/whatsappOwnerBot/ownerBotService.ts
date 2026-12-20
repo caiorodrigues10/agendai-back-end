@@ -1,4 +1,7 @@
-import { normalizeWhatsAppPhone, downloadEvolutionMedia } from "@/shared/services/evolutionApiService";
+import {
+  normalizeWhatsAppPhone,
+  downloadEvolutionMedia,
+} from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { AppError } from "@/shared/errors/AppError";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
@@ -16,24 +19,30 @@ import {
 import { parseOwnerBotIntent } from "./intentParser";
 import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
 import { randomUUID } from "node:crypto";
-import {
-  getOwnerBotLabels,
-  getOwnerBotSegmentProfile,
-  ownerBotSupports,
-} from "./segmentProfiles";
+import { getOwnerBotLabels, getOwnerBotSegmentProfile, ownerBotSupports } from "./segmentProfiles";
 import { OwnerBotRepository } from "./ownerBotRepository";
 import { createOwnerBotStore, type OwnerBotStore } from "./ownerBotStore";
-import {
-  EvolutionOwnerBotMessenger,
-  type OwnerBotMessenger,
-} from "./ownerBotMessenger";
-import {
-  createOwnerBotActions,
-  type OwnerBotActions,
-  type OwnerBotActor,
-} from "./ownerBotActions";
-import { hasOwnerBotAccess } from "./ownerBotSubscription";
+import { EvolutionOwnerBotMessenger, type OwnerBotMessenger } from "./ownerBotMessenger";
+import { createOwnerBotActions, type OwnerBotActions, type OwnerBotActor } from "./ownerBotActions";
 import { getOwnerBotPreferences, type OwnerBotPreferences } from "./ownerBotPreferences";
+import {
+  evaluateBarbershopAccess,
+  type BarbershopAccessDecision,
+  type BarbershopAccessRequirement,
+} from "@/shared/services/barbershopAccessPolicy";
+import {
+  ownerBotActorHasPermission,
+  ownerBotCommandAccess,
+  ownerBotCommandPlanRequirements,
+  ownerBotCommandRuntimeAvailable,
+} from "./commands/access";
+import { isAdvertisingRestricted } from "@/shared/segments/advertising";
+import { isPostsEnabled } from "@/config/env";
+import type { AccessDecision } from "@/shared/services/accessPolicy";
+import { toSafeOwnerBotError } from "./ownerBotErrors";
+import { ownerBotAccessMessage } from "./errors";
+import { ownerBotSafeLogError, sanitizeOwnerBotText } from "./ownerBotPrivacy";
+import { parseOwnerBotContinuationValue, parseOwnerBotListSelection } from "./ownerBotContinuation";
 import {
   OWNER_BOT_COMMANDS,
   getOwnerBotCommand,
@@ -41,13 +50,13 @@ import {
   buildOwnerBotSegmentCatalog,
   ownerBotCommandsForSegment,
 } from "./commands/registry";
-import {
-  resolveOwnerBotPeriod,
-} from "./commands/periods";
+import { resolveOwnerBotPeriod } from "./commands/periods";
 import {
   extractOwnerBotAmount,
   extractOwnerBotPersonName,
+  extractOwnerBotPhone,
   extractOwnerBotServiceName,
+  extractOwnerBotStaffName,
   extractOwnerBotSubject,
 } from "./commands/extractors";
 import { truncateMessage } from "./commands/helpers";
@@ -83,7 +92,10 @@ const MEMORY_TTL_MS = 30 * 60 * 1000;
 const UNDO_TTL_MS = 2 * 60 * 1000;
 
 /** Comandos de escrita cuja ação pode ser desfeita com segurança. */
-const UNDOABLE_COMMANDS: Record<string, (ctx: OwnerBotCommandContext, affectedIds: string[]) => Promise<string>> = {
+const UNDOABLE_COMMANDS: Record<
+  string,
+  (ctx: OwnerBotCommandContext, affectedIds: string[]) => Promise<string>
+> = {
   "fin.expense.create": async (ctx, affectedIds) => {
     await ctx.actions.deleteExpense(affectedIds[0] ?? "", ctx.actor);
     return "Despesa apagada.";
@@ -94,12 +106,39 @@ const UNDOABLE_COMMANDS: Record<string, (ctx: OwnerBotCommandContext, affectedId
   },
 };
 
+/** Decisores de acesso do bot — mesmas regras dos middlewares HTTP. */
+export type OwnerBotAccessEvaluators = {
+  /** Assinatura/trial/adminPlanGrant do salão. */
+  subscription?: (barbershopId: string) => Promise<AccessDecision>;
+  /** CPF do dono bloqueado (inadimplência). */
+  cpf?: (userId: string) => Promise<AccessDecision>;
+  /** Plano com dashboard (categorias FINANCEIRO). */
+  dashboard?: (barbershopId: string) => Promise<AccessDecision>;
+  /** Capacidade de produtos/estoque (categorias ESTOQUE). */
+  products?: (barbershopId: string, role?: string) => Promise<AccessDecision>;
+};
+
 export type OwnerBotServiceDeps = {
   repo?: OwnerBotRepository;
   store?: OwnerBotStore;
   messenger?: OwnerBotMessenger;
   actions?: OwnerBotActions;
+  /** Compatibilidade com testes e integrações que injetam só o booleano. */
   hasAccess?: (barbershopId: string) => Promise<boolean>;
+  /** Política compartilhada; recebe ator e requisitos do comando. */
+  evaluateAccess?: (input: {
+    barbershopId: string;
+    userId?: string | null;
+    role?: string | null;
+    requirements?: BarbershopAccessRequirement[];
+    now?: Date;
+  }) => Promise<BarbershopAccessDecision>;
+  /**
+   * Decisores de acesso individuais (design legado dos middlewares HTTP —
+   * `shared/services/accessPolicy`). Testes injetam versões permissivas
+   * para não depender de banco.
+   */
+  access?: OwnerBotAccessEvaluators;
   now?: () => Date;
   /**
    * Pausa global de envios (kill switch do plataforma).
@@ -121,7 +160,10 @@ export class OwnerBotService {
   private store: OwnerBotStore;
   private messenger: OwnerBotMessenger;
   private actions: OwnerBotActions;
-  private hasAccess: (barbershopId: string) => Promise<boolean>;
+  private hasAccess?: (barbershopId: string) => Promise<boolean>;
+  private evaluateAccess: NonNullable<OwnerBotServiceDeps["evaluateAccess"]>;
+  /** Decisores legados de acesso (design dos middlewares HTTP — `access`). */
+  private access?: OwnerBotAccessEvaluators;
   private now: () => Date;
   private isPaused: () => Promise<boolean>;
 
@@ -130,7 +172,9 @@ export class OwnerBotService {
     this.store = deps.store ?? createOwnerBotStore();
     this.messenger = deps.messenger ?? new EvolutionOwnerBotMessenger();
     this.actions = deps.actions ?? createOwnerBotActions();
-    this.hasAccess = deps.hasAccess ?? hasOwnerBotAccess;
+    this.hasAccess = deps.hasAccess;
+    this.evaluateAccess = deps.evaluateAccess ?? evaluateBarbershopAccess;
+    this.access = deps.access;
     this.now = deps.now ?? (() => new Date());
     this.isPaused =
       deps.isPaused ??
@@ -235,7 +279,10 @@ export class OwnerBotService {
           state.pendingMediaImport = undefined;
           state.lastList = undefined;
           await this.saveState(phone, state);
-          await this.reply(phone, "Importação cancelada. Reenvie o arquivo se quiser tentar de novo.");
+          await this.reply(
+            phone,
+            "Importação cancelada. Reenvie o arquivo se quiser tentar de novo."
+          );
         } else {
           await this.saveState(phone, state);
           await this.reply(phone, this.shopChoiceMessage(state.lastList.items));
@@ -250,7 +297,14 @@ export class OwnerBotService {
         await this.reply(phone, "Unidade não encontrada. Reenvie o arquivo.");
         return;
       }
-      await this.processMediaForLink(phone, chosenLink, pendingMedia.media, pendingMedia.messageId, message.instanceName, message.remoteJid);
+      await this.processMediaForLink(
+        phone,
+        chosenLink,
+        pendingMedia.media,
+        pendingMedia.messageId,
+        message.instanceName,
+        message.remoteJid
+      );
       return;
     }
 
@@ -271,6 +325,10 @@ export class OwnerBotService {
       state.memory = undefined;
       state.undo = undefined;
       state.flow = undefined;
+      state.operationId = undefined;
+      state.operationCommandId = undefined;
+      state.operationWriteCounted = undefined;
+      state.pendingDisambiguation = undefined;
       await this.saveState(phone, state);
       await this.store.setSelectedShop?.(phone, item.id);
       const chosenContext = this.toContext(chosenLink);
@@ -325,7 +383,7 @@ export class OwnerBotService {
   private async handleIncomingMedia(
     phone: string,
     message: OwnerBotIncomingMessage,
-    links: Awaited<ReturnType<OwnerBotRepository["findActiveLinksByPhone"]>>,
+    links: Awaited<ReturnType<OwnerBotRepository["findActiveLinksByPhone"]>>
   ): Promise<void> {
     const media = message.media!;
 
@@ -364,7 +422,14 @@ export class OwnerBotService {
     }
 
     const link = links[0];
-    await this.processMediaForLink(phone, link, media, message.messageId, message.instanceName, message.remoteJid);
+    await this.processMediaForLink(
+      phone,
+      link,
+      media,
+      message.messageId,
+      message.instanceName,
+      message.remoteJid
+    );
     return;
   }
 
@@ -374,74 +439,88 @@ export class OwnerBotService {
     media: NonNullable<OwnerBotIncomingMessage["media"]>,
     messageId: string,
     instanceName?: string,
-    remoteJid?: string,
+    remoteJid?: string
   ): Promise<void> {
     // A ordem das checagens abaixo é fixa: nada é baixado antes de saber que
     // a importação vai acontecer. Download só vem depois de todas recusarem
     // ou passarem.
 
     // 0. A mídia chegou para este salão — fica registrada.
-    await this.repo.logAction({
-      barbershopId: link.barbershopId,
-      userId: link.userId,
-      action: "IMPORT_MEDIA_RECEIVED",
-      status: "SUCCESS",
-      request: { messageId: messageId, mediaType: media.type },
-    }).catch(() => undefined);
+    await this.repo
+      .logAction({
+        barbershopId: link.barbershopId,
+        userId: link.userId,
+        action: "IMPORT_MEDIA_RECEIVED",
+        status: "SUCCESS",
+        request: { messageId: messageId, mediaType: media.type },
+      })
+      .catch(() => undefined);
 
     // 1. Vínculo ativo.
     if (link.barbershop.active === false) {
-      await this.reply(phone, "Este estabelecimento está inativo. Fale com o suporte para reativar.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "estabelecimento inativo",
-      }).catch(() => undefined);
+      await this.reply(
+        phone,
+        "Este estabelecimento está inativo. Fale com o suporte para reativar."
+      );
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "estabelecimento inativo",
+        })
+        .catch(() => undefined);
       return;
     }
 
     // 2. Papel OWNER.
     if (link.user?.role !== "OWNER" || link.user?.active === false) {
       await this.reply(phone, "Apenas o dono do estabelecimento pode importar dados.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "usuário não é OWNER ativo",
-      }).catch(() => undefined);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "usuário não é OWNER ativo",
+        })
+        .catch(() => undefined);
       return;
     }
 
     // 2b. O remetente é o telefone cadastrado no salão.
     if (normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") !== phone) {
       await this.reply(phone, OWNER_BOT_MESSAGES.notLinked());
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "telefone do estabelecimento diferente do remetente",
-      }).catch(() => undefined);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "telefone do estabelecimento diferente do remetente",
+        })
+        .catch(() => undefined);
       return;
     }
 
-    // 3. Assinatura/trial ativo.
-    if (!(await this.hasAccess(link.barbershopId))) {
-      await this.reply(phone, OWNER_BOT_MESSAGES.subscriptionBlocked());
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "assinatura/trial inativo",
-      }).catch(() => undefined);
+    // 3. Assinatura/trial ativo (a mesma política do app, com CPF do dono).
+    const access = await this.evaluateOwnerAccess(this.toContext(link), ["SUBSCRIPTION"]);
+    if (!access.allowed) {
+      await this.reply(phone, access.safeMessage);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "assinatura/trial inativo",
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -449,15 +528,20 @@ export class OwnerBotService {
     const segment = link.barbershop.businessSegment as Parameters<typeof availableImportTargets>[0];
     const targets = availableImportTargets(segment);
     if (!targets.length) {
-      await this.reply(phone, "A importação de dados não está disponível para o segmento deste estabelecimento.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "segmento sem alvos de importação",
-      }).catch(() => undefined);
+      await this.reply(
+        phone,
+        "A importação de dados não está disponível para o segmento deste estabelecimento."
+      );
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "segmento sem alvos de importação",
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -466,16 +550,19 @@ export class OwnerBotService {
     try {
       await useCases.checkImportQuota(link.barbershopId);
     } catch (err) {
-      const motivo = err instanceof AppError ? err.message : "limite de importações atingido";
+      const safe = toSafeOwnerBotError(err);
+      const motivo = safe.message;
       await this.reply(phone, motivo);
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: motivo,
-      }).catch(() => undefined);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: motivo,
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -487,7 +574,11 @@ export class OwnerBotService {
     } catch {
       platformSettings = null;
     }
-    if (!platformSettings || !platformSettings.ownerBotGloballyEnabled || platformSettings.outboundPaused) {
+    if (
+      !platformSettings ||
+      !platformSettings.ownerBotGloballyEnabled ||
+      platformSettings.outboundPaused
+    ) {
       return;
     }
 
@@ -499,27 +590,37 @@ export class OwnerBotService {
 
     // 8. Tipo de mídia suportado.
     if (media.type === "image") {
-      await this.reply(phone, "Recebi a imagem. Importação automática de imagem ainda não está disponível — envie a planilha (.xlsx, .xls, .ods, .xlsm, PDF com texto ou .csv) para importar clientes, serviços, agenda e outros dados.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "imagem não suportada (sem OCR)",
-      }).catch(() => undefined);
+      await this.reply(
+        phone,
+        "Recebi a imagem. Importação automática de imagem ainda não está disponível — envie a planilha (.xlsx, .xls, .ods, .xlsm, PDF com texto ou .csv) para importar clientes, serviços, agenda e outros dados."
+      );
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "imagem não suportada (sem OCR)",
+        })
+        .catch(() => undefined);
       return;
     }
     if (media.type !== "document") {
-      await this.reply(phone, "Só consigo importar planilhas por aqui. Envie um arquivo .xlsx, .xls, .ods, .xlsm, PDF com texto ou .csv.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "tipo de mídia não suportado",
-      }).catch(() => undefined);
+      await this.reply(
+        phone,
+        "Só consigo importar planilhas por aqui. Envie um arquivo .xlsx, .xls, .ods, .xlsm, PDF com texto ou .csv."
+      );
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "tipo de mídia não suportado",
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -527,14 +628,16 @@ export class OwnerBotService {
     const fileLength = (media as { fileLength?: number }).fileLength;
     if (typeof fileLength === "number" && fileLength > 10 * 1024 * 1024) {
       await this.reply(phone, "O arquivo passa de 10 MB. Envie um arquivo menor.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_REJECTED",
-        status: "BLOCKED",
-        request: { messageId: messageId, mediaType: media.type, fileLength },
-        errorMessage: "arquivo maior que 10 MB",
-      }).catch(() => undefined);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type, fileLength },
+          errorMessage: "arquivo maior que 10 MB",
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -542,35 +645,46 @@ export class OwnerBotService {
     const downloaded = await downloadEvolutionMedia(
       instanceName,
       messageId,
-      remoteJid ?? `${phone}@s.whatsapp.net`,
+      remoteJid ?? `${phone}@s.whatsapp.net`
     );
     if (!downloaded) {
-      await this.reply(phone, "Não consegui baixar o arquivo enviado. Tente novamente ou envie pelo painel (Configurações > Importar dados).");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_RECEIVED",
-        status: "ERROR",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: "falha no download",
-      }).catch(() => undefined);
+      await this.reply(
+        phone,
+        "Não consegui baixar o arquivo enviado. Tente novamente ou envie pelo painel (Configurações > Importar dados)."
+      );
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_RECEIVED",
+          status: "ERROR",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "falha no download",
+        })
+        .catch(() => undefined);
       return;
     }
 
     let fileNameToUpload: string;
     try {
-      const validated = validateImportFile(downloaded.fileName ?? media.fileName ?? "arquivo", downloaded.buffer);
+      const validated = validateImportFile(
+        downloaded.fileName ?? media.fileName ?? "arquivo",
+        downloaded.buffer
+      );
       fileNameToUpload = validated.fileName;
     } catch (err) {
-      await this.reply(phone, err instanceof AppError ? err.message : "Arquivo inválido para importação.");
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_RECEIVED",
-        status: "ERROR",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: err instanceof AppError ? err.message : "arquivo inválido",
-      }).catch(() => undefined);
+      const safe = toSafeOwnerBotError(err);
+      await this.reply(phone, safe.message);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_RECEIVED",
+          status: "ERROR",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: safe.message,
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -583,37 +697,38 @@ export class OwnerBotService {
         source: "WHATSAPP_OWNER_BOT",
         ipAddress: null,
       });
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_CREATED",
-        status: "SUCCESS",
-        request: { messageId: messageId, mediaType: media.type },
-        result: { batchId: result.id },
-        affectedIds: [result.id],
-      }).catch(() => undefined);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_CREATED",
+          status: "SUCCESS",
+          request: { messageId: messageId, mediaType: media.type },
+          result: { batchId: result.id },
+          affectedIds: [result.id],
+        })
+        .catch(() => undefined);
       await this.reply(
         phone,
-        `Arquivo recebido (${fileNameToUpload}). Abra o AgendAI → Configurações → Importar dados para revisar, mapear e confirmar (lote ${result.id}).`,
+        `Arquivo recebido (${fileNameToUpload}). Abra o AgendAI → Configurações → Importar dados para revisar, mapear e confirmar (lote ${result.id}).`
       );
     } catch (err) {
-      await this.repo.logAction({
-        barbershopId: link.barbershopId,
-        userId: link.userId,
-        action: "IMPORT_MEDIA_RECEIVED",
-        status: "ERROR",
-        request: { messageId: messageId, mediaType: media.type },
-        errorMessage: err instanceof AppError ? err.message : "falha ao registrar importação",
-      }).catch(() => undefined);
-      await this.reply(phone, err instanceof AppError ? err.message : "Não foi possível registrar a importação. Tente pelo painel.");
+      const safe = toSafeOwnerBotError(err);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_RECEIVED",
+          status: "ERROR",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: safe.message,
+        })
+        .catch(() => undefined);
+      await this.reply(phone, safe.message);
     }
   }
 
-  private async handleLinkCode(
-    phone: string,
-    code: string,
-    links: ActiveLink[]
-  ): Promise<void> {
+  private async handleLinkCode(phone: string, code: string, links: ActiveLink[]): Promise<void> {
     const codeHash = hashOwnerBotLinkCode(code);
     const pending = await this.repo.findPendingLinkCode(codeHash);
 
@@ -646,7 +761,7 @@ export class OwnerBotService {
     }
 
     const owner = await this.repo.findUser(pending.userId);
-    if (!owner || !owner.active) {
+    if (!owner || !owner.active || owner.role !== "OWNER") {
       await this.reply(phone, OWNER_BOT_MESSAGES.linkInvalidCode());
       return;
     }
@@ -654,15 +769,16 @@ export class OwnerBotService {
     // O número que escreve tem que ser o telefone cadastrado no salão.
     const shopPhone = normalizeWhatsAppPhone(shop.whatsapp ?? "");
     if (!shopPhone || shopPhone !== phone) {
-      await this.reply(
-        phone,
-        OWNER_BOT_MESSAGES.linkPhoneMismatch(maskPhone(shopPhone || phone))
-      );
+      await this.reply(phone, OWNER_BOT_MESSAGES.linkPhoneMismatch(maskPhone(shopPhone || phone)));
       return;
     }
 
-    if (!(await this.hasAccess(shop.id))) {
-      await this.reply(phone, OWNER_BOT_MESSAGES.subscriptionBlocked());
+    const access = await this.evaluateOwnerAccess(
+      { barbershopId: shop.id, userId: pending.userId, role: owner.role },
+      ["SUBSCRIPTION"]
+    );
+    if (!access.allowed) {
+      await this.reply(phone, access.safeMessage);
       return;
     }
 
@@ -726,7 +842,9 @@ export class OwnerBotService {
       normalizedPhone: link.normalizedPhone,
       segment: link.barbershop.businessSegment ?? "OTHER",
       ownerName: link.user.name,
+      role: link.user.role,
       timezone: link.barbershop.timezone ?? "America/Sao_Paulo",
+      permissions: link.user.permissions ?? [],
     };
   }
 
@@ -757,11 +875,59 @@ export class OwnerBotService {
       await this.reply(phone, "O assistente está desativado para este estabelecimento.");
       return null;
     }
-    if (!(await this.hasAccess(context.barbershopId))) {
-      await this.reply(phone, OWNER_BOT_MESSAGES.subscriptionBlocked());
+    const decision = await this.evaluateOwnerAccess(context, ["SUBSCRIPTION"]);
+    if (!decision.allowed) {
+      await this.log(
+        context,
+        phone,
+        "ACCESS",
+        "READ",
+        { code: decision.code },
+        "BLOCKED",
+        decision.safeMessage
+      );
+      await this.reply(phone, decision.safeMessage);
       return null;
     }
+    // CPF do dono bloqueado (inadimplência) — decisor legado (`access`),
+    // mesma fonte dos middlewares HTTP.
+    if (this.access?.cpf) {
+      const cpf = await this.access.cpf(context.userId);
+      if (!cpf.allowed) {
+        const message = ownerBotAccessMessage(cpf);
+        await this.log(context, phone, "ACCESS", "READ", { code: cpf.code }, "BLOCKED", message);
+        await this.reply(phone, message);
+        return null;
+      }
+    }
     return preferences;
+  }
+
+  /** Avalia a política compartilhada usando o ator real do vínculo. */
+  private async evaluateOwnerAccess(
+    context: Pick<OwnerBotLinkContext, "barbershopId" | "userId" | "role">,
+    requirements: BarbershopAccessRequirement[]
+  ): Promise<BarbershopAccessDecision> {
+    if (this.hasAccess) {
+      const allowed = await this.hasAccess(context.barbershopId);
+      return allowed
+        ? { allowed: true }
+        : {
+            allowed: false,
+            code: "SUBSCRIPTION_REQUIRED",
+            statusCode: 402,
+            message: "Assinatura inativa",
+            safeMessage: OWNER_BOT_MESSAGES.subscriptionBlocked(),
+          };
+    }
+
+    return this.evaluateAccess({
+      barbershopId: context.barbershopId,
+      userId: context.userId,
+      role: context.role,
+      requirements,
+      now: this.now(),
+    });
   }
 
   /** Define a unidade ativa. Com mais de uma, pergunta ao dono qual é. */
@@ -825,10 +991,16 @@ export class OwnerBotService {
     state.activeShopId = item.id;
     state.lastList = undefined;
     state.pendingReplayText = undefined;
-    // Trocar de unidade invalida memória/desfazer do contexto anterior.
+    // Trocar de unidade invalida memória/desfazer do contexto anterior. A
+    // operação também não atravessa a fronteira: o mesmo id em outro salão
+    // poderia colidir com um marker de idempotência já concluído.
     state.memory = undefined;
     state.undo = undefined;
     state.flow = undefined;
+    state.operationId = undefined;
+    state.operationCommandId = undefined;
+    state.operationWriteCounted = undefined;
+    state.pendingDisambiguation = undefined;
     await this.saveState(phone, state);
     await this.store.setSelectedShop?.(phone, item.id);
     await this.reply(phone, OWNER_BOT_MESSAGES.switchShop(item.label));
@@ -845,7 +1017,11 @@ export class OwnerBotService {
     preferences: OwnerBotPreferences
   ): Promise<void> {
     if (intent.type === "SELECT" && state.lastList?.kind === "COMMANDS") {
-      await this.showCategory(context, state, intent.index, phone);
+      if (state.lastList.purpose === "COMMAND_DISAMBIGUATION") {
+        await this.selectDisambiguatedCommand(context, state, intent.index, phone, preferences);
+      } else {
+        await this.showCategory(context, state, intent.index, phone);
+      }
       return;
     }
 
@@ -856,9 +1032,21 @@ export class OwnerBotService {
     }
 
     const entities = this.buildEntities(raw, context, state);
+
+    // Lista numerada com continuação (`resume`): a escolha reentra no
+    // comando que gerou a lista (alvo de cancelamento, ambiguidade etc.).
+    if (intent.type === "SELECT" && state.lastList?.resume) {
+      await this.resumeList(context, state, intent.index, entities, phone, preferences);
+      return;
+    }
+
     // Só o que existe no segmento é executável: campanha, nota média, fila e
     // comissão não respondem nem por texto em segmento sem esse recurso.
-    const segmentCommands = ownerBotCommandsForSegment(OWNER_BOT_COMMANDS, context.segment);
+    const segmentCommands = ownerBotCommandsForSegment(
+      OWNER_BOT_COMMANDS,
+      context.segment,
+      this.runtimeCapabilities()
+    );
     const match = matchOwnerBotCommand(raw, segmentCommands, context.segment);
 
     // Comando casado vem antes de saudação/troca: "oi, como foi o
@@ -882,7 +1070,7 @@ export class OwnerBotService {
     }
 
     if (match.alternatives.length) {
-      await this.askDisambiguation(match.alternatives, state, phone);
+      await this.askDisambiguation(match.alternatives, state, phone, entities);
       return;
     }
 
@@ -902,6 +1090,50 @@ export class OwnerBotService {
     );
   }
 
+  /** Continua uma lista numerada com `resume` (ambiguidade ou alvo). */
+  private async resumeList(
+    context: OwnerBotLinkContext,
+    state: OwnerBotConversationState,
+    index: number,
+    entities: OwnerBotEntities,
+    phone: string,
+    preferences: OwnerBotPreferences
+  ): Promise<void> {
+    const list = state.lastList;
+    const resume = list?.resume;
+    const item = list?.items[index - 1];
+    if (!list || !resume || !item) {
+      await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+      return;
+    }
+    const commandId = resume.mode === "COMMAND" ? item.id : resume.commandId;
+    const command = getOwnerBotCommand(commandId);
+    if (!command) {
+      // Ação prevista no fluxo mas ainda sem comando no registry.
+      state.lastList = undefined;
+      await this.saveState(phone, state);
+      await this.log(context, phone, commandId, "WRITE", entities, "ERROR", "COMMAND_UNAVAILABLE");
+      await this.reply(phone, "Este comando ainda não está disponível no assistente.");
+      return;
+    }
+
+    const persistedEntities = list.entities as OwnerBotEntities | undefined;
+    const resumedEntities =
+      resume.mode === "ENTITY"
+        ? ({
+            ...(persistedEntities ??
+              (list.raw ? this.buildEntities(list.raw, context, state) : entities)),
+            [resume.entityKey]: item.id,
+          } as OwnerBotEntities)
+        : persistedEntities ??
+          (list.raw
+            ? // Continuação de ação ambígua: as entidades vêm da FRASE ORIGINAL
+              // (o número da resposta não carrega valor nem objeto nenhum).
+              this.buildEntities(list.raw, context, state)
+            : entities);
+    await this.runCommand(command, context, state, resumedEntities, phone, preferences);
+  }
+
   private async showCategory(
     context: OwnerBotLinkContext,
     state: OwnerBotConversationState,
@@ -916,7 +1148,11 @@ export class OwnerBotService {
     state.lastList = undefined;
     await this.saveState(phone, state);
 
-    const catalog = buildOwnerBotSegmentCatalog(OWNER_BOT_COMMANDS, context.segment);
+    const catalog = buildOwnerBotSegmentCatalog(
+      OWNER_BOT_COMMANDS,
+      context.segment,
+      this.runtimeCapabilities()
+    );
     const category = catalog.categories.find(
       (entry) => entry.id === item.id || entry.label === item.label
     );
@@ -937,7 +1173,8 @@ export class OwnerBotService {
   private async askDisambiguation(
     alternatives: Array<{ command: OwnerBotCommand; score: number }>,
     state: OwnerBotConversationState,
-    phone: string
+    phone: string,
+    entities: OwnerBotEntities
   ): Promise<void> {
     const unique = alternatives.filter(
       (item, index, arr) => arr.findIndex((other) => other.command.id === item.command.id) === index
@@ -945,17 +1182,22 @@ export class OwnerBotService {
     if (!unique.length) {
       await this.reply(
         phone,
-        "Não entendi. Envie \"menu\" para ver as categorias ou \"ajuda\" para exemplos."
+        'Não entendi. Envie "menu" para ver as categorias ou "ajuda" para exemplos.'
       );
       return;
     }
 
     state.lastList = {
       kind: "COMMANDS",
+      purpose: "COMMAND_DISAMBIGUATION",
       items: unique.map((item) => ({
         id: item.command.id,
         label: `${item.command.description} ("${item.command.examples[0]}")`,
       })),
+    };
+    state.pendingDisambiguation = {
+      commandId: unique[0].command.id,
+      entities: { ...entities } as Record<string, unknown>,
     };
     await this.saveState(phone, state);
     await this.reply(
@@ -964,6 +1206,28 @@ export class OwnerBotService {
         .map((item, index) => `${index + 1}. ${item.command.description}`)
         .join("\n")}\n\nResponda com o número.`
     );
+  }
+
+  /** Executa o comando escolhido na desambiguação, preservando o pedido original. */
+  private async selectDisambiguatedCommand(
+    context: OwnerBotLinkContext,
+    state: OwnerBotConversationState,
+    index: number,
+    phone: string,
+    preferences: OwnerBotPreferences
+  ): Promise<void> {
+    const item = state.lastList?.items[index - 1];
+    const command = item ? getOwnerBotCommand(item.id) : undefined;
+    if (!item || !command) {
+      await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+      return;
+    }
+
+    const entities = (state.pendingDisambiguation?.entities ?? { raw: "" }) as OwnerBotEntities;
+    state.lastList = undefined;
+    state.pendingDisambiguation = undefined;
+    await this.saveState(phone, state);
+    await this.runCommand(command, context, state, entities, phone, preferences);
   }
 
   /** Executa um comando do registry com a classe de risco respeitada. */
@@ -976,54 +1240,173 @@ export class OwnerBotService {
     preferences: OwnerBotPreferences,
     confirmed = false
   ): Promise<void> {
-    // Teto de escritas por minuto (só para ações que alteram algo).
-    // Conta o pedido e a execução confirmada — senão a confirmação livra o teto.
-    if (command.risk !== "READ") {
+    const operationId = this.ensureOperation(state, command.id);
+    const authorization = await this.authorizeCommand(command, context, confirmed, operationId);
+    if (!authorization.allowed) {
+      await this.log(
+        context,
+        phone,
+        command.id,
+        command.risk,
+        {
+          operationId,
+          code: authorization.code,
+        },
+        "BLOCKED",
+        authorization.message
+      );
+      await this.reply(phone, authorization.message);
+      return;
+    }
+
+    const isWrite = command.risk !== "READ";
+    const isCampaign = ownerBotCommandAccess(command).campaign === true;
+
+    // A confirmação reserva a operação atomicamente. A reserva vem antes do
+    // rate limit para que duas confirmações concorrentes não consumam duas
+    // cotas de escrita.
+    if (isWrite && confirmed && !(await this.claimOperation(operationId))) return;
+
+    // Teto de escritas por minuto. A confirmação também conta, para que uma
+    // operação não consuma o teto apenas no pedido inicial.
+    if (isWrite && confirmed) {
       if (!(await this.store.allowWriteAction(phone))) {
-        if (state.flow) {
-          state.flow = undefined;
-          state.lastList = undefined;
-          await this.saveState(phone, state);
+        await this.releaseOperation(operationId);
+        if (isCampaign) {
+          await this.releaseCampaign(context.barbershopId, operationId);
         }
-        await this.reply(
-          phone,
-          "Muitas ações em pouco tempo. Aguarde um minuto e tente de novo."
-        );
+        await this.reply(phone, "Muitas ações em pouco tempo. Aguarde um minuto e tente de novo.");
         return;
       }
     }
 
-    const ctx = this.buildCommandContext(context, state, entities, preferences, confirmed);
+    const ctx = await this.buildCommandContext(
+      context,
+      state,
+      entities,
+      preferences,
+      confirmed,
+      operationId
+    );
 
-    let outcome;
+    let outcome: OwnerBotCommandOutcome;
     try {
       outcome = await command.run(ctx, entities);
     } catch (error: unknown) {
-      const message = error instanceof AppError ? error.message : "não consegui concluir agora";
-      await this.log(context, phone, command.id, command.risk, entities, "ERROR", message);
-      await this.reply(phone, `Não consegui concluir: ${message}. Tente de novo ou use "ajuda".`);
+      const safe = toSafeOwnerBotError(error);
+      if (isWrite && confirmed) {
+        if (safe.statusCode && safe.statusCode < 500) {
+          await this.completeOperation(operationId);
+          await this.clearOperation(state, phone);
+        } else {
+          await this.releaseOperation(operationId);
+        }
+        if (isCampaign) {
+          await this.releaseCampaign(context.barbershopId, operationId);
+        }
+      }
+      await this.log(
+        context,
+        phone,
+        command.id,
+        command.risk,
+        { operationId },
+        "ERROR",
+        safe.message
+      );
+      await this.reply(phone, `Não consegui concluir: ${safe.message}`);
       return;
     }
 
+    if (isWrite && !confirmed) {
+      // Uma escrita só pode começar por uma coleta, por uma confirmação ou
+      // por um texto informativo (bloqueio, candidatos esgotados etc. — as
+      // saídas de bloqueio do comando). Sem nada a mostrar, o handler não
+      // teria como iniciar a operação e responderia no escuro.
+      if (!outcome.flow && !outcome.confirmation && !outcome.text) {
+        await this.log(
+          context,
+          phone,
+          command.id,
+          command.risk,
+          { operationId },
+          "ERROR",
+          "escrita sem confirmação"
+        );
+        await this.reply(phone, "Não consegui preparar esta ação. Tente de novo.");
+        return;
+      }
+
+      if (!state.operationWriteCounted) {
+        if (!(await this.store.allowWriteAction(phone))) {
+          await this.reply(
+            phone,
+            "Muitas ações em pouco tempo. Aguarde um minuto e tente de novo."
+          );
+          return;
+        }
+        state.operationWriteCounted = true;
+      }
+    }
+
+    // Uma confirmação que volta a pedir dados não executou nada. Libera a
+    // reserva para o próximo passo e nunca marca a operação como concluída.
+    if (isWrite && confirmed && (outcome.flow || outcome.confirmation)) {
+      await this.releaseOperation(operationId);
+      if (isCampaign) {
+        await this.releaseCampaign(context.barbershopId, operationId);
+      }
+      if (outcome.flow) {
+        const pendingFlow: OwnerBotFlow = {
+          ...outcome.flow,
+          commandId: outcome.flow.commandId ?? command.id,
+        };
+        await this.startLegacyFlow(context, state, pendingFlow, outcome.list, phone);
+        return;
+      }
+      await this.clearOperation(state, phone);
+      await this.reply(phone, "Ainda preciso de um dado para concluir esta ação.");
+      return;
+    }
+
+    // Só uma execução terminal encerra a operação. A marca DONE impede que
+    // uma segunda confirmação concorra pelo mesmo efeito.
+    if (isWrite && confirmed) await this.completeOperation(operationId);
+
     // Fluxo legado (agendar/cancelar/etc.): encaminha para o fluxo multi-passo.
     if (outcome.flow && outcome.flow.kind !== "COMMAND") {
-      await this.startLegacyFlow(context, state, outcome.flow, outcome.list, phone);
+      const legacyFlow: OwnerBotFlow = {
+        ...outcome.flow,
+        commandId: outcome.flow.commandId ?? command.id,
+      };
+      await this.startLegacyFlow(context, state, legacyFlow, outcome.list, phone);
       return;
     }
 
     if (outcome.flow?.kind === "COMMAND") {
       const flow: OwnerBotFlow = {
+        ...outcome.flow,
         kind: "COMMAND",
         step: outcome.flow.step,
         commandId: command.id,
-        entities: { ...entities } as Record<string, unknown>,
+        entities: {
+          ...entities,
+          ...(outcome.flow.entities ?? {}),
+        } as Record<string, unknown>,
         riskClass: command.risk,
-        operationId: randomUUID(),
-        ...(outcome.confirmation ? { confirmationSummary: outcome.confirmation.summary } : {}),
+        operationId,
       };
       state.flow = flow;
-      if (outcome.list) state.lastList = outcome.list;
-      else state.lastList = undefined;
+      state.operationId = operationId;
+      state.operationCommandId = command.id;
+      if (outcome.list) {
+        state.lastList = {
+          ...outcome.list,
+          purpose: outcome.list.selection ? "ENTITY_SELECTION" : outcome.list.purpose,
+        };
+      } else {
+        state.lastList = undefined;
+      }
       await this.saveState(phone, state);
       await this.reply(phone, outcome.text);
       return;
@@ -1031,25 +1414,196 @@ export class OwnerBotService {
 
     if (outcome.confirmation && !confirmed) {
       // ESCRITA: resumo + "1-Sim 2-Não". SENSÍVEL: "digite CONFIRMAR".
+      const summary = this.formatConfirmation(context, outcome.confirmation);
       state.flow = {
         kind: "COMMAND",
         step: "CONFIRM",
         commandId: command.id,
         entities: { ...entities } as Record<string, unknown>,
         riskClass: command.risk,
-        operationId: randomUUID(),
-        confirmationSummary: outcome.confirmation.summary,
+        operationId,
+        confirmationSummary: summary,
+        confirmationStrong: outcome.confirmation.strong === true,
       };
+      state.operationId = operationId;
+      state.operationCommandId = command.id;
       await this.saveState(phone, state);
-      const suffix =
-        command.risk === "SENSITIVE"
-          ? "\n\n⚠️ Esta ação é sensível. Para confirmar, digite CONFIRMAR."
-          : "";
-      await this.reply(phone, `${outcome.text}${suffix}`);
+      const strong = command.risk === "SENSITIVE" || outcome.confirmation.strong === true;
+      const suffix = strong
+        ? "\n\n⚠️ Esta ação é sensível. Para confirmar, digite CONFIRMAR."
+        : "\n\nConfirma? Responda 1-Sim ou 2-Não.";
+      await this.reply(phone, `${summary}${suffix}`);
       return;
     }
 
     await this.finishCommand(command, context, state, entities, outcome, phone);
+  }
+
+  /** Cria uma única identidade para a operação e a mantém entre etapas. */
+  private ensureOperation(state: OwnerBotConversationState, commandId: string): string {
+    const flowOperationId =
+      state.flow?.commandId === commandId ? state.flow.operationId : undefined;
+    const current =
+      state.operationId && state.operationCommandId === commandId
+        ? state.operationId
+        : flowOperationId;
+    if (current) {
+      state.operationId = current;
+      state.operationCommandId = commandId;
+      return current;
+    }
+    state.operationId = randomUUID();
+    state.operationCommandId = commandId;
+    state.operationWriteCounted = false;
+    return state.operationId;
+  }
+
+  /** Revalida segmento, runtime, permissão, plano, publicidade e envio. */
+  private async authorizeCommand(
+    command: OwnerBotCommand,
+    context: OwnerBotLinkContext,
+    confirmed: boolean,
+    operationId: string
+  ): Promise<{ allowed: true } | { allowed: false; code: string; message: string }> {
+    const capabilities = this.runtimeCapabilities();
+    if (!ownerBotCommandRuntimeAvailable(command, capabilities)) {
+      return {
+        allowed: false,
+        code: "RUNTIME_FEATURE_UNAVAILABLE",
+        message: "Este recurso está desativado no momento.",
+      };
+    }
+
+    const available = ownerBotCommandsForSegment(OWNER_BOT_COMMANDS, context.segment, capabilities);
+    if (!available.some((entry) => entry.id === command.id)) {
+      return {
+        allowed: false,
+        code: "SEGMENT_FEATURE_UNAVAILABLE",
+        message: "Este recurso não está disponível para o segmento.",
+      };
+    }
+
+    const access = ownerBotCommandAccess(command);
+    if (!ownerBotActorHasPermission(context.role, context.permissions, access.permissions)) {
+      return {
+        allowed: false,
+        code: "PERMISSION_DENIED",
+        message: "Você não tem permissão para executar esta ação.",
+      };
+    }
+
+    const decision = await this.evaluateOwnerAccess(
+      context,
+      ownerBotCommandPlanRequirements(command)
+    );
+    if (!decision.allowed) {
+      return { allowed: false, code: decision.code, message: decision.safeMessage };
+    }
+
+    // Capacidade do plano por categoria — decisores legados (`access`):
+    // dashboard para FINANCEIRO, produtos/estoque para ESTOQUE. Aplicado no
+    // início da execução e de novo na confirmação (roda em toda chamada).
+    if (this.access) {
+      const capability =
+        command.category === "FINANCEIRO"
+          ? await this.access.dashboard?.(context.barbershopId)
+          : command.category === "ESTOQUE"
+            ? await this.access.products?.(context.barbershopId, "OWNER")
+            : undefined;
+      if (capability && !capability.allowed) {
+        return {
+          allowed: false,
+          code: capability.code,
+          message: ownerBotAccessMessage(capability),
+        };
+      }
+    }
+
+    if (access.advertising && isAdvertisingRestricted(context.segment)) {
+      return {
+        allowed: false,
+        code: "ADVERTISING_RESTRICTED",
+        message: "Este recurso não está disponível para o segmento.",
+      };
+    }
+
+    if (access.send) {
+      const instanceName = await this.actions.shopInstanceName(context.barbershopId);
+      if (!instanceName) {
+        return {
+          allowed: false,
+          code: "WHATSAPP_NOT_CONNECTED",
+          message: "O WhatsApp deste estabelecimento não está conectado.",
+        };
+      }
+    }
+
+    if (
+      access.campaign &&
+      confirmed &&
+      !(await this.store.allowCampaign(context.barbershopId, operationId))
+    ) {
+      return {
+        allowed: false,
+        code: "CAMPAIGN_LIMIT_REACHED",
+        message: "Uma campanha já foi agendada para envio hoje. Tente novamente amanhã.",
+      };
+    }
+
+    return { allowed: true };
+  }
+
+  /** Resumo canônico de escrita: Registro, Valor, Destinatário e Unidade. */
+  private formatConfirmation(
+    context: OwnerBotLinkContext,
+    confirmation: {
+      summary: string;
+      registro?: string;
+      valor?: string;
+      destinatario?: string;
+    }
+  ): string {
+    return sanitizeOwnerBotText(
+      [
+        `Registro: ${confirmation.registro ?? confirmation.summary}`,
+        `Valor: ${confirmation.valor ?? "—"}`,
+        `Destinatário: ${confirmation.destinatario ?? "—"}`,
+        `Unidade: ${context.barbershopName}`,
+      ].join("\n")
+    );
+  }
+
+  private runtimeCapabilities(): { postsEnabled: boolean } {
+    return { postsEnabled: isPostsEnabled() };
+  }
+
+  private async claimOperation(operationId: string): Promise<boolean> {
+    if (this.store.claimOperation) return this.store.claimOperation(operationId);
+    if (this.store.consumeOperation) return this.store.consumeOperation(operationId);
+    return true;
+  }
+
+  private async completeOperation(operationId: string): Promise<void> {
+    await this.store.completeOperation?.(operationId);
+  }
+
+  private async releaseOperation(operationId: string): Promise<void> {
+    await this.store.releaseOperation?.(operationId);
+  }
+
+  private async releaseCampaign(barbershopId: string, operationId: string): Promise<void> {
+    await this.store.releaseCampaign(barbershopId, operationId);
+  }
+
+  /** Limpa a operação e o fluxo associated after cancel, deny or completion. */
+  private async clearOperation(state: OwnerBotConversationState, phone: string): Promise<void> {
+    state.flow = undefined;
+    state.lastList = undefined;
+    state.operationId = undefined;
+    state.operationCommandId = undefined;
+    state.operationWriteCounted = undefined;
+    state.pendingDisambiguation = undefined;
+    await this.saveState(phone, state);
   }
 
   private async finishCommand(
@@ -1060,8 +1614,18 @@ export class OwnerBotService {
     outcome: OwnerBotCommandOutcome,
     phone: string
   ): Promise<void> {
+    const operationId = state.operationId;
     state.flow = undefined;
-    state.lastList = outcome.list ? (outcome.list as OwnerBotConversationState["lastList"]) : undefined;
+    state.lastList = outcome.list
+      ? {
+          ...outcome.list,
+          purpose: outcome.list.selection ? "ENTITY_SELECTION" : outcome.list.purpose,
+        }
+      : undefined;
+    state.operationId = undefined;
+    state.operationCommandId = undefined;
+    state.operationWriteCounted = undefined;
+    state.pendingDisambiguation = undefined;
     state.memory = {
       commandId: command.id,
       entities: { ...entities } as Record<string, unknown>,
@@ -1070,7 +1634,15 @@ export class OwnerBotService {
     };
 
     const canUndo = command.risk === "WRITE" && Boolean(UNDOABLE_COMMANDS[command.id]);
-    const logId = await this.logCommand(context, phone, command, entities, outcome, canUndo);
+    const logId = await this.logCommand(
+      context,
+      phone,
+      command,
+      entities,
+      outcome,
+      canUndo,
+      operationId
+    );
     if (canUndo) {
       state.undo = {
         logId,
@@ -1115,11 +1687,21 @@ export class OwnerBotService {
         return;
       default: {
         // Fluxos já com lista própria (waitlist, lembrete, mensagem ao cliente).
+        const operationId = state.operationId ?? flow.operationId ?? randomUUID();
+        flow.operationId = operationId;
         state.flow = flow;
+        state.operationId = operationId;
+        state.operationCommandId = flow.commandId ?? flow.kind;
+        state.operationWriteCounted = true;
         state.lastList = list as OwnerBotConversationState["lastList"];
         await this.saveState(phone, state);
         if (flow.step === "CLIENT_MESSAGE_TEXT") {
-          await this.reply(phone, flow.clientName ? `O que devo mandar para ${flow.clientName}?` : "Qual mensagem devo enviar?");
+          await this.reply(
+            phone,
+            flow.clientName
+              ? `O que devo mandar para ${flow.clientName}?`
+              : "Qual mensagem devo enviar?"
+          );
           return;
         }
         if (flow.step === "WAITLIST_DATE") {
@@ -1157,7 +1739,12 @@ export class OwnerBotService {
       await this.reply(phone, "Não há serviços cadastrados neste estabelecimento.");
       return;
     }
-    state.flow = { kind, step: "SERVICE" };
+    const operationId = state.operationId ?? randomUUID();
+    const commandId = state.operationCommandId ?? kind;
+    state.flow = { kind, step: "SERVICE", operationId, commandId };
+    state.operationId = operationId;
+    state.operationCommandId = commandId;
+    state.operationWriteCounted = true;
     state.lastList = {
       kind: "SERVICES",
       items: services.map((service) => ({ id: service.id, label: service.name })),
@@ -1192,9 +1779,13 @@ export class OwnerBotService {
       return;
     }
 
+    const operationId = state.operationId ?? randomUUID();
+    const commandId = state.operationCommandId ?? kind;
     state.flow = {
       kind,
       step: "APPOINTMENT",
+      operationId,
+      commandId,
       // Preço do serviço por agendamento: no encerramento, o dono só é
       // perguntado sobre valor e pagamento quando há cobrança.
       ...(kind === "COMPLETE"
@@ -1207,6 +1798,9 @@ export class OwnerBotService {
           }
         : {}),
     };
+    state.operationId = operationId;
+    state.operationCommandId = commandId;
+    state.operationWriteCounted = true;
     state.lastList = {
       kind: "APPOINTMENTS",
       items: candidates.map((item) => ({
@@ -1255,7 +1849,12 @@ export class OwnerBotService {
     state: OwnerBotConversationState,
     phone: string
   ): Promise<void> {
-    state.flow = { kind: "UNLINK", step: "CONFIRM" };
+    const operationId = state.operationId ?? randomUUID();
+    const commandId = state.operationCommandId ?? "account.unlink";
+    state.flow = { kind: "UNLINK", step: "CONFIRM", operationId, commandId };
+    state.operationId = operationId;
+    state.operationCommandId = commandId;
+    state.operationWriteCounted = true;
     state.lastList = undefined;
     await this.saveState(phone, state);
     await this.reply(
@@ -1277,9 +1876,7 @@ export class OwnerBotService {
     if (!flow) return false;
 
     if (intent.type === "DENY" || intent.type === "CANCEL") {
-      state.flow = undefined;
-      state.lastList = undefined;
-      await this.saveState(phone, state);
+      await this.clearOperation(state, phone);
       await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
       return true;
     }
@@ -1287,9 +1884,7 @@ export class OwnerBotService {
     // Abort universal dentro do fluxo: "parar", "esquece", "sair" etc. não
     // podem virar dado de etapa (ex.: nome do cliente).
     if (/\b(cancelar|cancela|parar|esquece|sair|desfazer|desisto)\b/.test(normalizeText(text))) {
-      state.flow = undefined;
-      state.lastList = undefined;
-      await this.saveState(phone, state);
+      await this.clearOperation(state, phone);
       await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
       return true;
     }
@@ -1303,35 +1898,26 @@ export class OwnerBotService {
 
     // ─── Fluxo de comando do registry ────────────────────────────────────────
     if (flow.kind === "COMMAND") {
+      const command = getOwnerBotCommand(flow.commandId ?? "");
+      if (!command) {
+        await this.clearOperation(state, phone);
+        await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
+        return true;
+      }
+
       if (flow.step === "CONFIRM") {
-        const isSensitive = flow.riskClass === "SENSITIVE";
-        const confirmed = isSensitive
+        const requiresStrong = flow.riskClass === "SENSITIVE" || flow.confirmationStrong === true;
+        const confirmed = requiresStrong
           ? /^confirmar$/i.test(text.trim())
           : intent.type === "CONFIRM" || (intent.type === "SELECT" && intent.index === 1);
-        const denied =
-          !confirmed &&
-          (intent.type === "SELECT" && intent.index === 2 ? true : false);
+        const denied = !confirmed && intent.type === "SELECT" && intent.index === 2;
 
         if (confirmed) {
-          const command = getOwnerBotCommand(flow.commandId ?? "");
-          if (!command) {
-            state.flow = undefined;
-            await this.saveState(phone, state);
-            await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
-            return true;
-          }
-          if (
-            flow.operationId &&
-            this.store.consumeOperation &&
-            !(await this.store.consumeOperation(flow.operationId))
-          ) {
-            return true; // confirmação concorrente já executou esta operação
-          }
           await this.runCommand(
             command,
             context,
             state,
-            flow.entities as OwnerBotEntities,
+            (flow.entities ?? { raw: "" }) as OwnerBotEntities,
             phone,
             preferences,
             true
@@ -1340,17 +1926,15 @@ export class OwnerBotService {
         }
 
         if (denied) {
-          state.flow = undefined;
-          state.lastList = undefined;
-          await this.saveState(phone, state);
+          await this.clearOperation(state, phone);
           await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
           return true;
         }
 
-        if (isSensitive) {
+        if (requiresStrong) {
           await this.reply(
             phone,
-            `Para executar, digite CONFIRMAR (em maiúsculas). Ou responda 2 para cancelar.`
+            "Para executar, digite CONFIRMAR (em maiúsculas). Ou responda 2 para cancelar."
           );
           return true;
         }
@@ -1362,22 +1946,114 @@ export class OwnerBotService {
         return true;
       }
 
-      if (flow.step === "AMOUNT") {
-        const amount = extractOwnerBotAmount(text);
-        if (!amount || amount <= 0) {
-          await this.reply(phone, "Qual o valor? (ex.: 80 ou R$ 1.200,50)");
+      if (flow.step === "SELECT") {
+        const list = state.lastList;
+        const selection = list?.selection;
+        if (!list || !selection) {
+          await this.clearOperation(state, phone);
+          await this.reply(phone, "Essa lista expirou. Envie o pedido novamente.");
           return true;
         }
-        flow.entities = { ...(flow.entities ?? {}), amount };
-        flow.step = "CONFIRM";
+
+        const parsed = parseOwnerBotListSelection(text, list.items);
+        if (!parsed.ok) {
+          await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+          return true;
+        }
+
+        const currentEntities = (flow.entities ?? { raw: "" }) as OwnerBotEntities;
+        const selectedEntities: OwnerBotEntities = {
+          ...currentEntities,
+          [selection.field]: parsed.item.value ?? parsed.item.label,
+          ...(selection.idField ? { [selection.idField]: parsed.item.id } : {}),
+        };
+        flow.entities = selectedEntities as Record<string, unknown>;
+        state.lastList = undefined;
         await this.saveState(phone, state);
-        const command = getOwnerBotCommand(flow.commandId ?? "");
+        await this.runCommand(command, context, state, selectedEntities, phone, preferences);
+        return true;
+      }
+
+      // Campo genérico (continuação): um por etapa, prompt e limite vêm do
+      // comando (limite do schema Zod). Preenchido, o fluxo avança para
+      // `nextStep` (padrão: CONFIRM) ou reexecuta o comando.
+      if (flow.step === "FIELD" && flow.field) {
+        const field = flow.field;
+        const answer = text.trim();
+        if (!answer) {
+          await this.reply(phone, field.prompt);
+          return true;
+        }
+        if (field.maxLength && answer.length > field.maxLength) {
+          await this.reply(
+            phone,
+            `Resposta muito longa (até ${field.maxLength} caracteres). ${field.prompt}`
+          );
+          return true;
+        }
+        const fieldEntities: Record<string, unknown> = { ...(flow.entities ?? {}) };
+        if (field.input === "AMOUNT") {
+          const amount = extractOwnerBotAmount(answer);
+          if (!amount || amount <= 0) {
+            await this.reply(phone, "Qual o valor? (ex.: 80 ou R$ 1.200,50)");
+            return true;
+          }
+          fieldEntities[field.key] = amount;
+          fieldEntities.amount = amount;
+        } else if (field.input === "DATE") {
+          const date = parseOwnerBotDate(answer, todayInTimezone(this.now(), context.timezone));
+          if (!date) {
+            await this.reply(phone, field.prompt);
+            return true;
+          }
+          fieldEntities[field.key] = date;
+          fieldEntities.date = date;
+        } else if (field.input === "TIME") {
+          const time = parseOwnerBotTime(answer);
+          if (!time) {
+            await this.reply(phone, field.prompt);
+            return true;
+          }
+          fieldEntities[field.key] = time;
+          fieldEntities.time = time;
+        } else if (field.input === "LIST") {
+          if (intent.type !== "SELECT") {
+            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+            return true;
+          }
+          const item = state.lastList?.items[intent.index - 1];
+          if (!item) {
+            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+            return true;
+          }
+          fieldEntities[field.key] = item.id;
+        } else {
+          fieldEntities[field.key] = sanitizeOwnerBotText(answer);
+        }
+        fieldEntities.raw = sanitizeOwnerBotText(answer);
+        flow.entities = fieldEntities;
+        flow.field = undefined;
+        flow.step = field.nextStep ?? "CONFIRM";
+        await this.saveState(phone, state);
+
+        if (flow.step === "CONFIRM" && flow.confirmationSummary) {
+          // O comando já deixou o resumo: pede a confirmação sem reexecutar.
+          const summary = flow.confirmationSummary;
+          await this.reply(
+            phone,
+            flow.riskClass === "SENSITIVE"
+              ? `${summary}\n\n⚠️ Esta ação é sensível. Para confirmar, digite CONFIRMAR.`
+              : OWNER_BOT_MESSAGES.askConfirmation(summary)
+          );
+          return true;
+        }
+
         if (command) {
           await this.runCommand(
             command,
             context,
             state,
-            flow.entities as OwnerBotEntities,
+            fieldEntities as OwnerBotEntities,
             phone,
             preferences
           );
@@ -1387,25 +2063,44 @@ export class OwnerBotService {
         return true;
       }
 
-      if (flow.step === "TEXT") {
-        flow.entities = { ...(flow.entities ?? {}), subject: text, raw: text };
-        flow.step = "CONFIRM";
-        await this.saveState(phone, state);
-        const command = getOwnerBotCommand(flow.commandId ?? "");
-        if (command) {
-          await this.runCommand(
-            command,
-            context,
-            state,
-            flow.entities as OwnerBotEntities,
-            phone,
-            preferences
-          );
+      const pendingField =
+        flow.pendingField ??
+        (
+          {
+            AMOUNT: "amount",
+            TEXT: "subject",
+            DATE: "date",
+            TIME: "time",
+          } as const
+        )[flow.step as "AMOUNT" | "TEXT" | "DATE" | "TIME"];
+      if (pendingField) {
+        const parsed = parseOwnerBotContinuationValue(pendingField, text, {
+          today: todayInTimezone(this.now(), context.timezone),
+        });
+        if (!parsed.ok) {
+          await this.reply(phone, flow.prompt ?? parsed.message);
           return true;
         }
-        await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
+
+        const currentEntities = (flow.entities ?? { raw: "" }) as OwnerBotEntities;
+        const nextEntities: OwnerBotEntities = {
+          ...currentEntities,
+          [pendingField]: parsed.value,
+          collectedFields: Array.from(
+            new Set([...(currentEntities.collectedFields ?? []), pendingField])
+          ),
+        };
+        flow.entities = nextEntities as Record<string, unknown>;
+        flow.pendingField = undefined;
+        flow.prompt = undefined;
+        await this.saveState(phone, state);
+        await this.runCommand(command, context, state, nextEntities, phone, preferences);
         return true;
       }
+
+      await this.clearOperation(state, phone);
+      await this.reply(phone, "Não consegui continuar esta ação. Envie o pedido novamente.");
+      return true;
     }
 
     // ─── Fluxos legados ──────────────────────────────────────────────────────
@@ -1430,44 +2125,25 @@ export class OwnerBotService {
         await this.reply(phone, "Forma de pagamento? Responda: Pix, Dinheiro, Cartão ou Fiado.");
         return true;
       }
-      const amount = Number((flow.entities as { amount?: number } | undefined)?.amount ?? 0);
-      const actor: OwnerBotActor = {
-        userId: context.userId,
-        role: "OWNER",
-        barbershopId: context.barbershopId,
+      flow.entities = {
+        ...(flow.entities ?? {}),
+        paymentMethod,
       };
-      try {
-        await this.actions.completeAppointment(flow.appointmentId ?? "", actor, {
-          finalPrice: amount,
-          paymentMethod,
-        });
-        await this.log(context, phone, "COMPLETE", "WRITE", flow, "SUCCESS");
-        await this.clearFlow(state, phone);
-        const next = await this.nextClientLabel(context);
-        await this.reply(
-          phone,
-          `${OWNER_BOT_MESSAGES.completeSuccess(flow.summary ?? "")}\n\n${OWNER_BOT_MESSAGES.nextClient(
-            next
-          )}`
-        );
-      } catch (error) {
-        const message =
-          error instanceof AppError ? error.message : "não consegui encerrar o atendimento";
-        await this.reply(phone, `Não consegui encerrar o atendimento: ${message}.`);
-      }
+      flow.step = "CONFIRM";
+      flow.summary = `Encerrar atendimento${flow.summary ? ` ${flow.summary}` : ""}`;
+      await this.saveState(phone, state);
+      await this.reply(phone, OWNER_BOT_MESSAGES.askConfirmation(flow.summary));
       return true;
     }
 
     // Passo CONFIRM dos fluxos legados (agendar, cancelar, unlink, lembrete...).
-    if (flow.step === "CONFIRM" && flow.kind !== "COMMAND") {
+    if (flow.step === "CONFIRM") {
       if (intent.type === "CONFIRM" || (intent.type === "SELECT" && intent.index === 1)) {
         await this.executeConfirmedAction(context, state, phone);
         return true;
       }
       if (intent.type === "SELECT" && intent.index === 2) {
-        state.flow = undefined;
-        state.lastList = undefined;
-        await this.saveState(phone, state);
+        await this.clearOperation(state, phone);
         await this.reply(phone, OWNER_BOT_MESSAGES.cancelledFlow());
         return true;
       }
@@ -1705,19 +2381,60 @@ export class OwnerBotService {
     const flow = state.flow;
     if (!flow) return;
 
-    // Confirmações concorrentes da mesma operação executam uma só vez.
-    if (
-      flow.operationId &&
-      this.store.consumeOperation &&
-      !(await this.store.consumeOperation(flow.operationId))
-    ) {
+    const operationId = this.ensureOperation(state, flow.commandId ?? flow.kind);
+    flow.operationId = operationId;
+    await this.saveState(phone, state);
+
+    const command = flow.commandId ? getOwnerBotCommand(flow.commandId) : undefined;
+    if (command) {
+      const authorization = await this.authorizeCommand(command, context, true, operationId);
+      if (!authorization.allowed) {
+        await this.log(
+          context,
+          phone,
+          command.id,
+          command.risk,
+          { operationId: flow.operationId, code: authorization.code },
+          "BLOCKED",
+          authorization.message
+        );
+        await this.reply(phone, authorization.message);
+        return;
+      }
+    } else {
+      const access = await this.evaluateOwnerAccess(context, ["SUBSCRIPTION"]);
+      if (!access.allowed) {
+        await this.reply(phone, access.safeMessage);
+        return;
+      }
+
+      if (flow.kind === "REMINDER" || flow.kind === "CLIENT_MESSAGE") {
+        const instanceName = await this.actions.shopInstanceName(context.barbershopId);
+        if (!instanceName) {
+          await this.reply(phone, "O WhatsApp deste estabelecimento não está conectado.");
+          return;
+        }
+      }
+    }
+
+    // Confirmações concorrentes da mesma operação executam uma só vez. A
+    // reserva vem antes do rate limit para não consumir cota duplicada.
+    if (!(await this.claimOperation(operationId))) return;
+
+    if (!(await this.store.allowWriteAction(phone))) {
+      await this.releaseOperation(operationId);
+      if (command && ownerBotCommandAccess(command).campaign) {
+        await this.releaseCampaign(context.barbershopId, operationId);
+      }
+      await this.reply(phone, "Muitas ações em pouco tempo. Aguarde um minuto e tente de novo.");
       return;
     }
 
     const actor: OwnerBotActor = {
       userId: context.userId,
-      role: "OWNER",
+      role: context.role,
       barbershopId: context.barbershopId,
+      permissions: context.permissions ?? [],
     };
 
     try {
@@ -1740,7 +2457,10 @@ export class OwnerBotService {
             phone,
             OWNER_BOT_MESSAGES.scheduleSuccess(
               created.customerName,
-              formatRelativeDateLabel(flow.date ?? "", todayInTimezone(this.now(), context.timezone)),
+              formatRelativeDateLabel(
+                flow.date ?? "",
+                todayInTimezone(this.now(), context.timezone)
+              ),
               created.time,
               created.serviceName ?? "serviço"
             )
@@ -1794,8 +2514,7 @@ export class OwnerBotService {
 
         case "COMPLETE": {
           const flowEntities = flow.entities as
-            | { amount?: number; paymentMethod?: string }
-            | undefined;
+            { amount?: number; paymentMethod?: string } | undefined;
           await this.actions.completeAppointment(flow.appointmentId ?? "", actor, {
             ...(flowEntities?.amount !== undefined ? { finalPrice: flowEntities.amount } : {}),
             ...(flowEntities?.paymentMethod ? { paymentMethod: flowEntities.paymentMethod } : {}),
@@ -1821,10 +2540,7 @@ export class OwnerBotService {
         }
 
         case "WAITLIST_REMOVE": {
-          await this.actions.removeWaitlistEntry(
-            context.barbershopId,
-            flow.appointmentId ?? ""
-          );
+          await this.actions.removeWaitlistEntry(context.barbershopId, flow.appointmentId ?? "");
           await this.log(context, phone, "WAITLIST_REMOVE", "WRITE", flow, "SUCCESS");
           await this.clearFlow(state, phone);
           await this.reply(phone, "Removido da lista de espera.");
@@ -1832,10 +2548,28 @@ export class OwnerBotService {
         }
 
         case "WAITLIST_OFFER": {
+          const staff = await this.actions.listStaff(context.barbershopId);
+          const entries = await this.actions.listWaitlist(context.barbershopId, {
+            status: "WAITING",
+          });
+          const entry = entries.find((item) => item.id === flow.appointmentId);
+          const preferred = entry?.preferredStaffId
+            ? staff.find((item) => item.id === entry.preferredStaffId)
+            : undefined;
+          const selectedStaff = preferred ?? (staff.length === 1 ? staff[0] : undefined);
+          const staffId = selectedStaff?.id;
+          if (!staffId) {
+            throw new AppError(
+              staff.length
+                ? "Escolha um profissional antes de oferecer a vaga."
+                : "Não há profissionais ativos neste estabelecimento para receber a oferta.",
+              409
+            );
+          }
           await this.actions.offerWaitlistSlot(context.barbershopId, flow.appointmentId ?? "", {
             date: flow.date ?? "",
             time: flow.time ?? "",
-            staffId: "",
+            staffId,
           });
           await this.log(context, phone, "WAITLIST_OFFER", "WRITE", flow, "SUCCESS");
           await this.clearFlow(state, phone);
@@ -1849,17 +2583,29 @@ export class OwnerBotService {
             todayInTimezone(this.now(), context.timezone)
           );
           const appointment = appointments.find((item) => item.id === flow.appointmentId);
-          if (appointment?.whatsapp) {
-            await this.actions.sendToShopClient(
-              context.barbershopId,
-              appointment.whatsapp,
-              `Olá ${appointment.customerName}! Lembrete do seu horário às ${appointment.time} (${appointment.serviceName ?? "serviço"}).`,
-              { clientId: null, type: "APPOINTMENT_REMINDER" }
-            );
+          if (!appointment?.whatsapp) {
+            throw new AppError("O lembrete não pode ser enviado para este horário", 400);
+          }
+          const sent = await this.actions.sendToShopClient(
+            context.barbershopId,
+            appointment.whatsapp,
+            `Olá ${appointment.customerName}! Lembrete do seu horário às ${appointment.time} (${appointment.serviceName ?? "serviço"}).`,
+            {
+              clientId: null,
+              idempotencyKey: operationId,
+              type: "APPOINTMENT_REMINDER",
+            }
+          );
+          if (!sent.ok) {
+            // Erro transitório: mantém o fluxo para o dono confirmar de novo.
+            throw new Error("Falha transitória no envio do lembrete");
           }
           await this.log(context, phone, "REMINDER", "WRITE", flow, "SUCCESS");
           await this.clearFlow(state, phone);
-          await this.reply(phone, `Lembrete enviado para ${flow.summary ?? "o cliente"}.`);
+          await this.reply(
+            phone,
+            `Lembrete agendado para envio para ${flow.summary ?? "o cliente"}.`
+          );
           return;
         }
 
@@ -1871,13 +2617,23 @@ export class OwnerBotService {
               context.barbershopId,
               client.whatsapp,
               flow.summary ?? "",
-              { clientId: client.id, type: "OWNER_BOT_MESSAGE" }
+              {
+                clientId: client.id,
+                idempotencyKey: operationId,
+                type: "MANUAL",
+              }
             );
-            if (!sent.ok) throw new AppError(sent.error ?? "WhatsApp indisponível");
+            if (!sent.ok) {
+              // Erro transitório: mantém o fluxo para o dono confirmar de novo.
+              throw new Error("WhatsApp indisponível");
+            }
           }
           await this.log(context, phone, "CLIENT_MESSAGE", "WRITE", flow, "SUCCESS");
           await this.clearFlow(state, phone);
-          await this.reply(phone, `Mensagem enviada para ${flow.clientName ?? "o cliente"}.`);
+          await this.reply(
+            phone,
+            `Mensagem agendada para envio para ${flow.clientName ?? "o cliente"}.`
+          );
           return;
         }
 
@@ -1891,18 +2647,25 @@ export class OwnerBotService {
         }
       }
     } catch (error: unknown) {
-      const message = error instanceof AppError ? error.message : "não consegui concluir agora";
-      await this.log(context, phone, flow.kind, "WRITE", flow, "ERROR", message);
+      const safe = toSafeOwnerBotError(error);
+      await this.log(context, phone, flow.kind, "WRITE", { operationId }, "ERROR", safe.message);
       if (error instanceof AppError) {
         // Erro de negócio: a operação não se aplica — encerra o fluxo.
+        if (command && ownerBotCommandAccess(command).campaign) {
+          await this.releaseCampaign(context.barbershopId, operationId);
+        }
         await this.clearFlow(state, phone);
-        await this.reply(phone, `Não consegui concluir: ${message}.`);
+        await this.reply(phone, `Não consegui concluir: ${safe.message}`);
       } else {
-        // Falha transitória: mantém o fluxo para nova confirmação.
+        // Falha transitória: mantém o fluxo e libera a reserva para o retry.
+        await this.releaseOperation(operationId);
+        if (command && ownerBotCommandAccess(command).campaign) {
+          await this.releaseCampaign(context.barbershopId, operationId);
+        }
         await this.saveState(phone, state);
         await this.reply(
           phone,
-          `Não consegui concluir agora: ${message}. Tente confirmar de novo em instantes.`
+          `Não consegui concluir agora: ${safe.message}. Tente confirmar de novo em instantes.`
         );
       }
     }
@@ -1930,8 +2693,7 @@ export class OwnerBotService {
     phone: string
   ): Promise<void> {
     const undo = state.undo;
-    const fresh =
-      undo && this.now().getTime() - undo.at <= UNDO_TTL_MS ? undo : undefined;
+    const fresh = undo && this.now().getTime() - undo.at <= UNDO_TTL_MS ? undo : undefined;
     if (!fresh) {
       await this.reply(
         phone,
@@ -1948,12 +2710,13 @@ export class OwnerBotService {
       return;
     }
 
-    const ctx = this.buildCommandContext(
+    const ctx = await this.buildCommandContext(
       context,
       state,
       { raw: "desfazer" },
       OWNER_BOT_DEFAULT_PREFS,
-      true
+      true,
+      randomUUID()
     );
     try {
       const message = await undoFn(ctx, fresh.affectedIds);
@@ -1963,33 +2726,43 @@ export class OwnerBotService {
       await this.log(context, phone, `UNDO:${fresh.commandId}`, "WRITE", {}, "SUCCESS");
       await this.reply(phone, `${message} Quer ver o resultado atual?`);
     } catch (error: unknown) {
-      const msg = error instanceof AppError ? error.message : "não consegui desfazer";
-      await this.reply(phone, `Não consegui desfazer: ${msg}.`);
+      const safe = toSafeOwnerBotError(error);
+      await this.reply(phone, `Não consegui desfazer: ${safe.message}.`);
     }
   }
 
   // ─── Contexto de comando ──────────────────────────────────────────────────
 
-  private buildEntities(raw: string, context: OwnerBotLinkContext, _state: OwnerBotConversationState): OwnerBotEntities {
+  private buildEntities(
+    raw: string,
+    context: OwnerBotLinkContext,
+    _state: OwnerBotConversationState
+  ): OwnerBotEntities {
     const timezone = context.timezone;
     const now = this.now();
-    const period =
-      resolveOwnerBotPeriod(normalizeText(raw), timezone, now) ??
-      resolveOwnerBotPeriod(normalizeText(raw), timezone, now, "day");
+    const normalized = normalizeText(raw);
     const entities: OwnerBotEntities = {
-      raw: normalizeText(raw),
-      period: period as OwnerBotPeriod,
+      raw: sanitizeOwnerBotText(normalized),
     };
+    const period = resolveOwnerBotPeriod(normalized, timezone, now);
+    if (period) entities.period = period;
+
     const amount = extractOwnerBotAmount(raw);
     if (amount) entities.amount = amount;
+    const phone = extractOwnerBotPhone(raw);
+    if (phone) entities.phone = phone;
     const clientName = extractOwnerBotPersonName(raw);
     if (clientName) entities.clientName = clientName;
     const serviceName = extractOwnerBotServiceName(raw);
     if (serviceName) entities.serviceName = serviceName;
+    const staffName = extractOwnerBotStaffName(raw);
+    if (staffName) entities.staffName = staffName;
+    const date = parseOwnerBotDate(raw, todayInTimezone(now, timezone));
+    if (date) entities.date = date;
+    const time = parseOwnerBotTime(raw);
+    if (time) entities.time = time;
     const subject = extractOwnerBotSubject(raw);
     if (subject) entities.subject = subject;
-    const time = raw.match(/\b(\d{1,2}:\d{2})\b/)?.[1];
-    if (time) entities.time = time;
     return entities;
   }
 
@@ -2015,24 +2788,30 @@ export class OwnerBotService {
     return { commandId: memory.commandId, entities: merged };
   }
 
-  private buildCommandContext(
+  private async buildCommandContext(
     context: OwnerBotLinkContext,
     state: OwnerBotConversationState,
     entities: OwnerBotEntities,
     preferences: OwnerBotPreferences,
-    confirmed: boolean
-  ): OwnerBotCommandContext {
+    confirmed: boolean,
+    operationId: string
+  ): Promise<OwnerBotCommandContext> {
     const timezone = context.timezone;
     const now = this.now();
     const profile = getOwnerBotSegmentProfile(context.segment);
     const labels = getOwnerBotLabels(context.segment);
+    const linkedShops = (await this.repo.findActiveLinksByUser(context.userId)).map((link) => ({
+      id: link.barbershopId,
+      name: link.barbershop.name,
+    }));
 
     return {
       link: context,
       actor: {
         userId: context.userId,
-        role: "OWNER",
+        role: context.role,
         barbershopId: context.barbershopId,
+        permissions: context.permissions ?? [],
       },
       segment: context.segment,
       labels: {
@@ -2048,9 +2827,13 @@ export class OwnerBotService {
         shopNoun: profile.vocabulary.todayNoun,
         ticketUnit: profile.vocabulary.ticketUnit,
       },
-      linkedShops: [],
+      linkedShops,
       raw: entities.raw,
-      commands: ownerBotCommandsForSegment(OWNER_BOT_COMMANDS, context.segment),
+      commands: ownerBotCommandsForSegment(
+        OWNER_BOT_COMMANDS,
+        context.segment,
+        this.runtimeCapabilities()
+      ),
       actions: this.actions,
       preferences,
       state,
@@ -2062,6 +2845,8 @@ export class OwnerBotService {
         month: resolveOwnerBotPeriod("", timezone, now, "month")!,
       },
       confirmed,
+      operationId,
+      runtimeCapabilities: this.runtimeCapabilities(),
     };
   }
 
@@ -2096,7 +2881,8 @@ export class OwnerBotService {
     command: OwnerBotCommand,
     entities: OwnerBotEntities,
     outcome: { affectedIds?: string[] },
-    canUndo: boolean
+    canUndo: boolean,
+    operationId?: string
   ): Promise<string | undefined> {
     try {
       return await this.repo.logAction({
@@ -2105,14 +2891,17 @@ export class OwnerBotService {
         phoneMasked: maskPhone(phone),
         action: command.id,
         status: "SUCCESS",
-        request: { raw: entities.raw.slice(0, 200) },
+        request: {
+          operationId,
+          fields: Object.keys(entities).filter((key) => key !== "raw" && key !== "subject"),
+        },
         commandId: command.id,
         riskClass: command.risk,
         affectedIds: outcome.affectedIds ?? [],
         canUndo,
       });
     } catch (err) {
-      logger.warn({ err }, "Falha ao registrar ação do assistente");
+      logger.warn({ err: ownerBotSafeLogError(err) }, "Falha ao registrar ação do assistente");
       return undefined;
     }
   }
@@ -2123,9 +2912,10 @@ export class OwnerBotService {
     action: string,
     riskClass: string,
     request: unknown,
-    status: "SUCCESS" | "ERROR" = "SUCCESS",
+    status: "SUCCESS" | "ERROR" | "BLOCKED" = "SUCCESS",
     errorMessage?: string
   ): Promise<void> {
+    const safeRequest = this.auditMetadata(request);
     await this.repo
       .logAction({
         barbershopId: context.barbershopId,
@@ -2133,11 +2923,34 @@ export class OwnerBotService {
         phoneMasked: maskPhone(phone),
         action,
         status,
-        request,
+        request: safeRequest,
         errorMessage: errorMessage ?? null,
         riskClass,
       })
-      .catch((err: unknown) => logger.warn({ err }, "Falha ao registrar ação do assistente"));
+      .catch((err: unknown) =>
+        logger.warn({ err: ownerBotSafeLogError(err) }, "Falha ao registrar ação do assistente")
+      );
+  }
+
+  /** Metadados de auditoria em allowlist; nunca conteúdo livre do pedido. */
+  private auditMetadata(request: unknown): Record<string, unknown> {
+    if (!request || typeof request !== "object" || Array.isArray(request)) {
+      return { type: typeof request };
+    }
+    const source = request as Record<string, unknown>;
+    const metadata: Record<string, unknown> = {};
+    for (const key of ["operationId", "commandId", "code", "kind", "step"]) {
+      if (typeof source[key] === "string") metadata[key] = source[key];
+    }
+    if (Array.isArray(source.fields)) {
+      metadata.fields = source.fields.filter((field): field is string => typeof field === "string");
+    }
+    if (Array.isArray(source.affectedIds)) {
+      metadata.affectedIds = source.affectedIds.filter(
+        (id): id is string => typeof id === "string"
+      );
+    }
+    return metadata;
   }
 
   // ─── Utilidades ────────────────────────────────────────────────────────────
@@ -2146,7 +2959,8 @@ export class OwnerBotService {
     // Pausado = silêncio total. Vale para toda resposta, inclusive as recusas
     // que acontecem antes do ponto de envio.
     if (await this.isPaused()) return;
-    const parts = splitMessage(text);
+    const safeText = sanitizeOwnerBotText(text);
+    const parts = splitMessage(safeText);
     for (const part of parts) {
       try {
         const sent = await this.messenger.send(phone, part, true);
@@ -2154,15 +2968,21 @@ export class OwnerBotService {
           logger.warn({ phone: maskPhone(phone) }, "Resposta do assistente não enviada");
         }
       } catch (err) {
-        logger.warn({ err }, "Erro ao enviar resposta do assistente");
+        logger.warn({ err: ownerBotSafeLogError(err) }, "Erro ao enviar resposta do assistente");
       }
     }
   }
 
   private async clearFlow(state: OwnerBotConversationState, phone: string): Promise<void> {
+    const operationId = state.operationId;
     state.flow = undefined;
     state.lastList = undefined;
+    state.operationId = undefined;
+    state.operationCommandId = undefined;
+    state.operationWriteCounted = undefined;
+    state.pendingDisambiguation = undefined;
     await this.saveState(phone, state);
+    if (operationId) await this.completeOperation(operationId);
   }
 
   private async saveState(phone: string, state: OwnerBotConversationState): Promise<void> {

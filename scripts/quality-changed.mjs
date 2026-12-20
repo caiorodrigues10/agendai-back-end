@@ -16,7 +16,7 @@ function paths(...args) {
 
 const files = [
   ...new Set([
-    ...paths("diff", "--name-only", "--diff-filter=ACMR", "HEAD"),
+    ...paths("diff", "--relative", "--name-only", "--diff-filter=ACMR", "HEAD"),
     ...paths("ls-files", "--others", "--exclude-standard"),
   ]),
 ].filter((file) => extensions[tool].test(file));

@@ -1,7 +1,9 @@
 import type IORedis from "ioredis";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { getApiRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { OwnerBotConversationState } from "./types";
+import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
 /**
  * Estado da conversa do assistente (Redis).
@@ -17,6 +19,8 @@ const STATE_TTL_SECONDS = 15 * 60;
 const SELECTED_SHOP_TTL_SECONDS = 30 * 24 * 60 * 60;
 const PROCESSING_TTL_SECONDS = 5 * 60;
 const OPERATION_TTL_SECONDS = 10 * 60;
+const OPERATION_PROCESSING = "PROCESSING";
+const OPERATION_DONE = "DONE";
 const MESSAGE_DEDUPE_TTL_SECONDS = 24 * 60 * 60;
 const UNLINKED_RATE_LIMIT_SECONDS = 10 * 60;
 const WRITE_RATE_LIMIT_SECONDS = 60;
@@ -40,14 +44,28 @@ export interface OwnerBotStore {
   /** Unidade escolhida pelo dono (longa duração, sobrevive ao TTL do estado). */
   getSelectedShop?(phone: string): Promise<string | null>;
   setSelectedShop?(phone: string, barbershopId: string): Promise<void>;
+  /**
+   * Reivindica uma operação: true = esta chamada adquiriu a execução.
+   * Apenas um claimant pode executar a mesma operação por vez.
+   */
+  claimOperation?(operationId: string): Promise<boolean>;
+  /** Marca a operação como concluída; a marca não volta a PROCESSING no TTL. */
+  completeOperation?(operationId: string): Promise<void>;
+  /** Libera uma operação em PROCESSING para permitir o retry da mesma operação. */
+  releaseOperation?(operationId: string): Promise<void>;
   /** Consome a operação uma única vez: true = esta chamada consumiu. */
   consumeOperation?(operationId: string): Promise<boolean>;
   /** true = pode responder agora (anti-spam para número não vinculado). */
   allowUnlinkedReply(phone: string): Promise<boolean>;
   /** true = ainda pode executar uma ação de escrita (teto por minuto). */
   allowWriteAction(phone: string): Promise<boolean>;
-  /** true = ainda pode disparar um lote/mass message hoje. */
-  allowCampaign(barbershopId: string): Promise<boolean>;
+  /**
+   * true = ainda pode disparar um lote/mass message hoje.
+   * O mesmo operationId pode repetir o gate (retry idempotente).
+   */
+  allowCampaign(barbershopId: string, operationId?: string): Promise<boolean>;
+  /** Libera a reserva de campanha quando a operação falhou antes do envio. */
+  releaseCampaign(barbershopId: string, operationId: string): Promise<void>;
 }
 
 const STATE_PREFIX = "ownerbot:state:";
@@ -58,6 +76,71 @@ const CAMPAIGN_PREFIX = "ownerbot:campaign:";
 const SELECTED_PREFIX = "ownerbot:selected:";
 const OPERATION_PREFIX = "ownerbot:op:";
 
+const OWNER_BOT_STATE_VERSION = "v1";
+const OWNER_BOT_STATE_IV_BYTES = 12;
+const OWNER_BOT_STATE_TAG_BYTES = 16;
+
+/**
+ * Segredo local do armazenamento efêmero. Reaproveita a chave de vínculo
+ * quando existir; em desenvolvimento há um fallback explícito. A chave nunca
+ * entra no Redis: dela derivamos o HMAC das chaves e a chave AES do estado.
+ */
+function ownerBotStoreSecret(): string {
+  return (
+    process.env.OWNER_BOT_LINK_SECRET?.trim() ||
+    process.env.EVOLUTION_API_KEY?.trim() ||
+    "owner-bot-dev-secret"
+  );
+}
+
+function ownerBotStoreKey(): Buffer {
+  return createHash("sha256").update(ownerBotStoreSecret()).digest();
+}
+
+/** Identificador irreversível do telefone para uso em chave Redis. */
+function ownerBotRedisPhoneToken(phone: string): string {
+  return createHmac("sha256", ownerBotStoreKey()).update(phone.trim()).digest("hex");
+}
+
+/**
+ * Estado Redis criptografado (AES-256-GCM). O payload pode guardar o telefone
+ * operacional necessário para concluir o agendamento, mas Redis nunca recebe
+ * CPF/CNPJ/e-mail/telefone em texto puro. A autenticação do GCM também impede
+ * que um payload adulterado seja aceito como continuação válida.
+ */
+function encryptOwnerBotState(state: OwnerBotConversationState): string {
+  const iv = randomBytes(OWNER_BOT_STATE_IV_BYTES);
+  const cipher = createCipheriv("aes-256-gcm", ownerBotStoreKey(), iv, {
+    authTagLength: OWNER_BOT_STATE_TAG_BYTES,
+  });
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(state), "utf8"), cipher.final()]);
+  return [
+    OWNER_BOT_STATE_VERSION,
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    ciphertext.toString("base64url"),
+  ].join(".");
+}
+
+function decryptOwnerBotState(payload: string): OwnerBotConversationState {
+  const [version, ivPart, tagPart, ciphertextPart] = payload.split(".");
+  if (version !== OWNER_BOT_STATE_VERSION || !ivPart || !tagPart || !ciphertextPart) {
+    throw new Error("Formato de estado do assistente inválido");
+  }
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    ownerBotStoreKey(),
+    Buffer.from(ivPart, "base64url"),
+    { authTagLength: OWNER_BOT_STATE_TAG_BYTES }
+  );
+  decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(ciphertextPart, "base64url")),
+    decipher.final(),
+  ]);
+  return JSON.parse(plaintext.toString("utf8")) as OwnerBotConversationState;
+}
+
 /** Store em memória — usado em teste e como fallback quando o Redis cai. */
 export class InMemoryOwnerBotStore implements OwnerBotStore {
   private states = new Map<string, { state: OwnerBotConversationState; storedAt: number }>();
@@ -65,20 +148,28 @@ export class InMemoryOwnerBotStore implements OwnerBotStore {
   /** messageId → "PROCESSING" | "DONE" com instante da marcação. */
   private processing = new Map<string, { status: "PROCESSING" | "DONE"; at: number }>();
   private selected = new Map<string, { barbershopId: string; at: number }>();
-  private operations = new Set<string>();
+  /** operationId → status da confirmação com instante da marcação. */
+  private operations = new Map<string, { status: "PROCESSING" | "DONE"; at: number }>();
   private spam = new Set<string>();
   private writes = new Map<string, number[]>();
-  private campaigns = new Set<string>();
+  /** barbershopId → { operationId, at } da última campanha aceita. */
+  private campaigns = new Map<string, { operationId: string; at: number }>();
 
   /** Limpa marcas vencidas para o fallback não crescer sem bound. */
   private prune(): void {
     const now = Date.now();
     for (const [id, entry] of this.processing) {
-      const ttl = entry.status === "PROCESSING" ? PROCESSING_TTL_SECONDS * 1000 : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
+      const ttl =
+        entry.status === "PROCESSING"
+          ? PROCESSING_TTL_SECONDS * 1000
+          : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
       if (now - entry.at > ttl) this.processing.delete(id);
     }
     for (const [phone, entry] of this.selected) {
       if (now - entry.at > SELECTED_SHOP_TTL_SECONDS * 1000) this.selected.delete(phone);
+    }
+    for (const [id, entry] of this.operations) {
+      if (now - entry.at > OPERATION_TTL_SECONDS * 1000) this.operations.delete(id);
     }
     if (this.messages.size > 5000) this.messages.clear();
   }
@@ -113,7 +204,10 @@ export class InMemoryOwnerBotStore implements OwnerBotStore {
     this.prune();
     const existing = this.processing.get(messageId);
     if (existing) {
-      const ttl = existing.status === "PROCESSING" ? PROCESSING_TTL_SECONDS * 1000 : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
+      const ttl =
+        existing.status === "PROCESSING"
+          ? PROCESSING_TTL_SECONDS * 1000
+          : MESSAGE_DEDUPE_TTL_SECONDS * 1000;
       if (Date.now() - existing.at <= ttl) return false;
     }
     this.processing.set(messageId, { status: "PROCESSING", at: Date.now() });
@@ -145,9 +239,31 @@ export class InMemoryOwnerBotStore implements OwnerBotStore {
     this.selected.set(phone, { barbershopId, at: Date.now() });
   }
 
-  async consumeOperation(operationId: string): Promise<boolean> {
+  async claimOperation(operationId: string): Promise<boolean> {
+    this.prune();
     if (this.operations.has(operationId)) return false;
-    this.operations.add(operationId);
+    this.operations.set(operationId, { status: OPERATION_PROCESSING, at: Date.now() });
+    return true;
+  }
+
+  async completeOperation(operationId: string): Promise<void> {
+    this.prune();
+    this.operations.set(operationId, { status: OPERATION_DONE, at: Date.now() });
+  }
+
+  async releaseOperation(operationId: string): Promise<void> {
+    this.prune();
+    // Só uma operação ainda em processamento pode ser liberada. Uma DONE
+    // permanece como marcador para não voltar a executar após a conclusão.
+    if (this.operations.get(operationId)?.status === OPERATION_PROCESSING) {
+      this.operations.delete(operationId);
+    }
+  }
+
+  async consumeOperation(operationId: string): Promise<boolean> {
+    this.prune();
+    if (this.operations.has(operationId)) return false;
+    this.operations.set(operationId, { status: OPERATION_DONE, at: Date.now() });
     return true;
   }
 
@@ -171,10 +287,23 @@ export class InMemoryOwnerBotStore implements OwnerBotStore {
     return true;
   }
 
-  async allowCampaign(barbershopId: string): Promise<boolean> {
-    if (this.campaigns.has(barbershopId)) return false;
-    this.campaigns.add(barbershopId);
+  async allowCampaign(barbershopId: string, operationId?: string): Promise<boolean> {
+    const now = Date.now();
+    const existing = this.campaigns.get(barbershopId);
+    if (existing && now - existing.at <= CAMPAIGN_RATE_LIMIT_SECONDS * 1000) {
+      return operationId !== undefined && existing.operationId === operationId;
+    }
+
+    this.campaigns.set(barbershopId, {
+      operationId: operationId ?? `anonymous:${now}`,
+      at: now,
+    });
     return true;
+  }
+
+  async releaseCampaign(barbershopId: string, operationId: string): Promise<void> {
+    const existing = this.campaigns.get(barbershopId);
+    if (existing?.operationId === operationId) this.campaigns.delete(barbershopId);
   }
 }
 
@@ -190,30 +319,44 @@ export class RedisOwnerBotStore implements OwnerBotStore {
 
   async getState(phone: string): Promise<OwnerBotConversationState | null> {
     try {
-      const raw = await this.client().get(`${STATE_PREFIX}${phone}`);
+      const raw = await this.client().get(`${STATE_PREFIX}${ownerBotRedisPhoneToken(phone)}`);
       if (!raw) return null;
-      return JSON.parse(raw) as OwnerBotConversationState;
+      return decryptOwnerBotState(raw);
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao ler o estado — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao ler o estado — usando memória"
+      );
       return this.fallback.getState(phone);
     }
   }
 
   async setState(phone: string, state: OwnerBotConversationState): Promise<void> {
-    const payload = JSON.stringify(state);
+    const payload = encryptOwnerBotState(state);
     try {
-      await this.client().set(`${STATE_PREFIX}${phone}`, payload, "EX", STATE_TTL_SECONDS);
+      await this.client().set(
+        `${STATE_PREFIX}${ownerBotRedisPhoneToken(phone)}`,
+        payload,
+        "EX",
+        STATE_TTL_SECONDS
+      );
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao gravar o estado — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao gravar o estado — usando memória"
+      );
       await this.fallback.setState(phone, state);
     }
   }
 
   async clearState(phone: string): Promise<void> {
     try {
-      await this.client().del(`${STATE_PREFIX}${phone}`);
+      await this.client().del(`${STATE_PREFIX}${ownerBotRedisPhoneToken(phone)}`);
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao limpar o estado — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao limpar o estado — usando memória"
+      );
     }
     await this.fallback.clearState(phone);
   }
@@ -232,7 +375,10 @@ export class RedisOwnerBotStore implements OwnerBotStore {
     } catch (err) {
       // Sem Redis, o dedupe vira local ao processo: a mesma reentrega não é
       // processada duas vezes (o risco de duplicar uma ação cai).
-      logger.warn({ err }, "Redis indisponível no dedupe — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível no dedupe — usando memória"
+      );
       return this.fallback.markMessageSeen(messageId);
     }
   }
@@ -248,7 +394,10 @@ export class RedisOwnerBotStore implements OwnerBotStore {
       );
       return result !== null;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao iniciar processamento — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao iniciar processamento — usando memória"
+      );
       return this.fallback.beginMessageProcessing(messageId);
     }
   }
@@ -262,7 +411,10 @@ export class RedisOwnerBotStore implements OwnerBotStore {
         MESSAGE_DEDUPE_TTL_SECONDS
       );
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao concluir processamento — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao concluir processamento — usando memória"
+      );
       await this.fallback.completeMessageProcessing(messageId);
     }
   }
@@ -276,16 +428,22 @@ export class RedisOwnerBotStore implements OwnerBotStore {
         `${MESSAGE_PREFIX}${messageId}`
       );
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao liberar processamento — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao liberar processamento — usando memória"
+      );
       await this.fallback.releaseMessageProcessing(messageId);
     }
   }
 
   async getSelectedShop(phone: string): Promise<string | null> {
     try {
-      return await this.client().get(`${SELECTED_PREFIX}${phone}`);
+      return await this.client().get(`${SELECTED_PREFIX}${ownerBotRedisPhoneToken(phone)}`);
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao ler unidade selecionada — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao ler unidade selecionada — usando memória"
+      );
       return this.fallback.getSelectedShop(phone);
     }
   }
@@ -293,14 +451,72 @@ export class RedisOwnerBotStore implements OwnerBotStore {
   async setSelectedShop(phone: string, barbershopId: string): Promise<void> {
     try {
       await this.client().set(
-        `${SELECTED_PREFIX}${phone}`,
+        `${SELECTED_PREFIX}${ownerBotRedisPhoneToken(phone)}`,
         barbershopId,
         "EX",
         SELECTED_SHOP_TTL_SECONDS
       );
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao gravar unidade selecionada — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao gravar unidade selecionada — usando memória"
+      );
       await this.fallback.setSelectedShop(phone, barbershopId);
+    }
+  }
+
+  async claimOperation(operationId: string): Promise<boolean> {
+    try {
+      // SET NX é atômico: apenas o primeiro claimant cria a chave.
+      const result = await this.client().set(
+        `${OPERATION_PREFIX}${operationId}`,
+        OPERATION_PROCESSING,
+        "EX",
+        OPERATION_TTL_SECONDS,
+        "NX"
+      );
+      return result !== null;
+    } catch (err) {
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao reivindicar operação — usando memória"
+      );
+      return this.fallback.claimOperation(operationId);
+    }
+  }
+
+  async completeOperation(operationId: string): Promise<void> {
+    try {
+      // DONE substitui PROCESSING e impede um novo claim enquanto o TTL vigorar.
+      await this.client().set(
+        `${OPERATION_PREFIX}${operationId}`,
+        OPERATION_DONE,
+        "EX",
+        OPERATION_TTL_SECONDS
+      );
+    } catch (err) {
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao concluir operação — usando memória"
+      );
+      await this.fallback.completeOperation(operationId);
+    }
+  }
+
+  async releaseOperation(operationId: string): Promise<void> {
+    try {
+      // Compare-and-delete via Lua: DONE nunca é removido.
+      await this.client().eval(
+        `if redis.call("GET", KEYS[1]) == "${OPERATION_PROCESSING}" then return redis.call("DEL", KEYS[1]) else return 0 end`,
+        1,
+        `${OPERATION_PREFIX}${operationId}`
+      );
+    } catch (err) {
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao liberar operação — usando memória"
+      );
+      await this.fallback.releaseOperation(operationId);
     }
   }
 
@@ -315,7 +531,10 @@ export class RedisOwnerBotStore implements OwnerBotStore {
       );
       return result !== null;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível ao consumir operação — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao consumir operação — usando memória"
+      );
       return this.fallback.consumeOperation(operationId);
     }
   }
@@ -323,7 +542,7 @@ export class RedisOwnerBotStore implements OwnerBotStore {
   async allowUnlinkedReply(phone: string): Promise<boolean> {
     try {
       const result = await this.client().set(
-        `${SPAM_PREFIX}${phone}`,
+        `${SPAM_PREFIX}${ownerBotRedisPhoneToken(phone)}`,
         "1",
         "EX",
         UNLINKED_RATE_LIMIT_SECONDS,
@@ -331,36 +550,75 @@ export class RedisOwnerBotStore implements OwnerBotStore {
       );
       return result !== null;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível no anti-spam — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível no anti-spam — usando memória"
+      );
       return this.fallback.allowUnlinkedReply(phone);
     }
   }
 
   async allowWriteAction(phone: string): Promise<boolean> {
     try {
-      const key = `${WRITE_PREFIX}${phone}`;
+      const key = `${WRITE_PREFIX}${ownerBotRedisPhoneToken(phone)}`;
       const count = await this.client().incr(key);
       if (count === 1) await this.client().expire(key, WRITE_RATE_LIMIT_SECONDS);
       return count <= WRITE_RATE_LIMIT_MAX;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível no limite de escritas — usando memória");
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível no limite de escritas — usando memória"
+      );
       return this.fallback.allowWriteAction(phone);
     }
   }
 
-  async allowCampaign(barbershopId: string): Promise<boolean> {
+  async allowCampaign(barbershopId: string, operationId?: string): Promise<boolean> {
     try {
-      const result = await this.client().set(
+      const owner = operationId ?? `anonymous:${Date.now()}`;
+      // A chave guarda a operação que consumiu a cota. O Lua decide tudo em
+      // uma única execução: uma operação diferente perde; o mesmo operationId
+      // pode repetir o gate para retry idempotente.
+      const result = await this.client().eval(
+        `local current = redis.call("GET", KEYS[1])
+if not current then
+  redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[2])
+  return 1
+end
+if ARGV[3] == "1" and current == ARGV[1] then return 1 end
+return 0`,
+        1,
         `${CAMPAIGN_PREFIX}${barbershopId}`,
-        "1",
-        "EX",
+        owner,
         CAMPAIGN_RATE_LIMIT_SECONDS,
-        "NX"
+        operationId ? "1" : "0"
       );
-      return result !== null;
+      return Number(result) === 1;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível no limite de campanhas — usando memória");
-      return this.fallback.allowCampaign(barbershopId);
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível no limite de campanhas — fechando (fail-closed)"
+      );
+      // Sem coordenação entre instâncias não há como garantir o teto diário:
+      // fecha em vez de arriscar disparo em massa duplicado.
+      return false;
+    }
+  }
+
+  async releaseCampaign(barbershopId: string, operationId: string): Promise<void> {
+    try {
+      await this.client().eval(
+        `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) else return 0 end`,
+        1,
+        `${CAMPAIGN_PREFIX}${barbershopId}`,
+        operationId
+      );
+    } catch (err) {
+      logger.warn(
+        { err: ownerBotSafeLogError(err) },
+        "Redis indisponível ao liberar campanha — usando memória"
+      );
+      await this.fallback.releaseCampaign(barbershopId, operationId);
     }
   }
 }

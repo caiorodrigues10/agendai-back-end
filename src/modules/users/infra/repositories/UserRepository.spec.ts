@@ -49,13 +49,17 @@ describe("UserRepository.list", () => {
     expect(result.total).toBe(37);
   });
 
-  it("ordena por createdAt asc com id de desempate quando não há sort", async () => {
+  it("ordena por staffOrder, depois createdAt e id de desempate quando não há sort", async () => {
     await repo.list(SHOP, { page: 1, limit: 20 });
 
     const args = findMany.mock.calls[0][0] as {
       orderBy: Array<Record<string, string>>;
     };
-    expect(args.orderBy).toEqual([{ createdAt: "asc" }, { id: "asc" }]);
+    expect(args.orderBy).toEqual([
+      { staffOrder: "asc" },
+      { createdAt: "asc" },
+      { id: "asc" },
+    ]);
   });
 
   it("aplica o sort pedido (nome:asc)", async () => {

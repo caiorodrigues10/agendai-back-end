@@ -8,8 +8,8 @@ import { AppError } from '@/shared/errors/AppError';
  *  · combo = **2+ serviços ativos** do mesmo salão;
  *  · duração = `durationMinutes` do combo ou, na falta, a **soma** das
  *    durações dos serviços;
- *  · profissionais elegíveis = **interseção** de quem atende todos os
- *    serviços do combo (e, se informado, de `eligibleProfessionalIds`).
+ *  · profissionais elegíveis = **todos**, a menos que o dono limite
+ *    `eligibleProfessionalIds` no combo.
  */
 
 export interface ResolvedComboBooking {
@@ -21,7 +21,7 @@ export interface ResolvedComboBooking {
   durationMinutes: number;
   /** Serviços do combo, na ordem do `sortOrder`. */
   services: Array<{ id: string; name: string; avgTimeMinutes: number; price: number }>;
-  /** Ids dos profissionais elegíveis (interseção). Vazio = todos. */
+  /** Ids dos profissionais elegíveis. Vazio = todos. */
   eligibleStaffIds: string[];
 }
 
@@ -102,28 +102,9 @@ export async function resolveComboBooking(
     combo.durationMinutes ??
     services.reduce((acc, service) => acc + service.avgTimeMinutes, 0);
 
-  // Interseção: quem atende TODOS os serviços do combo.
-  const staffRows = await tx.staffService.findMany({
-    where: {
-      barbershopId,
-      isActive: true,
-      serviceId: { in: services.map((service) => service.id) },
-    },
-    select: { staffId: true, serviceId: true },
-  });
-
-  const counts = new Map<string, number>();
-  for (const row of staffRows) {
-    counts.set(row.staffId, (counts.get(row.staffId) ?? 0) + 1);
-  }
-  let eligibleStaffIds = [...counts.entries()]
-    .filter(([, count]) => count === services.length)
-    .map(([staffId]) => staffId);
-
-  if (combo.eligibleProfessionalIds.length > 0) {
-    const allowed = new Set(combo.eligibleProfessionalIds);
-    eligibleStaffIds = eligibleStaffIds.filter((staffId) => allowed.has(staffId));
-  }
+  // Todos os profissionais atendem o combo; só restringe quando o dono limitou
+  // explicitamente os profissionais do combo (lista vazia = todos).
+  const eligibleStaffIds = [...combo.eligibleProfessionalIds];
 
   return {
     id: combo.id,

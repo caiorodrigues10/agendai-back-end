@@ -316,6 +316,16 @@ describe("FocusNfeInvoiceProvider — cancelamento", () => {
 });
 
 describe("FocusNfeInvoiceProvider — DANFSe e conexão", () => {
+  it("rejeita HTML recebido com status 200 no lugar do PDF", async () => {
+    const { provider } = build((url) =>
+      url.includes("/nfsen/ref-1")
+        ? json(200, { status: "autorizado", url_danfse: "https://arquivos.test/d.pdf" })
+        : new Response("<html>Erro</html>")
+    );
+    await expect(provider.fetchPdf(settings, { externalId: "ref-1" })).rejects.toThrow(
+      "formato inválido"
+    );
+  });
   it("busca o DANFSe na URL documentada sem enviar o token da Focus ao armazenamento", async () => {
     const pdf = Buffer.from("%PDF-1.4 teste");
     const { provider, fetchImpl } = build((url) => {

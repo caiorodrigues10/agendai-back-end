@@ -24,6 +24,7 @@ export async function usersRoutes(app: FastifyInstance) {
   // ─── Gestão de equipe (OWNER da barbearia; MASTER_ADMIN via ?barbershopId=) ─
   const ownerGuard = [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext];
   app.get("/users", { preHandler: ownerGuard }, staff.list.bind(staff));
+  app.put("/users/reorder", { preHandler: ownerGuard }, staff.reorder.bind(staff));
   app.patch("/users/:id", { preHandler: ownerGuard }, staff.update.bind(staff));
   app.delete("/users/:id", { preHandler: ownerGuard }, staff.delete.bind(staff));
 

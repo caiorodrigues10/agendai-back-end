@@ -1,28 +1,22 @@
 import { FastifyRequest, FastifyReply } from "fastify";
-import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
-import {
-  SUBSCRIPTION_STATUS_CONFIG,
-  SUBSCRIPTION_MESSAGES,
-} from "@/shared/constants/subscriptionMessages";
 import { blockOwnerCpfs } from "@/modules/subscriptions/utils/checkBarbershopAccess";
-import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
-import {
-  getCachedAccess,
-  setCachedAccess,
-} from "./subscriptionAccessCache";
-import { TRIAL_DAYS } from "@/shared/constants/subscription";
+import { getCachedAccess, setCachedAccess } from "./subscriptionAccessCache";
 import { getAvailablePlans } from "@/shared/utils/planUtils";
 import {
-  shouldBlockOwnerCpfsOnDeniedAccess,
-  subscriptionGrantsAccess,
-} from "@/shared/utils/subscriptionAccess";
+  evaluateActorCpfAccess,
+  evaluateSubscriptionAccess,
+  getBarbershopAccessSnapshot,
+  shouldBlockOwnerCpfsForDecision,
+} from "@/shared/services/barbershopAccessPolicy";
 
 export { invalidateSubscriptionCache } from "./subscriptionAccessCache";
 
 /**
- * Middleware que verifica se a barbearia do usuário autenticado
- * possui acesso ativo (trial de 30 dias sem cartão, ou assinatura paga).
+ * Adaptador HTTP da política compartilhada de assinatura.
+ *
+ * A regra de acesso não mora mais no middleware: ele só traduz a decisão
+ * para o formato HTTP já usado pelo front.
  */
 export async function checkSubscription(
   request: FastifyRequest,
@@ -32,12 +26,21 @@ export async function checkSubscription(
 
   if (!user || user.role === "MASTER_ADMIN") return;
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: { cpf: true },
-  });
-  if (dbUser?.cpf) {
-    await assertCpfNotBlocked(dbUser.cpf);
+  const cpf = await evaluateActorCpfAccess(user.id, user.role);
+  if (!cpf.allowed) {
+    const reason = typeof cpf.details?.reason === "string" ? cpf.details.reason : undefined;
+    const blockedAt =
+      cpf.details?.blockedAt instanceof Date ? cpf.details.blockedAt.toISOString() : undefined;
+
+    throw new AppError(
+      JSON.stringify({
+        code: cpf.code,
+        message: cpf.message,
+        ...(reason !== undefined ? { reason } : {}),
+        ...(blockedAt !== undefined ? { blockedAt } : {}),
+      }),
+      cpf.statusCode
+    );
   }
 
   if (!user.barbershopId) {
@@ -51,7 +54,7 @@ export async function checkSubscription(
     throw new AppError(
       JSON.stringify({
         code: "SUBSCRIPTION_REQUIRED",
-        message: SUBSCRIPTION_MESSAGES.NO_SUBSCRIPTION,
+        message: "Assinatura inativa. Assine um plano para continuar usando a plataforma.",
         plans,
         barbershopId: user.barbershopId,
       }),
@@ -59,46 +62,13 @@ export async function checkSubscription(
     );
   }
 
-  const barbershop = await prisma.barbershop.findUnique({
-    where: { id: user.barbershopId },
-    select: {
-      id: true,
-      createdAt: true,
-      active: true,
-      adminPlanGrant: {
-        select: { revokedAt: true },
-      },
-      subscriptions: {
-        select: {
-          status: true,
-          endDate: true,
-          cancelDate: true,
-          asaasCreditCardToken: true,
-          plan: { select: { name: true } },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-
-  if (!barbershop || !barbershop.active) {
+  const snapshot = await getBarbershopAccessSnapshot(user.barbershopId);
+  if (!snapshot) {
     await setCachedAccess(user.barbershopId, false);
     throw new AppError("Salão inativo ou não encontrado", 403);
   }
 
-  if (barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt) {
-    await setCachedAccess(user.barbershopId, true);
-    return;
-  }
-
-  const now = new Date();
-  const trialEnd = new Date(barbershop.createdAt);
-  trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
-
-  const subscription = barbershop.subscriptions[0];
-  const access = subscriptionGrantsAccess(subscription, now, trialEnd);
-
+  const access = evaluateSubscriptionAccess(snapshot, new Date());
   if (access.allowed) {
     await setCachedAccess(user.barbershopId, true);
     return;
@@ -107,29 +77,21 @@ export async function checkSubscription(
   await setCachedAccess(user.barbershopId, false);
 
   const plans = await getAvailablePlans();
-
-  if (shouldBlockOwnerCpfsOnDeniedAccess(subscription?.status)) {
+  const subscriptionStatus = snapshot.subscriptions[0]?.status;
+  if (shouldBlockOwnerCpfsForDecision(access, subscriptionStatus)) {
     blockOwnerCpfs(user.barbershopId).catch((err) =>
       request.log.warn({ err }, "checkSubscription: falha ao bloquear CPFs dos owners")
     );
   }
 
-  const statusMessage = subscription
-    ? SUBSCRIPTION_STATUS_CONFIG[subscription.status]?.message
-    : undefined;
-
   throw new AppError(
     JSON.stringify({
-      code: "SUBSCRIPTION_REQUIRED",
-      message:
-        statusMessage ??
-        (subscription
-          ? SUBSCRIPTION_MESSAGES.NO_SUBSCRIPTION
-          : SUBSCRIPTION_MESSAGES.TRIAL_EXPIRED),
+      code: access.code,
+      message: access.message,
       plans,
       barbershopId: user.barbershopId,
-      ...(subscription ? { subscriptionStatus: subscription.status } : {}),
+      ...(subscriptionStatus ? { subscriptionStatus } : {}),
     }),
-    402
+    access.statusCode
   );
 }

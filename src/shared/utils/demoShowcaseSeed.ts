@@ -58,6 +58,7 @@ import {
   type DemoMediaInventory,
   type DemoMediaPlan,
 } from "@/shared/utils/demoShowcaseMedia";
+import { seedDemoShowcaseFiscal } from "@/shared/utils/demoShowcaseFiscal";
 import { seedDemoShowcaseOffers } from "@/shared/utils/demoShowcaseOffers";
 import {
   cleanupDemoReferenceImageLegacyAssets,
@@ -356,6 +357,10 @@ export interface DemoShowcaseBusinessCounts {
   referenceImageCompletedCount: number;
   /** Referências em atendimento FUTURO (CONFIRMED/CHECKED_IN). */
   referenceImageFutureCount: number;
+  /** Notas fiscais de serviço (NFS-e) do tenant. */
+  taxInvoiceCount: number;
+  /** Notas por status fiscal (AUTHORIZED/PENDING/…). */
+  taxInvoicesByStatus: Record<string, number>;
 }
 
 export interface DemoShowcaseSeedBusinessReport extends DemoShowcaseBusinessCounts {
@@ -1444,6 +1449,19 @@ async function countBusinessData(client: AnyClient, business: DemoShowcaseManife
     }
   }
 
+  // Notas fiscais de serviço por status (fixture fiscal do showcase).
+  const taxStatusRows = await client.taxInvoice.groupBy({
+    by: ["status"],
+    where: { barbershopId: shopId },
+    _count: { _all: true },
+  });
+  const taxInvoicesByStatus: Record<string, number> = {};
+  let taxInvoiceCount = 0;
+  for (const row of taxStatusRows) {
+    taxInvoicesByStatus[row.status] = row._count._all;
+    taxInvoiceCount += row._count._all;
+  }
+
   return {
     serviceCount: await client.service.count({
       where: { barbershopId: shopId, active: true, publicBookable: true },
@@ -1520,6 +1538,8 @@ async function countBusinessData(client: AnyClient, business: DemoShowcaseManife
         appointment: { is: { status: { in: ["CONFIRMED", "CHECKED_IN"] } } },
       },
     }),
+    taxInvoiceCount,
+    taxInvoicesByStatus,
   };
 }
 
@@ -2021,6 +2041,12 @@ export async function seedDemoShowcase(
 
   const refresh = options.refresh ?? false;
 
+  // Data civil de São Paulo e instante de referência do seed: a janela fiscal
+  // (60 dias), a competência e as emissões derivam destes valores (nunca de
+  // `Date.now()` dentro do helper).
+  const fiscalToday = saoPauloCivilDate(new Date());
+  const fiscalNow = new Date();
+
   // Planeja/inventaria a mídia ANTES do banco: erro de pasta, metadado ou
   // matching não pode deixar metade da fixture gravada. O escopo do catálogo
   // preserva os segmentos que já tinham produtos/categorias em `HEAD` e só
@@ -2064,6 +2090,15 @@ export async function seedDemoShowcase(
           services: refs.services,
           refresh,
           mediaProductSegments: productSegments,
+        });
+        // NFS-e do showcase: depois da densidade (precisa dos atendimentos
+        // CONCLUÍDOS) e na MESMA transação por negócio.
+        await seedDemoShowcaseFiscal(tx, {
+          business,
+          shopId: shopIdFor(business),
+          services: refs.services,
+          today: fiscalToday,
+          now: fiscalNow,
         });
         // Combos + promoções (ofertas): depois da densidade (precisa dos
         // clientes para os usos do voucher) e na MESMA transação por negócio.

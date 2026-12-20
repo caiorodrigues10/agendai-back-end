@@ -1,7 +1,7 @@
 import { formatBRL } from "./money";
 import { ownerBotToday } from "./periods";
-import { findByName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
-import type { OwnerBotCommand } from "./types";
+import { findByIdOrName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
+import type { OwnerBotCommand, OwnerBotCommandContext, OwnerBotCommandOutcome } from "./types";
 
 /**
  * Comandos de equipe: quem trabalha hoje, ranking, comissões e folgas.
@@ -70,6 +70,7 @@ export const staffCommands: OwnerBotCommand[] = [
     risk: "READ",
     triggers: [
       /\b(ranking|quem (vence|mais vende|mais produz)|melhor (profissional|colaborador))\b/,
+      /\bquem mais produziu\b/,
       /\b(produtividade|desempenho)\b/,
     ],
     keywords: ["ranking", "profissional", "produtividade"],
@@ -103,22 +104,27 @@ export const staffCommands: OwnerBotCommand[] = [
     id: "team.commission",
     category: "EQUIPE",
     risk: "READ",
-    triggers: [
-      /\bcomissao (do|da)\b/,
-      /\bquanto (o|a) \w+ tem (a receber|ganhar)\b/,
-    ],
+    triggers: [/\bcomissao (do|da)\b/, /\bquanto (o|a) \w+ tem (a receber|ganhar)\b/],
     keywords: ["comissao", "profissional", "receber"],
     description: "Comissão de um profissional",
     examples: ["comissão da Ana", "quanto o João tem a receber"],
     async run(ctx, entities) {
       const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
-      const match = findByName(staff, entities.staffName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `Quem?\n${numberedList(staff.map((item) => ({ label: item.name })))}`,
-          list: { kind: "STAFF", items: staff.map((item) => ({ id: item.id, label: item.name })) },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        staff,
+        entities.staffId,
+        entities.staffName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!staff.length) {
+          return {
+            text: "Não há profissionais cadastrados.",
+            suggestions: ["equipe hoje"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : staff;
+        return staffSelectionOutcome(ctx, choices, "team.commission");
       }
 
       const period = periodOrDefault(entities, ctx, "month");
@@ -165,7 +171,9 @@ export const staffCommands: OwnerBotCommand[] = [
         staff.find((member) => member.id === staffId)?.name ?? "profissional";
 
       const lines = entries.slice(0, 10).map((entry, index) => {
-        const start = new Date(entry.startAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
+        const start = new Date(entry.startAt).toLocaleDateString("pt-BR", {
+          timeZone: ctx.timezone,
+        });
         const end = new Date(entry.endAt).toLocaleDateString("pt-BR", { timeZone: ctx.timezone });
         return `${index + 1}. ${nameOf(entry.staffId)} — ${start} até ${end}${
           entry.reason ? ` (${entry.reason})` : ""
@@ -192,13 +200,21 @@ export const staffCommands: OwnerBotCommand[] = [
     examples: ["folga da Ana sexta", "lançar folga do João na sexta"],
     async run(ctx, entities) {
       const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
-      const match = findByName(staff, entities.staffName, (item) => item.name);
-      if (!match) {
-        return {
-          text: `De quem é a folga?\n${numberedList(staff.map((item) => ({ label: item.name })))}`,
-          list: { kind: "STAFF", items: staff.map((item) => ({ id: item.id, label: item.name })) },
-          suggestions: [],
-        };
+      const match = findByIdOrName(
+        staff,
+        entities.staffId,
+        entities.staffName,
+        (item) => item.name
+      );
+      if (!match || match.ambiguousItems.length > 1) {
+        if (!staff.length) {
+          return {
+            text: "Não há profissionais cadastrados.",
+            suggestions: ["equipe hoje"],
+          };
+        }
+        const choices = match?.ambiguousItems.length ? match.ambiguousItems : staff;
+        return staffSelectionOutcome(ctx, choices, "team.timeoff.create");
       }
 
       const date = entities.date;
@@ -207,8 +223,10 @@ export const staffCommands: OwnerBotCommand[] = [
           text: `Qual dia de folga de ${match.item.name}? (ex.: 28/10 ou "sexta")`,
           flow: {
             kind: "COMMAND",
-            step: "DATE",
+            step: "FIELD",
             commandId: "team.timeoff.create",
+            pendingField: "date",
+            prompt: `Qual dia de folga de ${match.item.name}? (ex.: 28/10 ou "sexta")`,
             entities: { staffId: match.item.id, staffName: match.item.name },
           },
           suggestions: [],
@@ -238,5 +256,28 @@ export const staffCommands: OwnerBotCommand[] = [
     },
   },
 ];
+
+function staffSelectionOutcome<T extends { id: string; name: string }>(
+  ctx: OwnerBotCommandContext,
+  staff: T[],
+  commandId: string
+): OwnerBotCommandOutcome {
+  return {
+    text: `Quem?\n${numberedList(staff.map((item) => ({ label: item.name })))}`,
+    list: {
+      kind: "STAFF",
+      items: staff.map((item) => ({ id: item.id, label: item.name })),
+      selection: { field: "staffName", idField: "staffId" },
+    },
+    flow: {
+      kind: "COMMAND",
+      step: "SELECT",
+      commandId,
+      pendingField: "staffName",
+      prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+    },
+    suggestions: [],
+  };
+}
 
 export { suggestionsLine };

@@ -1,12 +1,12 @@
-import { fiadoUseCasesRepository } from "@/modules/fiado/infra/persistence/fiadoUseCasesRepository";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { IFiadoRepository } from "../repositories/IFiadoRepository";
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
 import { recordFiadoCreated, recordFiadoPayment } from "@/modules/crm/services/crmLedger";
-
+import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { getShopTimezone, shopDateKey } from "@/modules/financial/ledger/shopTime";
 import {
   ICreateFiadoDTO,
   ICreateFiadoPaymentDTO,
@@ -160,7 +160,11 @@ export class DeleteFiadoUseCase {
     }
 
     await this.fiadoRepository.delete(id);
-    await fiadoUseCasesRepository.deleteAllCrmFinancialEvent(id).catch(() => {});
+    await prisma.crmFinancialEvent
+      .deleteMany({
+        where: { sourceType: "fiado", sourceId: id },
+      })
+      .catch(() => {});
   }
 }
 
@@ -187,10 +191,10 @@ export class AddFiadoPaymentUseCase {
       throw new AppError("Acesso negado: você não pertence a este salão", 403);
     }
 
-    if (fiado.status === "PAID" || fiado.status === "FORGIVEN") {
-      throw new AppError("Este fiado já está encerrado", 400);
-    }
-
+    // A regra de fiado encerrado fica dentro do repositório, depois da
+    // consulta idempotente. Assim, um retry do mesmo `operationId` encontra
+    // o pagamento já persistido e devolve o mesmo resultado, mesmo quando o
+    // primeiro pagamento quitou o fiado.
     const payment = await this.fiadoRepository.addPayment(data);
     await recordFiadoPayment(payment.id);
     return payment;
@@ -218,6 +222,12 @@ export function buildFiadoChargeMessage(
   );
 }
 
+export type ChargeFiadoResult = {
+  queued: boolean;
+  skipped: boolean;
+  status?: string;
+};
+
 @injectable()
 export class ChargeFiadoUseCase {
   constructor(
@@ -230,8 +240,9 @@ export class ChargeFiadoUseCase {
   async execute(
     id: string,
     payment: { pixKey?: string; cardPaymentLink?: string },
-    requestingUser: { role: string; barbershopId?: string }
-  ): Promise<void> {
+    requestingUser: { role: string; barbershopId?: string },
+    idempotencyKey?: string
+  ): Promise<ChargeFiadoResult> {
     const fiado = await this.fiadoRepository.findById(id);
     if (!fiado) throw new AppError("Fiado não encontrado", 404);
     if (
@@ -245,7 +256,12 @@ export class ChargeFiadoUseCase {
     }
 
     const shop = await this.barbershopRepository.findById(fiado.barbershopId);
-    await enqueueWhatsApp({
+    const timezone = await getShopTimezone(fiado.barbershopId);
+    const localDay = shopDateKey(new Date(), timezone);
+    const deduplicationKey = idempotencyKey
+      ? `fiado-charge:${fiado.id}:op:${idempotencyKey}`
+      : `fiado-charge:${fiado.id}:day:${localDay}`;
+    const result = await enqueueWhatsApp({
       phone: fiado.whatsapp,
       message: buildFiadoChargeMessage(
         fiado.customerName,
@@ -254,13 +270,19 @@ export class ChargeFiadoUseCase {
         payment
       ),
       instanceName: shop?.evolutionInstanceName?.trim() || undefined,
-      deduplicationKey: `fiado-charge:${fiado.id}:${new Date().toISOString().slice(0, 10)}`,
+      deduplicationKey,
       notificationType: "FIADO_CHARGE",
       barbershopId: fiado.barbershopId,
       clientId: fiado.clientId ?? undefined,
       sourceType: "FIADO",
       sourceId: fiado.id,
     });
+    const skipped = result?.status === "SKIPPED";
+    return {
+      queued: !skipped,
+      skipped,
+      ...(result?.status ? { status: result.status } : {}),
+    };
   }
 }
 

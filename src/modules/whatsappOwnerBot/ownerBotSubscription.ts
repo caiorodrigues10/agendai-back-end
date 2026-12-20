@@ -1,38 +1,16 @@
-import { prisma } from "@/libs/prismaClient";
-import { TRIAL_DAYS } from "@/shared/constants/subscription";
-import { subscriptionGrantsAccess } from "@/shared/utils/subscriptionAccess";
+import { evaluateBarbershopAccess } from "@/shared/services/barbershopAccessPolicy";
 
 /**
- * Acesso do estabelecimento ao assistente.
+ * Compatibilidade com os callers que só precisam de um booleano.
  *
- * Mesma regra do middleware `checkSubscription`: trial de 30 dias sem cartão
- * ou assinatura paga. Sem acesso, o bot avisa e não executa nada.
+ * A regra completa (grant, trial, assinatura e bloqueio de CPF) vive na
+ * política compartilhada. O serviço do bot usa a decisão completa para
+ * mostrar a causa correta ao dono.
  */
 export async function hasOwnerBotAccess(barbershopId: string): Promise<boolean> {
-  const barbershop = await prisma.barbershop.findUnique({
-    where: { id: barbershopId },
-    select: {
-      id: true,
-      createdAt: true,
-      active: true,
-      subscriptions: {
-        select: {
-          status: true,
-          endDate: true,
-          cancelDate: true,
-          asaasCreditCardToken: true,
-          plan: { select: { name: true } },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
+  const decision = await evaluateBarbershopAccess({
+    barbershopId,
+    requirements: ["SUBSCRIPTION"],
   });
-
-  if (!barbershop || !barbershop.active) return false;
-
-  const trialEnd = new Date(barbershop.createdAt);
-  trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
-
-  return subscriptionGrantsAccess(barbershop.subscriptions[0], new Date(), trialEnd).allowed;
+  return decision.allowed;
 }

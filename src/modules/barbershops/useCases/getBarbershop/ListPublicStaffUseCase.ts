@@ -4,7 +4,7 @@ import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { IBarbershopRepository } from "../../repositories/IBarbershopRepository";
 
-export type PublicStaffMember = { id: string; name: string };
+export type PublicStaffMember = { id: string; name: string; avatarUrl: string | null };
 
 @injectable()
 export class ListPublicStaffUseCase {

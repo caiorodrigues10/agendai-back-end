@@ -244,6 +244,34 @@ export function demoShowcaseWorkspaceRoot(): string {
   return path.resolve(__dirname, "../..");
 }
 
+/**
+ * Raízes onde procurar `exemplos/` e `postsbusinesscategories/`. Quando `backend/`
+ * é um link simbólico (ex.: para outro clone), `__dirname` aponta para o destino
+ * real e a raiz do monorepo "some" — por isso também vale a pasta de onde o
+ * comando foi digitado (`PWD`/`INIT_CWD` mantêm o caminho lógico) e a variável
+ * `DEMO_SHOWCASE_ROOT`.
+ */
+export function demoShowcaseSearchRoots(): string[] {
+  const candidates = [
+    process.env.DEMO_SHOWCASE_ROOT,
+    process.env.PWD ? path.dirname(process.env.PWD) : undefined,
+    process.env.INIT_CWD ? path.dirname(process.env.INIT_CWD) : undefined,
+    path.dirname(process.cwd()),
+    demoShowcaseWorkspaceRoot(),
+  ];
+  return [...new Set(candidates.filter((item): item is string => Boolean(item)).map(item => path.resolve(item)))];
+}
+
+async function locateInSearchRoots(
+  locate: (root: string) => Promise<string | null>,
+): Promise<string | null> {
+  for (const root of demoShowcaseSearchRoots()) {
+    const found = await locate(root).catch(() => null);
+    if (found) return found;
+  }
+  return null;
+}
+
 function createClient(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não configurada");
@@ -280,8 +308,19 @@ async function prepareStorage(serveLocal = true): Promise<{
 }
 
 async function loadManifest(materialsOverride?: string) {
-  const materialsDirectory =
-    materialsOverride ?? (await locateDemoShowcaseMaterialsDirectory(demoShowcaseWorkspaceRoot()));
+  let materialsDirectory = materialsOverride;
+  if (!materialsDirectory) {
+    let lastError: unknown;
+    for (const root of demoShowcaseSearchRoots()) {
+      try {
+        materialsDirectory = await locateDemoShowcaseMaterialsDirectory(root);
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!materialsDirectory) throw lastError;
+  }
   const manifest = await readDemoShowcaseManifest(materialsDirectory);
   return { materialsDirectory, manifest };
 }
@@ -292,7 +331,7 @@ async function loadManifest(materialsOverride?: string) {
  */
 async function resolveDemoShowcaseMediaDirectory(explicit?: string): Promise<string | null> {
   const candidate =
-    explicit ?? (await locateDemoShowcaseMediaDirectory(demoShowcaseWorkspaceRoot()));
+    explicit ?? (await locateInSearchRoots(locateDemoShowcaseMediaDirectory));
   if (!candidate) return null;
 
   try {
@@ -409,6 +448,29 @@ function printReferenceImagesTable(rows: DemoShowcaseCountRow[]): void {
     console.log(
       `| ${row.id} | ${row.segment} | ${row.referenceImageCount} | ` +
         `${row.referenceImageCompletedCount} | ${row.referenceImageFutureCount} |`,
+    );
+  }
+  console.log("");
+}
+
+/**
+ * Notas fiscais de serviço (NFS-e) por status — uma linha por tenant.
+ * `AUTHORIZED` é sempre a maioria; o mix inclui pendentes, processamento,
+ * rejeição, erro e cancelamento.
+ */
+function printFiscalCountsTable(rows: DemoShowcaseCountRow[]): void {
+  console.log("");
+  console.log("### Notas fiscais de serviço (NFS-e)");
+  console.log("");
+  console.log(
+    "| id | notas | autorizadas | pendentes | processando | rejeitadas | erros | canceladas |",
+  );
+  console.log("|---|---:|---:|---:|---:|---:|---:|---:|");
+  for (const row of rows) {
+    const by = row.taxInvoicesByStatus;
+    console.log(
+      `| ${row.id} | ${row.taxInvoiceCount} | ${by.AUTHORIZED ?? 0} | ${by.PENDING ?? 0} | ` +
+        `${by.PROCESSING ?? 0} | ${by.REJECTED ?? 0} | ${by.ERROR ?? 0} | ${by.CANCELED ?? 0} |`,
     );
   }
   console.log("");
@@ -821,6 +883,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
       printFinancialCountsTable(reports);
       printOffersTable(reports);
       printReferenceImagesTable(reports);
+      printFiscalCountsTable(reports);
       printPrivateScreensTable(reports);
       printRecommendationsTable(selected);
       printLoginTable(selected);
@@ -875,7 +938,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     // (`<monorepo>/exemplos`, aceita `--examples=<dir>`). Nada é lido quando o
     // diretório não existe — o seed segue sem a fase.
     const examplesDirectory =
-      args.examples ?? (await locateDemoShowcaseExamplesDirectory(demoShowcaseWorkspaceRoot()));
+      args.examples ?? (await locateInSearchRoots(locateDemoShowcaseExamplesDirectory));
     if (args.refresh) {
       console.log(
         "[demo-showcase] refresh: imagens de referência reancoradas no banco " +
@@ -892,8 +955,12 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     if (!mediaDirectory) {
       console.log(
         "[demo-showcase] pasta postsbusinesscategories não encontrada — fotos de produto, " +
-          "galeria e posts ficam de fora (use --images=<dir> para apontar outra).",
+          "galeria e posts ficam de fora (use --images=<dir> para apontar outra).\n" +
+          `  Procurado em: ${demoShowcaseSearchRoots().join(", ")}`,
       );
+    } else {
+      console.log(`[demo-showcase] mídia: usando ${mediaDirectory}`);
+      warnIfPostsModuleDisabled(true);
     }
     const report = await seedDemoShowcase({
       client,
@@ -920,6 +987,7 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     printFinancialCountsTable(report.businesses);
     printOffersTable(report.businesses);
     printReferenceImagesTable(report.businesses);
+    printFiscalCountsTable(report.businesses);
     console.log(`Storage: ${report.storageProvider}`);
     console.log(`Mapeamentos confirmados no manifest (confirmar: true): ${report.guessedAssets.length}`);
     for (const guessed of report.guessedAssets) {
@@ -937,10 +1005,28 @@ export async function runDemoShowcaseSeed(args: DemoShowcaseArgs): Promise<void>
     console.log(
       "Detalhes de logo/capa por negócio: rode `-- --verify` com a API de dev no ar.",
     );
+    warnIfPostsModuleDisabled(Boolean(mediaDirectory));
   } finally {
     await client.$disconnect().catch(() => undefined);
     if (server) await server.close().catch(() => undefined);
   }
+}
+
+/**
+ * O seed grava `PostMedia`/`FeedPost`, mas a API só os EXPÕE com
+ * `POSTS_ENABLED=true`: desligada (default), galeria e stories respondem
+ * 200 com lista vazia e o perfil mostra "0 publicações" mesmo com o banco
+ * populado. Avisa em voz alta em vez de deixar o seed "parecer" quebrado.
+ */
+function warnIfPostsModuleDisabled(mediaApplied: boolean): void {
+  if (!mediaApplied) return;
+  if (process.env.POSTS_ENABLED?.trim() === "true") return;
+  console.warn(
+    "\n⚠️  POSTS_ENABLED não é \"true\" neste ambiente: os posts e a galeria FORAM gravados no banco,\n" +
+      "    mas a API devolve lista vazia e o perfil continua com 0 publicações.\n" +
+      "    Conserto: no backend/.env coloque POSTS_ENABLED=true, no frontend/.env coloque\n" +
+      "    VITE_POSTS_ENABLED=true, reinicie a API (npm run dev) e o front, e atualize a página (F5).\n",
+  );
 }
 
 function isDirectExecution(): boolean {

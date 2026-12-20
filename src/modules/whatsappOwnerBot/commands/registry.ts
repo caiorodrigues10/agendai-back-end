@@ -2,6 +2,7 @@ import { agendaCommands } from "./agendaCommands";
 import { clientCommands } from "./clientCommands";
 import { caseCommands } from "./caseCommands";
 import { financialCommands } from "./financialCommands";
+import { invoiceCommands } from "./invoiceCommands";
 import { staffCommands } from "./staffCommands";
 import { inventoryCommands } from "./inventoryCommands";
 import { serviceCommands } from "./serviceCommands";
@@ -24,6 +25,7 @@ export const OWNER_BOT_COMMANDS: OwnerBotCommand[] = [
   ...clientCommands,
   ...caseCommands,
   ...financialCommands,
+  ...invoiceCommands,
   ...staffCommands,
   ...inventoryCommands,
   ...serviceCommands,
@@ -44,11 +46,14 @@ export const OWNER_BOT_COMMAND_RISK: Record<string, OwnerBotRiskClass> = Object.
 );
 
 export function getOwnerBotCommand(id: string): OwnerBotCommand | undefined {
-  return OWNER_BOT_COMMANDS_BY_ID[id];
+  // Índice é snapshot do carregamento; o find cobre registros montados em
+  // tempo de execução (testes) e mantém o registry como fonte da verdade.
+  return OWNER_BOT_COMMANDS_BY_ID[id] ?? OWNER_BOT_COMMANDS.find((command) => command.id === id);
 }
 
 export * from "./types";
 export * from "./catalog";
+export * from "./access";
 export { matchOwnerBotCommand, commandApplies } from "./matcher";
 export { resolveOwnerBotPeriod, ownerBotToday } from "./periods";
 export { formatBRL, formatBRLShort, formatPercent } from "./money";

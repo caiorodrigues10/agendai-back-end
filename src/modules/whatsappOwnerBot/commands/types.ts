@@ -1,11 +1,15 @@
 import type { BusinessSegment } from "@prisma/client";
+import type { EmployeePermission } from "@/modules/users/dtos/IUserResponseDTO";
 import type { OwnerBotActions, OwnerBotActor } from "../ownerBotActions";
 import type {
   OwnerBotConversationState,
+  OwnerBotContinuationField,
   OwnerBotFlow,
   OwnerBotLinkContext,
   OwnerBotListItem,
   OwnerBotListKind,
+  OwnerBotListResume,
+  OwnerBotListSelection,
 } from "../types";
 import type { OwnerBotPreferences } from "../ownerBotPreferences";
 
@@ -19,6 +23,30 @@ import type { OwnerBotPreferences } from "../ownerBotPreferences";
 
 /** Classe de risco — define como o assistente pede confirmação. */
 export type OwnerBotRiskClass = "READ" | "WRITE" | "SENSITIVE";
+
+/** Capacidade de runtime que pode esconder um comando do bot. */
+export type OwnerBotCommandFeature = "POSTS";
+
+/** Capacidades de runtime disponíveis no momento da conversa. */
+export type OwnerBotRuntimeCapabilities = {
+  postsEnabled?: boolean;
+};
+
+/** Regras adicionais de acesso para um comando do assistente. */
+export type OwnerBotCommandAccess = {
+  /** Exige plano com dashboard/relatórios. */
+  dashboard?: boolean;
+  /** Exige catálogo/estoque de produtos. */
+  productsInventory?: boolean;
+  /** Não pode ser usado em segmentos com publicidade restrita. */
+  advertising?: boolean;
+  /** Permissão funcional quando o ator não é OWNER/MASTER_ADMIN. */
+  permissions?: EmployeePermission[];
+  /** Passa pelo limite de uma campanha por dia. */
+  campaign?: boolean;
+  /** Exige a instância de WhatsApp do estabelecimento conectada. */
+  send?: boolean;
+};
 
 export type OwnerBotCommandCategory =
   | "AGENDA"
@@ -60,6 +88,21 @@ export type OwnerBotEntities = {
   staffName?: string;
   /** Texto livre do pedido (ex.: "produto", "clientes sumidos"). */
   subject?: string;
+  /** Fiado selecionado pela lista numérica. */
+  fiadoId?: string;
+  /** Horário selecionado pela lista numérica. */
+  appointmentId?: string;
+  /** Entrada da lista de espera selecionada pela lista numérica. */
+  waitlistId?: string;
+  /** Produto selecionado pela lista numérica. */
+  productId?: string;
+  /** Campos preenchidos explicitamente em uma etapa de continuação. */
+  collectedFields?: OwnerBotContinuationField[];
+  /**
+   * Campos genéricos e chaves dinâmicas (ex.: `invoiceId` escolhido pela
+   * lista numérica). Chaves já tipadas acima continuam com o próprio tipo.
+   */
+  [fieldKey: string]: unknown;
   /** Mensagem original normalizada. */
   raw: string;
 };
@@ -101,20 +144,56 @@ export type OwnerBotCommandContext = {
   };
   /** true quando o dono já confirmou a ação (2ª execução do comando). */
   confirmed: boolean;
+  /** Id estável da operação atual; não muda entre coleta e confirmação. */
+  operationId: string;
+  /** Capabilities de runtime consultadas no início desta operação. */
+  runtimeCapabilities: OwnerBotRuntimeCapabilities;
+};
+
+export type OwnerBotWriteConfirmation = {
+  /** Texto legado, mantido para compatibilidade com os comandos existentes. */
+  summary: string;
+  /** Parte estruturada exibida no resumo canônico. */
+  registro?: string;
+  valor?: string;
+  destinatario?: string;
+  /** Exige a palavra CONFIRMAR, mesmo quando o risco não é SENSITIVE. */
+  strong?: boolean;
 };
 
 export type OwnerBotCommandOutcome = {
   text: string;
   /** Lista exibida (para escolha por número). */
-  list?: { kind: OwnerBotListKind; items: OwnerBotListItem[] };
+  list?: {
+    kind: OwnerBotListKind;
+    items: OwnerBotListItem[];
+    /** Continuação: o que fazer quando o dono responde com um número. */
+    resume?: OwnerBotListResume;
+    /** Id estável da operação que originou a lista. */
+    operationId?: string;
+    /** Frase original que originou a lista. */
+    raw?: string;
+    /** Entidades já extraídas, preservadas para a continuação da lista. */
+    entities?: Record<string, unknown>;
+    /** Metadados que transformam a escolha em entidade do comando. */
+    selection?: OwnerBotListSelection;
+    /** Finalidade da lista quando ela não é informativa. */
+    purpose?: "CATEGORY_MENU" | "COMMAND_DISAMBIGUATION" | "ENTITY_SELECTION";
+  };
   /** Sugestões curtas para o próximo passo. */
   suggestions?: string[];
   /** Resumo de confirmação — presente em comandos de escrita não confirmados. */
-  confirmation?: { summary: string; strong?: boolean };
+  confirmation?: OwnerBotWriteConfirmation;
   /** Fluxo multi-passo a iniciar. */
   flow?: OwnerBotFlow;
   /** Ids afetados pela ação (auditoria). */
   affectedIds?: string[];
+  /**
+   * Informa se o comando concluiu o efeito externo. `false` libera recursos
+   * reservados pela confirmação (por exemplo, a cota diária de campanha);
+   * quando ausente, o serviço presume que o efeito pode ter ocorrido.
+   */
+  sideEffectCompleted?: boolean;
 };
 
 export type OwnerBotCommand = {
@@ -123,6 +202,10 @@ export type OwnerBotCommand = {
   risk: OwnerBotRiskClass;
   /** Segmentos onde o comando aparece; ausente = todos. */
   segments?: BusinessSegment[];
+  /** Capacidades de runtime obrigatórias; o comando some quando uma está desligada. */
+  features?: OwnerBotCommandFeature[];
+  /** Regras adicionais de acesso para o comando. */
+  access?: OwnerBotCommandAccess;
   /** Gatilhos em PT-BR (texto já normalizado, sem acentos). */
   triggers: RegExp[];
   /** Palavras-chave para o fallback fuzzy (sem acentos). */
@@ -131,9 +214,11 @@ export type OwnerBotCommand = {
   description: string;
   /** Exemplos reais de frases (menu "ajuda" por segmento). */
   examples: string[];
+  /**
+   * Dispara mensagem em massa (campanha/postagem): além da confirmação,
+   * passa pelo teto diário de campanha por salão (`store.allowCampaign`).
+   */
+  broadcast?: boolean;
   /** Handler fino — chama use cases do app. */
-  run: (
-    ctx: OwnerBotCommandContext,
-    entities: OwnerBotEntities
-  ) => Promise<OwnerBotCommandOutcome>;
+  run: (ctx: OwnerBotCommandContext, entities: OwnerBotEntities) => Promise<OwnerBotCommandOutcome>;
 };

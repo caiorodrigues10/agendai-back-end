@@ -60,10 +60,14 @@ export function extractOwnerBotAmount(raw: string): number | undefined {
   const text = normalizeText(raw).replace(/\s+/g, " ");
   if (!text) return undefined;
 
-  const withSymbol = text.match(/(?:r\$|rs\$?)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+  const withSymbol = text.match(
+    /(?:r\$|rs\$?)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/
+  );
   if (withSymbol) return parseAmount(withSymbol[1]);
 
-  const withReais = text.match(/(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais|real)/);
+  const withReais = text.match(
+    /(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais|real)/
+  );
   if (withReais) return parseAmount(withReais[1]);
 
   const withK = text.match(/(\d+(?:[.,]\d+)?)\s*(k|mil)\b/);
@@ -78,7 +82,9 @@ export function extractOwnerBotAmount(raw: string): number | undefined {
   if (words) {
     const value = WORD_NUMBERS[words];
     // "cento e vinte" = 120
-    const compound = text.match(/\bcento e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)\b/);
+    const compound = text.match(
+      /\bcento e (vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)\b/
+    );
     if (compound) {
       return 100 + (WORD_NUMBERS[compound[1]] ?? 0);
     }
@@ -120,7 +126,9 @@ export function extractOwnerBotPersonName(raw: string): string | undefined {
   const patterns = [
     /\b(?:quem e|qual e|sobre)\s+(?:o|a|ao|da|do)?\s*([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha| esse| essa| esse| esse))?$/,
     /\b(?:do|da|de|para|pra)\s+([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha))?$/,
+    /\bcliente\s+([a-z][a-z\s]{1,40}?)(?=\s+\d{2,3}[\s-]?\d{4,5}[\s-]?\d{4})/,
     /\bcliente\s+([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha))?$/,
+    /\b(?:cadastrar|cadastre|criar)\s+(?:cliente|paciente|aluno|tutor)\s+([a-z][a-z\s]{1,40}?)(?=\s+\d|$)/,
     /\b([a-z]+(?:\s+[a-z]+)?)\s+(?:veio|falou|pagou|quer|cancelou|agendou)\b/,
   ];
   for (const pattern of patterns) {
@@ -136,7 +144,9 @@ export function extractOwnerBotPersonName(raw: string): string | undefined {
 /** Nome de serviço citado ("corte + barba", "o serviço tintura"). */
 export function extractOwnerBotServiceName(raw: string): string | undefined {
   const text = normalizeText(raw);
-  const match = text.match(/\b(?:servico|atendimento|procedimento|sessao|ordem de servico|os)\s+(?:de\s+|do\s+|da\s+)?([a-z0-9\s+]{2,40}?)(?:\s+(?:hoje|ontem|amanha|por|para))?$/);
+  const match = text.match(
+    /\b(?:servico|atendimento|procedimento|sessao|ordem de servico|os)\s+(?:de\s+|do\s+|da\s+)?([a-z0-9\s+]{2,40}?)(?:\s+(?:hoje|ontem|amanha|por|para))?$/
+  );
   if (match) {
     const name = match[1].trim().replace(/\s+/g, " ");
     if (name && !isStopWord(name)) return name;
@@ -169,6 +179,23 @@ const STOP_WORDS = new Set([
 
 function isStopWord(value: string): boolean {
   return STOP_WORDS.has(value.trim());
+}
+
+/** Nome de profissional citado pelo dono ("folga da Ana", "agenda do João"). */
+export function extractOwnerBotStaffName(raw: string): string | undefined {
+  const text = normalizeText(raw);
+  const patterns = [
+    /\b(?:folga|ausencia|ausência|agenda|horarios|horários|comissao|comissão)\s+(?:do|da)\s+([a-z][a-z\s]{1,30}?)(?:\s+(?:hoje|ontem|amanha|sexta|segunda|terca|terça|quarta|quinta|sabado|sábado|domingo|no dia|em))?$/,
+    /\b(?:do|da)\s+([a-z][a-z\s]{1,30}?)(?:\s+(?:hoje|ontem|amanha|sexta|segunda|terca|terça|quarta|quinta|sabado|sábado|domingo|no dia|em))?$/,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) {
+      const name = match[1].trim().replace(/\s+/g, " ");
+      if (name.length >= 2 && !isStopWord(name)) return name;
+    }
+  }
+  return undefined;
 }
 
 /**

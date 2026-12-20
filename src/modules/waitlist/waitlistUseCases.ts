@@ -47,7 +47,7 @@ export class WaitlistUseCases {
   async offerSlot(
     barbershopId: string,
     entryId: string,
-    data: Omit<CreateOfferData, "entryId" | "barbershopId">,
+    data: Omit<CreateOfferData, "entryId" | "barbershopId">
   ) {
     if (!barbershopId) throw new AppError("barbershopId is required", 400);
     if (!entryId) throw new AppError("entryId is required", 400);
@@ -57,6 +57,22 @@ export class WaitlistUseCases {
     if (entry.barbershopId !== barbershopId) throw new AppError("Access denied", 403);
     if (entry.status !== "WAITING") {
       throw new AppError(`Cannot offer slot to entry in status ${entry.status}`, 400);
+    }
+
+    // O profissional da oferta precisa pertencer ao mesmo salão e estar
+    // ativo. Sem essa checagem, um `staffId` de outro tenant criaria uma
+    // oferta que aceitaria o agendamento no estabelecimento errado.
+    const staff = await prisma.user.findFirst({
+      where: {
+        id: data.staffId,
+        barbershopId,
+        active: true,
+        role: { in: ["OWNER", "EMPLOYEE"] },
+      },
+      select: { id: true },
+    });
+    if (!staff) {
+      throw new AppError("Profissional inválido para este estabelecimento", 400);
     }
 
     return this.repo.createOffer({ ...data, entryId, barbershopId });

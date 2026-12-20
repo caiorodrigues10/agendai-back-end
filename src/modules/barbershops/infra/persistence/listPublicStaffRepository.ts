@@ -8,8 +8,8 @@ export const listPublicStaffRepository = {
         active: true,
         role: { in: ["OWNER", "EMPLOYEE"] },
       },
-      select: { id: true, name: true },
-      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, avatarUrl: true },
+      orderBy: [{ staffOrder: "asc" }, { createdAt: "asc" }],
     });
   },
 };

@@ -379,7 +379,10 @@ export class FocusNfeInvoiceProvider implements InvoiceProvider {
       throw new AppError("Não foi possível baixar o DANFSe da Focus NFe.", 502);
     }
     if (!res.ok) throw new AppError("Não foi possível baixar o DANFSe da Focus NFe.", 502);
-    return Buffer.from(await res.arrayBuffer());
+    const pdf = Buffer.from(await res.arrayBuffer());
+    if (pdf.subarray(0, 5).toString("latin1") !== "%PDF-")
+      throw new AppError("A Focus retornou um DANFSe em formato inválido.", 502);
+    return pdf;
   }
 
   /**
