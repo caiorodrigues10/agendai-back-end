@@ -29,6 +29,7 @@ function makeLink() {
 function makeRepo() {
   return {
     findActiveLinksByPhone: vi.fn(async () => [makeLink()]),
+    findActiveLinksByUser: vi.fn(async () => []),
     logAction: vi.fn(async () => "log-1"),
     touchLink: vi.fn(async () => undefined),
     getPreferences: vi.fn(async () => null),

@@ -174,7 +174,7 @@ describe("use cases do controle master de WhatsApp", () => {
       const useCase = new ListAiConversationsUseCase(repo as never);
       const result = await useCase.execute({ page: 1, limit: 20 });
 
-      expect(result.data[0].phoneMasked).toBe("(11) 98765-4321");
+      expect(result.data[0].phoneMasked).toBe("***4321");
       expect(result.meta.totalPages).toBe(1);
     });
 
@@ -278,7 +278,7 @@ describe("use cases do controle master de WhatsApp", () => {
       const result = await useCase.execute();
 
       expect(result.failed.whatsapp.available).toBe(true);
-      expect(result.failed.whatsapp.jobs?.[0].phoneMasked).toBe("(11) 98765-4321");
+      expect(result.failed.whatsapp.jobs?.[0].phoneMasked).toBe("***4321");
       expect(result.failed.whatsapp.jobs?.[0].failedReason).toBe("timeout");
     });
 

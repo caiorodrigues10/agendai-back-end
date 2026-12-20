@@ -72,6 +72,36 @@ export type OwnerBotListSelection = {
     "clientId" | "serviceId" | "staffId" | "fiadoId" | "appointmentId" | "waitlistId" | "productId";
 };
 
+/** Tipo de entrada de um campo genérico do fluxo. */
+export type OwnerBotFieldInput = "AMOUNT" | "TEXT" | "DATE" | "TIME" | "LIST";
+
+/**
+ * Campo genérico coletado um por vez (mecanismo de continuação).
+ * O prompt é curto e o limite vem do schema Zod do comando.
+ */
+export type OwnerBotFlowField = {
+  /**
+   * Chave do entity onde a resposta é guardada.
+   *
+   * ⚠️ Não use chaves já preenchidas por `buildEntities` a partir da frase
+   * (`subject`, `amount`, `period`, `time`...): o valor já vem preenchido e
+   * o campo nunca seria pedido. Prefira chaves próprias (`note`, `code`,
+   * `reason`...).
+   */
+  key: string;
+  /** Prompt curto exibido ao dono. */
+  prompt: string;
+  /** Tipo de entrada esperada. */
+  input: OwnerBotFieldInput;
+  /** Limite de caracteres (vem do schema Zod do comando). */
+  maxLength?: number;
+  /**
+   * Próxima etapa do fluxo depois de preencher o campo.
+   * Ausente = reexecuta o comando (`commandId`) para ele decidir o próximo passo.
+   */
+  nextStep?: OwnerBotFlowStep;
+};
+
 export type OwnerBotFlowKind =
   | "SCHEDULE"
   | "CANCEL"
@@ -125,6 +155,8 @@ export type OwnerBotFlow = {
   confirmationSummary?: string;
   /** Exige a palavra CONFIRMAR mesmo quando o risco não é SENSITIVE. */
   confirmationStrong?: boolean;
+  /** Campo genérico pendente (step === "FIELD"). */
+  field?: OwnerBotFlowField;
   serviceId?: string;
   /** Nome do serviço escolhido (usado no resumo da confirmação). */
   serviceName?: string;
@@ -154,7 +186,20 @@ export type OwnerBotListKind =
   | "PRODUCTS"
   | "DEADLINES"
   | "TASKS"
-  | "INTIMATIONS";
+  | "INTIMATIONS"
+  | "AMBIGUOUS_ACTIONS"
+  | "CANCEL_TARGETS"
+  | "INVOICES"
+  | "RESERVATIONS"
+  | "PURCHASE_ORDERS"
+  | "EQUIPMENT"
+  | "PROMOTIONS"
+  | "COMBOS"
+  | "VOUCHERS"
+  | "LOYALTY"
+  | "CASHBACK"
+  | "POSTS"
+  | "NPS";
 
 export type OwnerBotListItem = {
   id: string;
@@ -162,6 +207,18 @@ export type OwnerBotListItem = {
   /** Valor normalizado usado ao retomar o comando (ex.: nome sem preço). */
   value?: string;
 };
+
+/**
+ * Como a lista numerada continua quando o dono responde com um número.
+ *
+ * - `COMMAND`: o `id` do item é o id de um comando do registry (ambiguidade
+ *   de ação — ex.: "comprei" → despesa ou pedido de compra);
+ * - `ENTITY`: o `id` do item é o id de um registro e o comando indicado em
+ *   `commandId` recebe `entities[entityKey] = id` (alvo de cancelamento etc.).
+ */
+export type OwnerBotListResume =
+  | { mode: "COMMAND" }
+  | { mode: "ENTITY"; commandId: string; entityKey: string };
 
 export type OwnerBotPendingMediaImport = {
   messageId: string;
@@ -192,6 +249,17 @@ export type OwnerBotConversationState = {
   lastList?: {
     kind: OwnerBotListKind;
     items: OwnerBotListItem[];
+    /** Continuação da lista (ausente = comportamento legado por tipo). */
+    resume?: OwnerBotListResume;
+    /** Id estável da operação que originou a lista. */
+    operationId?: string;
+    /**
+     * Frase original que gerou a lista: na continuação `COMMAND` as entidades
+     * são reextraídas dela (o número da resposta não tem valor/objeto nenhum).
+     */
+    raw?: string;
+    /** Entidades já extraídas, preservadas para a continuação da lista. */
+    entities?: Record<string, unknown>;
     selection?: OwnerBotListSelection;
     /** Finalidade da lista; omitida significa lista informativa legada. */
     purpose?: "CATEGORY_MENU" | "COMMAND_DISAMBIGUATION" | "ENTITY_SELECTION";

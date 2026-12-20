@@ -190,6 +190,7 @@ export const operationCommands: OwnerBotCommand[] = [
     keywords: ["avisar", "clientes", "hoje"],
     description: "Avisar os clientes de hoje",
     examples: ["avisa os clientes de hoje que atrasaremos 20 min"],
+    broadcast: true,
     async run(ctx) {
       const today = ownerBotToday(ctx.timezone, ctx.now);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);

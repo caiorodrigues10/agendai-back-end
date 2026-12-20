@@ -107,13 +107,18 @@ const NFSE_COMMAND_IDS = [
   "invoice.resend",
 ];
 
+/** Comandos acrescentados depois da Fase 1 (Fase 2 do rascunho). */
+const FASE_2_COMMAND_IDS = ["account.preferences.update"];
+
 const SEGMENT = null;
 
 describe("regressão dos comandos da Fase 1", () => {
-  it("mantém os 81 comandos da Fase 1 e só acrescenta os de NFS-e, sem duplicar ids", () => {
+  it("mantém os comandos da Fase 1 e só acrescenta os da Fase 2 (NFS-e e preferências), sem duplicar ids", () => {
     const ids = OWNER_BOT_COMMANDS.map((command) => command.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect([...ids].sort()).toEqual([...FASE_1_COMMAND_IDS, ...NFSE_COMMAND_IDS].sort());
+    expect([...ids].sort()).toEqual(
+      [...FASE_1_COMMAND_IDS, ...NFSE_COMMAND_IDS, ...FASE_2_COMMAND_IDS].sort()
+    );
   });
 
   it("todo comando tem categoria, risco, gatilhos, descrição e exemplos", () => {

@@ -10,6 +10,8 @@ import {
 } from "./linkCode";
 import { getOwnerBotSegmentProfile } from "./segmentProfiles";
 import { maskPhone } from "./messages";
+import { sanitizeOwnerBotText } from "./privacy";
+import { extractOwnerBotPhone } from "./commands/extractors";
 import { isPlatformInstance, parseEvolutionWebhook, verifyWebhookSecret } from "./ownerBotWebhook";
 import { enqueueOwnerBotMessage } from "@/shared/infra/queue/ownerBotQueue";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
@@ -220,10 +222,14 @@ export class OwnerBotController {
     }
 
     try {
+      const mentionedPhone = extractOwnerBotPhone(event.text);
       const jobData: Parameters<typeof enqueueOwnerBotMessage>[0] = {
         messageId: event.messageId,
         phone: event.phone,
-        text: event.text,
+        // A fila não recebe texto livre com PII. O telefone necessário à
+        // operação segue em campo estruturado, com o TTL da própria fila.
+        text: sanitizeOwnerBotText(event.text),
+        ...(mentionedPhone ? { mentionedPhone } : {}),
         instanceName: event.instanceName,
       };
       if (event.media) jobData.media = event.media;

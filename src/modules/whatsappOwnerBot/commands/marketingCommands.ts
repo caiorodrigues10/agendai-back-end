@@ -185,6 +185,7 @@ export const marketingCommands: OwnerBotCommand[] = [
     keywords: ["campanha", "clientes", "sumidos"],
     description: "Campanha para clientes sumidos",
     examples: ["campanha para clientes sumidos"],
+    broadcast: true,
     async run(ctx) {
       const insights = await ctx.actions.insights(ctx.actor.barbershopId, "90d");
       const inactive = insights.inactiveCustomers ?? [];

@@ -597,9 +597,11 @@ return 0`,
     } catch (err) {
       logger.warn(
         { err: ownerBotSafeLogError(err) },
-        "Redis indisponível no limite de campanhas — usando memória"
+        "Redis indisponível no limite de campanhas — fechando (fail-closed)"
       );
-      return this.fallback.allowCampaign(barbershopId, operationId);
+      // Sem coordenação entre instâncias não há como garantir o teto diário:
+      // fecha em vez de arriscar disparo em massa duplicado.
+      return false;
     }
   }
 

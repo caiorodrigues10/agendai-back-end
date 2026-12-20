@@ -52,6 +52,10 @@ import { ReputationUseCases } from "@/modules/reputation/reputationUseCases";
 import { ReputationRepository } from "@/modules/reputation/reputationRepository";
 import { GetSubscriptionStatusUseCase } from "@/modules/subscriptions/useCases/getSubscription/GetSubscriptionStatusUseCase";
 import { OwnerBotRepository } from "./ownerBotRepository";
+import {
+  createOwnerBotInvoiceActions,
+  type OwnerBotInvoiceActions,
+} from "./ownerBotInvoiceActions";
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
 import { ListServicePackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { ListClientPackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
@@ -139,7 +143,7 @@ export type OwnerBotExpenseInput = {
   categoryId?: string | null;
 };
 
-export interface OwnerBotActions {
+export interface OwnerBotActions extends OwnerBotInvoiceActions {
   // ─── Agenda ────────────────────────────────────────────────────────────────
   listServices(barbershopId: string): Promise<OwnerBotServiceItem[]>;
   listAppointments(barbershopId: string, date: string): Promise<IAppointmentResponseDTO[]>;
@@ -733,6 +737,7 @@ export function createOwnerBotActions(): OwnerBotActions {
   });
 
   return {
+    ...createOwnerBotInvoiceActions(),
     // ─── Agenda ──────────────────────────────────────────────────────────────
     async listServices(barbershopId) {
       const services = await container.resolve(ListServicesUseCase).execute(barbershopId);

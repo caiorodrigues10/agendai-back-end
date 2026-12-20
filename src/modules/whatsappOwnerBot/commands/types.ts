@@ -8,6 +8,7 @@ import type {
   OwnerBotLinkContext,
   OwnerBotListItem,
   OwnerBotListKind,
+  OwnerBotListResume,
   OwnerBotListSelection,
 } from "../types";
 import type { OwnerBotPreferences } from "../ownerBotPreferences";
@@ -97,6 +98,11 @@ export type OwnerBotEntities = {
   productId?: string;
   /** Campos preenchidos explicitamente em uma etapa de continuação. */
   collectedFields?: OwnerBotContinuationField[];
+  /**
+   * Campos genéricos e chaves dinâmicas (ex.: `invoiceId` escolhido pela
+   * lista numérica). Chaves já tipadas acima continuam com o próprio tipo.
+   */
+  [fieldKey: string]: unknown;
   /** Mensagem original normalizada. */
   raw: string;
 };
@@ -161,6 +167,14 @@ export type OwnerBotCommandOutcome = {
   list?: {
     kind: OwnerBotListKind;
     items: OwnerBotListItem[];
+    /** Continuação: o que fazer quando o dono responde com um número. */
+    resume?: OwnerBotListResume;
+    /** Id estável da operação que originou a lista. */
+    operationId?: string;
+    /** Frase original que originou a lista. */
+    raw?: string;
+    /** Entidades já extraídas, preservadas para a continuação da lista. */
+    entities?: Record<string, unknown>;
     /** Metadados que transformam a escolha em entidade do comando. */
     selection?: OwnerBotListSelection;
     /** Finalidade da lista quando ela não é informativa. */
@@ -174,6 +188,12 @@ export type OwnerBotCommandOutcome = {
   flow?: OwnerBotFlow;
   /** Ids afetados pela ação (auditoria). */
   affectedIds?: string[];
+  /**
+   * Informa se o comando concluiu o efeito externo. `false` libera recursos
+   * reservados pela confirmação (por exemplo, a cota diária de campanha);
+   * quando ausente, o serviço presume que o efeito pode ter ocorrido.
+   */
+  sideEffectCompleted?: boolean;
 };
 
 export type OwnerBotCommand = {
@@ -194,6 +214,11 @@ export type OwnerBotCommand = {
   description: string;
   /** Exemplos reais de frases (menu "ajuda" por segmento). */
   examples: string[];
+  /**
+   * Dispara mensagem em massa (campanha/postagem): além da confirmação,
+   * passa pelo teto diário de campanha por salão (`store.allowCampaign`).
+   */
+  broadcast?: boolean;
   /** Handler fino — chama use cases do app. */
   run: (ctx: OwnerBotCommandContext, entities: OwnerBotEntities) => Promise<OwnerBotCommandOutcome>;
 };

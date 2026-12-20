@@ -38,7 +38,9 @@ import {
 } from "./commands/access";
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import { isPostsEnabled } from "@/config/env";
+import type { AccessDecision } from "@/shared/services/accessPolicy";
 import { toSafeOwnerBotError } from "./ownerBotErrors";
+import { ownerBotAccessMessage } from "./errors";
 import { ownerBotSafeLogError, sanitizeOwnerBotText } from "./ownerBotPrivacy";
 import { parseOwnerBotContinuationValue, parseOwnerBotListSelection } from "./ownerBotContinuation";
 import {
@@ -104,6 +106,18 @@ const UNDOABLE_COMMANDS: Record<
   },
 };
 
+/** Decisores de acesso do bot — mesmas regras dos middlewares HTTP. */
+export type OwnerBotAccessEvaluators = {
+  /** Assinatura/trial/adminPlanGrant do salão. */
+  subscription?: (barbershopId: string) => Promise<AccessDecision>;
+  /** CPF do dono bloqueado (inadimplência). */
+  cpf?: (userId: string) => Promise<AccessDecision>;
+  /** Plano com dashboard (categorias FINANCEIRO). */
+  dashboard?: (barbershopId: string) => Promise<AccessDecision>;
+  /** Capacidade de produtos/estoque (categorias ESTOQUE). */
+  products?: (barbershopId: string, role?: string) => Promise<AccessDecision>;
+};
+
 export type OwnerBotServiceDeps = {
   repo?: OwnerBotRepository;
   store?: OwnerBotStore;
@@ -119,6 +133,12 @@ export type OwnerBotServiceDeps = {
     requirements?: BarbershopAccessRequirement[];
     now?: Date;
   }) => Promise<BarbershopAccessDecision>;
+  /**
+   * Decisores de acesso individuais (design legado dos middlewares HTTP —
+   * `shared/services/accessPolicy`). Testes injetam versões permissivas
+   * para não depender de banco.
+   */
+  access?: OwnerBotAccessEvaluators;
   now?: () => Date;
   /**
    * Pausa global de envios (kill switch do plataforma).
@@ -142,6 +162,8 @@ export class OwnerBotService {
   private actions: OwnerBotActions;
   private hasAccess?: (barbershopId: string) => Promise<boolean>;
   private evaluateAccess: NonNullable<OwnerBotServiceDeps["evaluateAccess"]>;
+  /** Decisores legados de acesso (design dos middlewares HTTP — `access`). */
+  private access?: OwnerBotAccessEvaluators;
   private now: () => Date;
   private isPaused: () => Promise<boolean>;
 
@@ -152,6 +174,7 @@ export class OwnerBotService {
     this.actions = deps.actions ?? createOwnerBotActions();
     this.hasAccess = deps.hasAccess;
     this.evaluateAccess = deps.evaluateAccess ?? evaluateBarbershopAccess;
+    this.access = deps.access;
     this.now = deps.now ?? (() => new Date());
     this.isPaused =
       deps.isPaused ??
@@ -866,6 +889,17 @@ export class OwnerBotService {
       await this.reply(phone, decision.safeMessage);
       return null;
     }
+    // CPF do dono bloqueado (inadimplência) — decisor legado (`access`),
+    // mesma fonte dos middlewares HTTP.
+    if (this.access?.cpf) {
+      const cpf = await this.access.cpf(context.userId);
+      if (!cpf.allowed) {
+        const message = ownerBotAccessMessage(cpf);
+        await this.log(context, phone, "ACCESS", "READ", { code: cpf.code }, "BLOCKED", message);
+        await this.reply(phone, message);
+        return null;
+      }
+    }
     return preferences;
   }
 
@@ -998,6 +1032,14 @@ export class OwnerBotService {
     }
 
     const entities = this.buildEntities(raw, context, state);
+
+    // Lista numerada com continuação (`resume`): a escolha reentra no
+    // comando que gerou a lista (alvo de cancelamento, ambiguidade etc.).
+    if (intent.type === "SELECT" && state.lastList?.resume) {
+      await this.resumeList(context, state, intent.index, entities, phone, preferences);
+      return;
+    }
+
     // Só o que existe no segmento é executável: campanha, nota média, fila e
     // comissão não respondem nem por texto em segmento sem esse recurso.
     const segmentCommands = ownerBotCommandsForSegment(
@@ -1046,6 +1088,50 @@ export class OwnerBotService {
       phone,
       `${OWNER_BOT_MESSAGES.unknown()}\n\nExemplos: "agenda de hoje", "faturamento do mês", "quem é a Maria?", "menu".`
     );
+  }
+
+  /** Continua uma lista numerada com `resume` (ambiguidade ou alvo). */
+  private async resumeList(
+    context: OwnerBotLinkContext,
+    state: OwnerBotConversationState,
+    index: number,
+    entities: OwnerBotEntities,
+    phone: string,
+    preferences: OwnerBotPreferences
+  ): Promise<void> {
+    const list = state.lastList;
+    const resume = list?.resume;
+    const item = list?.items[index - 1];
+    if (!list || !resume || !item) {
+      await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+      return;
+    }
+    const commandId = resume.mode === "COMMAND" ? item.id : resume.commandId;
+    const command = getOwnerBotCommand(commandId);
+    if (!command) {
+      // Ação prevista no fluxo mas ainda sem comando no registry.
+      state.lastList = undefined;
+      await this.saveState(phone, state);
+      await this.log(context, phone, commandId, "WRITE", entities, "ERROR", "COMMAND_UNAVAILABLE");
+      await this.reply(phone, "Este comando ainda não está disponível no assistente.");
+      return;
+    }
+
+    const persistedEntities = list.entities as OwnerBotEntities | undefined;
+    const resumedEntities =
+      resume.mode === "ENTITY"
+        ? ({
+            ...(persistedEntities ??
+              (list.raw ? this.buildEntities(list.raw, context, state) : entities)),
+            [resume.entityKey]: item.id,
+          } as OwnerBotEntities)
+        : persistedEntities ??
+          (list.raw
+            ? // Continuação de ação ambígua: as entidades vêm da FRASE ORIGINAL
+              // (o número da resposta não carrega valor nem objeto nenhum).
+              this.buildEntities(list.raw, context, state)
+            : entities);
+    await this.runCommand(command, context, state, resumedEntities, phone, preferences);
   }
 
   private async showCategory(
@@ -1233,9 +1319,11 @@ export class OwnerBotService {
     }
 
     if (isWrite && !confirmed) {
-      // Uma escrita só pode começar por uma coleta ou por uma confirmação.
-      // Sem os dois, o handler tentaria executar no escuro.
-      if (!outcome.flow && !outcome.confirmation) {
+      // Uma escrita só pode começar por uma coleta, por uma confirmação ou
+      // por um texto informativo (bloqueio, candidatos esgotados etc. — as
+      // saídas de bloqueio do comando). Sem nada a mostrar, o handler não
+      // teria como iniciar a operação e responderia no escuro.
+      if (!outcome.flow && !outcome.confirmation && !outcome.text) {
         await this.log(
           context,
           phone,
@@ -1410,6 +1498,25 @@ export class OwnerBotService {
     );
     if (!decision.allowed) {
       return { allowed: false, code: decision.code, message: decision.safeMessage };
+    }
+
+    // Capacidade do plano por categoria — decisores legados (`access`):
+    // dashboard para FINANCEIRO, produtos/estoque para ESTOQUE. Aplicado no
+    // início da execução e de novo na confirmação (roda em toda chamada).
+    if (this.access) {
+      const capability =
+        command.category === "FINANCEIRO"
+          ? await this.access.dashboard?.(context.barbershopId)
+          : command.category === "ESTOQUE"
+            ? await this.access.products?.(context.barbershopId, "OWNER")
+            : undefined;
+      if (capability && !capability.allowed) {
+        return {
+          allowed: false,
+          code: capability.code,
+          message: ownerBotAccessMessage(capability),
+        };
+      }
     }
 
     if (access.advertising && isAdvertisingRestricted(context.segment)) {
@@ -1864,6 +1971,95 @@ export class OwnerBotService {
         state.lastList = undefined;
         await this.saveState(phone, state);
         await this.runCommand(command, context, state, selectedEntities, phone, preferences);
+        return true;
+      }
+
+      // Campo genérico (continuação): um por etapa, prompt e limite vêm do
+      // comando (limite do schema Zod). Preenchido, o fluxo avança para
+      // `nextStep` (padrão: CONFIRM) ou reexecuta o comando.
+      if (flow.step === "FIELD" && flow.field) {
+        const field = flow.field;
+        const answer = text.trim();
+        if (!answer) {
+          await this.reply(phone, field.prompt);
+          return true;
+        }
+        if (field.maxLength && answer.length > field.maxLength) {
+          await this.reply(
+            phone,
+            `Resposta muito longa (até ${field.maxLength} caracteres). ${field.prompt}`
+          );
+          return true;
+        }
+        const fieldEntities: Record<string, unknown> = { ...(flow.entities ?? {}) };
+        if (field.input === "AMOUNT") {
+          const amount = extractOwnerBotAmount(answer);
+          if (!amount || amount <= 0) {
+            await this.reply(phone, "Qual o valor? (ex.: 80 ou R$ 1.200,50)");
+            return true;
+          }
+          fieldEntities[field.key] = amount;
+          fieldEntities.amount = amount;
+        } else if (field.input === "DATE") {
+          const date = parseOwnerBotDate(answer, todayInTimezone(this.now(), context.timezone));
+          if (!date) {
+            await this.reply(phone, field.prompt);
+            return true;
+          }
+          fieldEntities[field.key] = date;
+          fieldEntities.date = date;
+        } else if (field.input === "TIME") {
+          const time = parseOwnerBotTime(answer);
+          if (!time) {
+            await this.reply(phone, field.prompt);
+            return true;
+          }
+          fieldEntities[field.key] = time;
+          fieldEntities.time = time;
+        } else if (field.input === "LIST") {
+          if (intent.type !== "SELECT") {
+            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+            return true;
+          }
+          const item = state.lastList?.items[intent.index - 1];
+          if (!item) {
+            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+            return true;
+          }
+          fieldEntities[field.key] = item.id;
+        } else {
+          fieldEntities[field.key] = sanitizeOwnerBotText(answer);
+        }
+        fieldEntities.raw = sanitizeOwnerBotText(answer);
+        flow.entities = fieldEntities;
+        flow.field = undefined;
+        flow.step = field.nextStep ?? "CONFIRM";
+        await this.saveState(phone, state);
+
+        if (flow.step === "CONFIRM" && flow.confirmationSummary) {
+          // O comando já deixou o resumo: pede a confirmação sem reexecutar.
+          const summary = flow.confirmationSummary;
+          await this.reply(
+            phone,
+            flow.riskClass === "SENSITIVE"
+              ? `${summary}\n\n⚠️ Esta ação é sensível. Para confirmar, digite CONFIRMAR.`
+              : OWNER_BOT_MESSAGES.askConfirmation(summary)
+          );
+          return true;
+        }
+
+        if (command) {
+          await this.runCommand(
+            command,
+            context,
+            state,
+            fieldEntities as OwnerBotEntities,
+            phone,
+            preferences
+          );
+          return true;
+        }
+        await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
         return true;
       }
 
