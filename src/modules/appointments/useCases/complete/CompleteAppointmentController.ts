@@ -1,3 +1,4 @@
+import { visitProcedureSchema } from "@/modules/clients/visitProcedureSchema";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { z } from "zod";
@@ -12,6 +13,7 @@ const completeAppointmentSchema = z.object({
     professionalId: z.string().uuid(),
     percentage: z.number().min(0).max(100),
   })).optional(),
+  procedure: visitProcedureSchema.optional(),
   retailSale: retailSalePayloadSchema.optional(),
 });
 
@@ -36,6 +38,7 @@ export class CompleteAppointmentController {
       finalPrice: body.finalPrice,
       paymentMethod: body.paymentMethod,
       commissionSplits: body.commissionSplits,
+      procedure: body.procedure,
       retailSale: body.retailSale,
     });
 

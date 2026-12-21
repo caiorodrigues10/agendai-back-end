@@ -62,6 +62,8 @@ function makeAppointment(overrides: Partial<AppointmentRow> = {}): AppointmentRo
 
 function setup(appointment: AppointmentRow) {
   const tx = {
+    clientProcedureRecord: { create: vi.fn() },
+    salonClient: { updateMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(1),
     commissionEntry: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     cashMovement: prismaMock.cashMovement,
@@ -197,7 +199,10 @@ describe("CompleteAppointmentUseCase — conclusão alimenta comissão e ledger"
 
   it("pagamento em fiado cria o fiado na transação e lança receita sem entrada de caixa", async () => {
     const { useCase, tx } = setup(makeAppointment());
-    await useCase.execute({ ...request, paymentMethod: "fiado" });
+    await useCase.execute({ ...request, paymentMethod: "fiado", procedure: { title: "Corte" } });
+    expect(tx.clientProcedureRecord.create.mock.calls[0][0].data).toMatchObject({
+      clientId: "client-1", title: "Corte", appointmentId: request.appointmentId,
+    });
 
     expect(tx.fiado.create).toHaveBeenCalledTimes(1);
     expect(tx.fiado.create.mock.calls[0][0].data).toMatchObject({

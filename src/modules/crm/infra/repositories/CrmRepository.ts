@@ -18,18 +18,31 @@ function segmentFor(metrics: Omit<CrmClientMetrics, "segment">): CrmSegment {
   return "new";
 }
 
+type Debt = { status: string; originalAmount: number; paidAmount: number; creditAdjustedAmount?: number };
+function balance(debt: Debt) {
+  return debt.status === "PENDING" || debt.status === "PARTIAL"
+    ? round(Math.max(0, debt.originalAmount - debt.paidAmount - (debt.creditAdjustedAmount ?? 0)))
+    : 0;
+}
+
 function buildClientMetrics(client: {
   id: string; name: string; whatsapp: string; marketingOptIn: boolean;
   financialEvents: Array<{ grossAmount: number; receivedAmount: number; outstandingDelta: number; occurredAt: Date }>;
-  queueItems: Array<{ completedAt: Date | null; service: { name: string } }>;
+  fiados: Debt[];
+  appointments: Array<{ id: string; status: string; completedAt: Date | null; service: { name: string } }>;
+  queueItems: Array<{ appointmentId: string | null; completedAt: Date | null; service: { name: string } }>;
   packages: Array<{ remainingSessions: number; status: string }>;
 }): CrmClientMetrics {
   const events = client.financialEvents;
-  const visits = client.queueItems.filter((item) => item.completedAt);
+  const queue = client.queueItems.filter(item => item.completedAt);
+  const linked = new Set(queue.map(item => item.appointmentId));
+  const visits = [...queue, ...client.appointments.filter(item =>
+    item.status === "COMPLETED" && item.completedAt && !linked.has(item.id)
+  )];
   const visitDates = visits.map((item) => item.completedAt!).sort((a, b) => a.getTime() - b.getTime());
   const grossRevenue = events.reduce((sum, event) => sum + event.grossAmount, 0);
   const receivedRevenue = events.reduce((sum, event) => sum + event.receivedAmount, 0);
-  const outstanding = events.reduce((sum, event) => sum + event.outstandingDelta, 0);
+  const outstanding = client.fiados.reduce((sum, debt) => sum + balance(debt), 0);
   const intervals = visitDates.slice(1).map((date, index) => (date.getTime() - visitDates[index].getTime()) / dayMs);
   const averageInterval = intervals.length ? intervals.reduce((sum, value) => sum + value, 0) / intervals.length : null;
   const lastVisit = visitDates.at(-1) ?? null;
@@ -61,7 +74,15 @@ export class CrmRepository implements ICrmRepository {
       take: 5_000,
       include: {
         financialEvents: { where: occurredAt ? { occurredAt } : undefined, orderBy: { occurredAt: "asc" } },
-        queueItems: { where: { status: "COMPLETED", ...(occurredAt ? { completedAt: occurredAt } : {}) }, select: { completedAt: true, service: { select: { name: true } } } },
+        queueItems: { where: { status: "COMPLETED", ...(occurredAt ? { completedAt: occurredAt } : {}) }, select: { appointmentId: true, completedAt: true, service: { select: { name: true } } } },
+        appointments: {
+          where: { status: "COMPLETED", completedAt: occurredAt ?? { not: null } },
+          select: { id: true, status: true, completedAt: true, service: { select: { name: true } } },
+        },
+        fiados: {
+          where: { status: { in: ["PENDING", "PARTIAL"] } },
+          select: { status: true, originalAmount: true, paidAmount: true, creditAdjustedAmount: true },
+        },
         packages: { select: { remainingSessions: true, status: true } },
       },
     });
@@ -176,18 +197,14 @@ export class CrmRepository implements ICrmRepository {
         financialEvents: {
           where: range ? { occurredAt: range } : undefined,
           orderBy: { occurredAt: "desc" },
-          take: 50,
         },
         queueItems: {
-          where: { status: "COMPLETED" },
-          orderBy: { completedAt: "desc" },
-          take: 100,
-          include: { service: { select: { name: true } } },
+          where: { status: "COMPLETED", completedAt: range ?? { not: null } },
+          select: { appointmentId: true, completedAt: true, service: { select: { name: true } } },
         },
         appointments: {
           orderBy: [{ date: "desc" }, { time: "desc" }],
-          take: 30,
-          include: { service: { select: { name: true } } },
+          select: { id: true, status: true, date: true, time: true, completedAt: true, service: { select: { name: true } } },
         },
         fiados: {
           include: { payments: true },
@@ -210,7 +227,8 @@ export class CrmRepository implements ICrmRepository {
     if (!client) return null;
     const metric = buildClientMetrics({
       ...client,
-      queueItems: client.queueItems.map((item) => ({ completedAt: item.completedAt, service: item.service })),
+      appointments: client.appointments.filter(a => a.completedAt &&
+        (!range?.gte || a.completedAt >= range.gte) && (!range?.lte || a.completedAt <= range.lte)),
     });
     return {
       ...metric,
@@ -222,8 +240,8 @@ export class CrmRepository implements ICrmRepository {
         marketingOptIn: client.marketingOptIn,
         marketingOptInAt: client.marketingOptInAt,
       },
-      timeline: client.financialEvents,
-      appointments: client.appointments.map((a) => ({
+      timeline: client.financialEvents.slice(0, 50),
+      appointments: client.appointments.slice(0, 30).map((a) => ({
         id: a.id,
         date: a.date,
         time: a.time,
@@ -233,7 +251,7 @@ export class CrmRepository implements ICrmRepository {
       fiados: client.fiados.map((f: { id: string; originalAmount: number; paidAmount: number; creditAdjustedAmount?: number; status: string; createdAt: Date }) => ({
         id: f.id,
         amount: f.originalAmount,
-        outstanding: Math.max(0, f.originalAmount - f.paidAmount - (f.creditAdjustedAmount ?? 0)),
+        outstanding: balance(f),
         status: f.status,
         createdAt: f.createdAt,
       })),

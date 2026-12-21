@@ -12,7 +12,6 @@ import { computeInsertJoinedAt } from "../../utils/computeInsertJoinedAt";
 import { isPlaceholderWhatsApp } from "../../utils/queueDuplicate";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { ISalonClientRepository } from "@/modules/clients/repositories/ISalonClientRepository";
-import { IProcedureRecordRepository } from "@/modules/clients/repositories/ProcedureRecordRepository";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { recordFiadoCreated, recordQueueCompletion } from "@/modules/crm/services/crmLedger";
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
@@ -54,7 +53,6 @@ export class UpdateQueueItemUseCase {
     @inject("UserRepository") private userRepository?: IUserRepository,
     @inject("CommissionRepository") private commissionRepository?: ICommissionRepository,
     @inject(ProductCatalogUseCase) private productCatalog?: ProductCatalogUseCase,
-    @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository,
   ) { }
 
   async execute(
@@ -115,13 +113,20 @@ export class UpdateQueueItemUseCase {
     if (nextStatus === "completed") {
       // Resolve o cliente do fiado ANTES da transação; a gravação financeira
       // inteira (status + comissões + ledger + título fiado) é atômica.
-      let fiadoClientId = item.clientId ?? null;
-      if (isFiadoCompletion && !fiadoClientId) {
-        const client = await this.resolveClient(item);
-        fiadoClientId = client?.id ?? null;
+      let completionClientId = item.clientId ?? null;
+      if (!completionClientId) {
+        const client = await this.resolveClient(item).catch(error => {
+          if (isFiadoCompletion) throw error;
+          return null;
+        });
+        completionClientId = client?.id ?? null;
       }
       try {
         const result = await this.queueRepository.completeWithCommissions(id, {
+          clientId: completionClientId,
+          procedure: details?.procedure ? {
+            ...details.procedure, serviceName: details.procedure.serviceName ?? item.serviceName ?? undefined,
+          } : undefined,
           completedBy: details?.completedBy ?? requestingUser.id,
           finalPrice: completionPrice,
           paymentMethod: details?.paymentMethod,
@@ -131,7 +136,7 @@ export class UpdateQueueItemUseCase {
             ? {
               customerName: item.customerName,
               whatsapp: item.whatsapp,
-              clientId: fiadoClientId,
+              clientId: completionClientId,
               description: item.serviceName || "Atendimento na fila",
               createdById: details?.completedBy || requestingUser.id,
             }
@@ -161,7 +166,7 @@ export class UpdateQueueItemUseCase {
 
     // Pós-commit: efeitos recuperáveis de melhor esforço — falha aqui é
     // registrada/logada e nunca desfaz a conclusão financeira já confirmada.
-    if (nextStatus === "completed" || nextStatus === "waiting") {
+    if (nextStatus === "waiting" && !item.clientId) {
       try {
         const client = await this.resolveClient(item);
         if (client) await this.queueRepository.assignClient(updated.id, client.id);
@@ -172,27 +177,6 @@ export class UpdateQueueItemUseCase {
         if (createdFiadoId) await recordFiadoCreated(createdFiadoId);
         await recordQueueCompletion(updated.id);
       } catch { /* CRM nao bloqueia a conclusao */ }
-    }
-    if (nextStatus === "completed" && details?.procedure) {
-      try {
-        let clientId = item.clientId ?? null;
-        if (!clientId) {
-          const client = await this.resolveClient(item);
-          clientId = client?.id ?? null;
-        }
-        if (clientId && this.procedureRepository) {
-          await this.procedureRepository.create({
-            barbershopId: item.barbershopId,
-            clientId,
-            professionalName: details.procedure.professionalName || "Profissional",
-            title: details.procedure.title,
-            formula: details.procedure.formula,
-            details: details.procedure.details,
-            serviceName: details.procedure.serviceName ?? item.serviceName ?? null,
-            queueItemId: item.id,
-          });
-        }
-      } catch { /* procedure nao bloqueia */ }
     }
     if (nextStatus === "completed" && details?.retailSale) {
       // D1 (decisão): venda pós-commit, como na agenda. A baixa de estoque é
@@ -237,7 +221,7 @@ export class UpdateQueueItemUseCase {
   private async resolveClient(
     item: Pick<IQueueItemResponseDTO, "barbershopId" | "clientId" | "customerName" | "whatsapp" | "responsibleQueueItemId">
   ): Promise<{ id: string } | null | undefined> {
-    if (item.responsibleQueueItemId && item.clientId) return { id: item.clientId };
+    if (item.clientId) return { id: item.clientId };
     return this.salonClients?.upsertFromVisit(item.barbershopId, item.customerName, item.whatsapp);
   }
 

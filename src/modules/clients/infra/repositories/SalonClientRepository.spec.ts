@@ -53,8 +53,8 @@ describe("SalonClientRepository.list", () => {
 
     expect(args.include.appointments.take).toBe(50);
     expect(args.include.appointments.orderBy).toEqual([
-      { date: "asc" },
-      { time: "asc" },
+      { date: "desc" },
+      { time: "desc" },
       { id: "asc" },
     ]);
   });

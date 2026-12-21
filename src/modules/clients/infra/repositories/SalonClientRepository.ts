@@ -33,6 +33,11 @@ type ClientListRecord = Prisma.SalonClientGetPayload<{
   };
 }>;
 
+const visitSelect = {
+  id: true, completedAt: true, appointmentId: true, paymentMethod: true,
+  service: { select: { name: true } },
+} as const;
+
 type ClientDetailRecord = Prisma.SalonClientGetPayload<{
   include: {
     packages: {
@@ -41,6 +46,7 @@ type ClientDetailRecord = Prisma.SalonClientGetPayload<{
         package: { select: { name: true } };
       };
     };
+    queueItems: { select: typeof visitSelect };
     appointments: {
       include: { service: { select: { name: true } } };
     };
@@ -92,6 +98,7 @@ function mapDetail(record: ClientDetailRecord): ISalonClientResponseDTO {
       date: a.date,
       time: a.time,
       status: a.status,
+      paymentMethod: a.paymentMethod,
       clientPackageId: a.clientPackageId,
     })
   );
@@ -119,6 +126,9 @@ function mapDetail(record: ClientDetailRecord): ISalonClientResponseDTO {
     activePackageCount: activePackages.length,
     packages,
     appointments,
+    queueVisits: (record.queueItems ?? []).flatMap(({ service, completedAt, ...visit }) =>
+      completedAt ? [{ ...visit, completedAt, serviceName: service.name }] : []
+    ),
   };
 }
 
@@ -144,9 +154,15 @@ const detailInclude = {
     },
     orderBy: { purchasedAt: "desc" as const },
   },
+  queueItems: {
+    where: { status: "COMPLETED" as const, completedAt: { not: null } },
+    orderBy: { completedAt: "desc" as const },
+    select: visitSelect,
+    take: 50,
+  },
   appointments: {
     include: { service: { select: { name: true } } },
-    orderBy: [{ date: "asc" as const }, { time: "asc" as const }, { id: "asc" as const }],
+    orderBy: [{ date: "desc" as const }, { time: "desc" as const }, { id: "asc" as const }],
     take: 50,
   },
 };

@@ -1,3 +1,4 @@
+import { saveVisitProcedure } from "@/modules/clients/repositories/saveVisitProcedure";
 import type { AppTx } from "@/shared/infra/persistence/transactions";
 import { completeAppointmentRepository } from "@/modules/appointments/infra/persistence/completeAppointmentRepository";
 import { inject, injectable } from "tsyringe";
@@ -7,7 +8,6 @@ import { AppError } from "@/shared/errors/AppError";
 import { IAppointmentRepository } from "../../repositories/IAppointmentRepository";
 import { CompleteServiceUseCase } from "@/modules/shared/useCases/CompleteServiceUseCase";
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
-import { IProcedureRecordRepository } from "@/modules/clients/repositories/ProcedureRecordRepository";
 import { isPlaceholderWhatsApp } from "@/modules/queue/utils/queueDuplicate";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { ReviewInvitationService } from "@/modules/reputation/reviewInvitationService";
@@ -47,7 +47,6 @@ export class CompleteAppointmentUseCase {
     @inject("AppointmentRepository") private appointmentRepository: IAppointmentRepository,
     @inject(CompleteServiceUseCase) private completeService: CompleteServiceUseCase,
     @inject(ProductCatalogUseCase) private productCatalog: ProductCatalogUseCase,
-    @inject("ProcedureRecordRepository") private procedureRepository?: IProcedureRecordRepository
   ) {}
 
   async execute(request: CompleteAppointmentRequest) {
@@ -117,6 +116,7 @@ export class CompleteAppointmentUseCase {
     const completionPrice = resolved.completionPrice;
     const splits = resolved.resolvedSplits ?? [];
     const completedAt = new Date();
+    const clientId = appointment.clientId ?? resolved.clientId ?? null;
     let createdFiadoId: string | null = null;
 
     // Status + finalPrice/paymentMethod + comissão + ledger (+ fiado) numa única
@@ -128,6 +128,7 @@ export class CompleteAppointmentUseCase {
                "updatedAt" = NOW(),
                "finalPrice" = ${completionPrice},
                "paymentMethod" = ${request.paymentMethod ?? null},
+               "clientId" = ${clientId}::uuid,
                "completedAt" = ${completedAt},
                "completedBy" = ${request.userId}::uuid
          WHERE id = ${request.appointmentId}::uuid
@@ -136,6 +137,17 @@ export class CompleteAppointmentUseCase {
       if (affected === 0)
         throw new AppError("Este agendamento já foi finalizado ou cancelado", 409);
 
+      await saveVisitProcedure(tx, {
+        barbershopId: request.barbershopId, clientId, occurredAt: completedAt, appointmentId: appointment.id,
+      }, request.procedure ? {
+        ...request.procedure, serviceName: request.procedure.serviceName ?? appointment.serviceName ?? undefined,
+      } : undefined, isFiado && !packageSession);
+      if (clientId) {
+        await tx.salonClient.updateMany({
+          where: { id: clientId, barbershopId: request.barbershopId, OR: [{ lastVisitAt: null }, { lastVisitAt: { lt: completedAt } }] },
+          data: { lastVisitAt: completedAt },
+        });
+      }
       if (!packageSession) {
         if (splits.length > 0) {
           // Se o preço não mudou, usa o rateio do snapshot (combo: comissão
@@ -168,7 +180,7 @@ export class CompleteAppointmentUseCase {
             sourceId: appointment.id,
             occurredAt: completedAt,
             professionalId: splits[0]?.professionalId ?? appointment.staffId ?? request.userId,
-            clientId: resolved.clientId ?? null,
+            clientId,
             description: appointment.serviceName
               ? `Atendimento: ${appointment.serviceName}`
               : "Atendimento",
@@ -183,7 +195,7 @@ export class CompleteAppointmentUseCase {
               barbershopId: request.barbershopId,
               customerName: appointment.customerName,
               whatsapp: appointment.whatsapp,
-              clientId: resolved.clientId ?? null,
+              clientId,
               description: appointment.serviceName || "Atendimento",
               originalAmount: completionPrice,
               paidAmount: 0,
@@ -219,33 +231,13 @@ export class CompleteAppointmentUseCase {
           paymentMethod: request.retailSale.paymentMethod,
           items: request.retailSale.items,
           discount: request.retailSale.discount,
-          clientId: request.retailSale.clientId ?? appointment.clientId,
+          clientId: request.retailSale.clientId ?? clientId,
           appointmentId: appointment.id,
           idempotencyKey: request.retailSale.idempotencyKey ?? `appointment:${appointment.id}`,
           customerName: appointment.customerName,
           whatsapp: appointment.whatsapp,
         }
       );
-    }
-
-    if (request.procedure && this.procedureRepository) {
-      try {
-        const clientId = appointment.clientId;
-        if (clientId) {
-          await this.procedureRepository.create({
-            barbershopId: request.barbershopId,
-            clientId,
-            professionalName: request.procedure.professionalName || "Profissional",
-            title: request.procedure.title,
-            formula: request.procedure.formula,
-            details: request.procedure.details,
-            serviceName: request.procedure.serviceName ?? appointment.serviceName ?? null,
-            appointmentId: appointment.id,
-          });
-        }
-      } catch {
-        /* procedure nao bloqueia */
-      }
     }
 
     if (!isPlaceholderWhatsApp(appointment.whatsapp)) {
@@ -256,7 +248,7 @@ export class CompleteAppointmentUseCase {
         {
           deduplicationKey: `appt-complete:${appointment.id}`,
           notificationType: "APPOINTMENT_COMPLETED",
-          clientId: appointment.clientId,
+          clientId,
           sourceType: "APPOINTMENT",
           sourceId: appointment.id,
         }

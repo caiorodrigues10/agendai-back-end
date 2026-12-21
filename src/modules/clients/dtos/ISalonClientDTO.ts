@@ -37,6 +37,7 @@ export interface ISalonClientListQuery {
 }
 
 export interface ISalonClientAppointmentDTO {
+  paymentMethod?: string | null;
   id: string;
   serviceId: string;
   serviceName: string | null;
@@ -76,5 +77,6 @@ export interface ISalonClientResponseDTO {
   remainingSessions: number;
   activePackageCount: number;
   packages?: ISalonClientPackageSummaryDTO[];
+  queueVisits?: Array<{ id: string; completedAt: Date; appointmentId: string | null; serviceName: string; paymentMethod: string | null }>;
   appointments?: ISalonClientAppointmentDTO[];
 }

@@ -54,6 +54,8 @@ function completedItem() {
 
 function setup(row: TxRow, updateCount = 1) {
   const tx = {
+    clientProcedureRecord: { create: vi.fn() },
+    salonClient: { updateMany: vi.fn() },
     queueItem: {
       findUnique: vi.fn().mockResolvedValue(row),
       updateMany: vi.fn().mockResolvedValue({ count: updateCount }),
@@ -82,6 +84,18 @@ const baseRow: TxRow = {
 };
 
 describe("QueueRepository.completeWithCommissions", () => {
+  it("vincula a visita, o fiado e a ficha ao mesmo cadastro na transação", async () => {
+    const { repo, tx } = setup({ ...baseRow, clientId: null });
+    await repo.completeWithCommissions("q-1", {
+      clientId: "c", finalPrice: 50, paymentMethod: "fiado", splits: [],
+      procedure: { title: "Barba" },
+      fiado: { customerName: "Ana", whatsapp: "", clientId: "c", description: "Barba", createdById: "user-1" },
+    });
+    expect(tx.queueItem.updateMany.mock.calls[0][0].data.clientId).toBe("c");
+    expect(tx.clientProcedureRecord.create.mock.calls[0][0].data).toMatchObject({ clientId: "c", queueItemId: "q-1" });
+    expect(tx.fiado.create.mock.calls[0][0].data.clientId).toBe("c");
+    expect(tx.salonClient.updateMany.mock.calls[0][0].where.id).toBe("c");
+  });
   it("conclui na transação, grava comissão arredondada e ledger SERVICE_SALE", async () => {
     const { repo, tx } = setup(baseRow);
 

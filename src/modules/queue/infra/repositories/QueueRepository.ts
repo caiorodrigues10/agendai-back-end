@@ -1,3 +1,4 @@
+import { saveVisitProcedure, type VisitProcedure } from "@/modules/clients/repositories/saveVisitProcedure";
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { IJoinQueueDTO } from "../../dtos/IJoinQueueDTO";
@@ -150,6 +151,8 @@ export class QueueRepository implements IQueueRepository {
   async completeWithCommissions(
     id: string,
     details: {
+      procedure?: VisitProcedure;
+      clientId?: string | null;
       completedBy?: string;
       finalPrice: number;
       paymentMethod?: string;
@@ -179,6 +182,7 @@ export class QueueRepository implements IQueueRepository {
       });
       if (!queueItem) throw new Error("QUEUE_ITEM_NOT_FOUND");
       const completedAt = new Date();
+      const clientId = queueItem.clientId ?? details.clientId ?? details.fiado?.clientId ?? null;
 
       // ─── Preço (servidor) ────────────────────────────────────────────────
       // Na fila não há combo (QueueItem é de serviço único). As promoções de
@@ -216,6 +220,7 @@ export class QueueRepository implements IQueueRepository {
         where: { id, status: "IN_CHAIR" },
         data: {
           status: "COMPLETED",
+          clientId,
           completedAt,
           ...(details.completedBy ? { completedBy: details.completedBy } : {}),
           finalPrice,
@@ -224,6 +229,15 @@ export class QueueRepository implements IQueueRepository {
       });
       if (updated.count !== 1) {
         throw new Error("QUEUE_ITEM_ALREADY_COMPLETED");
+      }
+      await saveVisitProcedure(tx, {
+        barbershopId: queueItem.barbershopId, clientId, occurredAt: completedAt, queueItemId: id,
+      }, details.procedure, Boolean(details.fiado));
+      if (clientId) {
+        await tx.salonClient.updateMany({
+          where: { id: clientId, barbershopId: queueItem.barbershopId, OR: [{ lastVisitAt: null }, { lastVisitAt: { lt: completedAt } }] },
+          data: { lastVisitAt: completedAt },
+        });
       }
       if (details.splits.length > 0) {
         await tx.commissionEntry.createMany({
@@ -251,7 +265,7 @@ export class QueueRepository implements IQueueRepository {
           sourceId: id,
           occurredAt: completedAt,
           professionalId: details.splits[0]?.professionalId ?? details.completedBy ?? null,
-          clientId: details.fiado?.clientId ?? queueItem.clientId ?? null,
+          clientId,
           description: queueItem.customerName
             ? `Atendimento na fila: ${queueItem.customerName}`
             : "Atendimento na fila",
@@ -268,7 +282,7 @@ export class QueueRepository implements IQueueRepository {
             barbershopId: queueItem.barbershopId,
             customerName: details.fiado.customerName,
             whatsapp: details.fiado.whatsapp,
-            clientId: details.fiado.clientId,
+            clientId,
             description: details.fiado.description,
             originalAmount: finalPrice,
             paidAmount: 0,

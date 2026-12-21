@@ -89,7 +89,7 @@ export class CompleteServiceUseCase {
     }
 
     let clientId = input.clientId ?? null;
-    if (input.customerName && input.whatsapp) {
+    if (!clientId && input.customerName && input.whatsapp) {
       try {
         const client = await this.salonClients.upsertFromVisit(input.barbershopId, input.customerName, input.whatsapp);
         clientId = client?.id ?? clientId;

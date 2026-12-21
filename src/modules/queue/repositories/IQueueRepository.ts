@@ -1,3 +1,4 @@
+import type { VisitProcedure } from "@/modules/clients/repositories/saveVisitProcedure";
 import { IJoinQueueDTO } from "../dtos/IJoinQueueDTO";
 import { IQueueItemResponseDTO } from "../dtos/IQueueItemResponseDTO";
 
@@ -32,6 +33,8 @@ export interface IQueueRepository {
   completeWithCommissions(
     id: string,
     details: {
+      procedure?: VisitProcedure;
+      clientId?: string | null;
       completedBy?: string;
       finalPrice: number;
       paymentMethod?: string;
