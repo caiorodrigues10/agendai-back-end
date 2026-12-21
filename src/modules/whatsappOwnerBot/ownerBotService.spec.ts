@@ -103,6 +103,7 @@ function makeActions(overrides: Partial<OwnerBotActions> = {}): OwnerBotActions 
     listWaitingQueue: vi.fn(async () => []),
     queueMetrics: vi.fn(async () => ({ waiting: 0, inService: 0 })),
     availability: vi.fn(async () => []),
+    checkSlot: vi.fn(async () => undefined),
     createAppointment: vi.fn(async () => ({
       id: "appt-1",
       barbershopId: "shop-1",

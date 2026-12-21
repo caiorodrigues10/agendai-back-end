@@ -2301,6 +2301,20 @@ export class OwnerBotService {
         await this.reply(phone, OWNER_BOT_MESSAGES.pastTime(time));
         return true;
       }
+      // Só o agendamento novo: na remarcação o próprio horário atual contaria.
+      if (flow.kind === "SCHEDULE") {
+        const problem = await this.slotProblem(context, flow, time);
+        if (problem) {
+          if (/fechado neste dia/i.test(problem)) {
+            flow.step = "DATE";
+            await this.saveState(phone, state);
+            await this.reply(phone, OWNER_BOT_MESSAGES.closedDay());
+          } else {
+            await this.reply(phone, OWNER_BOT_MESSAGES.slotRejected(problem));
+          }
+          return true;
+        }
+      }
       flow.time = time;
       flow.step = flow.kind === "RESCHEDULE" ? "CONFIRM" : "CLIENT_NAME";
       await this.saveState(phone, state);
@@ -2316,8 +2330,8 @@ export class OwnerBotService {
 
     if (flow.step === "CLIENT_NAME") {
       const name = text.trim();
-      if (!name) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.askClientName());
+      if (!isClientName(name, intent)) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.invalidClientName());
         return true;
       }
       flow.clientName = name;
@@ -2450,6 +2464,28 @@ export class OwnerBotService {
     }
 
     return false;
+  }
+
+  /** Motivo pelo qual o horário não pode ser marcado, se houver. */
+  private async slotProblem(
+    context: OwnerBotLinkContext,
+    flow: OwnerBotFlow,
+    time: string
+  ): Promise<string | null> {
+    try {
+      await this.actions.checkSlot(
+        context.barbershopId,
+        flow.serviceId ?? "",
+        flow.date ?? "",
+        time
+      );
+      return null;
+    } catch (error) {
+      if (error instanceof AppError) return error.message;
+      // Falha na consulta não trava a conversa: a criação valida de novo.
+      logger.warn({ err: ownerBotSafeLogError(error) }, "Não foi possível conferir o horário");
+      return null;
+    }
   }
 
   /** Data e hora já passaram no fuso do estabelecimento? */
@@ -3091,6 +3127,15 @@ export class OwnerBotService {
     state.updatedAt = this.now().getTime();
     await this.store.setState(phone, state);
   }
+}
+
+const NOT_A_NAME = /^(menu|ajuda|agenda|agendar|remarcar|encaixe|voltar|opcoes|inicio)$/;
+
+/** Barra comandos, saudações e números na pergunta do nome do cliente. */
+function isClientName(name: string, intent: OwnerBotIntent): boolean {
+  if (["HELP", "GREETING", "SELECT", "CONFIRM", "SWITCH_SHOP"].includes(intent.type)) return false;
+  const normalized = normalizeText(name).replace(/[.!?…\s]+$/u, "");
+  return /[a-z].*[a-z]/.test(normalized) && !NOT_A_NAME.test(normalized);
 }
 
 const OWNER_BOT_DEFAULT_PREFS = {

@@ -119,6 +119,15 @@ export const OWNER_BOT_MESSAGES = {
 
   askClientName: () => "👤 Qual o nome do cliente?",
 
+  invalidClientName: () =>
+    "Isso não parece um nome 🤔\nDigite o nome do cliente, ou envie *parar* para sair.",
+
+  closedDay: () =>
+    "O estabelecimento está fechado nesse dia 🚫\nDigite outro dia, ou envie *parar* para sair.",
+
+  slotRejected: (reason: string) =>
+    `${reason} 🚫\nDigite outro horário, ou envie *parar* para sair.`,
+
   askClientPhone: () =>
     "📱 Qual o WhatsApp do cliente?\nDigite o DDD e o número.\n\n_Só um exemplo de formato: 11 9XXXX-XXXX_",
 

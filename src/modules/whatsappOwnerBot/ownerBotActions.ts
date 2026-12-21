@@ -1,6 +1,8 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
+import { requestContext } from "@/shared/infra/http/requestContext";
+import { assertAppointmentBookable } from "@/modules/appointments/utils/assertAppointmentBookable";
 import {
   CancelAppointmentUseCase,
   CreateAppointmentUseCase,
@@ -169,6 +171,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     date: string,
     staffId: string
   ): Promise<Array<{ time: string; staffId: string | null; durationMinutes: number }>>;
+  /** Lança AppError se o salão está fechado ou o horário está ocupado. */
+  checkSlot(barbershopId: string, serviceId: string, date: string, time: string): Promise<void>;
   createAppointment(
     input: {
       barbershopId: string;
@@ -842,6 +846,19 @@ export function createOwnerBotActions(): OwnerBotActions {
       return container
         .resolve(GetAvailableSlotsUseCase)
         .execute(barbershopId, serviceId, date, staffId);
+    },
+
+    async checkSlot(barbershopId, serviceId, date, time) {
+      await requestContext.run({ barbershopId }, async () => {
+        await assertAppointmentBookable({
+          barbershopId,
+          serviceId,
+          date,
+          time,
+          customerName: "",
+          whatsapp: "",
+        });
+      });
     },
 
     async createAppointment(input, actor) {
