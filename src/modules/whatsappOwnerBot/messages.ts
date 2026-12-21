@@ -31,8 +31,8 @@ export const OWNER_BOT_MESSAGES = {
     ].join("\n"),
 
   notLinked: () =>
-    "Este número ainda não está vinculado a um estabelecimento.\n" +
-    "Peça o código de vínculo em Configurações > Assistente no WhatsApp e envie aqui no formato: VINCULAR 123456.",
+    "Não encontrei um estabelecimento com este número.\n" +
+    "No app, em Configurações > Estabelecimento, salve este WhatsApp no telefone do salão e mande a mensagem de novo.",
 
   notLinkedQuiet: () =>
     "Para usar o assistente, envie o código de vínculo: VINCULAR 123456",
@@ -58,7 +58,7 @@ export const OWNER_BOT_MESSAGES = {
     "Seu plano está sem acesso ativo. Regularize a assinatura para usar o assistente por aqui.",
 
   unlinked: () =>
-    "Vínculo desfeito. Você pode vincular de novo quando quiser, pelo código em Configurações > Assistente no WhatsApp.",
+    "Vínculo desfeito. Se você mandar outra mensagem deste número, eu reconheço o salão de novo. Para desligar o assistente, bloqueie em Configurações > WhatsApp.",
 
   switchShop: (shopName: string) => `Agora estou falando com o ${shopName}.`,
 

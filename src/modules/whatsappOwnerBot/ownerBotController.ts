@@ -80,7 +80,13 @@ export class OwnerBotController {
     if (!shop) throw new AppError("Estabelecimento não encontrado", 404);
 
     const links = await this.repo.findActiveLinksByUser(user.id);
-    const link = links.find((item) => item.barbershopId === resolvedBarbershopId) ?? null;
+    // Um vínculo de um telefone antigo do salão não conta mais.
+    const shopPhone = normalizeWhatsAppPhone(shop.whatsapp ?? "");
+    const link =
+      links.find(
+        (item) =>
+          item.barbershopId === resolvedBarbershopId && item.normalizedPhone === shopPhone
+      ) ?? null;
 
     const profile = getOwnerBotSegmentProfile(shop.businessSegment);
     const logs = await this.repo.listActionLogs(resolvedBarbershopId, { limit: 20 });

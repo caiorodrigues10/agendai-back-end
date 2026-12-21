@@ -1,4 +1,5 @@
 import { prisma } from "@/libs/prismaClient";
+import { normalizeWhatsAppPhone } from "@/shared/services/evolutionApiService";
 import type { OwnerBotActionStatus } from "@prisma/client";
 import { sanitizeOwnerBotText, sanitizeOwnerBotValue } from "./ownerBotPrivacy";
 import {
@@ -25,6 +26,33 @@ export class OwnerBotRepository {
         whatsapp: true,
         active: true,
       },
+    });
+  }
+
+  /**
+   * Salões ativos cujo WhatsApp cadastrado é este número, cada um com o dono.
+   * O banco pode ter o número formatado ou sem o 55, por isso a comparação
+   * final é feita sobre o valor normalizado.
+   */
+  async findOwnerShopsByPhone(normalizedPhone: string) {
+    const candidates = await prisma.barbershop.findMany({
+      where: { active: true, whatsapp: { endsWith: normalizedPhone.slice(-4) } },
+      select: { id: true, whatsapp: true },
+    });
+    const shopIds = candidates
+      .filter((shop) => normalizeWhatsAppPhone(shop.whatsapp ?? "") === normalizedPhone)
+      .map((shop) => shop.id);
+    if (!shopIds.length) return [];
+
+    const owners = await prisma.user.findMany({
+      where: { role: "OWNER", active: true, barbershopId: { in: shopIds } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, barbershopId: true },
+    });
+
+    return shopIds.flatMap((barbershopId) => {
+      const owner = owners.find((user) => user.barbershopId === barbershopId);
+      return owner ? [{ barbershopId, userId: owner.id }] : [];
     });
   }
 

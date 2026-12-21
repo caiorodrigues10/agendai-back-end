@@ -224,13 +224,42 @@ export class OwnerBotService {
     );
   }
 
+  /** Vincula o número aos salões que o têm cadastrado. */
+  private async linkByShopPhone(phone: string): Promise<boolean> {
+    if (typeof this.repo.findOwnerShopsByPhone !== "function") return false;
+    let linked = false;
+    for (const { barbershopId, userId } of await this.repo.findOwnerShopsByPhone(phone)) {
+      if (await this.repo.findActiveLinkByPhoneAndShop(phone, barbershopId)) continue;
+      await this.repo.createLink({ userId, barbershopId, normalizedPhone: phone });
+      await this.repo
+        .logAction({
+          barbershopId,
+          userId,
+          phoneMasked: maskPhone(phone),
+          action: "LINK",
+          status: "SUCCESS",
+          request: { linked: true, automatic: true },
+        })
+        .catch(() => undefined);
+      linked = true;
+    }
+    return linked;
+  }
+
   private async handleIncomingInner(
     message: OwnerBotIncomingMessage,
     phone: string,
     text: string
   ): Promise<void> {
     const media = message.media;
-    const rawLinks = await this.repo.findActiveLinksByPhone(phone);
+    const intent = parseOwnerBotIntent(text);
+    let rawLinks = await this.repo.findActiveLinksByPhone(phone);
+    // Número cadastrado no salão é reconhecido sozinho, sem código.
+    if (intent.type !== "LINK_CODE" && !this.validLinks(phone, rawLinks).length) {
+      if (await this.linkByShopPhone(phone)) {
+        rawLinks = await this.repo.findActiveLinksByPhone(phone);
+      }
+    }
     // Mídia usa os vínculos brutos: `processMediaForLink` revalida cada
     // condição com log BLOCKED na ordem documentada. Texto usa filtrados.
     const links = media ? rawLinks : this.validLinks(phone, rawLinks);
@@ -239,8 +268,6 @@ export class OwnerBotService {
       await this.handleIncomingMedia(phone, message, links);
       return;
     }
-
-    const intent = parseOwnerBotIntent(text);
 
     if (intent.type === "LINK_CODE") {
       await this.handleLinkCode(phone, intent.code, links);

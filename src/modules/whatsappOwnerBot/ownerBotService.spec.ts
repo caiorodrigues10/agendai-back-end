@@ -287,13 +287,34 @@ describe("OwnerBotService", () => {
     vi.clearAllMocks();
   });
 
-  it("pede o código de vínculo para número não vinculado (uma vez por janela)", async () => {
+  it("reconhece o número cadastrado no salão sem pedir código", async () => {
+    let linked = false;
+    const repo = makeRepo({
+      findActiveLinksByPhone: vi.fn(async () => (linked ? [makeLink()] : [])),
+      findOwnerShopsByPhone: vi.fn(async () => [{ barbershopId: "shop-1", userId: "user-1" }]),
+      createLink: vi.fn(async () => {
+        linked = true;
+        return { id: "link-1" };
+      }),
+    });
+    const { service } = buildService({ repo });
+
+    await service.handleIncoming({ messageId: "auto-1", phone: OWNER_PHONE, text: "menu" });
+
+    expect(repo.createLink).toHaveBeenCalledWith({
+      userId: "user-1",
+      barbershopId: "shop-1",
+      normalizedPhone: OWNER_PHONE,
+    });
+  });
+
+  it("orienta número desconhecido (uma vez por janela)", async () => {
     const repo = makeRepo({ findActiveLinksByPhone: vi.fn(async () => []) });
     const { service, sent } = buildService({ repo });
 
     await service.handleIncoming({ messageId: "m1", phone: OTHER_PHONE, text: "olá" });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("não está vinculado");
+    expect(sent[0]).toContain("Não encontrei um estabelecimento");
 
     await service.handleIncoming({ messageId: "m2", phone: OTHER_PHONE, text: "olá de novo" });
     expect(sent).toHaveLength(1);
@@ -726,7 +747,7 @@ describe("OwnerBotService", () => {
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
 
     expect(actions.listAppointments).not.toHaveBeenCalled();
-    expect(sent.join(" ")).toContain("não está vinculado");
+    expect(sent.join(" ")).toContain("Não encontrei um estabelecimento");
   });
 
   it("primeira escolha multi-unidade não entra em loop e repete o pedido original", async () => {
@@ -786,7 +807,7 @@ describe("OwnerBotService", () => {
     ).rejects.toThrow("banco fora");
 
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
-    expect(sent.join(" ")).not.toContain("não está vinculado");
+    expect(sent.join(" ")).not.toContain("Não encontrei um estabelecimento");
   });
 
   it("mantém o operationId entre lista, campo e confirmação", async () => {
