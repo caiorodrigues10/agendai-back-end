@@ -1,0 +1,25 @@
+services:
+  api:
+    image: evoapicloud/evolution-api:v2.3.7
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      SERVER_URL: http://localhost:8080
+      AUTHENTICATION_API_KEY: cea46fb902f2e437b0b2985a03d7e4cf00dbc940a65db2a9623aac2b4e3c772f
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:evolution@db:5432/evolution
+      CACHE_REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+    volumes: ["instances:/evolution/instances"]
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: evolution, POSTGRES_PASSWORD: evolution, POSTGRES_DB: evolution }
+    volumes: ["dbdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "evolution"]
+      interval: 3s
+      retries: 20
+volumes: { instances: {}, dbdata: {} }
