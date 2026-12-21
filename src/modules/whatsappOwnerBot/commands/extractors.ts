@@ -203,7 +203,7 @@ export function extractOwnerBotStaffName(raw: string): string | undefined {
  */
 export function extractOwnerBotPhone(raw: string): string | undefined {
   const text = normalizeText(raw);
-  const match = text.match(/(?:\+?55\s*)?(\d{2}\s*\d{4,5}[-\s]?\d{4})/);
+  const match = text.match(/(?:\+?55\s*)?(\(?\d{2}\)?[\s.-]*\d{4,5}[\s.-]?\d{4})/);
   if (!match) return undefined;
   const digits = match[1].replace(/\D/g, "");
   if (digits.length === 11) return `55${digits}`;
@@ -221,3 +221,16 @@ export function extractOwnerBotSubject(raw: string): string {
 
 /** Normaliza texto (sem acentos, minúsculo) — reexportado para o matcher. */
 export { normalizeText };
+
+/**
+ * O webhook mascara o telefone antes de enfileirar ("***1424") e envia o
+ * número em `mentionedPhone`. Aqui ele volta ao texto, só em memória.
+ */
+export function restoreMentionedPhone(text: string, mentionedPhone?: string): string {
+  if (!mentionedPhone) return text;
+  // Um telefone que coincide com um CPF válido é mascarado como CPF.
+  for (const mask of [`***${mentionedPhone.slice(-4)}`, "***.***.***-**"]) {
+    if (text.includes(mask)) return text.replace(mask, mentionedPhone);
+  }
+  return text;
+}

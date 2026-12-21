@@ -18,6 +18,7 @@ import {
 } from "./messages";
 import { parseOwnerBotIntent } from "./intentParser";
 import { resolveListChoice } from "./listChoice";
+import { restoreMentionedPhone } from "./commands/extractors";
 import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
 import { randomUUID } from "node:crypto";
 import { getOwnerBotLabels, getOwnerBotSegmentProfile, ownerBotSupports } from "./segmentProfiles";
@@ -189,7 +190,7 @@ export class OwnerBotService {
 
   async handleIncoming(message: OwnerBotIncomingMessage): Promise<void> {
     const phone = normalizeWhatsAppPhone(message.phone ?? "");
-    const text = (message.text ?? "").trim();
+    const text = restoreMentionedPhone((message.text ?? "").trim(), message.mentionedPhone);
     const media = message.media;
     if (!phone) return;
     if (!text && !media) return;
@@ -2278,7 +2279,7 @@ export class OwnerBotService {
     if (flow.step === "DATE") {
       const date = parseOwnerBotDate(text, todayInTimezone(this.now(), context.timezone));
       if (!date) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
+        await this.reply(phone, OWNER_BOT_MESSAGES.invalidDate());
         return true;
       }
       flow.date = date;
@@ -2289,9 +2290,15 @@ export class OwnerBotService {
     }
 
     if (flow.step === "TIME") {
-      const time = parseOwnerBotTime(text);
+      // Nesta etapa, "17" sozinho também vale como 17:00.
+      const answer = text.trim();
+      const time = parseOwnerBotTime(/^\d{1,2}$/.test(answer) ? `${answer}h` : answer);
       if (!time) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+        await this.reply(phone, OWNER_BOT_MESSAGES.invalidTime());
+        return true;
+      }
+      if (this.isPast(flow.date, time, context.timezone)) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.pastTime(time));
         return true;
       }
       flow.time = time;
@@ -2321,9 +2328,10 @@ export class OwnerBotService {
     }
 
     if (flow.step === "CLIENT_PHONE") {
-      const clientPhone = normalizeWhatsAppPhone(text);
-      if (clientPhone.length < 12) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.askClientPhone());
+      const digits = text.replace(/\D/g, "").length;
+      const clientPhone = digits <= 13 ? extractOwnerBotPhone(text) : undefined;
+      if (!clientPhone) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.invalidPhone());
         return true;
       }
       flow.clientPhone = clientPhone;
@@ -2442,6 +2450,17 @@ export class OwnerBotService {
     }
 
     return false;
+  }
+
+  /** Data e hora já passaram no fuso do estabelecimento? */
+  private isPast(date: string | undefined, time: string, timezone: string): boolean {
+    if (!date) return false;
+    const now = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: timezone,
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(this.now());
+    return `${date} ${time}` < now;
   }
 
   private scheduleSummary(context: OwnerBotLinkContext, flow: OwnerBotFlow): string {

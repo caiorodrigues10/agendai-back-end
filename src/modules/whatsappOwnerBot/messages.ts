@@ -103,20 +103,33 @@ export const OWNER_BOT_MESSAGES = {
   ) => `${index}. ${time} — ${clientName} (${serviceName})`,
 
   askDate: () =>
-    '📅 Para que dia?\nResponda *hoje*, *amanhã* ou a data (ex.: 28/10).',
+    "📅 Para que dia?\nResponda *hoje*, *amanhã* ou digite a data que você quer.\n\n_Só um exemplo de formato: 28/10_",
 
-  askTime: () => "🕒 Que horas? Escreva assim: *14:30*",
+  invalidDate: () =>
+    "Não entendi essa data 🤔\nResponda *hoje*, *amanhã* ou o dia e o mês.\n\n_Só um exemplo de formato: 28/10_",
+
+  askTime: () =>
+    "🕒 Que horas? Digite o horário que você quer.\n\n_Só um exemplo de formato: 14:30_",
+
+  invalidTime: () =>
+    "Não entendi esse horário 🤔\nDigite a hora que você quer.\n\n_Só um exemplo de formato: 14:30_",
+
+  pastTime: (time: string) =>
+    `O horário ${time} de hoje já passou ⏰\nDigite um horário mais tarde, ou envie *parar* para recomeçar.`,
 
   askClientName: () => "👤 Qual o nome do cliente?",
 
   askClientPhone: () =>
-    "📱 Qual o WhatsApp do cliente?\nDDD e número (ex.: 11999999999).",
+    "📱 Qual o WhatsApp do cliente?\nDigite o DDD e o número.\n\n_Só um exemplo de formato: 11 9XXXX-XXXX_",
+
+  invalidPhone: () =>
+    "Não consegui ler esse número 🤔\nDigite o DDD e o número, sem o nome.\n\n_Só um exemplo de formato: 11 9XXXX-XXXX_",
 
   askAuxiliary: (kind: "pet" | "vehicle") =>
     kind === "pet" ? "Qual o nome do pet?" : "Qual a placa do veículo?",
 
   askConfirmation: (summary: string) =>
-    `${summary}\n\nConfirma? Responda 1-Sim ou 2-Nao.`,
+    `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
 
   confirmed: (summary: string) => `Pronto! ${summary}`,
 
