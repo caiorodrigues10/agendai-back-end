@@ -51,7 +51,7 @@ export function parseOwnerBotIntent(raw: string): OwnerBotIntent {
     return { type: "SELECT", index: Number(selection[1]) };
   }
 
-  if (/\b(ajuda|help|comandos|o que voce pode|como funciona)\b/.test(text)) {
+  if (/\b(ajuda|help|comandos|o que voce pode|como funciona|como usar|como uso|instrucoes|tutorial)\b/.test(text)) {
     return { type: "HELP" };
   }
   if (/\b(trocar de unidade|trocar unidade|outra unidade|unidades|outro salao|outro estabelecimento)\b/.test(text)) {

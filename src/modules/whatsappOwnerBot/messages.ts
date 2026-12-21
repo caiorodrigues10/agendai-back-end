@@ -8,9 +8,9 @@ import { maskOwnerBotPhone } from "./privacy";
 
 export const OWNER_BOT_MESSAGES = {
   welcome: (shopName: string, ownerName: string) =>
-    `Olá ${ownerName}! 👋 Sou o assistente do ${shopName} no WhatsApp.\n\n` +
-    `Posso ver a agenda, agendar, cancelar, remarcar, fazer check-in, encerrar atendimento e marcar falta.\n\n` +
-    `Para ver o que dá para fazer, envie "ajuda".`,
+    `Oi, ${ownerName.split(" ")[0]}! 👋 Sou o assistente do ${shopName}.\n\n` +
+    `É só me escrever. Por exemplo:\n📅 *agenda* — ver os horários de hoje\n➕ *agendar* — marcar um cliente\n📋 *menu* — ver todas as opções\n\n` +
+    `Ficou com dúvida? Envie *ajuda*.`,
 
   help: (shopName: string, profile: OwnerBotSegmentProfile, extraLines: string[] = []) =>
     [
@@ -31,28 +31,31 @@ export const OWNER_BOT_MESSAGES = {
     ].join("\n"),
 
   notLinked: () =>
-    "Não encontrei um estabelecimento com este número.\n" +
-    "No app, em Configurações > Estabelecimento, salve este WhatsApp no telefone do salão e mande a mensagem de novo.",
+    "Oi! 👋 Não encontrei um estabelecimento com este número.\n\n" +
+    "1. Abra o AgendaJá em Configurações > Estabelecimento\n" +
+    "2. Salve este número no telefone do salão\n" +
+    "3. Volte aqui e envie *oi*",
 
   notLinkedQuiet: () =>
-    "Para usar o assistente, envie o código de vínculo: VINCULAR 123456",
+    "Para ativar, abra Configurações > WhatsApp no AgendaJá e toque em *Abrir WhatsApp e ativar*.",
 
   linkInvalidCode: () =>
-    "Código inválido ou expirado. Peça um novo código em Configurações > Assistente no WhatsApp.",
+    "Esse código não vale mais ⏳\nVolte em Configurações > WhatsApp e toque em *Abrir WhatsApp e ativar* para enviar um novo.",
 
   linkTooManyAttempts: () =>
-    "Muitas tentativas com códigos inválidos. Peça um novo código em Configurações > Assistente no WhatsApp.",
+    "Foram muitas tentativas. Volte em Configurações > WhatsApp e toque em *Abrir WhatsApp e ativar*.",
 
   linkPhoneMismatch: (masked: string) =>
-    `Este código é de outro número. O número cadastrado no estabelecimento termina em ${masked}. ` +
-    "Envie o código usando o WhatsApp cadastrado.",
+    `Quase lá! Você escreveu de outro número. O do salão termina em ${masked}.\n` +
+    "Envie pelo WhatsApp do salão ou troque o telefone em Configurações > Estabelecimento.",
 
   linkSuccess: (shopName: string, ownerName: string, masked: string) =>
-    `Pronto! ${ownerName}, este número (${masked}) foi vinculado ao ${shopName}.\n\n` +
-    `Agora você pode pedir: "agenda", "agendar", "check-in", "encerrar" e mais. Envie "ajuda" para ver tudo.`,
+    `Tudo certo, ${ownerName.split(" ")[0]}! ✅ Este número (${masked}) agora fala com o ${shopName}.\n\n` +
+    `Comece por aqui:\n📅 *agenda* — horários de hoje\n➕ *agendar* — marcar um cliente\n📋 *menu* — todas as opções\n\n` +
+    `Se precisar de instruções, envie *ajuda*.`,
 
   alreadyLinked: (shopName: string) =>
-    `Este número já está vinculado ao ${shopName}. Envie "ajuda" para ver o que posso fazer.`,
+    `Você já está conectado ao ${shopName} ✅\nEnvie *menu* para ver as opções ou *ajuda* para instruções.`,
 
   subscriptionBlocked: () =>
     "Seu plano está sem acesso ativo. Regularize a assinatura para usar o assistente por aqui.",
@@ -64,16 +67,16 @@ export const OWNER_BOT_MESSAGES = {
 
   activeShop: (shopName: string) => `Estabelecimento ativo: ${shopName}`,
 
-  cancelledFlow: () => "Tudo bem, cancelei. Me chame de novo quando precisar.",
+  cancelledFlow: () => "Tudo bem, parei por aqui. 👍\nEnvie *menu* quando quiser.",
 
   unknown: () =>
-    "Não entendi essa mensagem. Envie \"ajuda\" para ver os comandos disponíveis.",
+    "Não entendi 🤔\nEnvie *ajuda* para ver como pedir, ou *menu* para escolher uma opção.",
 
   evolutionOffline: () =>
     "O WhatsApp da plataforma está indisponível agora. Tente novamente em alguns instantes.",
 
   agendaEmpty: () =>
-    "Não há horários na agenda de hoje. Quer agendar um? Envie \"agendar\".",
+    "📅 Nenhum horário hoje.\nPara marcar um cliente, envie *agendar*.",
 
   agendaHeader: (shopName: string, label: string) => `Agenda de ${shopName} — ${label}:`,
 
@@ -100,14 +103,14 @@ export const OWNER_BOT_MESSAGES = {
   ) => `${index}. ${time} — ${clientName} (${serviceName})`,
 
   askDate: () =>
-    'Para que dia? Responda "hoje", "amanha" ou no formato dd/mm (ex.: 28/10).',
+    '📅 Para que dia?\nResponda *hoje*, *amanhã* ou a data (ex.: 28/10).',
 
-  askTime: () => "Que horas? Responda no formato 14:30.",
+  askTime: () => "🕒 Que horas? Escreva assim: *14:30*",
 
-  askClientName: () => "Qual o nome do cliente?",
+  askClientName: () => "👤 Qual o nome do cliente?",
 
   askClientPhone: () =>
-    "Qual o WhatsApp do cliente? Responda com o DDD e o número (ex.: 11999999999).",
+    "📱 Qual o WhatsApp do cliente?\nDDD e número (ex.: 11999999999).",
 
   askAuxiliary: (kind: "pet" | "vehicle") =>
     kind === "pet" ? "Qual o nome do pet?" : "Qual a placa do veículo?",
@@ -123,11 +126,11 @@ export const OWNER_BOT_MESSAGES = {
     time: string,
     serviceName: string
   ) =>
-    `Agendado! ${clientName} — ${serviceName}, ${dateLabel} às ${time}.`,
+    `Agendado! ✅ ${clientName} — ${serviceName}, ${dateLabel} às ${time}.`,
 
-  cancelSuccess: (summary: string) => `Horário cancelado: ${summary}`,
+  cancelSuccess: (summary: string) => `❌ Horário cancelado: ${summary}`,
 
-  rescheduleSuccess: (summary: string) => `Horário remarcado: ${summary}`,
+  rescheduleSuccess: (summary: string) => `🔁 Horário remarcado: ${summary}`,
 
   checkInSuccess: (summary: string) => `Check-in registrado: ${summary}`,
 
@@ -143,13 +146,13 @@ export const OWNER_BOT_MESSAGES = {
       : "Não há mais ninguém na fila por enquanto.",
 
   slotUnavailable: () =>
-    "Esse horário não está disponível. Escolha outro horário ou envie \"agenda\" para ver a agenda.",
+    "Esse horário já está ocupado 😕\nEscreva outro horário ou envie *agenda* para ver o dia.",
 
   serviceRequired: () => "Escolha um serviço da lista (respondendo com o número).",
 
-  appointmentRequired: () => "Escolha um horário da lista (respondando com o número).",
+  appointmentRequired: () => "Escolha um horário da lista (respondendo com o número).",
 
-  invalidSelection: () => "Não encontrei essa opção. Responda com um número da lista.",
+  invalidSelection: () => "Essa opção não existe 🤔\nResponda só com o número da lista.",
 } as const;
 
 /** Rótulo de data em pt-BR a partir de "YYYY-MM-DD". */

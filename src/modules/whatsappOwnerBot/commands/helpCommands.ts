@@ -106,7 +106,7 @@ export const helpCommands: OwnerBotCommand[] = [
     category: "CONTA",
     risk: "READ",
     triggers: [
-      /\b(ajuda|help|como funciona|o que voce pode|o que você pode)\b/,
+      /\b(ajuda|help|como funciona|como usar|como uso|instrucoes|instruções|tutorial|o que voce pode|o que você pode)\b/,
     ],
     keywords: ["ajuda", "comandos"],
     description: "Ajuda geral",
@@ -116,16 +116,22 @@ export const helpCommands: OwnerBotCommand[] = [
       const highlights = profile.highlights;
 
       const lines = [
-        `Sou o assistente do ${ctx.link.barbershopName}. Posso:`,
+        `Vou te ajudar, ${ctx.link.ownerName.split(" ")[0]}! 😊 Sou o assistente do ${ctx.link.barbershopName}.`,
         "",
+        "*Como usar:* escreva o que precisa, do seu jeito. Eu pergunto o que faltar.",
+        "",
+        "📅 *agenda* — horários de hoje",
+        "➕ *agendar* — marcar um cliente",
+        "❌ *cancelar* — desmarcar um horário",
+        "🔁 *remarcar* — mudar dia ou hora",
+        "📋 *menu* — todas as opções",
+        "",
+        "Também posso:",
         ...highlights.map((highlight) => `• ${highlight}`),
         "",
-        `Comandos por categoria: ${OWNER_BOT_CATEGORY_ORDER.filter((category) =>
-          profile.categories.includes(category)
-        )
-          .map((category) => OWNER_BOT_CATEGORY_LABELS[category].toLowerCase())
-          .join(", ")}.`,
-        "Envie \"ajuda <categoria>\" para ver exemplos (ex.: \"ajuda financeiro\").",
+        `Quer exemplos de um assunto? Envie "ajuda ${OWNER_BOT_CATEGORY_LABELS[
+          profile.categories.includes("FINANCEIRO") ? "FINANCEIRO" : profile.categories[0]
+        ].toLowerCase()}".`,
       ];
 
       if (profile.complianceNote) lines.push("", profile.complianceNote);
