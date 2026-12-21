@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { salonClientWhatsappKey } from "@/modules/clients/utils/ensureSalonClient";
 import { extractOwnerBotPhone, restoreMentionedPhone } from "./commands/extractors";
 import { OWNER_BOT_MESSAGES } from "./messages";
 import { sanitizeOwnerBotText as maskIncoming } from "./privacy";
@@ -18,4 +19,14 @@ describe("telefone digitado no WhatsApp", () => {
       expect(redactReply(message)).toBe(message);
     }
   });
+});
+
+describe("telefone no robô do cliente", () => {
+  // O atendente do cliente recebe o texto sem máscara.
+  it.each(["11984981424", "11 98498-1424", "(11) 98498-1424", "+55 11 98498-1424"])(
+    "%s é reconhecido",
+    (typed) => {
+      expect(salonClientWhatsappKey(typed)).toBe("11984981424");
+    }
+  );
 });

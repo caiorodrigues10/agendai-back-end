@@ -15,6 +15,7 @@ function setup() {
     if (time === "03:00") throw new AppError("Horário fora da agenda do estabelecimento", 400);
     if (time === "10:00") throw new AppError("Horário indisponível (todos os profissionais ocupados)", 409);
   });
+  const rescheduleAppointment = vi.fn(async (..._args: unknown[]) => ({}));
   const link = {
     id: "link-1",
     userId: "user-1",
@@ -45,6 +46,18 @@ function setup() {
       shopTimezone: async () => "America/Sao_Paulo",
       checkSlot,
       createAppointment,
+      rescheduleAppointment,
+      listAppointments: async () => [
+        {
+          id: "appt-1",
+          serviceId: "service-1",
+          staffId: "staff-1",
+          time: "15:00",
+          status: "CONFIRMED",
+          customerName: "Joana",
+          serviceName: "Corte",
+        },
+      ],
     } as never,
     hasAccess: async () => true,
     now: () => new Date("2026-10-27T12:00:00Z"),
@@ -55,7 +68,7 @@ function setup() {
     await service.handleIncoming({ messageId: `m${++id}`, phone: PHONE, text, mentionedPhone });
     return sent[sent.length - 1];
   };
-  return { say, createAppointment };
+  return { say, createAppointment, checkSlot, rescheduleAppointment };
 }
 
 describe("conversa de agendamento, do Agendar à confirmação", () => {
@@ -82,5 +95,28 @@ describe("conversa de agendamento, do Agendar à confirmação", () => {
       date: "2026-10-28",
       time: "17:30",
     });
+  });
+
+  it("remarcação recusa horário ocupado sem encerrar a conversa", async () => {
+    const { say, checkSlot, rescheduleAppointment } = setup();
+    rescheduleAppointment.mockRejectedValueOnce(
+      new AppError("Horário indisponível para este profissional", 409)
+    );
+
+    expect(await say("remarcar")).toContain("Joana");
+    expect(await say("Joana")).toContain("Para que dia?");
+    expect(await say("amanhã")).toContain("Que horas?");
+    expect(await say("10:00")).toContain("ocupados");
+    expect(checkSlot).toHaveBeenLastCalledWith(
+      "shop-1", "service-1", "2026-10-28", "10:00",
+      { appointmentId: "appt-1", staffId: "staff-1" }
+    );
+    expect(await say("17:30")).toContain("Confirma?");
+    // Ocupado entre a pergunta e a confirmação.
+    expect(await say("1")).toContain("Digite outro horário");
+    expect(await say("18:00")).toContain("Confirma?");
+    await say("1");
+    expect(rescheduleAppointment).toHaveBeenCalledTimes(2);
+    expect(rescheduleAppointment.mock.calls[1][1]).toMatchObject({ time: "18:00" });
   });
 });

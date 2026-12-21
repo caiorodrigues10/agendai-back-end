@@ -172,7 +172,13 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     staffId: string
   ): Promise<Array<{ time: string; staffId: string | null; durationMinutes: number }>>;
   /** Lança AppError se o salão está fechado ou o horário está ocupado. */
-  checkSlot(barbershopId: string, serviceId: string, date: string, time: string): Promise<void>;
+  checkSlot(
+    barbershopId: string,
+    serviceId: string,
+    date: string,
+    time: string,
+    current?: { appointmentId: string; staffId?: string | null }
+  ): Promise<void>;
   createAppointment(
     input: {
       barbershopId: string;
@@ -848,16 +854,22 @@ export function createOwnerBotActions(): OwnerBotActions {
         .execute(barbershopId, serviceId, date, staffId);
     },
 
-    async checkSlot(barbershopId, serviceId, date, time) {
+    async checkSlot(barbershopId, serviceId, date, time, current) {
       await requestContext.run({ barbershopId }, async () => {
-        await assertAppointmentBookable({
-          barbershopId,
-          serviceId,
-          date,
-          time,
-          customerName: "",
-          whatsapp: "",
-        });
+        // Na remarcação, o próprio agendamento não conta como conflito.
+        await assertAppointmentBookable(
+          {
+            barbershopId,
+            serviceId,
+            staffId: current?.staffId,
+            date,
+            time,
+            customerName: "",
+            whatsapp: "",
+          },
+          undefined,
+          current && { excludeAppointmentId: current.appointmentId }
+        );
       });
     },
 

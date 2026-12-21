@@ -2301,8 +2301,7 @@ export class OwnerBotService {
         await this.reply(phone, OWNER_BOT_MESSAGES.pastTime(time));
         return true;
       }
-      // Só o agendamento novo: na remarcação o próprio horário atual contaria.
-      if (flow.kind === "SCHEDULE") {
+      if (flow.kind === "SCHEDULE" || flow.kind === "RESCHEDULE") {
         const problem = await this.slotProblem(context, flow, time);
         if (problem) {
           if (/fechado neste dia/i.test(problem)) {
@@ -2316,10 +2315,17 @@ export class OwnerBotService {
         }
       }
       flow.time = time;
-      flow.step = flow.kind === "RESCHEDULE" ? "CONFIRM" : "CLIENT_NAME";
+      // Nova tentativa após conflito: os dados do cliente já foram informados.
+      const hasClient = flow.kind === "SCHEDULE" && Boolean(flow.clientPhone);
+      flow.step = flow.kind === "RESCHEDULE" || hasClient ? "CONFIRM" : "CLIENT_NAME";
+      if (hasClient) flow.summary = this.scheduleSummary(context, flow);
       await this.saveState(phone, state);
+      if (hasClient) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.askConfirmation(flow.summary ?? ""));
+        return true;
+      }
       if (flow.kind === "RESCHEDULE") {
-        const summary = `${flow.summary ?? "horário"} → ${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`;
+        const summary = `${(flow.summary ?? "horário").split(" → ")[0]} → ${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`;
         flow.summary = summary;
         await this.reply(phone, OWNER_BOT_MESSAGES.askConfirmation(summary));
         return true;
@@ -2473,11 +2479,23 @@ export class OwnerBotService {
     time: string
   ): Promise<string | null> {
     try {
+      let serviceId = flow.serviceId;
+      let current: { appointmentId: string; staffId?: string | null } | undefined;
+      if (flow.kind === "RESCHEDULE") {
+        const today = todayInTimezone(this.now(), context.timezone);
+        const appointment = (
+          await this.actions.listAppointments(context.barbershopId, today)
+        ).find((item) => item.id === flow.appointmentId);
+        if (!appointment?.serviceId) return null;
+        serviceId = appointment.serviceId;
+        current = { appointmentId: appointment.id, staffId: appointment.staffId };
+      }
       await this.actions.checkSlot(
         context.barbershopId,
-        flow.serviceId ?? "",
+        serviceId ?? "",
         flow.date ?? "",
-        time
+        time,
+        current
       );
       return null;
     } catch (error) {
@@ -2787,7 +2805,15 @@ export class OwnerBotService {
     } catch (error: unknown) {
       const safe = toSafeOwnerBotError(error);
       await this.log(context, phone, flow.kind, "WRITE", { operationId }, "ERROR", safe.message);
-      if (error instanceof AppError) {
+      const timeTaken =
+        error instanceof AppError && /hor[aá]rio (indispon|fora)/i.test(error.message);
+      if (timeTaken && (flow.kind === "SCHEDULE" || flow.kind === "RESCHEDULE")) {
+        // Alguém ocupou o horário: mantém a conversa e pede só outro horário.
+        await this.releaseOperation(operationId);
+        flow.step = "TIME";
+        await this.saveState(phone, state);
+        await this.reply(phone, OWNER_BOT_MESSAGES.slotRejected(safe.message));
+      } else if (error instanceof AppError) {
         // Erro de negócio: a operação não se aplica — encerra o fluxo.
         if (command && ownerBotCommandAccess(command).campaign) {
           await this.releaseCampaign(context.barbershopId, operationId);
