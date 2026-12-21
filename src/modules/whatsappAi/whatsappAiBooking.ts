@@ -4,6 +4,7 @@
  * Cria o agendamento de verdade, com o mesmo caso de uso da página pública.
  * Para criança ou outro adulto, o agendamento fica ligado ao responsável.
  */
+import { resolveListChoice } from "../whatsappOwnerBot/listChoice";
 import { prisma } from "@/libs/prismaClient";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -239,7 +240,7 @@ async function askService(booking: AiBooking, gateway: BookingGateway): Promise<
   }
   const list = services.map((service, i) => `${i + 1}. ${service.name}`).join("\n");
   return {
-    reply: `Qual serviço?\n\n${list}\n\nResponda com o número.`,
+    reply: `Qual serviço?\n\n${list}\n\nResponda com o número ou o nome.`,
     booking: { ...booking, step: "service", services },
   };
 }
@@ -339,11 +340,15 @@ export async function advanceBooking(
     }
     case "service": {
       const servicelist = booking.services ?? [];
-      const byName = servicelist.find(
-        (item) => normalizeAiText(item.name) && value.includes(normalizeAiText(item.name))
-      );
-      const service = pickByNumber(text, servicelist) ?? byName;
-      if (!service) return repeat("Responda com o número do serviço da lista.");
+      const choice = resolveListChoice(text, servicelist, (item) => item.name);
+      if (choice.status !== "ok") {
+        const options = (choice.status === "ambiguous" ? choice.indexes : servicelist.map((_, i) => i + 1))
+          .map((index) => `${index}. ${servicelist[index - 1].name}`)
+          .join("\n");
+        const intro = choice.status === "ambiguous" ? "Qual delas?" : "Não encontrei esse serviço 🤔";
+        return repeat(`${intro} Responda com o número ou o nome:\n\n${options}`);
+      }
+      const service = choice.item;
       return {
         reply: "Para qual dia? Envie *hoje*, *amanhã* ou a data (ex.: 20/12).",
         booking: { ...booking, serviceId: service.id, serviceName: service.name, step: "date" },

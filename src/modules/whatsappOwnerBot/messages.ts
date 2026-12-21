@@ -70,7 +70,7 @@ export const OWNER_BOT_MESSAGES = {
   cancelledFlow: () => "Tudo bem, parei por aqui. 👍\nEnvie *menu* quando quiser.",
 
   unknown: () =>
-    "Não entendi 🤔\nEnvie *ajuda* para ver como pedir, ou *menu* para escolher uma opção.",
+    "Não entendi 🤔\nVocê pode escrever, por exemplo:\n• *agendar*\n• *agenda de hoje*\n• *faturamento do mês*\n\nOu envie *menu* para ver as opções e *ajuda* para saber como pedir.",
 
   evolutionOffline: () =>
     "O WhatsApp da plataforma está indisponível agora. Tente novamente em alguns instantes.",
@@ -88,12 +88,12 @@ export const OWNER_BOT_MESSAGES = {
     status: string
   ) => `${index}. ${time} — ${clientName} (${serviceName}) [${status}]`,
 
-  servicesHeader: (serviceNoun: string) => `Qual ${serviceNoun}? Responda com o número:`,
+  servicesHeader: (serviceNoun: string) => `Qual ${serviceNoun}? Responda com o número ou o nome:`,
 
   serviceItem: (index: number, name: string) => `${index}. ${name}`,
 
   appointmentsHeader: (actionLabel: string) =>
-    `Qual horário você quer ${actionLabel}? Responda com o número:`,
+    `Qual horário você quer ${actionLabel}? Responda com o número ou o nome do cliente:`,
 
   appointmentItem: (
     index: number,
@@ -152,7 +152,17 @@ export const OWNER_BOT_MESSAGES = {
 
   appointmentRequired: () => "Escolha um horário da lista (respondendo com o número).",
 
-  invalidSelection: () => "Essa opção não existe 🤔\nResponda só com o número da lista.",
+  invalidSelection: (labels: string[] = []) =>
+    labels.length
+      ? `Não encontrei essa opção 🤔\nResponda com o *número* ou o *nome*:\n\n${labels
+          .map((label, index) => `${index + 1}. ${label}`)
+          .join("\n")}`
+      : "Essa opção não existe 🤔\nResponda com o número ou o nome que está na lista.",
+
+  ambiguousSelection: (labels: string[], indexes: number[]) =>
+    `Encontrei mais de uma opção 🤔 Qual delas? Responda com o número:\n\n${indexes
+      .map((index) => `${index}. ${labels[index - 1]}`)
+      .join("\n")}`,
 } as const;
 
 /** Rótulo de data em pt-BR a partir de "YYYY-MM-DD". */

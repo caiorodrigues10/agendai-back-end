@@ -321,7 +321,7 @@ export const financialCommands: OwnerBotCommand[] = [
               step: "SELECT",
               commandId: "fin.commissions",
               pendingField: "staffName",
-              prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+              prompt: `Qual ${ctx.labels.professional}? Responda com o número ou o nome da lista.`,
             },
             suggestions: [],
           };
@@ -1029,7 +1029,7 @@ function fiadoSelectionOutcome<
       step: "SELECT",
       commandId,
       pendingField: "clientName",
-      prompt: `Qual ${ctx.labels.client}? Responda com o número da lista.`,
+      prompt: `Qual ${ctx.labels.client}? Responda com o número ou o nome da lista.`,
     },
     suggestions: [],
   };

@@ -130,7 +130,7 @@ export const marketingCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "rep.request",
             pendingField: "clientName",
-            prompt: `Para qual ${ctx.labels.client}? Responda com o número da lista.`,
+            prompt: `Para qual ${ctx.labels.client}? Responda com o número ou o nome da lista.`,
           },
           suggestions: [],
         };

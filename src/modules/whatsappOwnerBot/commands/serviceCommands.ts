@@ -287,7 +287,7 @@ function serviceSelectionOutcome<T extends { id: string; name: string; price?: n
       step: "SELECT",
       commandId,
       pendingField: "serviceName",
-      prompt: `Qual ${ctx.labels.service}? Responda com o número da lista.`,
+      prompt: `Qual ${ctx.labels.service}? Responda com o número ou o nome da lista.`,
     },
     suggestions: [],
   };

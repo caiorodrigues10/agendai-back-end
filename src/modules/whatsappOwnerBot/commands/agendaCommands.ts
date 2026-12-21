@@ -275,7 +275,7 @@ export const agendaCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "agenda.staff",
             pendingField: "staffName",
-            prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+            prompt: `Qual ${ctx.labels.professional}? Responda com o número ou o nome da lista.`,
           },
           suggestions: ["agenda de hoje"],
         };
@@ -436,7 +436,7 @@ export const agendaCommands: OwnerBotCommand[] = [
               step: "SELECT",
               commandId: "waitlist.offer",
               pendingField: "subject",
-              prompt: "Para quem é a vaga? Responda com o número da lista.",
+              prompt: "Para quem é a vaga? Responda com o número ou o nome da lista.",
             },
             suggestions: [],
           };
@@ -460,7 +460,7 @@ export const agendaCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "waitlist.offer",
             pendingField: "subject",
-            prompt: "Para quem é a vaga? Responda com o número da lista.",
+            prompt: "Para quem é a vaga? Responda com o número ou o nome da lista.",
           },
           suggestions: [],
         };
@@ -526,7 +526,7 @@ export const agendaCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "waitlist.offer",
             pendingField: "staffName",
-            prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+            prompt: `Qual ${ctx.labels.professional}? Responda com o número ou o nome da lista.`,
             entities: {
               waitlistId: selected.id,
               date: entities.date,
@@ -599,7 +599,7 @@ export const agendaCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "waitlist.remove",
             pendingField: "subject",
-            prompt: "Quem saiu da lista de espera? Responda com o número da lista.",
+            prompt: "Quem saiu da lista de espera? Responda com o número ou o nome da lista.",
           },
           suggestions: [],
         };
@@ -668,7 +668,7 @@ export const agendaCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "client.reminder",
             pendingField: "subject",
-            prompt: "Para quem é o lembrete? Responda com o número da lista.",
+            prompt: "Para quem é o lembrete? Responda com o número ou o nome da lista.",
           },
           suggestions: [],
         };

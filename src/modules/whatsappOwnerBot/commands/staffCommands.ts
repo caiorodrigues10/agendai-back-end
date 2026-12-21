@@ -274,7 +274,7 @@ function staffSelectionOutcome<T extends { id: string; name: string }>(
       step: "SELECT",
       commandId,
       pendingField: "staffName",
-      prompt: `Qual ${ctx.labels.professional}? Responda com o número da lista.`,
+      prompt: `Qual ${ctx.labels.professional}? Responda com o número ou o nome da lista.`,
     },
     suggestions: [],
   };

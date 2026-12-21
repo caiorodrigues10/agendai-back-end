@@ -270,7 +270,7 @@ export const clientCommands: OwnerBotCommand[] = [
             step: "SELECT",
             commandId: "client.fiado",
             pendingField: "clientName",
-            prompt: `Qual ${ctx.labels.client}? Responda com o número da lista.`,
+            prompt: `Qual ${ctx.labels.client}? Responda com o número ou o nome da lista.`,
           },
           suggestions: ["receber fiado", "faturamento do mês"],
         };
@@ -598,7 +598,7 @@ function clientSelectionOutcome<T extends { id: string; name: string; whatsapp?:
       step: "SELECT",
       commandId,
       pendingField: "clientName",
-      prompt: `Qual ${ctx.labels.client}? Responda com o número da lista.`,
+      prompt: `Qual ${ctx.labels.client}? Responda com o número ou o nome da lista.`,
     },
     suggestions: [],
   };

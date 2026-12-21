@@ -73,7 +73,7 @@ export const inventoryCommands: OwnerBotCommand[] = [
           step: "SELECT",
           commandId: "stock.list",
           pendingField: "subject",
-          prompt: "Qual produto? Responda com o número da lista.",
+          prompt: "Qual produto? Responda com o número ou o nome da lista.",
         },
         suggestions: ["estoque baixo", "produtos mais vendidos"],
       };

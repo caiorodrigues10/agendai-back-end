@@ -17,6 +17,7 @@ import {
   OWNER_BOT_MESSAGES,
 } from "./messages";
 import { parseOwnerBotIntent } from "./intentParser";
+import { resolveListChoice } from "./listChoice";
 import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
 import { randomUUID } from "node:crypto";
 import { getOwnerBotLabels, getOwnerBotSegmentProfile, ownerBotSupports } from "./segmentProfiles";
@@ -297,9 +298,8 @@ export class OwnerBotService {
         await this.reply(phone, "A importação expirou. Reenvie o arquivo para tentar de novo.");
         return;
       }
-      const digits = text.match(/^(\d{1,2})$/);
-      const index = digits ? Number(digits[1]) : 0;
-      const item = index > 0 ? state.lastList.items[index - 1] : undefined;
+      const choice = resolveListChoice(text, state.lastList.items, (entry) => entry.label);
+      const item = choice.status === "ok" ? choice.item : undefined;
       if (!item) {
         pendingMedia.retryCount += 1;
         if (pendingMedia.retryCount >= 2) {
@@ -1043,6 +1043,21 @@ export class OwnerBotService {
     phone: string,
     preferences: OwnerBotPreferences
   ): Promise<void> {
+    const openList = state.lastList;
+    if (
+      openList &&
+      (openList.kind === "COMMANDS" || openList.resume) &&
+      intent.type !== "SELECT" &&
+      !this.isOtherRequest(context, intent, raw)
+    ) {
+      const choice = resolveListChoice(raw, openList.items, (item) => item.label);
+      if (choice.status === "ok") intent = { type: "SELECT", index: choice.index };
+      else if (choice.status === "ambiguous") {
+        await this.replyInvalidChoice(phone, raw, openList.items);
+        return;
+      }
+    }
+
     if (intent.type === "SELECT" && state.lastList?.kind === "COMMANDS") {
       if (state.lastList.purpose === "COMMAND_DISAMBIGUATION") {
         await this.selectDisambiguatedCommand(context, state, intent.index, phone, preferences);
@@ -1111,9 +1126,35 @@ export class OwnerBotService {
       }
     }
 
+    await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
+  }
+
+  private isOtherRequest(
+    context: OwnerBotLinkContext,
+    intent: OwnerBotIntent,
+    text: string
+  ): boolean {
+    if (["GREETING", "HELP", "SWITCH_SHOP", "CONFIRM", "DENY"].includes(intent.type)) return true;
+    const commands = ownerBotCommandsForSegment(
+      OWNER_BOT_COMMANDS,
+      context.segment,
+      this.runtimeCapabilities()
+    );
+    return Boolean(matchOwnerBotCommand(text, commands, context.segment).best);
+  }
+
+  private async replyInvalidChoice(
+    phone: string,
+    text: string,
+    items: Array<{ label: string }>
+  ): Promise<void> {
+    const labels = items.map((item) => item.label);
+    const choice = resolveListChoice(text, labels, (label) => label);
     await this.reply(
       phone,
-      `${OWNER_BOT_MESSAGES.unknown()}\n\nExemplos: "agenda de hoje", "faturamento do mês", "quem é a Maria?", "menu".`
+      choice.status === "ambiguous"
+        ? OWNER_BOT_MESSAGES.ambiguousSelection(labels, choice.indexes)
+        : OWNER_BOT_MESSAGES.invalidSelection(labels)
     );
   }
 
@@ -1982,9 +2023,9 @@ export class OwnerBotService {
           return true;
         }
 
-        const parsed = parseOwnerBotListSelection(text, list.items);
-        if (!parsed.ok) {
-          await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+        const parsed = resolveListChoice(text, list.items, (item) => item.label);
+        if (parsed.status !== "ok") {
+          await this.replyInvalidChoice(phone, text, list.items);
           return true;
         }
 
@@ -2044,16 +2085,13 @@ export class OwnerBotService {
           fieldEntities[field.key] = time;
           fieldEntities.time = time;
         } else if (field.input === "LIST") {
-          if (intent.type !== "SELECT") {
-            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+          const items = state.lastList?.items ?? [];
+          const choice = resolveListChoice(answer, items, (item) => item.label);
+          if (choice.status !== "ok") {
+            await this.replyInvalidChoice(phone, answer, items);
             return true;
           }
-          const item = state.lastList?.items[intent.index - 1];
-          if (!item) {
-            await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
-            return true;
-          }
-          fieldEntities[field.key] = item.id;
+          fieldEntities[field.key] = choice.item.id;
         } else {
           fieldEntities[field.key] = sanitizeOwnerBotText(answer);
         }
@@ -2181,12 +2219,16 @@ export class OwnerBotService {
       return true;
     }
 
-    if (intent.type === "SELECT" && flow.step === "APPOINTMENT") {
-      const item = state.lastList?.items[intent.index - 1];
-      if (!item) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+    if (flow.step === "APPOINTMENT") {
+      const items = state.lastList?.items ?? [];
+      const choice = resolveListChoice(text, items, (entry) => entry.label);
+      if (choice.status !== "ok") {
+        // Outro pedido ("agenda", "ajuda") segue para o roteamento normal.
+        if (choice.status === "none" && this.isOtherRequest(context, intent, text)) return false;
+        await this.replyInvalidChoice(phone, text, items);
         return true;
       }
+      const item = choice.item;
       flow.appointmentId = item.id;
       if (flow.kind === "RESCHEDULE") {
         flow.step = "DATE";
@@ -2209,12 +2251,16 @@ export class OwnerBotService {
       return true;
     }
 
-    if (intent.type === "SELECT" && flow.step === "SERVICE") {
-      const item = state.lastList?.items[intent.index - 1];
-      if (!item) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+    if (flow.step === "SERVICE") {
+      const items = state.lastList?.items ?? [];
+      const choice = resolveListChoice(text, items, (entry) => entry.label);
+      if (choice.status !== "ok") {
+        // Outro pedido ("agenda", "ajuda") segue para o roteamento normal.
+        if (choice.status === "none" && this.isOtherRequest(context, intent, text)) return false;
+        await this.replyInvalidChoice(phone, text, items);
         return true;
       }
+      const item = choice.item;
       flow.serviceId = item.id;
       flow.serviceName = item.label;
       if (flow.kind === "WALK_IN") {
@@ -2291,12 +2337,17 @@ export class OwnerBotService {
     // ─── Fluxos com lista própria (waitlist / lembrete / mensagem) ──────────
 
     if (flow.kind === "WAITLIST_REMOVE" && flow.step === "WAITLIST_CONFIRM") {
-      if (intent.type === "SELECT") {
-        const item = state.lastList?.items[intent.index - 1];
-        if (!item) {
-          await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+      const items = state.lastList?.items ?? [];
+      const choice =
+        intent.type === "CONFIRM"
+          ? undefined
+          : resolveListChoice(text, items, (entry) => entry.label);
+      if (intent.type === "SELECT" || (choice && choice.status !== "none")) {
+        if (choice?.status !== "ok") {
+          await this.replyInvalidChoice(phone, text, items);
           return true;
         }
+        const item = choice.item;
         flow.appointmentId = item.id;
         flow.summary = item.label;
         await this.saveState(phone, state);
@@ -2348,12 +2399,17 @@ export class OwnerBotService {
     }
 
     if (flow.kind === "REMINDER" && flow.step === "REMINDER_CONFIRM") {
-      if (intent.type === "SELECT") {
-        const item = state.lastList?.items[intent.index - 1];
-        if (!item) {
-          await this.reply(phone, OWNER_BOT_MESSAGES.invalidSelection());
+      const items = state.lastList?.items ?? [];
+      const choice =
+        intent.type === "CONFIRM"
+          ? undefined
+          : resolveListChoice(text, items, (entry) => entry.label);
+      if (intent.type === "SELECT" || (choice && choice.status !== "none")) {
+        if (choice?.status !== "ok") {
+          await this.replyInvalidChoice(phone, text, items);
           return true;
         }
+        const item = choice.item;
         flow.appointmentId = item.id;
         flow.summary = item.label;
         await this.saveState(phone, state);
