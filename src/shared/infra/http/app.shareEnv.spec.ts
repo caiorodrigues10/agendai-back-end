@@ -55,8 +55,10 @@ describe("boot: avisos de env da página de compartilhamento", () => {
 
   async function buildWithEnv(env: Record<string, string | undefined>): Promise<string[]> {
     for (const [key, value] of Object.entries({
-      PUBLIC_APP_URL: undefined,
-      PUBLIC_API_URL: undefined,
+      // Vazias em vez de apagadas: o carregamento do .env local, feito no
+      // import do app, preencheria de novo uma chave que não existe.
+      PUBLIC_APP_URL: "",
+      PUBLIC_API_URL: "",
       TRUST_PROXY: undefined,
       ...env,
     })) {
