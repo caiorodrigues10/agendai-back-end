@@ -24,6 +24,7 @@ import {
   buildAppointmentUrgentCancelledEmail,
   buildAppointmentUrgentRescheduledEmail,
   buildProductReservationAlertEmail,
+  buildWhatsAppDisconnectedEmail,
   buildWelcomeStaffEmail,
   buildOwnerInviteEmail,
 } from "@/modules/email/templates/operationalEmails";
@@ -78,6 +79,8 @@ export function buildEmailPayload(data: EmailJobData) {
       return buildAppointmentUrgentCancelledEmail(data);
     case "appointment_urgent_rescheduled":
       return buildAppointmentUrgentRescheduledEmail(data);
+    case "whatsapp_disconnected":
+      return buildWhatsAppDisconnectedEmail(data);
     case "product_reservation_alert":
       return buildProductReservationAlertEmail(data);
     default: {

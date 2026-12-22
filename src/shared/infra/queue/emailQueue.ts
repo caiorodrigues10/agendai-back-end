@@ -180,6 +180,14 @@ export type EmailJobData = (
       deduplicationKey?: string;
     }
   | {
+      kind: "whatsapp_disconnected";
+      email: string;
+      name: string;
+      scopeName: string;
+      panelUrl: string;
+      deduplicationKey?: string;
+    }
+  | {
       kind: "product_reservation_alert";
       email: string;
       ownerName: string;
@@ -269,6 +277,7 @@ function emailNotificationType(kind: EmailJobData["kind"]): NotificationType {
     case "daily_digest": return "DAILY_DIGEST";
     case "appointment_urgent_cancelled": return "APPOINTMENT_URGENT_CANCELLED";
     case "appointment_urgent_rescheduled": return "APPOINTMENT_URGENT_RESCHEDULED";
+    case "whatsapp_disconnected": return "WHATSAPP_DISCONNECTED";
     case "product_reservation_alert": return "PRODUCT_RESERVED_SHOP_ALERT";
   }
 }
@@ -313,6 +322,7 @@ async function shouldSendEmail(data: EmailJobData): Promise<boolean> {
       "subscription_renewal_failed",
       "subscription_canceled",
       "subscription_trial_ended",
+      "whatsapp_disconnected",
     ].includes(kind)
   ) {
     return true;

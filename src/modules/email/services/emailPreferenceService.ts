@@ -36,6 +36,7 @@ export function categoryForTemplate(templateKey: string): EmailCategoryValue {
     "subscription_renewal_failed",
     "subscription_canceled",
     "subscription_trial_ended",
+    "whatsapp_disconnected",
   ].includes(templateKey)) return "ESSENTIAL";
 
   if (

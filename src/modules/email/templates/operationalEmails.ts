@@ -710,3 +710,27 @@ export function buildProductReservationAlertEmail(input: {
 		tags: { module: 'products', kind: 'product_reservation_alert' },
 	}
 }
+
+export function buildWhatsAppDisconnectedEmail(input: {
+	email: string
+	name: string
+	scopeName: string
+	panelUrl: string
+}): SendEmailInput {
+	const title = 'WhatsApp desconectado'
+	const explanation = `A conexão do WhatsApp de ${input.scopeName} caiu. Enquanto não for reconectado, as mensagens não são enviadas nem recebidas.`
+	return {
+		to: input.email,
+		subject: `WhatsApp desconectado — ${input.scopeName.replace(/[\r\n]+/g, ' ').trim()}`,
+		text: [explanation, '', 'Reconecte pelo painel: ' + input.panelUrl].join('\n'),
+		html: agendaiEmailBase({
+			title,
+			preheader: explanation,
+			kicker: 'ATENÇÃO',
+			bodyHtml: `<p>Olá, <strong>${esc(input.name.split(' ')[0])}</strong>!</p><p>${esc(explanation)}</p>`,
+			ctaLabel: 'Reconectar',
+			ctaUrl: input.panelUrl,
+		}),
+		template: 'whatsapp_disconnected',
+	}
+}

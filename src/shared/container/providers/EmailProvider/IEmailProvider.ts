@@ -26,6 +26,7 @@ export type EmailTemplateId =
 	| 'appointment_urgent_cancelled'
 	| 'appointment_urgent_rescheduled'
 	| 'product_reservation_alert'
+	| 'whatsapp_disconnected'
 	| 'invoice_resent'
 
 /**

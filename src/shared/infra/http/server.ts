@@ -12,6 +12,7 @@ import { realtimeHub } from "@/shared/services/realtimeService";
 import { closeRedisConnections } from "@/shared/infra/queue/redisConnection";
 import { stopPostBroadcastWorker } from "@/shared/infra/queue/postBroadcastWorker";
 import { closePostRenderPool } from "@/shared/infra/worker/postRenderPool";
+import { scheduleWhatsAppConnectionMonitor } from "@/shared/infra/cron/whatsappConnection.cron";
 import { scheduleAppointmentReminders } from "@/shared/infra/cron/appointmentReminders.cron";
 import { schedulePostPublisher } from "@/shared/infra/cron/postPublisher.cron";
 import { scheduleEmailReminders } from "@/shared/infra/cron/emailReminders.cron";
@@ -317,6 +318,7 @@ function registerCrons(log: CronLog): void {
   }
   cronsRegistered = true;
   const jobs = [
+    ['monitor de conexão do WhatsApp', () => scheduleWhatsAppConnectionMonitor(log)],
     ['lembretes de agendamento', () => scheduleAppointmentReminders(log)],
     ['publicação de posts', () => schedulePostPublisher(log)],
     ['cobrança pós-trial', () => scheduleTrialCardCharges(log)],

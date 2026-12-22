@@ -7,7 +7,6 @@ import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { prisma } from "@/libs/prismaClient";
 import { claimOncePer } from "@/shared/services/humanPause";
-import { fetchEvolutionConnectionStateStrict } from "@/shared/services/evolutionApiService";
 import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 import { GoalRepository } from "@/modules/goals/goalRepository";
 import { requestContext } from "@/shared/infra/http/requestContext";
@@ -101,13 +100,6 @@ function buildChecks(): Partial<Record<OwnerBotAlertType, Check>> {
       }
       return lines.length
         ? `Pagamentos vencendo ou vencidos:\n${lines.slice(0, 8).join("\n")}`
-        : null;
-    },
-    INSTANCE_OFFLINE: async (shop) => {
-      const instance = await actions.shopInstanceName(shop);
-      if (!instance) return null;
-      return (await fetchEvolutionConnectionStateStrict(instance)) === "close"
-        ? "O WhatsApp do estabelecimento está desconectado. Reconecte pelo painel."
         : null;
     },
   };
