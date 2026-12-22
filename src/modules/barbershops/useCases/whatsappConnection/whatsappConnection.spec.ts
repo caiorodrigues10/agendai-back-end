@@ -72,7 +72,7 @@ describe("WhatsAppConnectionUseCase", () => {
   it("status disconnected quando não há instância gravada", async () => {
     const shop = await repo.create({ name: "Salon", whatsapp: "11999999999" });
     const result = await useCase.status(shop.id, { role: "OWNER", barbershopId: shop.id });
-    expect(result).toEqual({ status: "disconnected", connected: false, qrcodeBase64: null, method: null, pairingCode: null });
+    expect(result).toEqual({ status: "disconnected", connected: false, configured: false, qrcodeBase64: null, method: null, pairingCode: null });
   });
 
   it("OWNER de outro salão recebe 403", async () => {

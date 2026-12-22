@@ -23,6 +23,8 @@ export type ShopWhatsAppStatus = "disconnected" | "connecting" | "open";
 export interface ShopWhatsAppDto {
   status: ShopWhatsAppStatus;
   connected: boolean;
+  /** Há instância gravada: o painel apaga ao desconectar de propósito. */
+  configured?: boolean;
   qrcodeBase64: string | null;
   method: "qr" | "pairing_code" | null;
   pairingCode: string | null;
@@ -74,17 +76,18 @@ export class WhatsAppConnectionUseCase {
 
     const stored = shop.evolutionInstanceName?.trim();
     if (!stored) {
-      return { status: "disconnected", connected: false, qrcodeBase64: null, method: null, pairingCode: null };
+      return { status: "disconnected", connected: false, configured: false, qrcodeBase64: null, method: null, pairingCode: null };
     }
 
     const state = await fetchEvolutionConnectionState(stored);
     if (state === "open") {
-      return { status: "open", connected: true, qrcodeBase64: null, method: null, pairingCode: null };
+      return { status: "open", connected: true, configured: true, qrcodeBase64: null, method: null, pairingCode: null };
     }
 
     return {
       status: state === "connecting" ? "connecting" : "disconnected",
       connected: false,
+      configured: true,
       qrcodeBase64: null,
       method: null,
       pairingCode: null,
