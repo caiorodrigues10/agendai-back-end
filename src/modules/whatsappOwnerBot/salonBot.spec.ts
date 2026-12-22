@@ -45,3 +45,11 @@ describe("bot no número do salão", () => {
     expect(asSelfChat(echo)).toBe(echo);
   });
 });
+
+describe("bot sem número do dono", () => {
+  it("atende o segundo número só como convidado e ignora os demais", async () => {
+    findFirst.mockResolvedValue({ barbershopId: "b1", ownerPhone: "", guestPhone: "5511933334444" });
+    expect((await findSalonScope("shop-b1", "5511933334444"))?.role).toBe("guest");
+    expect(await findSalonScope("shop-b1", "5511911112222")).toBeNull();
+  });
+});

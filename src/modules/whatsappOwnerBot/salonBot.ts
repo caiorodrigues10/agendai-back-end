@@ -8,7 +8,7 @@ import { isPlatformInstance as isPlatform } from "./ownerBotWebhook";
 import { parseExtraPhone } from "./extraNumbers";
 import { registerSalonWebhook } from "./salonWebhook";
 
-/** Bot no número do próprio salão: atende só o dono e mais uma pessoa (só agenda). */
+/** Bot no número do próprio salão: atende o dono e/ou mais uma pessoa (só agenda). */
 export type SalonScope = { barbershopId: string; instanceName: string; role: "owner" | "guest" };
 
 /** Marca invisível das respostas: evita o bot responder a si mesmo na conversa "você". */
@@ -93,11 +93,15 @@ export async function getSalonBot(request: FastifyRequest, reply: FastifyReply) 
 export async function saveSalonBot(request: FastifyRequest, reply: FastifyReply) {
   const barbershopId = shopId(request);
   const body = bodySchema.parse(request.body);
-  const ownerPhone = parseExtraPhone(body.ownerPhone);
+  // Os dois são opcionais, mas é preciso ao menos um. Sem dono, grava vazio.
+  const ownerPhone = body.ownerPhone.trim() ? parseExtraPhone(body.ownerPhone) : "";
   const guestPhone = body.guestPhone?.trim() ? parseExtraPhone(body.guestPhone) : null;
-  if (!ownerPhone) throw new AppError("Informe o número do dono com DDD", 400);
+  if (ownerPhone === null) throw new AppError("Confira o número do dono (com DDD)", 400);
   if (body.guestPhone?.trim() && !guestPhone) throw new AppError("Confira o segundo número (com DDD)", 400);
-  if (ownerPhone === guestPhone) throw new AppError("Os dois números precisam ser diferentes", 400);
+  if (body.enabled && !ownerPhone && !guestPhone) {
+    throw new AppError("Informe ao menos um número com DDD", 400);
+  }
+  if (ownerPhone && ownerPhone === guestPhone) throw new AppError("Os dois números precisam ser diferentes", 400);
   if (body.enabled && !(await view(barbershopId)).connected) {
     throw new AppError("Conecte o WhatsApp do salão antes de ligar o bot", 409);
   }
