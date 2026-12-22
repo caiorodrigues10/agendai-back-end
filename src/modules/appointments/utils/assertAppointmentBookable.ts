@@ -12,6 +12,12 @@ import {
   DEFAULT_SHOP_TIMEZONE,
 } from "@/modules/financial/ledger/shopTime";
 
+import {
+  CALENDAR_BLOCK_SELECT,
+  calendarBlockWhere,
+  expandCalendarBlocks,
+} from "./calendarBlocks";
+
 type DbClient = AppTx;
 
 function timeToMinutes(time: string): number {
@@ -216,34 +222,33 @@ export async function assertAppointmentBookable(
 
   // Bloqueio de agenda vale na gravação, não só na lista de horários.
   // Janela larga primeiro; o fuso do salão só é consultado se houver bloqueio.
+  const windowStart = new Date(day.getTime() - 86_400_000);
+  const windowEnd = new Date(day.getTime() + 2 * 86_400_000);
   const nearby = await db.calendarBlock.findMany({
     where: {
       barbershopId: data.barbershopId,
-      startAt: { lt: new Date(day.getTime() + 2 * 86_400_000) },
-      endAt: { gt: new Date(day.getTime() - 86_400_000) },
+      ...calendarBlockWhere(windowStart, windowEnd),
     },
-    select: { staffId: true, startAt: true, endAt: true },
+    select: CALENDAR_BLOCK_SELECT,
   });
+  const blockedStaff = new Set<string>();
   if (nearby.length) {
     const shopRow = await db.barbershop.findUnique({
       where: { id: data.barbershopId },
       select: { timezone: true },
     });
+    const timezone = shopRow?.timezone || DEFAULT_SHOP_TIMEZONE;
     const startsAt =
-      shopDateTimeInstant(dateYmd, data.time, shopRow?.timezone || DEFAULT_SHOP_TIMEZONE) ??
+      shopDateTimeInstant(dateYmd, data.time, timezone) ??
       new Date(`${dateYmd}T${data.time}:00-03:00`);
     const endsAt = new Date(startsAt.getTime() + durationMinutes * 60_000);
-    const blockedStaff = new Set(
-      nearby
-        .filter((block) => block.startAt < endsAt && block.endAt > startsAt)
-        .map((block) => block.staffId)
-    );
-    const blocked =
-      blockedStaff.has(null) ||
-      (data.staffId
-        ? blockedStaff.has(data.staffId)
-        : blockedStaff.size > 0 && blockedStaff.size >= (await countEligibleStaff(data.barbershopId, db)));
-    if (blocked) {
+    let wholeShop = false;
+    for (const block of expandCalendarBlocks(nearby, windowStart, windowEnd, timezone)) {
+      if (block.startAt >= endsAt || block.endAt <= startsAt) continue;
+      if (block.staffId) blockedStaff.add(block.staffId);
+      else wholeShop = true;
+    }
+    if (wholeShop || (data.staffId && blockedStaff.has(data.staffId))) {
       throw new AppError("Horário bloqueado na agenda", 409);
     }
   }
@@ -295,7 +300,8 @@ export async function assertAppointmentBookable(
     }
   } else {
     const eligible = await countEligibleStaff(data.barbershopId, db);
-    const busyStaff = new Set<string>();
+    // Quem está de folga/bloqueado conta como ocupado, junto com quem já tem cliente.
+    const busyStaff = new Set<string>(blockedStaff);
     let nullStaffBookings = 0;
     for (const a of overlapping) {
       if (a.staffId) busyStaff.add(a.staffId);

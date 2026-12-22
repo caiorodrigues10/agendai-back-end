@@ -134,9 +134,10 @@ async function enqueueLegacy(data: WhatsAppJobData): Promise<void> {
   const { ensureWhatsAppWorker } = await import("./whatsappWorker");
   await ensureWhatsAppWorker();
   const jobId = toBullJobId(data.deduplicationKey);
-  // Um lembrete que falhou de vez fica retido na fila com o mesmo jobId e
-  // bloquearia a nova tentativa da próxima rodada do cron.
-  if (jobId && data.notificationType === "APPOINTMENT_REMINDER") {
+  // Um lembrete ou aviso que falhou de vez fica retido na fila com o mesmo
+  // jobId e bloquearia a nova tentativa da próxima rodada do cron.
+  const resendable = ["APPOINTMENT_REMINDER", "APPOINTMENT_CONFIRMATION", "APPOINTMENT_RESCHEDULED"];
+  if (jobId && resendable.includes(data.notificationType ?? "")) {
     const previous = await getQueue().getJob(jobId);
     if (previous && (await previous.isFailed())) await previous.remove();
   }

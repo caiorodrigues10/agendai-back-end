@@ -2,6 +2,7 @@
  * Worker BullMQ para envio de WhatsApp.
  * Lazy com auto-stop — sobe quando há jobs, para após 60s ocioso.
  */
+import { clientNoticeMark } from "@/modules/appointments/services/clientNotice";
 import { reminderMark } from "@/modules/appointments/services/reminderSchedule";
 import { Worker, Job } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
@@ -66,6 +67,16 @@ function createWorker(): Worker<WhatsAppJobData> {
               .updateMany(reminderMark(job.data.sourceId, job.data.deduplicationKey))
               .catch((err: unknown) =>
                 logger.warn({ err, appointmentId: job.data.sourceId }, "Falha ao marcar lembrete enviado"),
+              );
+          }
+          const noticeMark = job.data.sourceId
+            ? clientNoticeMark(job.data.sourceId, job.data.deduplicationKey)
+            : null;
+          if (noticeMark) {
+            await prisma.appointment
+              .updateMany(noticeMark)
+              .catch((err: unknown) =>
+                logger.warn({ err, appointmentId: job.data.sourceId }, "Falha ao marcar aviso enviado"),
               );
           }
           if (campaignRecipientId) {

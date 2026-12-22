@@ -22,6 +22,10 @@ vi.mock("@/shared/infra/redis/cronLock", () => ({
 }));
 
 import { container } from "tsyringe";
+vi.mock("@/modules/appointments/services/notifyClientSchedule", () => ({
+  retryPendingClientNotices: vi.fn().mockResolvedValue({ retried: 0, failed: 0 }),
+}));
+
 import { scheduleAppointmentReminders } from "./appointmentReminders.cron";
 
 describe("scheduleAppointmentReminders", () => {

@@ -1,6 +1,7 @@
 import { notifyClientSchedule } from "@/modules/appointments/services/notifyClientSchedule";
 import { prisma } from "@/libs/prismaClient";
 import { prismaWaitlistLegado } from "./waitlistRepository";
+import { runAppointmentTransaction } from "@/modules/appointments/useCases/appointmentAtomic";
 import { AppError } from "@/shared/errors/AppError";
 import {
   WaitlistRepository,
@@ -94,20 +95,45 @@ export class WaitlistUseCases {
       throw new AppError("Offer entry has no service", 400);
     }
 
-    await this.repo.respondToOffer(offer.id, "ACCEPTED");
+    const { barbershopId, customerName, whatsapp } = offer.entry;
+    const serviceId = offer.entry.serviceId;
+    const date = offer.offeredDate.toISOString().slice(0, 10);
 
-    const appointment = await prisma.appointment.create({
-      data: {
-        barbershopId: offer.entry.barbershopId,
-        serviceId: offer.entry.serviceId,
-        staffId: offer.staffId,
-        customerName: offer.entry.customerName,
-        whatsapp: offer.entry.whatsapp,
-        date: offer.offeredDate,
-        time: offer.offeredTime,
-        status: "CONFIRMED",
-      },
-    });
+    // Mesma trava e mesma conferência do agendamento normal: a vaga oferecida
+    // pode ter sido ocupada ou bloqueada depois do envio da oferta.
+    const appointment = await runAppointmentTransaction(
+      barbershopId,
+      date,
+      undefined,
+      async (tx, bookable) => {
+        await bookable(
+          {
+            barbershopId,
+            serviceId,
+            staffId: offer.staffId,
+            customerName,
+            whatsapp,
+            date,
+            time: offer.offeredTime,
+          },
+          tx
+        );
+        return tx.appointment.create({
+          data: {
+            barbershopId,
+            serviceId,
+            staffId: offer.staffId,
+            customerName,
+            whatsapp,
+            date: offer.offeredDate,
+            time: offer.offeredTime,
+            status: "CONFIRMED",
+          },
+        });
+      }
+    );
+
+    await this.repo.respondToOffer(offer.id, "ACCEPTED");
 
     await prismaWaitlistLegado.waitlistEntry.update({
       where: { id: offer.entryId },

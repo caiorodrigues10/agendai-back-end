@@ -13,6 +13,7 @@ import {
   isDemoTenant,
   toCalendarYmd,
 } from "./notifyClientCancellation";
+import { clientNoticeKey } from "./clientNotice";
 
 const logger = getModuleLogger("appointments:notify-client-schedule");
 
@@ -34,7 +35,13 @@ export function buildClientScheduleMessage(params: {
   return `Olá, ${firstNameOf(params.clientName) || "cliente"}!\n\n${body}\n\nAté lá!`;
 }
 
-async function send(appointmentId: string, kind: ScheduleNoticeKind): Promise<void> {
+const CLEARED = { clientNoticeKind: null, clientNoticeRequestedAt: null };
+
+const clearNotice = (id: string) =>
+  prisma.appointment.update({ where: { id }, data: CLEARED });
+
+/** Envia o aviso pendente. A pendência só sai quando o WhatsApp aceita a mensagem. */
+async function deliver(appointmentId: string): Promise<void> {
   const appointment = await prisma.appointment.findUnique({
     where: { id: appointmentId },
     select: {
@@ -46,7 +53,8 @@ async function send(appointmentId: string, kind: ScheduleNoticeKind): Promise<vo
       time: true,
       status: true,
       source: true,
-      updatedAt: true,
+      clientNoticeKind: true,
+      clientNoticeRequestedAt: true,
       service: { select: { name: true } },
       barbershop: {
         select: {
@@ -64,25 +72,35 @@ async function send(appointmentId: string, kind: ScheduleNoticeKind): Promise<vo
       },
     },
   });
-  if (!appointment || appointment.status !== "CONFIRMED" || appointment.source === "IMPORT") return;
+  const requestedAt = appointment?.clientNoticeRequestedAt;
+  if (!appointment || !requestedAt) return;
+  const kind = appointment.clientNoticeKind as ScheduleNoticeKind;
   const { barbershop: shop, barbershopId } = appointment;
-  const instanceName = shop.evolutionInstanceName?.trim();
-  if (!instanceName || isDemoTenant(barbershopId)) return;
-
-  const phone = normalizeWhatsAppPhone(appointment.whatsapp ?? "");
-  // Telefone de preenchimento (só zeros) não recebe mensagem.
-  if (!/^\d{12,15}$/.test(phone) || /0{8,}$/.test(phone)) return;
-
   const timezone = shop.timezone?.trim() || DEFAULT_SHOP_TIMEZONE;
-  if (isAppointmentInPast(appointment.date, appointment.time, timezone)) return;
+  const phone = normalizeWhatsAppPhone(appointment.whatsapp ?? "");
 
+  // Nunca vai poder ser enviado: cancelado, horário passado ou telefone de preenchimento.
+  if (
+    appointment.status !== "CONFIRMED" ||
+    appointment.source === "IMPORT" ||
+    isDemoTenant(barbershopId) ||
+    !/^\d{12,15}$/.test(phone) ||
+    /0{8,}$/.test(phone) ||
+    isAppointmentInPast(appointment.date, appointment.time, timezone)
+  ) {
+    await clearNotice(appointmentId);
+    return;
+  }
+
+  // Impedimentos temporários: fica pendente para a próxima rodada.
+  const instanceName = shop.evolutionInstanceName?.trim();
+  if (!instanceName) return;
   const trialEnd = new Date(shop.createdAt);
   trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);
   if (!shop.active || !subscriptionGrantsAccess(shop.subscriptions[0], new Date(), trialEnd).allowed) return;
   if ((await getPlatformWhatsAppSettings()).outboundPaused) return;
 
-  const day = toCalendarYmd(appointment.date);
-  await enqueueWhatsApp({
+  const result = await enqueueWhatsApp({
     phone,
     message: buildClientScheduleMessage({
       kind,
@@ -92,16 +110,15 @@ async function send(appointmentId: string, kind: ScheduleNoticeKind): Promise<vo
       dateTimeFormatted: formatAppointmentDateTime(appointment.date, appointment.time),
     }),
     instanceName,
-    deduplicationKey:
-      kind === "confirmation"
-        ? `appt-confirm:${appointmentId}`
-        : `appt-resched-client:${appointmentId}:${day}:${appointment.time}:${appointment.updatedAt.getTime()}`,
+    deduplicationKey: clientNoticeKey(appointmentId, kind, requestedAt),
     notificationType: kind === "confirmation" ? "APPOINTMENT_CONFIRMATION" : "APPOINTMENT_RESCHEDULED",
     barbershopId,
     clientId: appointment.clientId ?? undefined,
     sourceType: "APPOINTMENT",
     sourceId: appointmentId,
   });
+  // O cliente pediu para não receber: não há o que reenviar.
+  if (result?.status === "SKIPPED") await clearNotice(appointmentId);
 }
 
 /** Fire-and-forget: falha no aviso nunca derruba o agendamento. */
@@ -110,8 +127,38 @@ export async function notifyClientSchedule(
   kind: ScheduleNoticeKind
 ): Promise<void> {
   try {
-    await send(appointmentId, kind);
+    // Grava primeiro: mesmo que o envio falhe, o aviso fica registrado no banco.
+    await prisma.appointment.update({
+      where: { id: appointmentId },
+      data: { clientNoticeKind: kind, clientNoticeRequestedAt: new Date() },
+    });
+    await deliver(appointmentId);
   } catch (err) {
     logger.warn({ err, appointmentId, kind }, "Falha ao avisar o cliente sobre o agendamento");
   }
+}
+
+/** Reenvia as confirmações e remarcações que o WhatsApp ainda não aceitou. */
+export async function retryPendingClientNotices(): Promise<{ retried: number; failed: number }> {
+  const pending = await prisma.appointment.findMany({
+    where: {
+      status: "CONFIRMED",
+      // Recém-criado ainda está na primeira tentativa.
+      clientNoticeRequestedAt: { lt: new Date(Date.now() - 2 * 60_000) },
+      date: { gte: new Date(Date.now() - 2 * 86_400_000) },
+    },
+    select: { id: true },
+    orderBy: [{ date: "asc" }, { time: "asc" }],
+    take: 500,
+  });
+  let failed = 0;
+  for (const { id } of pending) {
+    try {
+      await deliver(id);
+    } catch (err) {
+      failed++;
+      logger.warn({ err, appointmentId: id }, "Falha ao reenviar aviso ao cliente");
+    }
+  }
+  return { retried: pending.length - failed, failed };
 }

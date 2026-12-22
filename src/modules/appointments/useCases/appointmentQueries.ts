@@ -1,4 +1,5 @@
 import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
+import { expandCalendarBlocks } from "../utils/calendarBlocks";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 
@@ -151,7 +152,12 @@ export class GetAvailableSlotsUseCase {
         staffId,
         excludeId: options.excludeAppointmentId,
       }),
-      appointmentQueriesRepository.listCalendarBlock({ barbershopId, next, day, staffId }),
+      appointmentQueriesRepository.listCalendarBlock({
+        barbershopId,
+        day: new Date(day.getTime() - 86_400_000),
+        next: new Date(next.getTime() + 86_400_000),
+        staffId,
+      }),
       appointmentQueriesRepository.findAppointmentPolicy(barbershopId),
     ]);
     // Hoje + ontem: expediente que passa da meia-noite (ex.: 09:00–01:00) continua na madrugada do dia seguinte.
@@ -181,25 +187,12 @@ export class GetAvailableSlotsUseCase {
         duration: item.service?.avgTimeMinutes ?? 30,
       })
     );
-    const blockIntervals = blocks.length
-      ? (() => {
-          const blockFormatter = new Intl.DateTimeFormat("en-GB", {
-            timeZone: shop?.timezone || "America/Sao_Paulo",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          });
-          return blocks.map((block: { staffId: string | null; startAt: Date; endAt: Date }) => {
-            const start = timeToMinutes(blockFormatter.format(block.startAt));
-            const end = timeToMinutes(blockFormatter.format(block.endAt));
-            return {
-              staffId: block.staffId,
-              start,
-              duration: Math.max(1, end - start),
-            };
-          });
-        })()
-      : [];
+    const blockIntervals = expandCalendarBlocks(
+      blocks,
+      new Date(day.getTime() - 86_400_000),
+      new Date(next.getTime() + 86_400_000),
+      shop?.timezone || DEFAULT_SHOP_TIMEZONE
+    );
     const noticeMinutes = options.internal ? 0 : (policy?.bookingNoticeMinutes ?? 60);
     const now = Date.now() + noticeMinutes * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
@@ -226,10 +219,12 @@ export class GetAvailableSlotsUseCase {
             (!item.staffId || item.staffId === member.id) &&
             overlap(minute, service.avgTimeMinutes, item.start, item.duration)
         );
+        const slotEnd = slotInstant.getTime() + service.avgTimeMinutes * 60_000;
         const blockBusy = blockIntervals.some(
           (block) =>
             (!block.staffId || block.staffId === member.id) &&
-            overlap(minute, service.avgTimeMinutes, block.start, block.duration)
+            block.startAt.getTime() < slotEnd &&
+            block.endAt > slotInstant
         );
         return !appointmentBusy && !blockBusy;
       });

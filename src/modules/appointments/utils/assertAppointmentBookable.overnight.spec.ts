@@ -130,3 +130,22 @@ describe("bloqueio de agenda", () => {
     await expect(assertAppointmentBookable(booking("2026-09-03", "11:00"), db)).resolves.toBeTruthy();
   });
 });
+
+describe("bloqueio somado a horário ocupado", () => {
+  it("recusa quando um profissional está bloqueado e o outro já tem cliente", async () => {
+    vi.mocked(getShopOpenState).mockResolvedValue({ open: true } as never);
+    const db = makeDb({ 4: normal, 3: normal });
+    db.user.count.mockResolvedValue(2);
+    db.calendarBlock.findMany.mockResolvedValue([
+      { staffId: "a", startAt: new Date("2026-09-03T13:00:00Z"), endAt: new Date("2026-09-03T14:00:00Z") },
+    ]);
+    db.barbershop = { findUnique: vi.fn().mockResolvedValue({ timezone: "America/Sao_Paulo" }) };
+    await expect(assertAppointmentBookable(booking("2026-09-03", "10:00"), db)).resolves.toBeTruthy();
+    db.appointment.findMany.mockResolvedValue([
+      { time: "10:00", staffId: "b", service: { avgTimeMinutes: 30 } },
+    ]);
+    await expect(assertAppointmentBookable(booking("2026-09-03", "10:00"), db)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  });
+});

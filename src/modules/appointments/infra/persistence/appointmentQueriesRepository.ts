@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
+import { CALENDAR_BLOCK_SELECT, calendarBlockWhere } from "../../utils/calendarBlocks";
 
 export const appointmentQueriesRepository = {
   findBarbershopForShop(barbershopId: string) {
@@ -75,11 +76,12 @@ export const appointmentQueriesRepository = {
     return prisma.calendarBlock.findMany({
       where: {
         barbershopId,
-        startAt: { lt: next },
-        endAt: { gt: day },
-        ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}),
+        AND: [
+          calendarBlockWhere(day, next),
+          ...(staffId ? [{ OR: [{ staffId }, { staffId: null }] }] : []),
+        ],
       },
-      select: { staffId: true, startAt: true, endAt: true },
+      select: CALENDAR_BLOCK_SELECT,
     });
   },
   findAppointmentPolicy(barbershopId: string) {

@@ -1,3 +1,4 @@
+import { clientNoticeMark } from "@/modules/appointments/services/clientNotice";
 import { reminderMark } from "@/modules/appointments/services/reminderSchedule";
 import { Job, Worker, UnrecoverableError } from "bullmq";
 import { container } from "tsyringe";
@@ -250,6 +251,10 @@ async function processNotification(job: Job<NotificationJobData>): Promise<{ sen
         data: mark.data,
       });
     }
+    const noticeMark = claimed.sourceId
+      ? clientNoticeMark(claimed.sourceId, claimed.idempotencyKey)
+      : null;
+    if (noticeMark) await prisma.appointment.updateMany(noticeMark);
     await updateCampaignRecipient(
       claimed.campaignRecipientId,
       "SENT",

@@ -1083,6 +1083,9 @@ model Appointment {
   /// Quando o lembrete diário de WhatsApp foi enviado (evita duplicidade)
   reminderSentAt      DateTime?
   reminderEveSentAt   DateTime?
+  /// Confirmação/remarcação ainda não aceita pelo WhatsApp ("confirmation" | "rescheduled").
+  clientNoticeKind        String?   @db.VarChar(20)
+  clientNoticeRequestedAt DateTime?
   /// Aviso do atendimento (com foto) já enviado ao dono e à equipe.
   teamReminderSentAt  DateTime?
   /// Quem da equipe já recebeu o quê (ver `teamNotice.ts`).
@@ -1179,6 +1182,7 @@ model Appointment {
   /// Promoção/cupom aplicado (null = sem promoção).
   promotion              Voucher?                        @relation("AppointmentPromotion", fields: [promotionId], references: [id], onDelete: SetNull)
 
+  @@index([clientNoticeRequestedAt])
   @@index([barbershopId, staffId, date, status])
   @@index([barbershopId, status, date], map: "appointments_shop_status_date_idx")
   @@index([barbershopId, completedAt])
