@@ -1,3 +1,4 @@
+import { reminderKey } from "../services/reminderSchedule";
 import { inject, injectable } from "tsyringe";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
@@ -204,7 +205,7 @@ export class SendAppointmentRemindersUseCase {
           phone: appt.whatsapp,
           message: mainMessage,
           instanceName,
-          deduplicationKey: `reminder:${appt.id}`,
+          deduplicationKey: reminderKey("reminder", appt),
           notificationType: "APPOINTMENT_REMINDER",
           barbershopId: appt.barbershopId,
           clientId: appt.clientId ?? undefined,
@@ -226,7 +227,7 @@ export class SendAppointmentRemindersUseCase {
               phone: appt.whatsapp,
               message: queueMsg,
               instanceName,
-              deduplicationKey: `reminder-queue:${appt.id}`,
+              deduplicationKey: reminderKey("reminder-queue", appt),
               notificationType: "APPOINTMENT_QUEUE_UPDATE",
               barbershopId: appt.barbershopId,
               clientId: appt.clientId ?? undefined,

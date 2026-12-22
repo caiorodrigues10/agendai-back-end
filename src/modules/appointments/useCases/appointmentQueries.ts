@@ -98,7 +98,18 @@ export class GetAvailabilityUseCase {
 /** Retorna horários livres já calculados no backend para o serviço escolhido. */
 @injectable()
 export class GetAvailableSlotsUseCase {
-  async execute(barbershopId: string, serviceId: string, date: string, staffId?: string) {
+  async execute(
+    barbershopId: string,
+    serviceId: string,
+    date: string,
+    staffId?: string,
+    options: {
+      /** Remarcação: o próprio agendamento não ocupa horário. */
+      excludeAppointmentId?: string;
+      /** Equipe do salão: vale serviço interno e não há antecedência mínima. */
+      internal?: boolean;
+    } = {}
+  ) {
     const shop = await appointmentQueriesRepository.findBarbershopForShop(barbershopId);
     await assertOperationEnabled(barbershopId, "appointments", shop);
     const day = new Date(`${date}T00:00:00Z`);
@@ -108,7 +119,7 @@ export class GetAvailableSlotsUseCase {
     if (!service) throw new AppError("Serviço inválido para este estabelecimento", 400);
     // Serviço interno (audiência, diligência, despacho) não oferece horário
     // no portal público.
-    if (!service.publicBookable) {
+    if (!service.publicBookable && !options.internal) {
       throw new AppError(
         "Este atendimento não é disponível para agendamento público",
         400,
@@ -133,7 +144,13 @@ export class GetAvailableSlotsUseCase {
     if (!staff.length)
       throw new AppError("Nenhum profissional disponível neste estabelecimento", 409);
     const [appointments, blocks, policy] = await Promise.all([
-      appointmentQueriesRepository.listAppointment({ barbershopId, day, next, staffId }),
+      appointmentQueriesRepository.listAppointment({
+        barbershopId,
+        day,
+        next,
+        staffId,
+        excludeId: options.excludeAppointmentId,
+      }),
       appointmentQueriesRepository.listCalendarBlock({ barbershopId, next, day, staffId }),
       appointmentQueriesRepository.findAppointmentPolicy(barbershopId),
     ]);
@@ -183,7 +200,8 @@ export class GetAvailableSlotsUseCase {
           });
         })()
       : [];
-    const now = Date.now() + (policy?.bookingNoticeMinutes ?? 60) * 60_000;
+    const noticeMinutes = options.internal ? 0 : (policy?.bookingNoticeMinutes ?? 60);
+    const now = Date.now() + noticeMinutes * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
     const seenMinutes = new Set<number>();
     const candidateMinutes: number[] = [];

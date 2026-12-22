@@ -22,7 +22,7 @@ import {
   GetAvailabilityUseCase,
   GetAvailableSlotsUseCase,
 } from "../useCases/appointmentUseCases";
-import { slotsQuerySchema } from "../schemas/appointmentSchemas";
+import { slotsQuerySchema, rescheduleSlotsQuerySchema } from "../schemas/appointmentSchemas";
 import { PublicAppointmentManagementUseCase } from "../useCases/publicManagement/PublicAppointmentManagementUseCase";
 import { createPublicAppointmentToken } from "../services/publicAppointmentToken";
 
@@ -119,6 +119,38 @@ export class AppointmentController {
       query.serviceId,
       query.date,
       query.staffId
+    );
+    reply.send({ success: true, data: slots });
+  }
+
+  /** Horários livres para a equipe remarcar um agendamento. */
+  async rescheduleSlots(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { id } = request.params as { id: string };
+    const query = rescheduleSlotsQuerySchema.parse(request.query);
+    const appointment = await container.resolve(GetAppointmentUseCase).execute(id, request.user!);
+    const slots = await new GetAvailableSlotsUseCase().execute(
+      appointment.barbershopId,
+      appointment.serviceId,
+      query.date,
+      query.staffId,
+      { excludeAppointmentId: appointment.id, internal: true }
+    );
+    reply.send({ success: true, data: slots });
+  }
+
+  /** Horários livres para o cliente remarcar (sessão do link de gerenciamento). */
+  async publicRescheduleSlots(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const session = request.headers.authorization?.replace(/^Bearer\s+/i, "");
+    if (!session)
+      throw new AppError("Sessão pública ausente", 401, undefined, "INVALID_APPOINTMENT_TOKEN");
+    const query = rescheduleSlotsQuerySchema.parse(request.query);
+    const appointment = await new PublicAppointmentManagementUseCase().get(session);
+    const slots = await new GetAvailableSlotsUseCase().execute(
+      appointment.barbershopId,
+      appointment.serviceId,
+      query.date,
+      appointment.staffId ?? undefined,
+      { excludeAppointmentId: appointment.id }
     );
     reply.send({ success: true, data: slots });
   }

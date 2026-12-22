@@ -1580,6 +1580,15 @@
         }
       }
     },
+    "/api/appointments/public/slots": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/appointments/reference-images/upload": {
       "post": {
         "responses": {
@@ -1872,6 +1881,25 @@
           {
             "in": "path",
             "name": "imageId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/appointments/{id}/slots": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "string"

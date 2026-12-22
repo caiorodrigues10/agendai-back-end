@@ -100,6 +100,11 @@ export const slotsQuerySchema = availabilityQuerySchema.extend({
   serviceId: z.string().uuid("serviceId inválido"),
 });
 
+export const rescheduleSlotsQuerySchema = z.object({
+  date: dateField,
+  staffId: z.string().uuid("staffId inválido").optional(),
+});
+
 /** Valores aceitos no filtro de status (enum `AppointmentStatus` do schema.prisma). */
 export const APPOINTMENT_STATUS_VALUES = [
   "CONFIRMED",

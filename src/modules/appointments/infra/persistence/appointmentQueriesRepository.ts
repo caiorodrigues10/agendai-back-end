@@ -42,17 +42,20 @@ export const appointmentQueriesRepository = {
     day,
     next,
     staffId,
+    excludeId,
   }: {
     barbershopId: string;
     day: Date;
     next: Date;
     staffId: string | undefined;
+    excludeId?: string;
   }) {
     return prisma.appointment.findMany({
       where: {
         barbershopId,
         date: { gte: day, lt: next },
         status: "CONFIRMED",
+        ...(excludeId ? { id: { not: excludeId } } : {}),
         ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}),
       },
       select: { time: true, staffId: true, service: { select: { avgTimeMinutes: true } } },

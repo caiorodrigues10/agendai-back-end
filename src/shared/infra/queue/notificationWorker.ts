@@ -1,3 +1,4 @@
+import { reminderSentWhere } from "@/modules/appointments/services/reminderSchedule";
 import { Job, Worker, UnrecoverableError } from "bullmq";
 import { container } from "tsyringe";
 import { prisma, type AppTx } from "@/libs/prismaClient";
@@ -54,6 +55,7 @@ async function claimAttempt(deliveryId: string): Promise<{
   channel: "EMAIL" | "WHATSAPP";
   type: string;
   sourceId: string | null;
+  idempotencyKey: string;
 }> {
   return prisma.$transaction(async (tx: AppTx) => {
     const delivery = await tx.notificationDelivery.findUnique({
@@ -65,6 +67,7 @@ async function claimAttempt(deliveryId: string): Promise<{
         channel: true,
         type: true,
         sourceId: true,
+        idempotencyKey: true,
       },
     });
     if (!delivery) throw new Error("NOTIFICATION_DELIVERY_NOT_FOUND");
@@ -99,6 +102,7 @@ async function claimAttempt(deliveryId: string): Promise<{
       channel: delivery.channel,
       type: delivery.type,
       sourceId: delivery.sourceId,
+      idempotencyKey: delivery.idempotencyKey,
     };
   });
 }
@@ -241,7 +245,7 @@ async function processNotification(job: Job<NotificationJobData>): Promise<{ sen
 
     if (!claimed.campaignRecipientId && claimed.type === "APPOINTMENT_REMINDER" && claimed.sourceId) {
       await prisma.appointment.updateMany({
-        where: { id: claimed.sourceId, reminderSentAt: null },
+        where: { ...reminderSentWhere(claimed.sourceId, claimed.idempotencyKey), reminderSentAt: null },
         data: { reminderSentAt: new Date() },
       });
     }

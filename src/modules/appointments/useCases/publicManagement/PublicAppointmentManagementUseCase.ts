@@ -225,7 +225,13 @@ export class PublicAppointmentManagementUseCase {
         );
         return tx.appointment.update({
           where: { id: appointment.id },
-          data: { date: new Date(date), time, publicAccessVersion: { increment: 1 } },
+          data: {
+            date: new Date(date),
+            time,
+            publicAccessVersion: { increment: 1 },
+            ...((date !== appointment.date.toISOString().slice(0, 10) ||
+              time !== appointment.time) && { reminderSentAt: null }),
+          },
           select: publicAppointmentSelect,
         });
       }

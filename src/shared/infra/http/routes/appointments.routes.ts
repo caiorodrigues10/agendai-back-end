@@ -47,6 +47,7 @@ export async function appointmentsRoutes(app: FastifyInstance) {
   app.post('/appointments/public/session', appointments.publicSession.bind(appointments));
   app.get('/appointments/public/manage', appointments.publicManage.bind(appointments));
   app.post('/appointments/public/cancel', appointments.publicCancel.bind(appointments));
+  app.get('/appointments/public/slots', appointments.publicRescheduleSlots.bind(appointments));
   app.post('/appointments/public/reschedule', appointments.publicReschedule.bind(appointments));
 	app.get(
 		'/appointments/availability',
@@ -64,6 +65,12 @@ export async function appointmentsRoutes(app: FastifyInstance) {
 		'/appointments/:id',
 		{ preHandler: staffGuard },
 		appointments.get.bind(appointments),
+	)
+
+	app.get(
+		'/appointments/:id/slots',
+		{ preHandler: staffGuard },
+		appointments.rescheduleSlots.bind(appointments),
 	)
 
 	// Criação e atualização — staff autenticado

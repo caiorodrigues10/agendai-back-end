@@ -57,6 +57,12 @@ export class UpdateAppointmentUseCase {
     }
 
     const isReschedule = updateData.date || updateData.time || updateData.staffId;
+    // Novo dia ou horário pede um novo lembrete; trocar só o profissional, não.
+    const currentDay = new Date(appointment.date).toISOString().slice(0, 10);
+    const scheduleChanged =
+      (updateData.date !== undefined &&
+        new Date(updateData.date).toISOString().slice(0, 10) !== currentDay) ||
+      (updateData.time !== undefined && updateData.time !== appointment.time);
     if (isReschedule && deps !== UNIT_TEST_ATOMIC_DEPS) {
       const target = updateData.date ?? appointment.date;
       const date = (target instanceof Date ? target.toISOString() : String(target)).slice(0, 10);
@@ -84,6 +90,7 @@ export class UpdateAppointmentUseCase {
               ...(updateData.date && { date: new Date(updateData.date) }),
               ...(updateData.time && { time: updateData.time }),
               ...(updateData.staffId !== undefined && { staffId: updateData.staffId }),
+              ...(scheduleChanged && { reminderSentAt: null }),
             },
             select: { id: true, barbershopId: true, date: true },
           });
