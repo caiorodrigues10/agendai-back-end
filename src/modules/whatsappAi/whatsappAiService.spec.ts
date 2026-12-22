@@ -506,6 +506,52 @@ describe("atendente de IA — entrada em tempo real", () => {
     expect(sent[sent.length - 1].text).toContain("Rua das Flores, 120");
   });
 
+  it("avisa o dono quando o cliente pede atendente", async () => {
+    const notifyHandoff = vi.fn(async () => undefined);
+    const repo = makeRepo();
+    const { messenger } = makeMessenger();
+    const service = new WhatsAppAiService({
+      repo: repo as unknown as WhatsAppAiRepository,
+      store: new InMemoryWhatsAppAiStore(),
+      messenger,
+      hasAccess: async () => true,
+      info: makeInfo(),
+      notifyHandoff,
+    });
+
+    await service.handleIncoming({
+      messageId: "H1",
+      phone: CLIENT_PHONE,
+      text: "quero falar com um atendente",
+      instanceName: AI_INSTANCE,
+    });
+
+    expect(notifyHandoff).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE, "conv-1");
+  });
+
+  it("devolver ao bot pelo painel encerra a pausa manual", async () => {
+    const clearHumanPause = vi.fn(async () => undefined);
+    const repo = makeRepo({
+      findById: vi.fn(async () => ({
+        id: "conv-1",
+        barbershopId: SHOP_ID,
+        phone: CLIENT_PHONE,
+        status: "TRANSFERRED_TO_HUMAN",
+      })),
+    });
+    const service = new WhatsAppAiService({
+      repo: repo as unknown as WhatsAppAiRepository,
+      store: new InMemoryWhatsAppAiStore(),
+      messenger: makeMessenger().messenger,
+      clearHumanPause,
+    });
+
+    await service.returnToBot("conv-1", SHOP_ID);
+
+    expect(clearHumanPause).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE);
+    expect(repo.returnToBot).toHaveBeenCalledWith("conv-1");
+  });
+
   it("conversa transferida fica com o humano até pedir para voltar ao bot", async () => {
     const repo = makeRepo({
       findTransferredConversation: vi.fn(async () => ({ id: "conv-human", barbershopId: SHOP_ID })),
@@ -866,5 +912,46 @@ describe("atendente de IA — consultas (nota fiscal, Pix, promoções, fila, fi
     expect(outcome.status).toBe("answered");
     expect(sent[0].text).toContain("Não consegui consultar");
     expect(sent[0].text).toContain("atendente");
+  });
+});
+
+describe("pausa manual e mensagens não entendidas", () => {
+  const build = (extra: Record<string, unknown>) => {
+    process.env.EVOLUTION_AI_INSTANCE_NAME = AI_INSTANCE;
+    const repo = makeRepo();
+    const { messenger, sent } = makeMessenger();
+    let misses = 0;
+    const notifyHandoff = vi.fn(async () => undefined);
+    const service = new WhatsAppAiService({
+      repo: repo as unknown as WhatsAppAiRepository,
+      store: new InMemoryWhatsAppAiStore(),
+      messenger,
+      hasAccess: async () => true,
+      info: makeInfo(),
+      isPausedByHuman: async () => false,
+      countMisses: async (_key, missed) => (misses = missed ? misses + 1 : 0),
+      notifyHandoff,
+      ...extra,
+    });
+    const say = (messageId: string, text: string) =>
+      service.handleIncoming({ messageId, phone: CLIENT_PHONE, text, instanceName: AI_INSTANCE });
+    return { repo, sent, say, notifyHandoff };
+  };
+
+  it("grava no histórico o que chega durante a pausa, sem responder", async () => {
+    const { repo, sent, say } = build({ isPausedByHuman: async () => true });
+    await say("P1", "ainda estou esperando");
+    expect(sent).toHaveLength(0);
+    expect(repo.createMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ direction: "INBOUND", content: "ainda estou esperando" })
+    );
+  });
+
+  it("avisa o dono só na segunda mensagem seguida não entendida", async () => {
+    const { say, notifyHandoff } = build({});
+    await say("U1", "xyz abc");
+    expect(notifyHandoff).not.toHaveBeenCalled();
+    await say("U2", "qwe rty");
+    expect(notifyHandoff).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE, "conv-1", "misunderstood");
   });
 });

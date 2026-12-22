@@ -162,6 +162,8 @@ export type OwnerBotFlow = {
   /** Nome do serviço escolhido (usado no resumo da confirmação). */
   serviceName?: string;
   appointmentId?: string;
+  /** Dia, hora e situação de cada agendamento quando a lista foi mostrada. */
+  snapshots?: Record<string, string>;
   date?: string;
   time?: string;
   clientName?: string;

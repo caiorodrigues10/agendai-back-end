@@ -1,7 +1,8 @@
-import { isAiPausedByHuman } from "@/shared/services/humanPause";
+import { notifyAiHandoff } from "./whatsappAiHandoffNotice";
+import { clearAiHumanPause, countStreak, isAiPausedByHuman } from "@/shared/services/humanPause";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { detectAiIntent, shouldEscalate, type AiIntent } from "./whatsappAiIntent";
+import { detectAiIntent, isAiAcknowledgement, shouldEscalate, type AiIntent } from "./whatsappAiIntent";
 import { buildAiResponse, matchAiService } from "./whatsappAiResponses";
 import { prismaInfoGateway, type InfoGateway } from "./whatsappAiInfo";
 import {
@@ -47,8 +48,8 @@ import type {
  * - a resposta sai pela mesma instância em que o cliente escreveu;
  * - a mensagem é respondida com dados REAIS do salão (endereço, horários,
  *   preços cadastrados);
- * - sem certeza (intenção desconhecida) ou a pedido do cliente, a conversa
- *   vai para um humano.
+ * - mensagem não entendida recebe o menu; a conversa só vai para um humano a
+ *   pedido do cliente (ou quando o fluxo exige), e o dono é avisado.
  */
 
 const logger = getModuleLogger("whatsapp-ai:service");
@@ -62,6 +63,14 @@ export type WhatsAppAiServiceDeps = {
   booking?: BookingGateway;
   info?: InfoGateway;
   isPausedByHuman?: (barbershopId: string, phone: string) => Promise<boolean>;
+  clearHumanPause?: (barbershopId: string, phone: string) => Promise<void>;
+  notifyHandoff?: (
+    barbershopId: string,
+    phone: string,
+    conversationId: string,
+    reason?: "waiting" | "misunderstood"
+  ) => Promise<void>;
+  countMisses?: (key: string, missed: boolean) => Promise<number>;
 };
 
 const AUDIO_REPLY = "Ainda não consigo ouvir áudios. Pode escrever sua mensagem, por favor?";
@@ -131,6 +140,10 @@ export class WhatsAppAiService {
   private info: InfoGateway;
   private isPausedByHuman: (barbershopId: string, phone: string) => Promise<boolean>;
 
+  private clearHumanPause: (barbershopId: string, phone: string) => Promise<void>;
+  private notifyHandoff: NonNullable<WhatsAppAiServiceDeps["notifyHandoff"]>;
+  private countMisses: NonNullable<WhatsAppAiServiceDeps["countMisses"]>;
+
   constructor(deps: WhatsAppAiServiceDeps = {}) {
     this.repo = deps.repo ?? new WhatsAppAiRepository();
     this.store = deps.store ?? createWhatsAppAiStore();
@@ -140,6 +153,10 @@ export class WhatsAppAiService {
     this.booking = deps.booking ?? prismaBookingGateway;
     this.info = deps.info ?? prismaInfoGateway;
     this.isPausedByHuman = deps.isPausedByHuman ?? isAiPausedByHuman;
+    this.clearHumanPause = deps.clearHumanPause ?? clearAiHumanPause;
+    this.notifyHandoff = deps.notifyHandoff ?? notifyAiHandoff;
+    this.countMisses =
+      deps.countMisses ?? ((key, missed) => countStreak(key, missed, 60 * 60).catch(() => 0));
   }
 
   // ─── Entrada em tempo real (Evolution) ─────────────────────────────────────
@@ -290,6 +307,16 @@ export class WhatsAppAiService {
 
     if (await this.isPausedByHuman(barbershopId, phone)) {
       await this.store.setBooking(bookingKey, null);
+      // O bot fica calado, mas o que o cliente escreveu aparece no painel.
+      const conversation =
+        (await this.repo.findTransferredConversation?.(barbershopId, phone)) ??
+        (await this.repo.findOrCreateConversation(barbershopId, phone));
+      await this.repo.createMessage({
+        conversationId: conversation.id,
+        direction: "INBOUND",
+        content: text,
+      });
+      await this.repo.updateConversationLastMessage(conversation.id);
       return { status: "ignored", reason: "atendimento manual em andamento" };
     }
 
@@ -318,6 +345,8 @@ export class WhatsAppAiService {
             content: text,
           });
           await this.repo.updateConversationLastMessage(transferred.id);
+          // Cliente esperando: relembra o dono (no máximo um aviso por hora).
+          await this.notifyHandoff(barbershopId, phone, transferred.id);
           return { status: "transferred_human", conversationId: transferred.id };
         }
       }
@@ -367,6 +396,9 @@ export class WhatsAppAiService {
         await this.store.setBooking(bookingKey, null);
         const processed = await this.processMessage(barbershopId, phone, text, context);
         await this.messenger.send(phone, processed.reply, replyInstance);
+        if (processed.transferredToHuman) {
+          await this.notifyHandoff(barbershopId, phone, processed.conversationId);
+        }
         return {
           status: "answered",
           conversationId: processed.conversationId,
@@ -385,6 +417,7 @@ export class WhatsAppAiService {
         await this.repo.transferToHuman(conversationId);
       }
       await this.messenger.send(phone, step.reply, replyInstance);
+      if (step.needsHuman) await this.notifyHandoff(barbershopId, phone, conversationId);
       return {
         status: "answered",
         conversationId,
@@ -394,8 +427,27 @@ export class WhatsAppAiService {
       };
     }
 
+    if (isAiAcknowledgement(text)) {
+      const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
+      await this.repo.createMessage({
+        conversationId: conversation.id,
+        direction: "INBOUND",
+        content: text,
+      });
+      await this.repo.updateConversationLastMessage(conversation.id);
+      return { status: "ignored", reason: "confirmação curta do cliente" };
+    }
+
     const processed = await this.processMessage(barbershopId, phone, text, context);
     await this.messenger.send(phone, processed.reply, replyInstance);
+    if (processed.transferredToHuman) {
+      await this.notifyHandoff(barbershopId, phone, processed.conversationId);
+    }
+    // Segunda mensagem seguida sem entender: o dono precisa saber.
+    const misses = await this.countMisses(`${barbershopId}:${phone}`, processed.intent === "unknown");
+    if (misses >= 2) {
+      await this.notifyHandoff(barbershopId, phone, processed.conversationId, "misunderstood");
+    }
 
     return {
       status: "answered",
@@ -676,6 +728,8 @@ export class WhatsAppAiService {
     if (typeof this.repo.returnToBot !== "function")
       throw new AppError("Retorno ao bot indisponível", 501);
 
+    // Sem isso, uma pausa por resposta manual manteria o bot mudo por horas.
+    await this.clearHumanPause(barbershopId, conversation.phone);
     return this.repo.returnToBot(id);
   }
 }

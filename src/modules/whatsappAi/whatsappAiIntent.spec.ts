@@ -86,8 +86,8 @@ describe("detectAiIntent", () => {
 });
 
 describe("shouldEscalate", () => {
-  it("escala quando a confiança é baixa", () => {
-    expect(shouldEscalate(detectAiIntent("xyz"))).toBe(true);
+  it("não transfere mensagem não entendida (recebe o menu)", () => {
+    expect(shouldEscalate(detectAiIntent("xyz"))).toBe(false);
   });
 
   it("escala quando o cliente pede atendente", () => {

@@ -167,6 +167,9 @@ type ActiveLink = Awaited<ReturnType<OwnerBotRepository["findActiveLinksByPhone"
 
 type AppointmentAction = "CANCEL" | "RESCHEDULE" | "CHECK_IN" | "COMPLETE" | "NO_SHOW";
 
+const appointmentSnapshot = (item: { date: Date | string; time: string; status: string }) =>
+  `${(item.date instanceof Date ? item.date.toISOString() : String(item.date)).slice(0, 10)}|${item.time}|${item.status}`;
+
 export class OwnerBotService {
   private repo: OwnerBotRepository;
   private store: OwnerBotStore;
@@ -1479,6 +1482,60 @@ export class OwnerBotService {
       }
     }
 
+    // O "sim" vale para o que foi mostrado. Se os dados mudaram desde a
+    // pergunta, nada é executado: mostra o resumo novo e pergunta de novo.
+    const pending = state.flow;
+    if (
+      isWrite &&
+      confirmed &&
+      pending?.kind === "COMMAND" &&
+      pending.step === "CONFIRM" &&
+      pending.confirmationSummary
+    ) {
+      let preview: OwnerBotCommandOutcome;
+      try {
+        preview = await command.run(
+          await this.buildCommandContext(context, state, entities, preferences, false, operationId),
+          entities
+        );
+      } catch (error: unknown) {
+        await this.releaseOperation(operationId);
+        if (isCampaign) await this.releaseCampaign(context.barbershopId, operationId);
+        await this.reply(
+          phone,
+          `Não consegui conferir os dados, então nada foi feito: ${toSafeOwnerBotError(error).message}`
+        );
+        return;
+      }
+      const summary = preview.confirmation
+        ? this.formatConfirmation(context, preview.confirmation)
+        : null;
+      if (summary !== pending.confirmationSummary) {
+        await this.releaseOperation(operationId);
+        if (isCampaign) await this.releaseCampaign(context.barbershopId, operationId);
+        if (!preview.confirmation || !summary) {
+          await this.clearOperation(state, phone);
+          await this.reply(
+            phone,
+            `Os dados mudaram e nada foi feito. Faça o pedido de novo.\n\n${preview.text ?? ""}`.trim()
+          );
+          return;
+        }
+        const strong = command.risk === "SENSITIVE" || preview.confirmation.strong === true;
+        pending.confirmationSummary = summary;
+        pending.confirmationStrong = preview.confirmation.strong === true;
+        await this.saveState(phone, state);
+        await this.reply(
+          phone,
+          `Os dados mudaram desde a pergunta. Nada foi feito ainda.\n\n${summary}` +
+            (strong
+              ? "\n\n⚠️ Para confirmar, digite CONFIRMAR."
+              : "\n\nConfirma? Responda 1-Sim ou 2-Não.")
+        );
+        return;
+      }
+    }
+
     const ctx = await this.buildCommandContext(
       context,
       state,
@@ -1990,6 +2047,7 @@ export class OwnerBotService {
       step: "APPOINTMENT",
       operationId,
       commandId,
+      snapshots: Object.fromEntries(candidates.map((item) => [item.id, appointmentSnapshot(item)])),
       // Preço do serviço por agendamento: no encerramento, o dono só é
       // perguntado sobre valor e pagamento quando há cobrança.
       ...(kind === "COMPLETE"
@@ -2761,6 +2819,45 @@ export class OwnerBotService {
     };
 
     try {
+      // O "sim" vale para o agendamento como foi mostrado: se ele foi
+      // remarcado, concluído ou cancelado nesse meio tempo, nada é feito.
+      const shown = flow.snapshots?.[flow.appointmentId ?? ""];
+      if (shown) {
+        const current = (
+          await this.actions.listAppointments(
+            context.barbershopId,
+            todayInTimezone(this.now(), context.timezone)
+          )
+        ).find((item) => item.id === flow.appointmentId);
+        if (!current || appointmentSnapshot(current) !== shown) {
+          await this.releaseOperation(operationId);
+          await this.clearFlow(state, phone);
+          await this.reply(
+            phone,
+            "Esse agendamento mudou desde a pergunta e nada foi feito. Peça de novo para ver a agenda atual."
+          );
+          return;
+        }
+      }
+
+      // Preço mudou desde a pergunta: mostra o novo e pede outro "sim".
+      if (flow.kind === "SCHEDULE") {
+        const price = (await this.actions.listServices(context.barbershopId)).find(
+          (service) => service.id === flow.serviceId
+        )?.price;
+        if (price !== undefined && flow.servicePrice !== undefined && price !== flow.servicePrice) {
+          await this.releaseOperation(operationId);
+          flow.servicePrice = price;
+          flow.summary = this.scheduleSummary(context, flow);
+          await this.saveState(phone, state);
+          await this.reply(
+            phone,
+            `O preço mudou desde a pergunta. Nada foi agendado ainda.\n\n${OWNER_BOT_MESSAGES.askConfirmation(flow.summary)}`
+          );
+          return;
+        }
+      }
+
       switch (flow.kind) {
         case "SCHEDULE": {
           const created = await this.actions.createAppointment(

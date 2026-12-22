@@ -3,6 +3,7 @@ import { env } from "@/config/env";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { spMinuteKey, withCronLock } from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
+import { runOwnerAlerts } from "@/modules/whatsappOwnerBot/ownerAlerts";
 import { runOwnerTips } from "@/modules/whatsappOwnerBot/ownerTips";
 import { runOwnerBotPushes } from "@/modules/whatsappOwnerBot/ownerBotPush";
 import { runTeamReminders } from "@/modules/whatsappOwnerBot/teamReminder";
@@ -39,6 +40,8 @@ export function scheduleOwnerBotPush(log: CronLogger): void {
               }
               const team = await runTeamReminders(now);
               if (team > 0) log.info({ team }, "Avisos de atendimento enviados à equipe");
+              const alerts = await runOwnerAlerts(now);
+              if (alerts > 0) log.info({ alerts }, "Alertas enviados aos donos");
               const tips = await runOwnerTips(now);
               if (tips > 0) log.info({ tips }, "Dicas enviadas aos donos");
             }

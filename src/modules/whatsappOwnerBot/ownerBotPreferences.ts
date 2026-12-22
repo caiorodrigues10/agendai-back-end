@@ -22,10 +22,7 @@ export const OWNER_BOT_ALERT_TYPES = [
 export type OwnerBotAlertType = (typeof OWNER_BOT_ALERT_TYPES)[number];
 
 /** Tipos que têm envio implementado; só estes aparecem para o dono escolher. */
-export const OWNER_BOT_SUPPORTED_ALERT_TYPES: readonly OwnerBotAlertType[] = [
-  "CLIENT_LATE",
-  "CANCELLATION",
-];
+export const OWNER_BOT_SUPPORTED_ALERT_TYPES: readonly OwnerBotAlertType[] = OWNER_BOT_ALERT_TYPES;
 
 export type OwnerBotPreferences = {
   enabled: boolean;

@@ -62,9 +62,6 @@ export const HUMAN_HANDOFF_INTENTS: ReadonlySet<AiIntent> = new Set<AiIntent>([
   "reschedule",
 ]);
 
-/** Confiança abaixo disso: a IA não tem certeza e passa para um humano. */
-export const AI_TRANSFER_CONFIDENCE = 0.5;
-
 const INTENT_KEYWORDS: Record<Exclude<AiIntent, "unknown">, string[]> = {
   scheduling: [
     "agendar",
@@ -370,7 +367,20 @@ export function isHumanTransferRequest(content: string | null | undefined): bool
   return detectAiIntent(content).intent === "human_transfer";
 }
 
-/** A IA não tem certeza o bastante para responder sozinha? */
+const ACK_PATTERN = /^(ok|okay|okk|ta|ta bom|certo|entendi|show|combinado|perfeito)$/;
+
+/** "ok", "👍": o cliente só acusou o recebimento; não há o que responder. */
+export function isAiAcknowledgement(content: string): boolean {
+  const normalized = normalizeAiText(content);
+  if (normalized) return ACK_PATTERN.test(normalized);
+  return /\p{Extended_Pictographic}/u.test(content);
+}
+
+/**
+ * Só pedidos que exigem uma pessoa transferem a conversa. Mensagem não
+ * entendida recebe o menu (que ensina a pedir "atendente"): transferir por
+ * dúvida deixava o bot mudo com o cliente.
+ */
 export function shouldEscalate(result: AiIntentResult): boolean {
-  return HUMAN_HANDOFF_INTENTS.has(result.intent) || result.confidence < AI_TRANSFER_CONFIDENCE;
+  return HUMAN_HANDOFF_INTENTS.has(result.intent);
 }

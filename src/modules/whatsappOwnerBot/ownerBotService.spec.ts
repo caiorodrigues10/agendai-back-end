@@ -1101,3 +1101,61 @@ describe("OwnerBotService", () => {
     expect(sent.join(" ")).toContain("Uma campanha já foi agendada para envio hoje");
   });
 });
+
+describe("confirmação com dados alterados", () => {
+  it("não executa, mostra o resumo novo e só muda depois do novo sim", async () => {
+    let price = 60;
+    const updateService = vi.fn(async () => ({}) as never);
+    const actions = makeActions({
+      listServices: vi.fn(async () => [{ id: "service-1", name: "Corte", price, avgTimeMinutes: 40 }]),
+      updateService,
+    });
+    const { service, sent } = buildService({ repo: makeRepo(), actions });
+    const say = (messageId: string, text: string) =>
+      service.handleIncoming({ messageId, phone: OWNER_PHONE, text });
+
+    await say("s1", "mudar preço do corte para 70");
+    if (!sent.at(-1)?.includes("CONFIRMAR")) await say("s1b", "1");
+    expect(sent.at(-1)).toContain("de R$\u00a060,00");
+
+    price = 65;
+    await say("s2", "CONFIRMAR");
+    expect(updateService).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain("Os dados mudaram");
+    expect(sent.at(-1)).toContain("65,00");
+
+    await say("s3", "CONFIRMAR");
+    expect(updateService).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("agendamento alterado entre a pergunta e o sim", () => {
+  it("não cancela um horário que foi remarcado", async () => {
+    let time = "10:00";
+    const cancelAppointment = vi.fn(async () => undefined);
+    const actions = makeActions({
+      cancelAppointment,
+      listAppointments: vi.fn(async () => [
+        {
+          id: "appt-1",
+          customerName: "Joana",
+          serviceName: "Corte",
+          date: new Date("2026-10-27T00:00:00Z"),
+          time,
+          status: "CONFIRMED",
+        },
+      ]) as never,
+    });
+    const { service, sent } = buildService({ repo: makeRepo(), actions });
+    const say = (messageId: string, text: string) =>
+      service.handleIncoming({ messageId, phone: OWNER_PHONE, text });
+
+    await say("c1", "cancelar");
+    await say("c2", "1");
+    time = "15:00";
+    await say("c3", "1");
+
+    expect(cancelAppointment).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain("mudou desde a pergunta");
+  });
+});

@@ -16,6 +16,7 @@ const SENT_TTL_SECONDS = 10 * 60;
 const SENT_PREFIX = "whatsapp:sent:";
 const PAUSE_PREFIX = "whatsappai:humanpause:";
 const memory = new Map<string, number>();
+const streaks = new Map<string, number>();
 
 function pauseSeconds(): number {
   const hours = Number(process.env.WHATSAPP_AI_HUMAN_PAUSE_HOURS);
@@ -58,6 +59,42 @@ export async function recordPlatformSend(instance: string, phone: string, text: 
 
 export async function isAiPausedByHuman(barbershopId: string, phone: string): Promise<boolean> {
   return has(`${PAUSE_PREFIX}${barbershopId}:${phoneKey(phone)}`).catch(() => false);
+}
+
+/** O dono devolveu a conversa ao bot: encerra a pausa por resposta manual. */
+export async function clearAiHumanPause(barbershopId: string, phone: string): Promise<void> {
+  const key = `${PAUSE_PREFIX}${barbershopId}:${phoneKey(phone)}`;
+  const client = await redis();
+  if (client) await client.del(key);
+  else memory.delete(key);
+}
+
+/** true só na primeira chamada de cada chave dentro do prazo. */
+export async function claimOncePer(key: string, ttlSeconds: number): Promise<boolean> {
+  const full = `whatsappai:once:${key}`;
+  const client = await redis();
+  if (client) return (await client.set(full, "1", "EX", ttlSeconds, "NX")) === "OK";
+  if ((memory.get(full) ?? 0) > Date.now()) return false;
+  memory.set(full, Date.now() + ttlSeconds * 1000);
+  return true;
+}
+
+/** Conta ocorrências seguidas; `hit: false` zera a sequência. */
+export async function countStreak(key: string, hit: boolean, ttlSeconds: number): Promise<number> {
+  const full = `whatsappai:streak:${key}`;
+  const client = await redis();
+  if (client) {
+    if (!hit) {
+      await client.del(full);
+      return 0;
+    }
+    const count = await client.incr(full);
+    await client.expire(full, ttlSeconds);
+    return count;
+  }
+  const count = hit ? (streaks.get(full) ?? 0) + 1 : 0;
+  streaks.set(full, count);
+  return count;
 }
 
 /** Texto que identifica a mensagem; null para reação, apagada etc. */
