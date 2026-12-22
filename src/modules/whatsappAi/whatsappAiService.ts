@@ -27,6 +27,7 @@ import {
   supportsGuidedBooking,
   type AiBooking,
   type BookingGateway,
+  type BookingImage,
   type BookingReply,
 } from "./whatsappAiBooking";
 import type {
@@ -139,7 +140,7 @@ export class WhatsAppAiService {
 
   async handleIncoming(message: AiInboundMessage): Promise<AiHandleOutcome> {
     const phone = canonicalAiPhone(message.phone);
-    const text = (message.text ?? "").trim();
+    const text = (message.text ?? "").trim() || (message.image ? "[foto]" : "");
     if (!phone || !text) return { status: "ignored", reason: "mensagem vazia" };
     // Número curto demais não identifica cliente (e é o formato de grupo).
     if (phone.length < 10) return { status: "ignored", reason: "número inválido" };
@@ -172,6 +173,15 @@ export class WhatsAppAiService {
       return { status: "ignored", reason: route.reason };
     }
 
+    const image = message.image
+      ? { messageId: message.messageId, instanceName: message.instanceName, ...message.image }
+      : undefined;
+    // Foto sem legenda só interessa quando o agendamento está pedindo uma.
+    if (image && !message.text?.trim()) {
+      const booking = await this.store.getBooking(`${message.instanceName ?? ""}:${phone}`);
+      if (booking?.step !== "photo") return { status: "ignored", reason: "foto fora do agendamento" };
+    }
+
     if (!(await this.store.allowReply(phone))) {
       return { status: "ignored", reason: "limite de respostas por minuto" };
     }
@@ -179,7 +189,7 @@ export class WhatsAppAiService {
     const replyInstance = message.instanceName;
 
     if (route.kind === "shop") {
-      return this.answerForSalon(route.barbershopId, phone, text, replyInstance);
+      return this.answerForSalon(route.barbershopId, phone, text, replyInstance, { image });
     }
 
     // Linha compartilhada da IA: o salão vem do número do cliente.
@@ -188,6 +198,7 @@ export class WhatsAppAiService {
     if (ongoing) {
       return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance, {
         ongoingBooking: ongoing,
+        image,
       });
     }
 
@@ -242,7 +253,11 @@ export class WhatsAppAiService {
     phone: string,
     text: string,
     replyInstance: string | undefined,
-    options?: { selectionMessage?: string; ongoingBooking?: AiBooking | null }
+    options?: {
+      selectionMessage?: string;
+      ongoingBooking?: AiBooking | null;
+      image?: BookingImage;
+    }
   ): Promise<AiHandleOutcome> {
     const settings = await this.repo.getAiSettings(barbershopId);
     if (!settings || !settings.active) {
@@ -338,7 +353,7 @@ export class WhatsAppAiService {
       }
     }
 
-    const step = await this.bookingStep(context, ongoing, phone, text);
+    const step = await this.bookingStep(context, ongoing, phone, text, options?.image);
     if (step) {
       await this.store.setBooking(bookingKey, step.booking);
       const conversationId = await this.recordExchange(barbershopId, phone, text, step.reply);
@@ -372,10 +387,11 @@ export class WhatsAppAiService {
     context: AiSalonContext,
     ongoing: AiBooking | null,
     phone: string,
-    text: string
+    text: string,
+    image?: BookingImage
   ): Promise<BookingReply | null> {
     if (ongoing?.barbershopId === context.id) {
-      return advanceBooking(ongoing, text, phone, this.booking, this.now());
+      return advanceBooking(ongoing, text, phone, this.booking, this.now(), image);
     }
     if (
       detectAiIntent(text).intent !== "scheduling" ||

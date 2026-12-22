@@ -51,6 +51,7 @@ function createWorker(): Worker<WhatsAppAiJobData> {
               phone: job.data.phone,
               text: job.data.text,
               instanceName: job.data.instanceName,
+              image: job.data.image,
             })
           );
           resetIdleTimer();

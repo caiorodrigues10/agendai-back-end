@@ -693,6 +693,7 @@ export async function downloadEvolutionMedia(
   instanceName: string | null | undefined,
   messageId: string,
   remoteJid?: string,
+  allowedMimes: ReadonlySet<string> = EVOLUTION_MEDIA_ALLOWED_MIMES,
 ): Promise<EvolutionMediaDownload | null> {
   const baseUrl = evolutionBaseUrl();
   const apiKey = evolutionApiKey();
@@ -739,7 +740,7 @@ export async function downloadEvolutionMedia(
         if (clean.length > Math.ceil((EVOLUTION_MEDIA_MAX_BYTES * 4) / 3) + 100) continue;
         const buffer = Buffer.from(clean, "base64");
         if (buffer.length === 0 || buffer.length > EVOLUTION_MEDIA_MAX_BYTES) continue;
-        if (!EVOLUTION_MEDIA_ALLOWED_MIMES.has(mimetype as string)) continue;
+        if (!allowedMimes.has(mimetype as string)) continue;
         return { buffer, mimetype: mimetype as string, fileName };
       }
 
@@ -797,7 +798,7 @@ export async function downloadEvolutionMedia(
         const buf = Buffer.concat(chunks.map((c) => Buffer.from(c)));
         if (buf.length === 0 || buf.length > EVOLUTION_MEDIA_MAX_BYTES) continue;
         const mt = r.headers.get("content-type")?.split(";")[0]?.trim() || (mimetype as string);
-        if (!EVOLUTION_MEDIA_ALLOWED_MIMES.has(mt)) continue;
+        if (!allowedMimes.has(mt)) continue;
         return { buffer: buf, mimetype: mt, fileName };
       }
     } catch {

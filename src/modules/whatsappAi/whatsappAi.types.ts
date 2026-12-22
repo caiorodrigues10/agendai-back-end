@@ -46,6 +46,8 @@ export type AiInboundMessage = {
   phone: string;
   text: string;
   instanceName?: string;
+  /** Foto recebida (usada só no passo de referência do agendamento). */
+  image?: { remoteJid?: string };
 };
 
 export type AiHandleOutcome =

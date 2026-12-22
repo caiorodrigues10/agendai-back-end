@@ -17,6 +17,7 @@ export interface WhatsAppAiJobData {
   phone: string;
   text: string;
   instanceName?: string;
+  image?: { remoteJid?: string };
   correlationId?: string;
 }
 

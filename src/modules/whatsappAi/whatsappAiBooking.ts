@@ -5,6 +5,14 @@
  * Para criança ou outro adulto, o agendamento fica ligado ao responsável.
  */
 import { resolveListChoice } from "../whatsappOwnerBot/listChoice";
+import {
+  formatPrice,
+  numbered,
+  serviceCategories,
+  serviceLines,
+  servicesOfCategory,
+  type MenuService,
+} from "../whatsappOwnerBot/serviceMenu";
 import { prisma } from "@/libs/prismaClient";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -30,6 +38,7 @@ const SEGMENTS_WITHOUT_GUIDED_BOOKING = new Set([
 
 const MAX_DAYS_AHEAD = 60;
 const MAX_SLOTS_LISTED = 12;
+const MAX_SERVICES_PER_BOOKING = 4;
 
 export type BookingStep =
   | "who"
@@ -39,6 +48,7 @@ export type BookingStep =
   | "service"
   | "date"
   | "time"
+  | "photo"
   | "confirm";
 
 export type AiBooking = {
@@ -51,19 +61,35 @@ export type AiBooking = {
   name?: string;
   /** Telefone próprio do outro adulto (opcional). */
   phone?: string;
-  services?: { id: string; name: string }[];
-  serviceId?: string;
-  serviceName?: string;
+  services?: BookingService[];
+  /** Tipo escolhido no menu. */
+  category?: string;
+  /** Serviços escolhidos, na ordem em que serão atendidos. */
+  cart?: BookingService[];
+  /** Para cada início possível, o horário de cada serviço. */
+  plans?: Record<string, string[]>;
+  photo?: { imageId: string; uploadSessionId: string };
   date?: string;
   slots?: string[];
   time?: string;
 };
 
+export type BookingService = MenuService & { durationMinutes?: number };
+
+export type BookingImage = { messageId: string; remoteJid?: string; instanceName?: string };
+
 export type BookingGateway = {
+  /** Se o salão/segmento aceita foto de referência. */
+  acceptsPhoto?(barbershopId: string): Promise<boolean>;
+  uploadPhoto?(
+    barbershopId: string,
+    phone: string,
+    image: BookingImage
+  ): Promise<{ imageId: string; uploadSessionId: string }>;
   /** false quando o salão não trabalha com hora marcada. */
   isBookingEnabled(barbershopId: string): Promise<boolean>;
   findClientName(barbershopId: string, phone: string): Promise<string | null>;
-  listServices(barbershopId: string): Promise<{ id: string; name: string }[]>;
+  listServices(barbershopId: string): Promise<BookingService[]>;
   listSlots(barbershopId: string, serviceId: string, date: string): Promise<string[]>;
   create(input: {
     barbershopId: string;
@@ -74,6 +100,8 @@ export type BookingGateway = {
     responsibleWhatsapp: string | null;
     date: string;
     time: string;
+    referenceImageIds?: string[];
+    referenceImageUploadSessionId?: string;
   }): Promise<void>;
 };
 
@@ -142,13 +170,66 @@ export const prismaBookingGateway: BookingGateway = {
     });
     return client?.name ?? null;
   },
-  listServices(barbershopId) {
-    return prisma.service.findMany({
+  async listServices(barbershopId) {
+    const services = await prisma.service.findMany({
       where: { barbershopId, active: true, publicBookable: true },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        avgTimeMinutes: true,
+        category: { select: { name: true } },
+      },
       orderBy: { name: "asc" },
-      take: 20,
+      take: 100,
     });
+    return services.map((service) => ({
+      id: service.id,
+      name: service.name,
+      price: service.price,
+      durationMinutes: service.avgTimeMinutes,
+      categoryName: service.category?.name ?? null,
+    }));
+  },
+  async acceptsPhoto(barbershopId) {
+    try {
+      await import("@/shared/container");
+      const { container } = await import("tsyringe");
+      const { ReferenceImagesAvailabilityService } = await import(
+        "@/modules/appointments/referenceImages/services/ReferenceImagesAvailabilityService"
+      );
+      await requestContext.run({ barbershopId }, () =>
+        container.resolve(ReferenceImagesAvailabilityService).assertEnabled(barbershopId)
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async uploadPhoto(barbershopId, phone, image) {
+    await import("@/shared/container");
+    const { container } = await import("tsyringe");
+    const { downloadEvolutionMedia } = await import("@/shared/services/evolutionApiService");
+    const { UploadReferenceImageUseCase } = await import(
+      "@/modules/appointments/referenceImages/useCases/UploadReferenceImageUseCase"
+    );
+    const media = await downloadEvolutionMedia(
+      image.instanceName,
+      image.messageId,
+      image.remoteJid,
+      new Set(["image/jpeg", "image/png", "image/webp"])
+    );
+    if (!media) throw new Error("Foto não baixada");
+    const uploaded = await requestContext.run({ barbershopId }, () =>
+      container.resolve(UploadReferenceImageUseCase).execute({
+        barbershopId,
+        buffer: media.buffer,
+        mimeType: media.mimetype,
+        uploadedBy: "PUBLIC",
+        phone,
+      })
+    );
+    return { imageId: uploaded.id, uploadSessionId: uploaded.uploadSessionId };
   },
   async listSlots(barbershopId, serviceId, date) {
     const slots = await requestContext.run({ barbershopId }, () =>
@@ -233,26 +314,109 @@ function pickByNumber<T>(text: string, items: T[]): T | undefined {
   return index !== null ? items[index - 1] : undefined;
 }
 
+const DATE_QUESTION = "Para qual dia? Envie *hoje*, *amanhã* ou a data (ex.: 20/12).";
+const PHOTO_QUESTION =
+  "Se quiser, envie uma *foto* de referência de como você quer. É opcional: para seguir sem foto, envie *pular*.";
+
+const cartTotal = (cart: BookingService[]) => cart.reduce((sum, item) => sum + (item.price ?? 0), 0);
+
+function categoryReply(booking: AiBooking, category: string): BookingReply {
+  const options = servicesOfCategory(booking.services ?? [], category);
+  return {
+    reply: `${category}: responda com o número ou o nome.\n\n${serviceLines(options)}\n\nEnvie *voltar* para ver os tipos.`,
+    booking: { ...booking, step: "service", category },
+  };
+}
+
+function menuReply(booking: AiBooking): BookingReply {
+  const services = booking.services ?? [];
+  const categories = serviceCategories(services);
+  const next = { ...booking, step: "service" as const, category: undefined };
+  return {
+    reply: categories.length
+      ? `Qual tipo de serviço?\n\n${numbered(categories)}\n\nResponda com o número ou o nome.`
+      : `Qual serviço?\n\n${serviceLines(services)}\n\nResponda com o número ou o nome.`,
+    booking: next,
+  };
+}
+
 async function askService(booking: AiBooking, gateway: BookingGateway): Promise<BookingReply> {
   const services = await gateway.listServices(booking.barbershopId);
   if (!services.length) {
     return { reply: "Ainda não há serviços para agendar por aqui. Um atendente vai te ajudar.", booking: null, needsHuman: true };
   }
-  const list = services.map((service, i) => `${i + 1}. ${service.name}`).join("\n");
+  return menuReply({ ...booking, services });
+}
+
+function pickService(booking: AiBooking, text: string): BookingReply {
+  const services = booking.services ?? [];
+  const categories = serviceCategories(services);
+  if (booking.category && normalizeAiText(text) === "voltar") return menuReply(booking);
+
+  const choosingCategory = categories.length > 0 && !booking.category;
+  if (choosingCategory) {
+    const category = resolveListChoice(text, categories, (name) => name);
+    if (category.status === "ok") return categoryReply(booking, category.item);
+  }
+  const options = booking.category ? servicesOfCategory(services, booking.category) : services;
+  // Quem já sabe o que quer pode digitar o serviço sem escolher o tipo.
+  const byNumberOfCategory = choosingCategory && parseListIndex(text) !== null;
+  const choice = byNumberOfCategory
+    ? ({ status: "none" } as const)
+    : resolveListChoice(text, options, (item) => item.name);
+
+  if (choice.status !== "ok") {
+    const labels = choosingCategory && choice.status === "none" ? categories : options.map((item) => item.name);
+    const indexes = choice.status === "ambiguous" ? choice.indexes : labels.map((_, i) => i + 1);
+    const list = indexes.map((index) => `${index}. ${labels[index - 1]}`).join("\n");
+    const intro = choice.status === "ambiguous" ? "Qual delas?" : "Não encontrei esse serviço 🤔";
+    return { reply: `${intro} Responda com o número ou o nome:\n\n${list}`, booking };
+  }
+
+  const cart = booking.cart ?? [];
+  const next = cart.some((item) => item.id === choice.item.id) ? cart : [...cart, choice.item];
+  const summary = next
+    .map((item) => `• ${item.name}${item.price ? ` — ${formatPrice(item.price)}` : ""}`)
+    .join("\n");
+  const total = cartTotal(next) ? `\nTotal: ${formatPrice(cartTotal(next))}` : "";
+  const more = next.length < MAX_SERVICES_PER_BOOKING ? "\n\nPara incluir outro serviço, envie *mais*." : "";
   return {
-    reply: `Qual serviço?\n\n${list}\n\nResponda com o número ou o nome.`,
-    booking: { ...booking, step: "service", services },
+    reply: `${summary}${total}\n\n${DATE_QUESTION}${more}`,
+    booking: { ...booking, cart: next, category: undefined, step: "date" },
   };
 }
 
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** Inícios em que todos os serviços cabem em sequência (até 30 min de espera entre eles). */
+async function findPlans(booking: AiBooking, date: string, gateway: BookingGateway) {
+  const cart = booking.cart!;
+  const slots = await Promise.all(
+    cart.map((item) => gateway.listSlots(booking.barbershopId, item.id, date))
+  );
+  const plans: Record<string, string[]> = {};
+  for (const start of slots[0]) {
+    const times = [start];
+    for (let i = 1; i < cart.length; i++) {
+      const end = toMinutes(times[i - 1]) + (cart[i - 1].durationMinutes ?? 30);
+      const time = slots[i].find((slot) => toMinutes(slot) >= end && toMinutes(slot) < end + 30);
+      if (!time) break;
+      times.push(time);
+    }
+    if (times.length === cart.length) plans[start] = times;
+  }
+  return plans;
+}
+
 async function askTime(booking: AiBooking, date: string, gateway: BookingGateway): Promise<BookingReply> {
-  let slots: string[];
+  let plans: Record<string, string[]>;
   try {
-    slots = await gateway.listSlots(booking.barbershopId, booking.serviceId!, date);
+    plans = await findPlans(booking, date, gateway);
   } catch (err) {
     logger.warn({ err, barbershopId: booking.barbershopId }, "Horários indisponíveis no WhatsApp");
     return { reply: "Não consegui ver os horários agora. Um atendente vai te ajudar.", booking: null, needsHuman: true };
   }
+  const slots = Object.keys(plans);
   if (!slots.length) {
     return { reply: `Não há horário livre em ${brDate(date)}. Qual outro dia?`, booking: { ...booking, step: "date" } };
   }
@@ -260,7 +424,25 @@ async function askTime(booking: AiBooking, date: string, gateway: BookingGateway
   const more = slots.length > MAX_SLOTS_LISTED ? `\n\nHá outros até ${slots[slots.length - 1]}; pode digitar, como 16:30.` : "";
   return {
     reply: `Horários livres em ${brDate(date)}:\n\n${listed}${more}\n\nResponda com o número ou o horário.`,
-    booking: { ...booking, step: "time", date, slots },
+    booking: { ...booking, step: "time", date, slots, plans },
+  };
+}
+
+function askConfirmation(booking: AiBooking): BookingReply {
+  const who =
+    booking.forWho === "self"
+      ? booking.name
+      : `${booking.name} (dependente de ${booking.responsibleName})`;
+  const cart = booking.cart!;
+  const times = booking.plans![booking.time!];
+  const lines = cart
+    .map((item, i) => `✂️ ${cart.length > 1 ? `${times[i]} ` : ""}${item.name}${item.price ? ` — ${formatPrice(item.price)}` : ""}`)
+    .join("\n");
+  const total = cartTotal(cart) ? `\n💰 Total: ${formatPrice(cartTotal(cart))}` : "";
+  const photo = booking.photo ? "\n📷 Foto de referência recebida" : "";
+  return {
+    reply: `Confira:\n\n👤 ${who}\n${lines}\n📅 ${brDate(booking.date!)} às ${booking.time}${total}${photo}\n\nConfirma? *sim* ou *não*.`,
+    booking: { ...booking, step: "confirm" },
   };
 }
 
@@ -269,7 +451,8 @@ export async function advanceBooking(
   text: string,
   phone: string,
   gateway: BookingGateway = prismaBookingGateway,
-  now: Date = new Date()
+  now: Date = new Date(),
+  image?: BookingImage
 ): Promise<BookingReply> {
   const value = normalizeAiText(text);
   const affirmation = parseBookingAffirmation(text);
@@ -338,23 +521,10 @@ export async function advanceBooking(
       if (!own) return repeat("Número inválido. Envie com DDD (ex.: 11 98888-7777) ou *pular*.");
       return askService({ ...booking, phone: own }, gateway);
     }
-    case "service": {
-      const servicelist = booking.services ?? [];
-      const choice = resolveListChoice(text, servicelist, (item) => item.name);
-      if (choice.status !== "ok") {
-        const options = (choice.status === "ambiguous" ? choice.indexes : servicelist.map((_, i) => i + 1))
-          .map((index) => `${index}. ${servicelist[index - 1].name}`)
-          .join("\n");
-        const intro = choice.status === "ambiguous" ? "Qual delas?" : "Não encontrei esse serviço 🤔";
-        return repeat(`${intro} Responda com o número ou o nome:\n\n${options}`);
-      }
-      const service = choice.item;
-      return {
-        reply: "Para qual dia? Envie *hoje*, *amanhã* ou a data (ex.: 20/12).",
-        booking: { ...booking, serviceId: service.id, serviceName: service.name, step: "date" },
-      };
-    }
+    case "service":
+      return pickService(booking, text);
     case "date": {
+      if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) return menuReply(booking);
       const date = parseBookingDate(text, booking.timezone, now);
       if (!date) return repeat(`Data inválida. Envie *hoje*, *amanhã* ou algo como 20/12 (até ${MAX_DAYS_AHEAD} dias).`);
       return askTime(booking, date, gateway);
@@ -365,14 +535,23 @@ export async function advanceBooking(
         ? booking.slots?.find((slot) => slot === `${typed[1].padStart(2, "0")}:${typed[2] ?? "00"}`)
         : pickByNumber(text, (booking.slots ?? []).slice(0, MAX_SLOTS_LISTED));
       if (!time) return repeat("Esse horário não está livre. Escolha um número da lista ou outro horário.");
-      const who =
-        booking.forWho === "self"
-          ? booking.name
-          : `${booking.name} (dependente de ${booking.responsibleName})`;
-      return {
-        reply: `Confira:\n\n👤 ${who}\n✂️ ${booking.serviceName}\n📅 ${brDate(booking.date!)} às ${time}\n\nConfirma? *sim* ou *não*.`,
-        booking: { ...booking, time, step: "confirm" },
-      };
+      const chosen = { ...booking, time };
+      if (!booking.photo && (await gateway.acceptsPhoto?.(booking.barbershopId))) {
+        return { reply: PHOTO_QUESTION, booking: { ...chosen, step: "photo" } };
+      }
+      return askConfirmation(chosen);
+    }
+    case "photo": {
+      if (value === "pular" || affirmation === "no") return askConfirmation(booking);
+      const contact = booking.phone ?? salonClientWhatsappKey(phone);
+      if (!image || !contact || !gateway.uploadPhoto) return repeat(PHOTO_QUESTION);
+      try {
+        const uploaded = await gateway.uploadPhoto(booking.barbershopId, contact, image);
+        return askConfirmation({ ...booking, photo: uploaded });
+      } catch (err) {
+        logger.warn({ err, barbershopId: booking.barbershopId }, "Foto de referência não salva");
+        return repeat("Não consegui salvar a foto. Envie de novo ou *pular* para seguir sem ela.");
+      }
     }
     case "confirm": {
       if (affirmation === "no") {
@@ -382,21 +561,40 @@ export async function advanceBooking(
       const contact = salonClientWhatsappKey(phone);
       if (!contact) return { reply: "Não consegui usar este número. Um atendente vai te ajudar.", booking: null, needsHuman: true };
       const dependent = booking.forWho !== "self";
-      try {
-        await gateway.create({
-          barbershopId: booking.barbershopId,
-          serviceId: booking.serviceId!,
-          customerName: booking.name!,
-          whatsapp: booking.phone ?? contact,
-          responsibleName: dependent ? booking.responsibleName! : null,
-          responsibleWhatsapp: dependent ? contact : null,
-          date: booking.date!,
-          time: booking.time!,
-        });
-      } catch (err) {
-        logger.warn({ err, barbershopId: booking.barbershopId }, "Agendamento pelo WhatsApp não concluído");
-        const retry = await askTime(booking, booking.date!, gateway);
-        return { ...retry, reply: `Não consegui reservar ${booking.time}.\n\n${retry.reply}` };
+      const cart = booking.cart!;
+      const times = booking.plans![booking.time!];
+      for (const [i, service] of cart.entries()) {
+        try {
+          await gateway.create({
+            barbershopId: booking.barbershopId,
+            serviceId: service.id,
+            customerName: booking.name!,
+            whatsapp: booking.phone ?? contact,
+            responsibleName: dependent ? booking.responsibleName! : null,
+            responsibleWhatsapp: dependent ? contact : null,
+            date: booking.date!,
+            time: times[i],
+            ...(i === 0 && booking.photo
+              ? {
+                  referenceImageIds: [booking.photo.imageId],
+                  referenceImageUploadSessionId: booking.photo.uploadSessionId,
+                }
+              : {}),
+          });
+        } catch (err) {
+          logger.warn({ err, barbershopId: booking.barbershopId }, "Agendamento pelo WhatsApp não concluído");
+          if (i === 0) {
+            const retry = await askTime(booking, booking.date!, gateway);
+            return { ...retry, reply: `Não consegui reservar ${booking.time}.\n\n${retry.reply}` };
+          }
+          const done = cart.slice(0, i).map((item, n) => `${times[n]} ${item.name}`).join(", ");
+          const missing = cart.slice(i).map((item) => item.name).join(", ");
+          return {
+            reply: `Reservei só: ${done} (${brDate(booking.date!)}). Não consegui reservar: ${missing}. Um atendente vai te ajudar.`,
+            booking: null,
+            needsHuman: true,
+          };
+        }
       }
       return {
         reply: `Agendado! ✅\n\n${booking.name}, ${brDate(booking.date!)} às ${booking.time} no ${booking.salonName}.`,

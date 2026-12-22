@@ -163,7 +163,8 @@ export class WhatsAppAiController {
       return;
     }
     // Mídia sem texto: atendente de IA não processa (sem custo de IA).
-    if (!event.text || !event.text.trim()) {
+    const isImage = event.media?.type === "image";
+    if (!isImage && !event.text?.trim()) {
       reply.send({ success: true, data: { ignored: "mensagem sem texto" } });
       return;
     }
@@ -174,6 +175,7 @@ export class WhatsAppAiController {
         phone: event.phone,
         text: event.text,
         instanceName: event.instanceName,
+        ...(isImage ? { image: { remoteJid: event.remoteJid } } : {}),
       });
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
