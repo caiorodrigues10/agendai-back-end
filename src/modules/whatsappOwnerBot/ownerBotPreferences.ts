@@ -21,6 +21,12 @@ export const OWNER_BOT_ALERT_TYPES = [
 
 export type OwnerBotAlertType = (typeof OWNER_BOT_ALERT_TYPES)[number];
 
+/** Tipos que têm envio implementado; só estes aparecem para o dono escolher. */
+export const OWNER_BOT_SUPPORTED_ALERT_TYPES: readonly OwnerBotAlertType[] = [
+  "CLIENT_LATE",
+  "CANCELLATION",
+];
+
 export type OwnerBotPreferences = {
   enabled: boolean;
   blocked: boolean;
@@ -82,7 +88,9 @@ export function shouldSendOwnerAlert(
   type?: OwnerBotAlertType
 ): boolean {
   if (!prefs.enabled || prefs.blocked || !prefs.alertsEnabled) return false;
-  if (type && prefs.alertTypes.length > 0 && !prefs.alertTypes.includes(type)) return false;
+  // Tipos sem envio marcados no passado não podem silenciar os que existem.
+  const chosen = prefs.alertTypes.filter((t) => OWNER_BOT_SUPPORTED_ALERT_TYPES.includes(t));
+  if (type && chosen.length > 0 && !chosen.includes(type)) return false;
   return true;
 }
 

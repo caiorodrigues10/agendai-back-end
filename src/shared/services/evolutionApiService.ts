@@ -15,6 +15,7 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import { evolutionNotConfiguredError } from "@/modules/barbershops/utils/shopEvolutionInstance";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
+import { recordPlatformSend } from "@/shared/services/humanPause";
 
 const logger = getModuleLogger("evolution");
 
@@ -154,6 +155,8 @@ export async function sendWhatsAppMessageDetailed(
 
   const url = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`;
 
+  await recordPlatformSend(instanceName, finalPhone, message);
+
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -245,6 +248,8 @@ export async function sendWhatsAppMedia(
   }
 
   const url = `${baseUrl}/message/sendMedia/${encodeURIComponent(instanceName)}`;
+
+  await recordPlatformSend(instanceName, finalPhone, caption);
 
   try {
     const res = await fetch(url, {
@@ -350,6 +355,8 @@ export async function sendWhatsAppDocumentDetailed(
   );
   if (caption.trim()) form.append("caption", caption);
   form.append("fileName", document.fileName);
+
+  await recordPlatformSend(instanceName, finalPhone, caption.trim() ? caption : document.fileName);
 
   try {
     // Sem Content-Type manual: o fetch monta o boundary do multipart.

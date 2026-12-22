@@ -1,6 +1,6 @@
 import { maskPhone } from "../messages";
 import { formatBRL } from "./money";
-import { OWNER_BOT_ALERT_LABELS } from "../ownerBotPreferences";
+import { OWNER_BOT_ALERT_LABELS, OWNER_BOT_SUPPORTED_ALERT_TYPES } from "../ownerBotPreferences";
 import { numberedList, suggestionsLine } from "./helpers";
 import type { OwnerBotActions } from "../ownerBotActions";
 import type { OwnerBotCommand } from "./types";
@@ -132,8 +132,12 @@ export const accountCommands: OwnerBotCommand[] = [
     async run(ctx) {
       const prefs = ctx.preferences;
 
-      const alertLines = Object.entries(OWNER_BOT_ALERT_LABELS)
-        .map(([type, label]) => `• ${label}${prefs.alertTypes.includes(type as never) ? " ✔" : ""}`)
+      // Nenhum marcado = todos (mesma regra do envio).
+      const chosen = OWNER_BOT_SUPPORTED_ALERT_TYPES.filter((t) => prefs.alertTypes.includes(t));
+      const alertLines = OWNER_BOT_SUPPORTED_ALERT_TYPES.map(
+        (type) =>
+          `• ${OWNER_BOT_ALERT_LABELS[type]}${chosen.length === 0 || chosen.includes(type) ? " ✔" : ""}`
+      )
         .join("\n");
 
       return {

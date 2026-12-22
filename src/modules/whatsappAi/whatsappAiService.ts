@@ -1,3 +1,4 @@
+import { isAiPausedByHuman } from "@/shared/services/humanPause";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { detectAiIntent, shouldEscalate, type AiIntent } from "./whatsappAiIntent";
@@ -60,7 +61,10 @@ export type WhatsAppAiServiceDeps = {
   now?: () => Date;
   booking?: BookingGateway;
   info?: InfoGateway;
+  isPausedByHuman?: (barbershopId: string, phone: string) => Promise<boolean>;
 };
+
+const AUDIO_REPLY = "Ainda não consigo ouvir áudios. Pode escrever sua mensagem, por favor?";
 
 export type AiProcessedMessage = {
   conversationId: string;
@@ -125,6 +129,7 @@ export class WhatsAppAiService {
   private now: () => Date;
   private booking: BookingGateway;
   private info: InfoGateway;
+  private isPausedByHuman: (barbershopId: string, phone: string) => Promise<boolean>;
 
   constructor(deps: WhatsAppAiServiceDeps = {}) {
     this.repo = deps.repo ?? new WhatsAppAiRepository();
@@ -134,13 +139,14 @@ export class WhatsAppAiService {
     this.now = deps.now ?? (() => new Date());
     this.booking = deps.booking ?? prismaBookingGateway;
     this.info = deps.info ?? prismaInfoGateway;
+    this.isPausedByHuman = deps.isPausedByHuman ?? isAiPausedByHuman;
   }
 
   // ─── Entrada em tempo real (Evolution) ─────────────────────────────────────
 
   async handleIncoming(message: AiInboundMessage): Promise<AiHandleOutcome> {
     const phone = canonicalAiPhone(message.phone);
-    const text = (message.text ?? "").trim() || (message.image ? "[foto]" : "");
+    const text = (message.text ?? "").trim() || (message.image ? "[foto]" : message.audio ? "[áudio]" : "");
     if (!phone || !text) return { status: "ignored", reason: "mensagem vazia" };
     // Número curto demais não identifica cliente (e é o formato de grupo).
     if (phone.length < 10) return { status: "ignored", reason: "número inválido" };
@@ -189,7 +195,10 @@ export class WhatsAppAiService {
     const replyInstance = message.instanceName;
 
     if (route.kind === "shop") {
-      return this.answerForSalon(route.barbershopId, phone, text, replyInstance, { image });
+      return this.answerForSalon(route.barbershopId, phone, text, replyInstance, {
+        image,
+        audio: message.audio,
+      });
     }
 
     // Linha compartilhada da IA: o salão vem do número do cliente.
@@ -199,6 +208,7 @@ export class WhatsAppAiService {
       return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance, {
         ongoingBooking: ongoing,
         image,
+        audio: message.audio,
       });
     }
 
@@ -244,7 +254,9 @@ export class WhatsAppAiService {
       return { status: "clarify_shop", options: salons };
     }
 
-    return this.answerForSalon((previouslySelected ?? salons[0]).id, phone, text, replyInstance);
+    return this.answerForSalon((previouslySelected ?? salons[0]).id, phone, text, replyInstance, {
+      audio: message.audio,
+    });
   }
 
   /** Responde como um salão específico (após resolver o cliente). */
@@ -257,6 +269,7 @@ export class WhatsAppAiService {
       selectionMessage?: string;
       ongoingBooking?: AiBooking | null;
       image?: BookingImage;
+      audio?: boolean;
     }
   ): Promise<AiHandleOutcome> {
     const settings = await this.repo.getAiSettings(barbershopId);
@@ -274,6 +287,11 @@ export class WhatsAppAiService {
     if (!context) return { status: "ignored", reason: "salão sem contexto" };
 
     const bookingKey = `${replyInstance ?? ""}:${phone}`;
+
+    if (await this.isPausedByHuman(barbershopId, phone)) {
+      await this.store.setBooking(bookingKey, null);
+      return { status: "ignored", reason: "atendimento manual em andamento" };
+    }
 
     // Handoff humano persistente: transferida, a conversa é do atendente.
     // O bot só volta com pedido explícito ("voltar ao bot") ou pelo painel.
@@ -303,6 +321,12 @@ export class WhatsAppAiService {
           return { status: "transferred_human", conversationId: transferred.id };
         }
       }
+    }
+
+    // O agendamento em andamento é mantido: o cliente só precisa escrever.
+    if (options?.audio) {
+      await this.messenger.send(phone, AUDIO_REPLY, replyInstance);
+      return { status: "ignored", reason: "áudio não suportado" };
     }
 
     if (options?.selectionMessage) {

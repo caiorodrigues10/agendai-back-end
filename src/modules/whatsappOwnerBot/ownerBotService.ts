@@ -667,6 +667,20 @@ export class OwnerBotService {
         .catch(() => undefined);
       return;
     }
+    if (media.type === "audio") {
+      await this.reply(phone, "Ainda não consigo ouvir áudios. Escreva o que você precisa, por favor.");
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "áudio não suportado",
+        })
+        .catch(() => undefined);
+      return;
+    }
     if (media.type !== "document") {
       await this.reply(
         phone,

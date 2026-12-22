@@ -504,7 +504,7 @@ describe("importação por mídia — ordem das checagens antes do download", ()
 
     expect(mocks.download).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
-    expect(sent.join(" ")).toContain(".xlsx");
+    expect(sent.join(" ")).toContain("áudios");
   });
 
   it("a resposta para áudio/vídeo não menciona foto", async () => {

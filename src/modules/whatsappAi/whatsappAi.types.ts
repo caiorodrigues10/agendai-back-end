@@ -48,6 +48,8 @@ export type AiInboundMessage = {
   instanceName?: string;
   /** Foto recebida (usada só no passo de referência do agendamento). */
   image?: { remoteJid?: string };
+  /** Áudio recebido: não é transcrito, só pede para escrever. */
+  audio?: boolean;
 };
 
 export type AiHandleOutcome =

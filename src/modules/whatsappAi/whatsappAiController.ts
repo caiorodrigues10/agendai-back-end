@@ -12,6 +12,7 @@ import { WhatsAppAiRepository } from "./whatsappAiRepository";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { parseEvolutionWebhook, verifyWebhookSecret } from "@/shared/services/evolutionWebhook";
+import { handleShopOutgoing } from "@/shared/services/humanPause";
 import { enqueueWhatsAppAiMessage } from "@/shared/infra/queue/whatsappAiQueue";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 
@@ -159,6 +160,12 @@ export class WhatsAppAiController {
       return;
     }
 
+    // Salão respondendo pelo próprio celular: a IA pausa com aquele cliente.
+    if (await handleShopOutgoing(request.body)) {
+      reply.send({ success: true, data: { ignored: "mensagem enviada pelo salão" } });
+      return;
+    }
+
     const platformSettings = await getPlatformWhatsAppSettings();
     if (!platformSettings.aiGloballyEnabled) {
       reply.send({ success: true, data: { ignored: "atendente de IA desligado globalmente" } });
@@ -170,9 +177,10 @@ export class WhatsAppAiController {
       reply.send({ success: true, data: { ignored: event.reason } });
       return;
     }
-    // Mídia sem texto: atendente de IA não processa (sem custo de IA).
+    // Mídia sem texto: foto segue para o agendamento e áudio recebe um aviso.
     const isImage = event.media?.type === "image";
-    if (!isImage && !event.text?.trim()) {
+    const isAudio = event.media?.type === "audio";
+    if (!isImage && !isAudio && !event.text?.trim()) {
       reply.send({ success: true, data: { ignored: "mensagem sem texto" } });
       return;
     }
@@ -184,6 +192,7 @@ export class WhatsAppAiController {
         text: event.text,
         instanceName: event.instanceName,
         ...(isImage ? { image: { remoteJid: event.remoteJid } } : {}),
+        ...(isAudio ? { audio: true } : {}),
       });
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
