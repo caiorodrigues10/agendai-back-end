@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   getMode: vi.fn(),
   scheduleNotification: vi.fn(),
+  isBlocked: vi.fn(),
 }));
 
 vi.mock("bullmq", () => ({
@@ -35,6 +36,7 @@ vi.mock("./whatsappWorker", () => ({
 vi.mock("@/modules/notifications/services/notificationDeliveryService", () => ({
   getNotificationV2Mode: () => mocks.getMode(),
   scheduleNotification: (input: unknown) => mocks.scheduleNotification(input),
+  isBlockedByPreference: (input: unknown) => mocks.isBlocked(input),
 }));
 
 import { enqueueWhatsApp, type WhatsAppJobData } from "./whatsappQueue";
@@ -140,5 +142,20 @@ describe("enqueueWhatsApp — modos e deduplicação", () => {
     const secondOptions = mocks.add.mock.calls[1]?.[2];
     expect(firstOptions).toEqual({ jobId: "ownerbot-operation-123" });
     expect(secondOptions).toEqual(firstOptions);
+  });
+});
+
+describe("enqueueWhatsApp — preferência no modo legado", () => {
+  it("não enfileira quando o salão desligou o aviso ou o cliente saiu", async () => {
+    vi.stubEnv("VITEST", "");
+    vi.clearAllMocks();
+    mocks.getMode.mockReturnValue("disabled");
+    mocks.isBlocked.mockResolvedValue(true);
+
+    await expect(enqueueWhatsApp({ ...DATA, barbershopId: "shop-1" })).resolves.toEqual({
+      status: "SKIPPED",
+    });
+    expect(mocks.add).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 });

@@ -1082,6 +1082,7 @@ model Appointment {
   status              AppointmentStatus              @default(CONFIRMED)
   /// Quando o lembrete diário de WhatsApp foi enviado (evita duplicidade)
   reminderSentAt      DateTime?
+  reminderEveSentAt   DateTime?
   /// Aviso do atendimento (com foto) já enviado ao dono e à equipe.
   teamReminderSentAt  DateTime?
   /// Quem da equipe já recebeu o quê (ver `teamNotice.ts`).
@@ -6015,6 +6016,9 @@ model OwnerBotPreference {
   language        String    @default("pt-BR") @db.VarChar(10)
   lastBriefingAt  DateTime?
   lastSummaryAt   DateTime?
+  tipsEnabled     Boolean   @default(true)
+  lastTipId       String?   @db.VarChar(40)
+  lastTipAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

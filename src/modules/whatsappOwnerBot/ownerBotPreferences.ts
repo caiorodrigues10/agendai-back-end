@@ -29,6 +29,7 @@ export type OwnerBotPreferences = {
   summaryEnabled: boolean;
   summaryTime: string;
   alertsEnabled: boolean;
+  tipsEnabled?: boolean;
   alertTypes: OwnerBotAlertType[];
   tone: OwnerBotTone;
   language: string;
@@ -62,6 +63,7 @@ export async function getOwnerBotPreferences(
     summaryEnabled: row.summaryEnabled,
     summaryTime: row.summaryTime,
     alertsEnabled: row.alertsEnabled,
+    tipsEnabled: row.tipsEnabled,
     alertTypes: row.alertTypes.filter((type): type is OwnerBotAlertType =>
       (OWNER_BOT_ALERT_TYPES as readonly string[]).includes(type)
     ),

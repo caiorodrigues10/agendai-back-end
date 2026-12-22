@@ -81,6 +81,8 @@ export async function runTeamReminders(now: Date = new Date()): Promise<number> 
         { date: { lte: dayjs(now).add(1, "day").toDate() } },
         // Já avisados: podem ter sido remarcados para longe.
         { teamReminderSentAt: { not: null } },
+        // Marcados ou remarcados há pouco, para qualquer dia.
+        { updatedAt: { gte: dayjs(now).subtract(1, "day").toDate() } },
         { status: "CANCELLED", updatedAt: { gte: dayjs(now).subtract(1, "day").toDate() } },
       ],
     },
@@ -94,6 +96,7 @@ export async function runTeamReminders(now: Date = new Date()): Promise<number> 
       teamReminderSentAt: true,
       date: true,
       time: true,
+      createdAt: true,
       customerName: true,
       service: { select: { name: true } },
       staff: { select: { name: true } },
@@ -131,6 +134,7 @@ export async function runTeamReminders(now: Date = new Date()): Promise<number> 
           customerName: item.customerName,
           serviceName: item.service?.name,
           staffName: item.staff?.name,
+          isNew: item.createdAt >= dayjs(now).subtract(1, "day").toDate(),
         },
         previous,
         {

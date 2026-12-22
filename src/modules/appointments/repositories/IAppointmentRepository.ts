@@ -29,6 +29,8 @@ export interface IAppointmentRepository {
 	 * Inclui nome da barbearia e do serviço para a mensagem.
 	 */
 	findConfirmedForReminderToday(): Promise<IAppointmentResponseDTO[]>
+	/** Confirmados de amanhã ainda sem o lembrete de véspera. */
+	findConfirmedForReminderTomorrow(): Promise<IAppointmentResponseDTO[]>;
 	/** Marca o lembrete como enviado (reminderSentAt = now). */
 	markReminderSent(id: string): Promise<void>
 }

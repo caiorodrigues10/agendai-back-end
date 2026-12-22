@@ -144,6 +144,7 @@ export const accountCommands: OwnerBotCommand[] = [
             prefs.summaryEnabled ? `ligado (${prefs.summaryTime})` : "desligado"
           }`,
           `• Alertas: ${prefs.alertsEnabled ? "ligados" : "desligados"}`,
+          `• Dicas semanais: ${prefs.tipsEnabled === false ? "desligadas" : "ligadas"}`,
           `• Tom: ${prefs.tone === "FORMAL" ? "formal" : "descontraído"}`,
           "",
           "Alertas disponíveis:",
@@ -162,9 +163,10 @@ export const accountCommands: OwnerBotCommand[] = [
     triggers: [
       /\b(briefing|resumo do dia|alertas)\b.*\b(ligar|desligar|ativar|desativar|horario)\b/,
       /\b(ligar|desligar|ativar|desativar)\b.*\b(briefing|resumo do dia|alertas)\b/,
+      /\b(ligar|desligar|ativar|desativar|parar)\b.*\bdicas\b/,
       /\btom\s+(formal|descontraido|amigavel)\b/,
     ],
-    keywords: ["briefing", "resumo", "alertas", "tom", "ligar", "desligar"],
+    keywords: ["briefing", "resumo", "alertas", "dicas", "tom", "ligar", "desligar"],
     description: "Alterar preferências do assistente",
     examples: ["ligar o briefing diário", "desligar alertas", "tom formal"],
     async run(ctx, entities) {
@@ -172,7 +174,11 @@ export const accountCommands: OwnerBotCommand[] = [
       let patch: Parameters<OwnerBotActions["updatePreferences"]>[1];
       let summary: string;
 
-      if (/briefing/.test(raw)) {
+      if (/dicas/.test(raw)) {
+        const enable = !/desligar|desativa|parar/.test(raw);
+        patch = { tipsEnabled: enable };
+        summary = `${enable ? "Ligar" : "Desligar"} as dicas semanais`;
+      } else if (/briefing/.test(raw)) {
         const enable = !/desligar|desativa|parar/.test(raw);
         const time = entities.time ?? ctx.preferences.briefingTime;
         patch = {

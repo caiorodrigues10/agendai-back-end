@@ -21,6 +21,7 @@ import type { ICreateAppointmentDTO, IAppointmentResponseDTO } from "../dtos/IAp
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import { createdAppointmentInclude, mapCreatedAppointment } from "../mappers/mapCreatedAppointment";
 import { publishAppointmentChange } from "../services/publishAppointmentChange";
+import { notifyClientSchedule } from "../services/notifyClientSchedule";
 import { type AppointmentAtomicDeps, runAppointmentTransaction, UNIT_TEST_ATOMIC_DEPS } from "./appointmentAtomic";
 
 const referenceImagesLogger = getModuleLogger("appointments:reference-images");
@@ -107,6 +108,7 @@ export async function createAppointmentAtomic(
     : await persistAppointment(data, deps);
 
   publishAppointmentChange("created", created);
+  if (deps !== UNIT_TEST_ATOMIC_DEPS) void notifyClientSchedule(created.id, "confirmation");
   return created;
 }
 

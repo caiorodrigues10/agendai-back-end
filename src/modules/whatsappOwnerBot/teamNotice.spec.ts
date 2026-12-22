@@ -70,4 +70,29 @@ describe("avisos da equipe", () => {
     await processNotice(base, { legacy: true, slot: "2026-12-22 14:00" }, run.ctx);
     expect(run.log).toEqual([]);
   });
+
+  it("avisa na hora um agendamento novo de outro dia, uma vez", async () => {
+    const item = { ...base, day: "2026-12-28", isNew: true };
+    const first = setup();
+    const state = await processNotice(item, null, first.ctx);
+    expect(first.log).toEqual(["dono:🆕", "func:🆕"]);
+    const again = setup();
+    await processNotice(item, state, again.ctx);
+    expect(again.log).toEqual([]);
+  });
+
+  it("agendamento novo para hoje não repete o aviso do dia", async () => {
+    const run = setup();
+    await processNotice({ ...base, isNew: true }, null, run.ctx);
+    expect(run.log).toEqual(expect.arrayContaining(["dono:🆕", "func:🆕", "dono:f1", "func:f1"]));
+    expect(run.log).toHaveLength(4);
+    expect(run.log.filter((line) => line.endsWith("📅"))).toEqual([]);
+  });
+
+  it("avisa a remarcação mesmo a quem nunca tinha sido avisado", async () => {
+    const known = { slot: "2026-12-28 14:00", told: [] };
+    const run = setup();
+    await processNotice({ ...base, day: "2026-12-29" }, known, run.ctx);
+    expect(run.log).toEqual(["dono:🔁", "func:🔁"]);
+  });
 });

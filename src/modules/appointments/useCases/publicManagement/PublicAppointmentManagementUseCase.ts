@@ -12,6 +12,7 @@ import {
   readPublicAppointmentToken,
 } from "../../services/publicAppointmentToken";
 import { publishAppointmentChange } from "../../services/publishAppointmentChange";
+import { notifyClientSchedule } from "../../services/notifyClientSchedule";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -230,13 +231,16 @@ export class PublicAppointmentManagementUseCase {
             time,
             publicAccessVersion: { increment: 1 },
             ...((date !== appointment.date.toISOString().slice(0, 10) ||
-              time !== appointment.time) && { reminderSentAt: null }),
+              time !== appointment.time) && { reminderSentAt: null, reminderEveSentAt: null }),
           },
           select: publicAppointmentSelect,
         });
       }
     );
     publishAppointmentChange("rescheduled", updated);
+    if (date !== appointment.date.toISOString().slice(0, 10) || time !== appointment.time) {
+      void notifyClientSchedule(appointment.id, "rescheduled");
+    }
 
     // Se a remarcação alterou um horário nas próximas 24h, avisa o salão.
     const oldMsUntil =

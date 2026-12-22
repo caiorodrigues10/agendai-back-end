@@ -7,7 +7,7 @@ const day = (value: Date | string) =>
  * Chave de deduplicação do lembrete. Inclui dia e horário para que uma
  * remarcação gere um lembrete novo.
  */
-export function reminderKey(prefix: "reminder" | "reminder-queue", appt: Schedule): string {
+export function reminderKey(prefix: "reminder" | "reminder-queue" | "reminder-eve", appt: Schedule): string {
   return `${prefix}:${appt.id}:${day(appt.date)}:${appt.time}`;
 }
 
@@ -21,4 +21,16 @@ export function reminderSentWhere(appointmentId: string, key?: string | null) {
     id: appointmentId,
     ...(match ? { date: new Date(match[1]), time: match[2] } : {}),
   };
+}
+
+/** O que gravar quando o provedor confirma o envio de um lembrete. */
+export function reminderMark(appointmentId: string, key?: string | null) {
+  const eve = key?.match(/^reminder-eve:[^:]+:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})/);
+  if (eve) {
+    return {
+      where: { id: appointmentId, date: new Date(eve[1]), time: eve[2] },
+      data: { reminderEveSentAt: new Date() },
+    };
+  }
+  return { where: reminderSentWhere(appointmentId, key), data: { reminderSentAt: new Date() } };
 }

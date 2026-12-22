@@ -129,6 +129,23 @@ export function buildQueueUpdateMessage(
   );
 }
 
+/** Lembrete de véspera. */
+export function buildEveReminderMessage(appt: IAppointmentResponseDTO): string {
+  const shopLabel = appt.barbershopName?.trim() || "";
+  const serviceLabel = appt.serviceName?.trim() || "atendimento";
+  const day = new Date(appt.date).toISOString().slice(0, 10);
+  return (
+    `Olá, ${appt.customerName}! 💈\n\n` +
+    `Lembrete: seu horário${shopLabel ? ` na *${shopLabel}*` : ""} é amanhã (${day.slice(8, 10)}/${day.slice(5, 7)}) às *${appt.time}* (${serviceLabel}).\n\n` +
+    `Se não puder vir, avise o salão.`
+  );
+}
+
+/** Quem acabou de agendar já recebeu a confirmação; o lembrete espera. */
+const FRESH_BOOKING_MS = 2 * 60 * 60_000;
+
+export type ReminderDay = "today" | "tomorrow";
+
 export interface ReminderResult {
   sent: number;
   failed: number;
@@ -146,8 +163,11 @@ export class SendAppointmentRemindersUseCase {
     private barbershopRepository: IBarbershopRepository
   ) {}
 
-  async execute(): Promise<ReminderResult> {
-    const appointments = await this.repo.findConfirmedForReminderToday();
+  async execute(when: ReminderDay = "today"): Promise<ReminderResult> {
+    const eve = when === "tomorrow";
+    const appointments = eve
+      ? await this.repo.findConfirmedForReminderTomorrow()
+      : await this.repo.findConfirmedForReminderToday();
     const now = new Date();
     let sent = 0;
     let failed = 0;
@@ -171,7 +191,9 @@ export class SendAppointmentRemindersUseCase {
           estimate = await this.getQueueWaitEstimate.execute(appt.barbershopId);
           estimates.set(appt.barbershopId, estimate);
         }
-        const mainMessage = buildReminderMessage(appt, estimate, now);
+        const mainMessage = eve
+          ? buildEveReminderMessage(appt)
+          : buildReminderMessage(appt, estimate, now);
 
         let shop = shopCache.get(appt.barbershopId);
         if (!shop) {
@@ -191,7 +213,15 @@ export class SendAppointmentRemindersUseCase {
         const { year, month, day } = calendarDateParts(apptSource);
         const pad = (n: number) => String(n).padStart(2, "0");
         const apptDay = `${year}-${pad(month)}-${pad(day)}`;
-        if (apptDay !== shopDateKey(now, shop.timezone)) {
+        const targetDay = eve ? new Date(now.getTime() + 86_400_000) : now;
+        if (apptDay !== shopDateKey(targetDay, shop.timezone)) {
+          continue;
+        }
+        // O cron repete ao longo do dia: não lembrar horário que já passou.
+        if (scheduledInstant(appt, now, shop.timezone).getTime() <= now.getTime()) {
+          continue;
+        }
+        if (appt.createdAt && now.getTime() - new Date(appt.createdAt).getTime() < FRESH_BOOKING_MS) {
           continue;
         }
 
@@ -205,7 +235,7 @@ export class SendAppointmentRemindersUseCase {
           phone: appt.whatsapp,
           message: mainMessage,
           instanceName,
-          deduplicationKey: reminderKey("reminder", appt),
+          deduplicationKey: reminderKey(eve ? "reminder-eve" : "reminder", appt),
           notificationType: "APPOINTMENT_REMINDER",
           barbershopId: appt.barbershopId,
           clientId: appt.clientId ?? undefined,
@@ -220,7 +250,7 @@ export class SendAppointmentRemindersUseCase {
         // confirmar o envio — nunca no enfileiramento.
         sent++;
 
-        if (estimate.peopleAhead > 0) {
+        if (!eve && estimate.peopleAhead > 0) {
           try {
             const queueMsg = buildQueueUpdateMessage(appt, estimate, now, shop.timezone);
             await enqueueWhatsApp({

@@ -281,6 +281,23 @@ export class AppointmentRepository implements IAppointmentRepository {
     return records.map(mapToDTO);
   }
 
+  async findConfirmedForReminderTomorrow(): Promise<IAppointmentResponseDTO[]> {
+    // Janela larga: o filtro por "amanhã" é feito no fuso de cada salão.
+    const { gte, lt } = utcDayBounds(todayInSaoPaulo());
+    const records = await prisma.appointment.findMany({
+      where: {
+        status: "CONFIRMED",
+        reminderEveSentAt: null,
+        date: { gte, lt: new Date(lt.getTime() + 2 * 86_400_000) },
+        source: { not: "IMPORT" },
+      },
+      orderBy: [{ time: "asc" }],
+      include,
+    });
+
+    return records.map(mapToDTO);
+  }
+
   async markReminderSent(id: string): Promise<void> {
     await prisma.appointment.update({
       where: { id },

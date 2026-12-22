@@ -1,4 +1,4 @@
-import { reminderSentWhere } from "@/modules/appointments/services/reminderSchedule";
+import { reminderMark } from "@/modules/appointments/services/reminderSchedule";
 import { Job, Worker, UnrecoverableError } from "bullmq";
 import { container } from "tsyringe";
 import { prisma, type AppTx } from "@/libs/prismaClient";
@@ -244,9 +244,10 @@ async function processNotification(job: Job<NotificationJobData>): Promise<{ sen
     }
 
     if (!claimed.campaignRecipientId && claimed.type === "APPOINTMENT_REMINDER" && claimed.sourceId) {
+      const mark = reminderMark(claimed.sourceId, claimed.idempotencyKey);
       await prisma.appointment.updateMany({
-        where: { ...reminderSentWhere(claimed.sourceId, claimed.idempotencyKey), reminderSentAt: null },
-        data: { reminderSentAt: new Date() },
+        where: { ...mark.where, ...("reminderSentAt" in mark.data ? { reminderSentAt: null } : {}) },
+        data: mark.data,
       });
     }
     await updateCampaignRecipient(

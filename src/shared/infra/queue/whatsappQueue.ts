@@ -8,6 +8,7 @@ import { toBullJobId } from "./jobId";
 import { getModuleLogger } from "@/shared/utils/logger";
 import {
   getNotificationV2Mode,
+  isBlockedByPreference,
   scheduleNotification,
 } from "@/modules/notifications/services/notificationDeliveryService";
 import type { NotificationType } from "@/modules/notifications/services/notificationRegistry";
@@ -133,6 +134,12 @@ async function enqueueLegacy(data: WhatsAppJobData): Promise<void> {
   const { ensureWhatsAppWorker } = await import("./whatsappWorker");
   await ensureWhatsAppWorker();
   const jobId = toBullJobId(data.deduplicationKey);
+  // Um lembrete que falhou de vez fica retido na fila com o mesmo jobId e
+  // bloquearia a nova tentativa da próxima rodada do cron.
+  if (jobId && data.notificationType === "APPOINTMENT_REMINDER") {
+    const previous = await getQueue().getJob(jobId);
+    if (previous && (await previous.isFailed())) await previous.remove();
+  }
   await getQueue().add(
     "send",
     { ...data, correlationId: data.correlationId ?? getCorrelationId() },
@@ -146,6 +153,17 @@ export async function enqueueWhatsApp(data: WhatsAppJobData): Promise<{
 } | void> {
   if (process.env.VITEST) return;
   const mode = getNotificationV2Mode();
+  if (
+    mode !== "active" &&
+    data.barbershopId &&
+    (await isBlockedByPreference({
+      barbershopId: data.barbershopId,
+      type: inferNotificationType(data),
+      phone: data.phone,
+    }))
+  ) {
+    return { status: "SKIPPED" };
+  }
   if (mode === "disabled") return enqueueLegacy(data);
   if (mode === "shadow") {
     await persistV2(data).catch((error) => {

@@ -376,3 +376,39 @@ export function extractCorrelationIdFromOutbox(outbox: {
     return undefined;
   }
 }
+
+/**
+ * Preferência do salão e opt-out para o caminho legado da fila, que não passa
+ * pelo ledger V2. Só vale para os tipos que o dono pode configurar.
+ */
+export async function isBlockedByPreference(input: {
+  barbershopId: string;
+  type: NotificationType;
+  phone: string;
+}): Promise<boolean> {
+  if (!canOwnerConfigureNotification(input.type)) return false;
+  const preference = await prisma.notificationPreference.findUnique({
+    where: {
+      barbershopId_channel_type: {
+        barbershopId: input.barbershopId,
+        channel: "WHATSAPP",
+        type: input.type,
+      },
+    },
+    select: { enabled: true },
+  });
+  if (preference && !preference.enabled) return true;
+  const destinationHash = hashNotificationDestination(
+    normalizeDestination("WHATSAPP", input.phone) || input.phone
+  );
+  const suppression = await prisma.notificationSuppression.findFirst({
+    where: {
+      scopeKey: { in: ["global", input.barbershopId] },
+      channel: "WHATSAPP",
+      destinationHash,
+      active: true,
+    },
+    select: { id: true },
+  });
+  return Boolean(suppression);
+}

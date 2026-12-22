@@ -17,6 +17,7 @@ vi.mock("@/shared/infra/queue/redisConnection", () => ({
   getRedisConnection: vi.fn(() => ({})),
 }));
 vi.mock("@/shared/infra/redis/cronLock", () => ({
+  spMinuteKey: () => "2026-12-22-09-00",
   withCronLock: vi.fn(async (_redis: unknown, _options: unknown, fn: () => Promise<void>) => fn()),
 }));
 
@@ -38,18 +39,18 @@ describe("scheduleAppointmentReminders", () => {
     vi.restoreAllMocks();
   });
 
-  it("registra cron.schedule com timezone America/Sao_Paulo e expressão 0 8 * * *", () => {
+  it("registra cron.schedule com timezone America/Sao_Paulo e expressão */30 8-20 * * *", () => {
     scheduleAppointmentReminders(log);
 
     expect(schedule).toHaveBeenCalledTimes(1);
     const args = schedule.mock.calls[0];
-    expect(args[0]).toBe("0 8 * * *");
+    expect(args[0]).toBe("*/30 8-20 * * *");
     expect(args[2]).toEqual({ timezone: "America/Sao_Paulo" });
     expect(typeof args[1]).toBe("function");
 
     // Confirma que o log de "agendado" foi emitido.
     expect(log.info).toHaveBeenCalledWith(
-      { schedule: "0 8 * * *", timezone: "America/Sao_Paulo" },
+      { schedule: "*/30 8-20 * * *", timezone: "America/Sao_Paulo" },
       "Cron de lembretes de agendamento agendado"
     );
   });

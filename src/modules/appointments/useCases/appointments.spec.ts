@@ -209,7 +209,14 @@ describe("Appointments module", () => {
     }
 
     beforeEach(() => {
+      // Relógio fixo às 08:00 de São Paulo: horários do dia ainda não passaram.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-22T11:00:00.000Z"));
       shops = new MockBarbershopRepository();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it("envio enfileirado sem marcar reminderSentAt (o worker marca no sucesso)", async () => {
@@ -243,6 +250,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result).toEqual({ sent: 1, failed: 0, queueMessagesFailed: 0 });
@@ -283,6 +291,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result).toEqual({ sent: 0, failed: 1, queueMessagesFailed: 0 });
@@ -317,6 +326,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result).toEqual({ sent: 0, failed: 0, queueMessagesFailed: 0 });
@@ -371,6 +381,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result).toEqual({ sent: 1, failed: 1, queueMessagesFailed: 0 });
@@ -421,6 +432,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result.sent).toBe(1);
@@ -465,6 +477,7 @@ describe("Appointments module", () => {
         new GetQueueWaitEstimateUseCase(new MockQueueRepository()),
         shops
       );
+      repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
       expect(result.sent).toBe(0);

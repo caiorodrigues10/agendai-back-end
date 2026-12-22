@@ -11,6 +11,7 @@ import type { IUpdateAppointmentDTO, IAppointmentResponseDTO } from "../dtos/IAp
 import { purgeAppointmentReferenceImages } from "../referenceImages/services/purgeAppointmentReferenceImages";
 import { buildPublicBookingUrl, notifyClientCancellation } from "../services/notifyClientCancellation";
 import { publishAppointmentChange } from "../services/publishAppointmentChange";
+import { notifyClientSchedule } from "../services/notifyClientSchedule";
 import { getAuthorizedAppointment, type AppointmentActor } from "../utils/appointmentAccess";
 import { type AppointmentAtomicDeps, runAppointmentTransaction, UNIT_TEST_ATOMIC_DEPS } from "./appointmentAtomic";
 
@@ -90,13 +91,14 @@ export class UpdateAppointmentUseCase {
               ...(updateData.date && { date: new Date(updateData.date) }),
               ...(updateData.time && { time: updateData.time }),
               ...(updateData.staffId !== undefined && { staffId: updateData.staffId }),
-              ...(scheduleChanged && { reminderSentAt: null }),
+              ...(scheduleChanged && { reminderSentAt: null, reminderEveSentAt: null }),
             },
             select: { id: true, barbershopId: true, date: true },
           });
         },
       );
       publishAppointmentChange("rescheduled", rescheduled);
+      if (scheduleChanged) void notifyClientSchedule(id, "rescheduled");
       return getAuthorizedAppointment(this.repo, id, requestingUser);
     }
 

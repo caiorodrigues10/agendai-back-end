@@ -10,6 +10,8 @@ export type TeamNotice = {
   photos: string[];
   /** Quem ainda precisa saber da remarcação. */
   moved: string[];
+  /** Quem ainda precisa saber que o agendamento é novo. */
+  fresh?: string[];
   /** Quem já recebeu o cancelamento. */
   cancelled: string[];
   /** Avisado pela versão anterior: não repetir aviso nem foto neste horário. */
@@ -26,6 +28,8 @@ export type NoticeAppointment = {
   customerName: string;
   serviceName?: string | null;
   staffName?: string | null;
+  /** Criado há pouco: a equipe é avisada na hora, para qualquer dia. */
+  isNew?: boolean;
 };
 
 export type NoticeContext = {
@@ -60,6 +64,7 @@ export async function processNotice(
     photos: [...(previous?.photos ?? [])],
     moved: [...(previous?.moved ?? [])],
     cancelled: [...(previous?.cancelled ?? [])],
+    fresh: [...(previous?.fresh ?? [])],
   };
   if (state.legacy) {
     state.told = [...ctx.team];
@@ -90,8 +95,10 @@ export async function processNotice(
 
   state.cancelled = [];
   state.skipCancel = false;
+  if (!previous && item.isNew) state.fresh = [...ctx.team];
   if (state.slot && state.slot !== slot) {
-    state.moved = [...state.told];
+    // Toda a equipe fica sabendo, mesmo quem ainda não tinha recebido aviso.
+    state.moved = ctx.team.filter((phone) => !state.fresh?.includes(phone));
     state.text = [];
     // Outro dia: a foto vai de novo junto com o aviso daquele dia.
     if (item.day !== ctx.today) state.photos = [];
@@ -99,11 +106,21 @@ export async function processNotice(
   state.slot = slot;
   if (past) return state;
 
+  const added = `🆕 *Novo agendamento:* ${item.customerName}, ${label(item.day, ctx.today)} às *${item.time}*${service}${staff}`;
+  for (const phone of [...(state.fresh ?? [])]) {
+    if (!ctx.team.includes(phone) || !(await ctx.sendText(phone, added))) continue;
+    state.fresh = state.fresh?.filter((value) => value !== phone);
+    add(state.told, phone);
+    // Depois das 7h o aviso já vale como o do dia: não repetir.
+    if (item.day === ctx.today && ctx.morning) add(state.text, phone);
+  }
+
   const moved = `🔁 *Remarcado:* ${item.customerName} agora é ${label(item.day, ctx.today)} às *${item.time}*${service}${staff}`;
   for (const phone of [...state.moved]) {
     if (!ctx.team.includes(phone) || !(await ctx.sendText(phone, moved))) continue;
     state.moved = state.moved.filter((value) => value !== phone);
-    if (item.day === ctx.today) add(state.text, phone);
+    add(state.told, phone);
+    if (item.day === ctx.today && ctx.morning) add(state.text, phone);
   }
 
   if (item.day !== ctx.today || !ctx.morning) return state;

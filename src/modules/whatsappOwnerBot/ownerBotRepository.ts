@@ -446,6 +446,7 @@ export class OwnerBotRepository {
       summaryEnabled: boolean;
       summaryTime: string;
       alertsEnabled: boolean;
+      tipsEnabled: boolean;
       alertTypes: string[];
       tone: string;
       language: string;

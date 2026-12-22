@@ -1,3 +1,4 @@
+import { notifyClientSchedule } from "@/modules/appointments/services/notifyClientSchedule";
 import { prisma } from "@/libs/prismaClient";
 import { prismaWaitlistLegado } from "./waitlistRepository";
 import { AppError } from "@/shared/errors/AppError";
@@ -112,6 +113,7 @@ export class WaitlistUseCases {
       where: { id: offer.entryId },
       data: { status: "BOOKED" },
     });
+    void notifyClientSchedule(appointment.id, "confirmation");
 
     return { offer, appointment };
   }

@@ -178,6 +178,13 @@ export class MockAppointmentRepository implements IAppointmentRepository {
     );
   }
 
+  async findConfirmedForReminderTomorrow(): Promise<IAppointmentResponseDTO[]> {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    return this.appointments.filter(
+      (a) => a.status === "CONFIRMED" && new Date(a.date).toISOString().slice(0, 10) === tomorrow
+    );
+  }
+
   async markReminderSent(id: string): Promise<void> {
     const idx = this.appointments.findIndex((a) => a.id === id);
     if (idx >= 0) {
