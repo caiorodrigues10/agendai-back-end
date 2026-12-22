@@ -18,6 +18,13 @@ import {
 } from "./messages";
 import { parseOwnerBotIntent } from "./intentParser";
 import { resolveListChoice } from "./listChoice";
+import {
+  formatPrice,
+  numbered,
+  serviceCategories,
+  serviceLines,
+  servicesOfCategory,
+} from "./serviceMenu";
 import { restoreMentionedPhone } from "./commands/extractors";
 import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
 import { randomUUID } from "node:crypto";
@@ -1814,17 +1821,20 @@ export class OwnerBotService {
     state.operationId = operationId;
     state.operationCommandId = commandId;
     state.operationWriteCounted = true;
+    const categories = serviceCategories(services);
     state.lastList = {
       kind: "SERVICES",
-      items: services.map((service) => ({ id: service.id, label: service.name })),
+      items: categories.length
+        ? categories.map((name) => ({ id: `${CATEGORY_ID}${name}`, label: name }))
+        : services.map((service) => ({ id: service.id, label: service.name })),
     };
     await this.saveState(phone, state);
     const labels = getOwnerBotLabels(context.segment);
     await this.reply(
       phone,
-      `${OWNER_BOT_MESSAGES.servicesHeader(labels.service)}\n${services
-        .map((service, index) => OWNER_BOT_MESSAGES.serviceItem(index + 1, service.name))
-        .join("\n")}`
+      categories.length
+        ? `Qual tipo de ${labels.service}? Responda com o número ou o nome:\n${numbered(categories)}`
+        : `${OWNER_BOT_MESSAGES.servicesHeader(labels.service)}\n${serviceLines(services)}`
     );
   }
 
@@ -2253,8 +2263,18 @@ export class OwnerBotService {
     }
 
     if (flow.step === "SERVICE") {
+      if (normalizeText(text) === "voltar" && (flow.kind === "SCHEDULE" || flow.kind === "WALK_IN")) {
+        await this.startServiceStep(context, state, flow.kind, phone);
+        return true;
+      }
       const items = state.lastList?.items ?? [];
-      const choice = resolveListChoice(text, items, (entry) => entry.label);
+      let choice = resolveListChoice(text, items, (entry) => entry.label);
+      const services = await this.actions.listServices(context.barbershopId);
+      // Quem já sabe o que quer pode digitar o serviço sem escolher o tipo.
+      if (choice.status === "none" && items[0]?.id.startsWith(CATEGORY_ID) && !/^\d/.test(text.trim())) {
+        const all = services.map((service) => ({ id: service.id, label: service.name }));
+        choice = resolveListChoice(text, all, (entry) => entry.label);
+      }
       if (choice.status !== "ok") {
         // Outro pedido ("agenda", "ajuda") segue para o roteamento normal.
         if (choice.status === "none" && this.isOtherRequest(context, intent, text)) return false;
@@ -2262,8 +2282,22 @@ export class OwnerBotService {
         return true;
       }
       const item = choice.item;
+      if (item.id.startsWith(CATEGORY_ID)) {
+        const options = servicesOfCategory(services, item.label);
+        state.lastList = {
+          kind: "SERVICES",
+          items: options.map((service) => ({ id: service.id, label: service.name })),
+        };
+        await this.saveState(phone, state);
+        await this.reply(
+          phone,
+          `${item.label}: responda com o número ou o nome.\n${serviceLines(options)}\n\nEnvie *voltar* para ver os tipos.`
+        );
+        return true;
+      }
       flow.serviceId = item.id;
       flow.serviceName = item.label;
+      flow.servicePrice = services.find((service) => service.id === item.id)?.price;
       if (flow.kind === "WALK_IN") {
         flow.step = "CLIENT_NAME";
         await this.saveState(phone, state);
@@ -2524,6 +2558,7 @@ export class OwnerBotService {
       `${flow.clientName ?? "cliente"}`,
       serviceName,
       `${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`,
+      ...(flow.servicePrice ? [formatPrice(flow.servicePrice)] : []),
     ].join(" — ");
   }
 
@@ -2619,7 +2654,10 @@ export class OwnerBotService {
               ),
               created.time,
               created.serviceName ?? "serviço"
-            )
+            ) +
+              (created.totalPrice ?? flow.servicePrice
+                ? `\nTotal: ${formatPrice(created.totalPrice ?? flow.servicePrice ?? 0)}`
+                : "")
           );
           return;
         }
@@ -3154,6 +3192,8 @@ export class OwnerBotService {
     await this.store.setState(phone, state);
   }
 }
+
+const CATEGORY_ID = "cat:";
 
 const NOT_A_NAME = /^(menu|ajuda|agenda|agendar|remarcar|encaixe|voltar|opcoes|inicio)$/;
 

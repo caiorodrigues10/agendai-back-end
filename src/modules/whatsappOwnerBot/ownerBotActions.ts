@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
+import { prisma } from "@/libs/prismaClient";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { assertAppointmentBookable } from "@/modules/appointments/utils/assertAppointmentBookable";
 import {
@@ -127,6 +128,7 @@ export type OwnerBotServiceItem = {
   price: number;
   avgTimeMinutes: number;
   active?: boolean;
+  categoryName?: string | null;
 };
 
 export type OwnerBotStaffItem = {
@@ -751,7 +753,17 @@ export function createOwnerBotActions(): OwnerBotActions {
     // ─── Agenda ──────────────────────────────────────────────────────────────
     async listServices(barbershopId) {
       const services = await container.resolve(ListServicesUseCase).execute(barbershopId);
+      const categoryIds = [...new Set(services.flatMap((service) => service.categoryId ?? []))];
+      const categories = categoryIds.length
+        ? await requestContext.run({ barbershopId }, () =>
+            prisma.serviceCategory.findMany({
+              where: { id: { in: categoryIds } },
+              select: { id: true, name: true },
+            })
+          )
+        : [];
       return services.map((service) => ({
+        categoryName: categories.find((category) => category.id === service.categoryId)?.name ?? null,
         id: service.id,
         name: service.name,
         price: service.price,

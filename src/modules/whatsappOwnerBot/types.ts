@@ -158,6 +158,7 @@ export type OwnerBotFlow = {
   /** Campo genérico pendente (step === "FIELD"). */
   field?: OwnerBotFlowField;
   serviceId?: string;
+  servicePrice?: number;
   /** Nome do serviço escolhido (usado no resumo da confirmação). */
   serviceName?: string;
   appointmentId?: string;
