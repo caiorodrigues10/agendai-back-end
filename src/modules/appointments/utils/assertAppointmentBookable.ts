@@ -214,6 +214,40 @@ export async function assertAppointmentBookable(
     }
   }
 
+  // Bloqueio de agenda vale na gravação, não só na lista de horários.
+  // Janela larga primeiro; o fuso do salão só é consultado se houver bloqueio.
+  const nearby = await db.calendarBlock.findMany({
+    where: {
+      barbershopId: data.barbershopId,
+      startAt: { lt: new Date(day.getTime() + 2 * 86_400_000) },
+      endAt: { gt: new Date(day.getTime() - 86_400_000) },
+    },
+    select: { staffId: true, startAt: true, endAt: true },
+  });
+  if (nearby.length) {
+    const shopRow = await db.barbershop.findUnique({
+      where: { id: data.barbershopId },
+      select: { timezone: true },
+    });
+    const startsAt =
+      shopDateTimeInstant(dateYmd, data.time, shopRow?.timezone || DEFAULT_SHOP_TIMEZONE) ??
+      new Date(`${dateYmd}T${data.time}:00-03:00`);
+    const endsAt = new Date(startsAt.getTime() + durationMinutes * 60_000);
+    const blockedStaff = new Set(
+      nearby
+        .filter((block) => block.startAt < endsAt && block.endAt > startsAt)
+        .map((block) => block.staffId)
+    );
+    const blocked =
+      blockedStaff.has(null) ||
+      (data.staffId
+        ? blockedStaff.has(data.staffId)
+        : blockedStaff.size > 0 && blockedStaff.size >= (await countEligibleStaff(data.barbershopId, db)));
+    if (blocked) {
+      throw new AppError("Horário bloqueado na agenda", 409);
+    }
+  }
+
   const next = new Date(day);
   next.setUTCDate(next.getUTCDate() + 1);
 

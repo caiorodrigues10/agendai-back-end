@@ -2522,7 +2522,7 @@ export class OwnerBotService {
       await this.saveState(phone, state);
       timeFromDate = spoken.time ?? undefined;
       if (!timeFromDate) {
-        await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+        await this.offerTimes(context, state, flow, phone);
         return true;
       }
     }
@@ -2544,7 +2544,7 @@ export class OwnerBotService {
         flow.date = newDate;
         await this.saveState(phone, state);
         if (!spoken.time) {
-          await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+          await this.offerTimes(context, state, flow, phone);
           return true;
         }
       }
@@ -2761,6 +2761,64 @@ export class OwnerBotService {
       logger.warn({ err: ownerBotSafeLogError(error) }, "Não foi possível conferir o horário");
       return null;
     }
+  }
+
+  /** Depois do dia: mostra os horários livres, ou pede outro dia se não houver. */
+  private async offerTimes(
+    context: OwnerBotLinkContext,
+    state: OwnerBotConversationState,
+    flow: OwnerBotFlow,
+    phone: string
+  ): Promise<void> {
+    const date = flow.date ?? "";
+    const askAnotherDay = async (message: string) => {
+      flow.step = "DATE";
+      await this.saveState(phone, state);
+      await this.reply(phone, message);
+    };
+    if (date < todayInTimezone(this.now(), context.timezone)) {
+      return askAnotherDay("Esse dia já passou ⏰\nDigite outro dia, ou envie *parar* para sair.");
+    }
+
+    let times: string[];
+    try {
+      let serviceId = flow.serviceId;
+      let staffId: string | undefined;
+      if (flow.kind === "RESCHEDULE") {
+        const appointment = (
+          await this.actions.listAppointments(context.barbershopId, todayInTimezone(this.now(), context.timezone))
+        ).find((item) => item.id === flow.appointmentId);
+        serviceId = appointment?.serviceId ?? undefined;
+        staffId = appointment?.staffId ?? undefined;
+      }
+      if (!serviceId) throw new Error("serviço desconhecido");
+      const slots = await this.actions.availableSlots(
+        context.barbershopId,
+        serviceId,
+        date,
+        staffId,
+        flow.kind === "RESCHEDULE" ? flow.appointmentId : undefined
+      );
+      times = slots.map((slot) => slot.time);
+    } catch (error) {
+      // Sem a lista, a conversa segue: o horário digitado é conferido depois.
+      logger.warn({ err: ownerBotSafeLogError(error) }, "Não foi possível listar os horários");
+      await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+      return;
+    }
+
+    if (!times.length) {
+      const problem = await this.slotProblem(context, flow, "12:00");
+      return askAnotherDay(
+        problem && /fechado neste dia/i.test(problem)
+          ? OWNER_BOT_MESSAGES.closedDay()
+          : "Não há horário livre nesse dia 🚫\nDigite outro dia, ou envie *parar* para sair."
+      );
+    }
+    await this.reply(
+      phone,
+      `🕒 Que horas? Horários livres em ${formatDateLabel(date)}:\n\n${times.join("  •  ")}\n\nDigite o horário que você quer.`
+    );
   }
 
   /** Data e hora já passaram no fuso do estabelecimento? */

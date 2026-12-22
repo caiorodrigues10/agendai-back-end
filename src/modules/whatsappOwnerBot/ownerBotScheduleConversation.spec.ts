@@ -5,7 +5,7 @@ import { InMemoryOwnerBotStore } from "./ownerBotStore";
 
 const PHONE = "551199999999";
 
-function setup() {
+function setup(slots: string[] | null = null) {
   const sent: string[] = [];
   const createAppointment = vi.fn(async (input: Record<string, string>) => ({
     ...input,
@@ -45,6 +45,7 @@ function setup() {
       listServices: async () => [{ id: "service-1", name: "Corte" }],
       shopTimezone: async () => "America/Sao_Paulo",
       checkSlot,
+      ...(slots && { availableSlots: async () => slots.map((time) => ({ time })) }),
       createAppointment,
       rescheduleAppointment,
       listAppointments: async () => [
@@ -95,6 +96,23 @@ describe("conversa de agendamento, do Agendar à confirmação", () => {
       date: "2026-10-28",
       time: "17:30",
     });
+  });
+
+  it("depois do dia, lista os horários livres", async () => {
+    const { say } = setup(["09:00", "09:30"]);
+    await say("Agendar");
+    await say("Corte");
+    const answer = await say("amanhã");
+    expect(answer).toContain("09:00  •  09:30");
+    expect(await say("09:30")).toContain("nome do cliente");
+  });
+
+  it("dia sem horário livre pede outro dia", async () => {
+    const { say } = setup([]);
+    await say("Agendar");
+    await say("Corte");
+    expect(await say("amanhã")).toContain("outro dia");
+    expect(await say("sexta")).toContain("outro dia");
   });
 
   it("aceita dia e hora na mesma mensagem", async () => {

@@ -54,6 +54,7 @@ describe("assertAppointmentBookable — serviço interno", () => {
       },
       user: { count: vi.fn().mockResolvedValue(1) },
       schedule: { findUnique: vi.fn().mockResolvedValue(null) },
+      calendarBlock: { findMany: vi.fn().mockResolvedValue([]) },
       appointment: { findMany: vi.fn().mockResolvedValue([]) },
     }) as any;
 

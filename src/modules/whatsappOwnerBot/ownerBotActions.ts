@@ -171,7 +171,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     barbershopId: string,
     serviceId: string,
     date: string,
-    staffId: string
+    staffId?: string,
+    excludeAppointmentId?: string
   ): Promise<Array<{ time: string; staffId: string | null; durationMinutes: number }>>;
   /** Lança AppError se o salão está fechado ou o horário está ocupado. */
   checkSlot(
@@ -860,10 +861,13 @@ export function createOwnerBotActions(): OwnerBotActions {
       }));
     },
 
-    async availableSlots(barbershopId, serviceId, date, staffId) {
-      return container
-        .resolve(GetAvailableSlotsUseCase)
-        .execute(barbershopId, serviceId, date, staffId);
+    async availableSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId) {
+      // Quem pergunta é o salão: vale serviço interno e não há antecedência mínima.
+      return requestContext.run({ barbershopId }, () =>
+        container
+          .resolve(GetAvailableSlotsUseCase)
+          .execute(barbershopId, serviceId, date, staffId, { internal: true, excludeAppointmentId })
+      );
     },
 
     async checkSlot(barbershopId, serviceId, date, time, current) {

@@ -32,6 +32,7 @@ function makeDb(weekly: Record<number, Row | null>, avgTimeMinutes = 30) {
           weekly[args.where.barbershopId_dayOfWeek.dayOfWeek] ?? null
       ),
     },
+    calendarBlock: { findMany: vi.fn().mockResolvedValue([]) },
     appointment: { findMany: vi.fn().mockResolvedValue([]) },
   } as any;
 }
@@ -114,5 +115,18 @@ describe("assertAppointmentBookable — expediente que passa da meia-noite", () 
 
   it("sem nenhuma escala cadastrada não restringe (comportamento antigo)", async () => {
     await expect(assertAppointmentBookable(booking(FRI, "03:00"), makeDb({}))).resolves.not.toThrow();
+  });
+});
+
+describe("bloqueio de agenda", () => {
+  it("recusa horário dentro de um bloqueio do salão", async () => {
+    vi.mocked(getShopOpenState).mockResolvedValue({ open: true } as never);
+    const db = makeDb({ 4: normal, 3: normal });
+    db.calendarBlock.findMany.mockResolvedValue([
+      { staffId: null, startAt: new Date("2026-09-03T13:00:00Z"), endAt: new Date("2026-09-03T14:00:00Z") },
+    ]);
+    db.barbershop = { findUnique: vi.fn().mockResolvedValue({ timezone: "America/Sao_Paulo" }) };
+    await expect(assertAppointmentBookable(booking("2026-09-03", "10:00"), db)).rejects.toThrow("bloqueado");
+    await expect(assertAppointmentBookable(booking("2026-09-03", "11:00"), db)).resolves.toBeTruthy();
   });
 });
