@@ -175,3 +175,83 @@ export function parseOwnerBotDateTime(
     time: timePart ? parseOwnerBotTime(timePart[0]) : null,
   };
 }
+
+/**
+ * Separa a hora do resto da frase ("amanha as 5 da tarde" → 17:00 + "amanha").
+ * Um número solto não conta: precisa de "às", "h", ":", "horas", "e meia" ou período.
+ */
+export function splitOwnerBotTime(raw: string): { time: string | null; rest: string } {
+  const text = normalizeText(raw)
+    .replace(/\bmeio[ -]dia\b/g, "12h")
+    .replace(/(\d)\s*(?:hrs|hs)\b/g, "$1h")
+    .replace(/\bhj\b/g, "hoje");
+  const pattern =
+    /(\bas\s+)?(?<![\d/.-])\b(\d{1,2})(?::(\d{2})|\s*(h)(\d{2})?(?![a-z])|\s*(horas?)\b)?(\s+e\s+meia\b)?(\s+(?:da|de)\s+(manha|tarde|noite)\b)?(?![\d/])/g;
+  for (const m of text.matchAll(pattern)) {
+    const [found, as, hour, colon, h, hMinutes, horas, half, period, periodName] = m;
+    if (!(as || colon || h || horas || half || period)) continue;
+    let hours = Number(hour);
+    if ((periodName === "tarde" || periodName === "noite") && hours < 12) hours += 12;
+    else if (periodName === "noite" && hours === 12) hours = 0;
+    const minutes = half ? 30 : Number(colon ?? hMinutes ?? 0);
+    // Hora impossível ("25h", "10:75") não vale: o robô pergunta de novo.
+    if (hours > 23 || minutes > 59) return { time: null, rest: text.replace(found, " ").trim() };
+    const rest = text.replace(found, " ").replace(/\s+/g, " ").trim();
+    return { time: `${pad(hours)}:${pad(minutes)}`, rest };
+  }
+  return { time: null, rest: text };
+}
+
+const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/**
+ * Data para marcar horário (sempre olhando para frente).
+ * Entende também "dia 28" e "28 de dezembro". Sem ano digitado, uma data que
+ * já passou vai para o ano seguinte se cair nos próximos 180 dias.
+ */
+export function parseOwnerBotFutureDate(raw: string, todayIso: string = todayInSaoPaulo()): string | null {
+  const text = normalizeText(raw);
+  const year = Number(todayIso.slice(0, 4));
+  const iso = (y: number, m: number, d: number) => (isValidDate(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null);
+
+  const named = text.match(new RegExp(`\\b(\\d{1,2})\\s*de\\s+(${MONTHS.join("|")})(?:\\s+de\\s+(\\d{4}))?\\b`));
+  const numeric = named ? null : text.match(/(\d{1,2})[/\-. ](\d{1,2})(?:[/\-. ](\d{2,4}))?/);
+  const match = named ?? numeric;
+  if (match) {
+    const day = Number(match[1]);
+    const month = named ? MONTHS.indexOf(match[2]) + 1 : Number(match[2]);
+    if (match[3]) {
+      const typed = Number(match[3]);
+      return iso(typed < 100 ? typed + 2000 : typed, month, day);
+    }
+    const current = iso(year, month, day);
+    if (current && current >= todayIso) return current;
+    const next = iso(year + 1, month, day);
+    const daysAhead = next ? (Date.parse(next) - Date.parse(todayIso)) / 86_400_000 : Infinity;
+    return daysAhead <= 180 ? next : current;
+  }
+
+  const onlyDay = text.match(/\bdia\s+(\d{1,2})\b/);
+  if (onlyDay) {
+    const day = Number(onlyDay[1]);
+    const month = Number(todayIso.slice(5, 7));
+    const current = iso(year, month, day);
+    if (current && current >= todayIso) return current;
+    return month === 12 ? iso(year + 1, 1, day) : iso(year, month + 1, day);
+  }
+
+  return parseOwnerBotDate(raw, todayIso);
+}
+
+/** A frase deixa dúvida sobre o dia ou a hora? Então é melhor perguntar do que adivinhar. */
+export function isAmbiguousWhen(raw: string): boolean {
+  const text = normalizeText(raw);
+  const day = /depois de amanha|\b(?:hoje|hj|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\d{1,2}\/\d{1,2}/g;
+  const days = text.match(day) ?? [];
+  const first = splitOwnerBotTime(text);
+  if (!days.length && !first.time && !/\d/.test(text)) return false;
+  // Negação, alternativa ou faixa: "não amanhã", "10h ou 11h", "depois das 14h".
+  if (/\b(?:nao|ou|entre|apos|depois das?|antes das?)\b/.test(text)) return true;
+  // Dois dias ou duas horas na mesma frase.
+  return days.length > 1 || Boolean(first.time && splitOwnerBotTime(first.rest).time);
+}

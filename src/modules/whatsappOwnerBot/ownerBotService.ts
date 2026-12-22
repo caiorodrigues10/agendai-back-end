@@ -29,7 +29,7 @@ import {
   servicesOfCategory,
 } from "./serviceMenu";
 import { restoreMentionedPhone } from "./commands/extractors";
-import { parseOwnerBotDate, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
+import { parseOwnerBotDate, parseOwnerBotFutureDate, splitOwnerBotTime, isAmbiguousWhen, parseOwnerBotTime, todayInTimezone, normalizeText } from "./dateParser";
 import { randomUUID } from "node:crypto";
 import { getOwnerBotLabels, getOwnerBotSegmentProfile, ownerBotSupports } from "./segmentProfiles";
 import { OwnerBotRepository } from "./ownerBotRepository";
@@ -2500,8 +2500,19 @@ export class OwnerBotService {
       return true;
     }
 
+    // "hoje às 14:30" responde dia e hora de uma vez.
+    if ((flow.step === "DATE" || flow.step === "TIME") && isAmbiguousWhen(text)) {
+      await this.reply(
+        phone,
+        "Fiquei na dúvida 🤔\nMande só um dia e um horário (ex.: *sexta às 14:00*), ou envie *parar* para sair."
+      );
+      return true;
+    }
+
+    let timeFromDate: string | undefined;
     if (flow.step === "DATE") {
-      const date = parseOwnerBotDate(text, todayInTimezone(this.now(), context.timezone));
+      const spoken = splitOwnerBotTime(text);
+      const date = parseOwnerBotFutureDate(spoken.rest, todayInTimezone(this.now(), context.timezone));
       if (!date) {
         await this.reply(phone, OWNER_BOT_MESSAGES.invalidDate());
         return true;
@@ -2509,14 +2520,36 @@ export class OwnerBotService {
       flow.date = date;
       flow.step = "TIME";
       await this.saveState(phone, state);
-      await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
-      return true;
+      timeFromDate = spoken.time ?? undefined;
+      if (!timeFromDate) {
+        await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+        return true;
+      }
     }
 
     if (flow.step === "TIME") {
       // Nesta etapa, "17" sozinho também vale como 17:00.
-      const answer = text.trim();
-      const time = parseOwnerBotTime(/^\d{1,2}$/.test(answer) ? `${answer}h` : answer);
+      const answer = timeFromDate ?? text.trim();
+      const spoken = splitOwnerBotTime(answer);
+      // O dono pode trocar o dia aqui ("sexta às 10", "melhor amanhã").
+      const newDate = timeFromDate
+        ? null
+        : parseOwnerBotFutureDate(
+            /\bdia \d|\d de [a-z]|^(hoje|amanha|depois de amanha)\b|\d\/\d|feira|sabado|domingo/.test(spoken.rest) || spoken.time
+              ? spoken.rest
+              : "",
+            todayInTimezone(this.now(), context.timezone)
+          );
+      if (newDate) {
+        flow.date = newDate;
+        await this.saveState(phone, state);
+        if (!spoken.time) {
+          await this.reply(phone, OWNER_BOT_MESSAGES.askTime());
+          return true;
+        }
+      }
+      const time =
+        spoken.time ?? parseOwnerBotTime(/^\d{1,2}$/.test(answer) ? `${answer}h` : answer);
       if (!time) {
         await this.reply(phone, OWNER_BOT_MESSAGES.invalidTime());
         return true;
@@ -2616,7 +2649,7 @@ export class OwnerBotService {
 
     if (flow.kind === "WAITLIST_OFFER") {
       if (flow.step === "WAITLIST_DATE") {
-        const date = parseOwnerBotDate(text, todayInTimezone(this.now(), context.timezone));
+        const date = parseOwnerBotFutureDate(text, todayInTimezone(this.now(), context.timezone));
         if (!date) {
           await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
           return true;

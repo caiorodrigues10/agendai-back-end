@@ -97,6 +97,13 @@ describe("conversa de agendamento, do Agendar à confirmação", () => {
     });
   });
 
+  it("aceita dia e hora na mesma mensagem", async () => {
+    const { say } = setup();
+    await say("Agendar");
+    await say("Corte");
+    expect(await say("amanhã às 17:30")).toContain("nome do cliente");
+  });
+
   it("remarcação recusa horário ocupado sem encerrar a conversa", async () => {
     const { say, checkSlot, rescheduleAppointment } = setup();
     rescheduleAppointment.mockRejectedValueOnce(
