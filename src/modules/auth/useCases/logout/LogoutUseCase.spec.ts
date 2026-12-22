@@ -6,6 +6,10 @@ const mockSessionFindMany = vi.fn();
 const mockSessionUpdate = vi.fn();
 const mockSessionUpdateMany = vi.fn();
 
+vi.mock("@/shared/infra/queue/redisConnection", () => ({
+  getRedisConnection: () => ({ set: vi.fn().mockResolvedValue("OK") }),
+}));
+
 vi.mock("@/libs/prismaClient", () => ({
   prisma: {
     refreshToken: {
@@ -41,6 +45,16 @@ describe("LogoutUseCase", () => {
     });
   });
 
+  it("esquecer a conta revoga somente o acesso salvo apresentado por este dispositivo", async () => {
+    mockDeleteMany.mockResolvedValue({ count: 1 });
+
+    expect(await useCase.revokeRememberedDevice("user-1", "device-a")).toBe(1);
+    expect(mockDeleteMany).toHaveBeenCalledTimes(1);
+    expect(mockDeleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", token: "device-a", purpose: "remembered_device" },
+    });
+  });
+
   it("does not revoke every session when the current refresh token is unavailable", async () => {
     const count = await useCase.execute("user-1");
 
@@ -66,7 +80,7 @@ describe("LogoutUseCase", () => {
       expect.objectContaining({
         where: { id: "sid-1" },
         data: expect.objectContaining({ revokedAt: expect.any(Date) }),
-      }),
+      })
     );
     // Só o token de sessão é apagado; o dispositivo lembrado permanece salvo.
     expect(mockDeleteMany).toHaveBeenCalledWith({ where: { id: { in: ["rt-1"] } } });
@@ -96,7 +110,7 @@ describe("LogoutUseCase", () => {
 
     expect(result).toEqual({ tokens: 3, sessions: 2 });
     expect(mockSessionUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "user-1", revokedAt: null } }),
+      expect.objectContaining({ where: { userId: "user-1", revokedAt: null } })
     );
     expect(mockDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-1" } });
   });

@@ -20,6 +20,7 @@ const mockTxScheduleCreateMany = vi.fn();
 const mockTxUserCreate = vi.fn();
 const mockTxVerificationTokenCreate = vi.fn();
 const mockTransaction = vi.fn();
+const mockCreateToken = vi.fn().mockResolvedValue({});
 
 vi.mock("@/libs/prismaClient", () => ({
   prisma: {
@@ -33,7 +34,7 @@ vi.mock("@/libs/prismaClient", () => ({
     $transaction: (...a: unknown[]) => mockTransaction(...a),
     refreshToken: {
       deleteMany: vi.fn().mockResolvedValue({}),
-      create: vi.fn().mockResolvedValue({}),
+      create: (...args: unknown[]) => mockCreateToken(...args),
     },
     userSession: {
       create: vi.fn().mockResolvedValue({}),
@@ -73,6 +74,9 @@ vi.mock("@/shared/services/cpfNameVerification/cpfNameVerification", () => ({
   cpfNameVerificationMode: vi.fn(() => "off"),
 }));
 
+import type { FastifyReply } from "fastify";
+import { prisma } from "@/libs/prismaClient";
+import { enqueueEmail } from "@/shared/infra/queue";
 import { RegisterUseCase, IRegisterDTO } from "./RegisterUseCase";
 import { ensureReferralCode } from "@/modules/referrals/services/referralService";
 import { cpfNameVerificationMode } from "@/shared/services/cpfNameVerification/cpfNameVerification";
@@ -93,7 +97,7 @@ const BASE_INPUT: IRegisterDTO = {
 
 function mockTransactionSuccess() {
   mockFindUnique.mockResolvedValue(null); // no existing email
-  mockFindFirst.mockResolvedValue(null);  // no existing cpf/cnpj
+  mockFindFirst.mockResolvedValue(null); // no existing cpf/cnpj
 
   mockTransaction.mockImplementation(async (fn: (tx: object) => Promise<unknown>) => {
     const tx = {
@@ -137,6 +141,49 @@ function mockTransactionSuccess() {
   });
 }
 
+it("cria sessão e acesso salvo no cadastro com senha, mantendo a verificação do e-mail", async () => {
+  mockTransactionSuccess();
+  const useCase = new RegisterUseCase(
+    { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
+    { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) }
+  );
+  const reply = { setCookie: vi.fn() };
+  mockCreateToken
+    .mockResolvedValueOnce({ id: "session-1" })
+    .mockResolvedValueOnce({ id: "device-1" });
+
+  const result = await useCase.execute(BASE_INPUT, reply as unknown as FastifyReply);
+
+  expect(result.user).toMatchObject({ id: "user-1", emailVerified: false });
+  expect(result).not.toHaveProperty("refreshToken");
+  expect(enqueueEmail).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "verify_email",
+      email: BASE_INPUT.email,
+      token: mockTxVerificationTokenCreate.mock.calls[0][0].data.token,
+    })
+  );
+  expect(mockCreateToken).toHaveBeenCalledTimes(2);
+  const [active, remembered] = mockCreateToken.mock.calls.map(([args]) => args.data);
+  expect(active.purpose).toBe("session");
+  expect(remembered.purpose).toBe("remembered_device");
+  expect(remembered.token).not.toBe(active.token);
+  const options = expect.objectContaining({
+    httpOnly: true,
+    path: "/api/auth",
+    maxAge: expect.any(Number),
+  });
+  expect(reply.setCookie).toHaveBeenCalledWith("refresh_token", active.token, options);
+  expect(reply.setCookie).toHaveBeenCalledWith("saved_refresh_user-1", remembered.token, options);
+  expect(prisma.userSession.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      userId: "user-1",
+      refreshTokenId: "session-1",
+      rememberedTokenId: "device-1",
+    }),
+  });
+});
+
 describe("RegisterUseCase — schedule", () => {
   let useCase: RegisterUseCase;
 
@@ -144,7 +191,7 @@ describe("RegisterUseCase — schedule", () => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
       { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) }
     );
   });
 
@@ -226,7 +273,7 @@ describe("RegisterUseCase — indicação", () => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
       { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) }
     );
   });
 
@@ -254,17 +301,17 @@ describe("RegisterUseCase — unicidade de CPF", () => {
     vi.clearAllMocks();
     useCase = new RegisterUseCase(
       { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
-      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) },
+      { verify: vi.fn().mockResolvedValue({ status: "unavailable" }) }
     );
   });
 
   it("rejeita CPF já cadastrado mesmo vindo com máscara (409)", async () => {
     // email → null, cpf → existente (o findFirst compara o CPF já normalizado)
-    mockFindFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: "existing-cpf" });
+    mockFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "existing-cpf" });
 
-    await expect(useCase.execute({ ...BASE_INPUT, cpf: "453.178.297-09", email: "outro@test.com" })).rejects.toMatchObject({
+    await expect(
+      useCase.execute({ ...BASE_INPUT, cpf: "453.178.297-09", email: "outro@test.com" })
+    ).rejects.toMatchObject({
       message: "CPF já cadastrado",
       statusCode: 409,
     });
@@ -276,11 +323,23 @@ describe("RegisterUseCase — unicidade de CPF", () => {
     mockTransaction.mockImplementation(async (fn: (tx: object) => Promise<unknown>) => {
       const tx = {
         $executeRaw: vi.fn().mockResolvedValue(0),
-        barbershop: { create: vi.fn().mockResolvedValue({ id: "barbershop-1", name: "Barber Test" }) },
-        serviceCategory: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({ id: "sc-1" }) },
-        service: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}) },
+        barbershop: {
+          create: vi.fn().mockResolvedValue({ id: "barbershop-1", name: "Barber Test" }),
+        },
+        serviceCategory: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({ id: "sc-1" }),
+        },
+        service: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({}),
+          update: vi.fn().mockResolvedValue({}),
+        },
         schedule: { createMany: vi.fn().mockResolvedValue({}) },
-        expenseCategory: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
+        expenseCategory: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({}),
+        },
         productCategory: { createMany: vi.fn().mockResolvedValue({}) },
         appointmentPolicy: { upsert: vi.fn().mockResolvedValue({}) },
         barbershopEmailSettings: { upsert: vi.fn().mockResolvedValue({}) },
@@ -315,7 +374,7 @@ describe("RegisterUseCase — verificação CPF × nome", () => {
     verifier.verify.mockResolvedValue({ status: "unavailable" });
     useCase = new RegisterUseCase(
       { hash: vi.fn().mockResolvedValue("hashed"), compare: vi.fn() },
-      verifier,
+      verifier
     );
   });
 

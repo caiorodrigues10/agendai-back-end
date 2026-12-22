@@ -14,6 +14,8 @@ No checkout irmão `agendai`, executar `npm run contract:check` e `npm run test:
 |---|---|---|---|---|
 | `dev` | `tsx watch --env-file=.env …/server.ts` | leitura/dev | `.env`, Postgres | API em watch |
 | `dev:docker` | `tsx watch …/server.ts` | leitura/dev | env do container | API em watch sem `--env-file` |
+| `demo:queue-refresh` | `tsx scripts/refresh-demo-queue.ts` | **altera banco** | banco de demonstração | Atualiza os horários da fila ativa e preserva a ordem dos clientes |
+| `demo:open-all` | `tsx scripts/open-demo-shops.ts` | **altera banco** | banco de demonstração | Abre os estabelecimentos selecionados, ajusta o expediente e atualiza a fila |
 | `build` | `tsup` | geração | `npm install` | Bundle em `dist/` |
 | `start` | `node dist/.../server.js` | runtime | build | Sobe API compilada |
 | `start:prod` | `prisma migrate deploy && node …` | **altera banco** + runtime | build, `DATABASE_URL` | Migra e sobe |

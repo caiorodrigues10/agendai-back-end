@@ -10,8 +10,7 @@ const mocks = vi.hoisted(() => ({
   barbershopFindUnique: vi.fn(),
   orgMemberFindUnique: vi.fn(),
   refreshFindFirst: vi.fn(),
-  refreshDeleteMany: vi.fn(),
-  refreshCreate: vi.fn(),
+  refreshRotate: vi.fn(),
   auditLogCreate: vi.fn(),
   repoFindById: vi.fn(),
   userUpdate: vi.fn(),
@@ -29,8 +28,7 @@ vi.mock("@/libs/prismaClient", () => ({
     organizationMember: { findUnique: mocks.orgMemberFindUnique },
     refreshToken: {
       findFirst: mocks.refreshFindFirst,
-      deleteMany: mocks.refreshDeleteMany,
-      create: mocks.refreshCreate,
+      updateMany: mocks.refreshRotate,
     },
     auditLog: { create: mocks.auditLogCreate },
     accessLog: { create: vi.fn().mockResolvedValue({}) },
@@ -63,7 +61,7 @@ function sessionRefreshToken() {
   return sign(
     { sub: USER_ID, jti: "jti-1", persistent: true, purpose: "session" },
     auth.refreshSecret as Secret,
-    { expiresIn: "7d" },
+    { expiresIn: "7d" }
   );
 }
 
@@ -130,7 +128,7 @@ function givenUser(overrides: Record<string, unknown> = {}) {
 /** Salão do alvo dentro da organização (chamado pelo controller e pelo resolveOrgAccess). */
 function givenShopInOrg(organizationId: string | null = ORG_ID) {
   mocks.barbershopFindUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
-    where.id === FOREIGN_SHOP ? { organizationId: OTHER_ORG_ID } : { organizationId },
+    where.id === FOREIGN_SHOP ? { organizationId: OTHER_ORG_ID } : { organizationId }
   );
 }
 
@@ -149,8 +147,7 @@ function givenRefreshRecord(token: string) {
     expiresAt: new Date(Date.now() + 7 * 86_400_000),
     createdAt: new Date(),
   });
-  mocks.refreshCreate.mockImplementation(async ({ data }: { data: { token: string } }) => data);
-  mocks.refreshDeleteMany.mockResolvedValue({ count: 1 });
+  mocks.refreshRotate.mockResolvedValue({ count: 1 });
 }
 
 beforeEach(() => {
@@ -181,7 +178,7 @@ describe("SwitchShopController", () => {
 
     // Auditoria: action SWITCH_SHOP com origem e destino.
     expect(logAccess).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: USER_ID, action: "SWITCH_SHOP" }),
+      expect.objectContaining({ userId: USER_ID, action: "SWITCH_SHOP" })
     );
     expect(mocks.auditLogCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -207,10 +204,16 @@ describe("SwitchShopController", () => {
     const { reply, state } = replyCapture();
     await new SwitchShopController().handle(makeRequest(), reply);
 
-    expect(mocks.refreshDeleteMany).toHaveBeenCalledWith({
-      where: { token: original, purpose: "session" },
+    expect(mocks.refreshRotate).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        id: "refresh-1",
+        token: original,
+        userId: USER_ID,
+        purpose: "session",
+      }),
+      data: expect.objectContaining({ token: expect.any(String) }),
     });
-    const created = mocks.refreshCreate.mock.calls[0][0].data;
+    const created = mocks.refreshRotate.mock.calls[0][0].data;
     const rotated = verify(created.token, auth.refreshSecret as Secret) as SessionToken & {
       purpose: string;
       activeBarbershopId?: string;
@@ -242,10 +245,11 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(sessionRefreshToken());
 
     const { reply } = replyCapture();
-    await expect(
-      new SwitchShopController().handle(makeRequest(), reply),
-    ).rejects.toMatchObject({ statusCode: 403, message: "Você não tem acesso a este salão" });
-    expect(mocks.refreshCreate).not.toHaveBeenCalled();
+    await expect(new SwitchShopController().handle(makeRequest(), reply)).rejects.toMatchObject({
+      statusCode: 403,
+      message: "Você não tem acesso a este salão",
+    });
+    expect(mocks.refreshRotate).not.toHaveBeenCalled();
     expect(logAccess).not.toHaveBeenCalled();
   });
 
@@ -256,9 +260,9 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(sessionRefreshToken());
 
     const { reply } = replyCapture();
-    await expect(
-      new SwitchShopController().handle(makeRequest(), reply),
-    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(new SwitchShopController().handle(makeRequest(), reply)).rejects.toMatchObject({
+      statusCode: 403,
+    });
   });
 
   it("recusa um salão que pertence a outra organização", async () => {
@@ -267,9 +271,10 @@ describe("SwitchShopController", () => {
     givenRefreshRecord(sessionRefreshToken());
 
     const { reply } = replyCapture();
-    await expect(
-      new SwitchShopController().handle(makeRequest(), reply),
-    ).rejects.toMatchObject({ statusCode: 403, message: "Salão não pertence a esta organização" });
+    await expect(new SwitchShopController().handle(makeRequest(), reply)).rejects.toMatchObject({
+      statusCode: 403,
+      message: "Salão não pertence a esta organização",
+    });
     // Nem chegou a resolver acesso.
     expect(mocks.userFindFirst).not.toHaveBeenCalled();
     expect(mocks.orgMemberFindUnique).not.toHaveBeenCalled();
@@ -280,9 +285,9 @@ describe("SwitchShopController", () => {
     mocks.barbershopFindUnique.mockResolvedValue(null);
 
     const { reply } = replyCapture();
-    await expect(
-      new SwitchShopController().handle(makeRequest(), reply),
-    ).rejects.toMatchObject({ statusCode: 403 });
+    await expect(new SwitchShopController().handle(makeRequest(), reply)).rejects.toMatchObject({
+      statusCode: 403,
+    });
   });
 
   it("permite voltar para o salão de origem sem vínculo com a organização", async () => {
@@ -292,7 +297,7 @@ describe("SwitchShopController", () => {
     const { reply, state } = replyCapture();
     await new SwitchShopController().handle(
       makeRequest({ body: { barbershopId: HOME_SHOP } }),
-      reply,
+      reply
     );
 
     expect(state.statusCode).toBe(200);
@@ -309,11 +314,11 @@ describe("SwitchShopController", () => {
     await expect(
       new SwitchShopController().handle(
         makeRequest({ body: { barbershopId: "não-é-uuid" } }),
-        reply,
-      ),
+        reply
+      )
     ).rejects.toThrow();
     await expect(
-      new SwitchShopController().handle(makeRequest({ params: { id: "org-invalida" } }), reply),
+      new SwitchShopController().handle(makeRequest({ params: { id: "org-invalida" } }), reply)
     ).rejects.toThrow();
   });
 });
@@ -336,6 +341,7 @@ describe("RefreshController mantém o salão trocado", () => {
       role: "OWNER",
       barbershopId: HOME_SHOP,
       emailVerified: true,
+      active: true,
       cpf: null,
     });
     givenShopInOrg();
@@ -353,7 +359,7 @@ describe("RefreshController mantém o salão trocado", () => {
         activeBarbershopId: TARGET_SHOP,
       },
       auth.refreshSecret as Secret,
-      { expiresIn: "7d" },
+      { expiresIn: "7d" }
     );
     givenRefreshRecord(token);
 
@@ -367,8 +373,8 @@ describe("RefreshController mantém o salão trocado", () => {
     expect(access.barbershopId).toBe(TARGET_SHOP);
 
     const rotated = verify(
-      mocks.refreshCreate.mock.calls[0][0].data.token,
-      auth.refreshSecret as Secret,
+      mocks.refreshRotate.mock.calls[0][0].data.token,
+      auth.refreshSecret as Secret
     ) as SessionToken & { activeBarbershopId?: string };
     expect(rotated.activeBarbershopId).toBe(TARGET_SHOP);
   });
@@ -384,7 +390,7 @@ describe("RefreshController mantém o salão trocado", () => {
         activeBarbershopId: TARGET_SHOP,
       },
       auth.refreshSecret as Secret,
-      { expiresIn: "7d" },
+      { expiresIn: "7d" }
     );
     givenRefreshRecord(token);
 
@@ -407,8 +413,8 @@ describe("RefreshController mantém o salão trocado", () => {
 
     expect(state.body.user.barbershopId).toBe(HOME_SHOP);
     const rotated = verify(
-      mocks.refreshCreate.mock.calls[0][0].data.token,
-      auth.refreshSecret as Secret,
+      mocks.refreshRotate.mock.calls[0][0].data.token,
+      auth.refreshSecret as Secret
     ) as SessionToken & { activeBarbershopId?: string };
     expect(rotated.activeBarbershopId).toBeUndefined();
   });

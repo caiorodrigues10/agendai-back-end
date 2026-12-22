@@ -1,4 +1,3 @@
-import { refreshControllerRepository } from "@/modules/auth/infra/persistence/refreshControllerRepository";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { validateSchema } from "@/shared/utils/zodValidation";
 import { refreshSchema } from "../../schemas/authSchemas";
@@ -12,7 +11,7 @@ import type { IUserRepository } from "@/modules/users/repositories/IUserReposito
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { getAuthCookieSecurityOptions } from "../../utils/authCookieOptions";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { findUsableRefreshToken } from "../../services/refreshTokenUtils";
+import { findUsableRefreshToken, rotateSessionToken } from "../../services/refreshTokenUtils";
 import { resolveActiveSession } from "../../services/activeShopSession";
 import { recordUserActivity } from "@/modules/traffic/infra/userActivity";
 
@@ -37,58 +36,26 @@ export class RefreshController {
     }
     try {
       const decoded = verify(refreshToken, auth.refreshSecret as Secret) as RefreshJwt;
-      const rememberMe = decoded.persistent === true;
-
-      // Busca somente tokens de sessão (nunca remembered_device)
-      const { record: tokenRecord, concurrentReuse } = await findUsableRefreshToken(
-        refreshToken,
-        decoded.sub,
-        "session"
-      );
-      if (!tokenRecord) {
-        return reply.status(401).send({ message: "Refresh token inválido" });
+      const invalidToken = () => reply.status(401).send({ message: "Refresh token inválido" });
+      if (!decoded.sub || (decoded.purpose !== undefined && decoded.purpose !== "session")) {
+        return invalidToken();
       }
 
-      // Sessão (claim `sid`): sessão revogada/expirada não rotaciona mais —
-      // apaga o token usado e derruba o dispositivo. Tokens antigos sem `sid`
-      // seguem apenas a validação do banco de refresh tokens.
-      if (decoded.sid) {
-        const sessionRow = await refreshControllerRepository.findUserSessionForSessionRow(
-          decoded.sid
-        );
-        if (!sessionRow || sessionRow.revokedAt || sessionRow.expiresAt.getTime() <= Date.now()) {
-          await refreshControllerRepository.deleteAllRefreshToken(refreshToken);
-          reply.setCookie("refresh_token", "", { ...getAuthCookieSecurityOptions(), maxAge: 0 });
-          log.info(
-            { userId: decoded.sub, sid: decoded.sid },
-            "refresh de sessão encerrada recusado"
-          );
-          return reply.status(401).send({ message: "Sessão encerrada" });
-        }
-      }
+      const readSessionToken = () =>
+        findUsableRefreshToken(refreshToken, decoded.sub, "session", decoded.sid);
+      const { record: tokenRecord, concurrentReuse } = await readSessionToken();
+      if (!tokenRecord) return invalidToken();
 
       const userRepo = container.resolve<IUserRepository>("UserRepository");
       const user = await userRepo.findById(decoded.sub);
-      if (!user) return reply.status(401).send({ message: "Usuário inválido" });
+      if (!user?.active || user.deletedAt) {
+        return reply.status(401).send({ message: "Usuário inválido" });
+      }
 
-      // Salão ativo vem do claim do refresh token e é revalidado aqui: se o
-      // acesso acabou, a sessão cai para o salão original do usuário.
-      const session = await resolveActiveSession(user, decoded.activeBarbershopId);
-      const accessOpts: SignOptions = {
-        subject: user.id,
-        expiresIn: auth.expiresIn as SignOptions["expiresIn"],
-      };
-      const accessToken = sign(
-        {
-          role: session.role,
-          barbershopId: session.barbershopId ?? undefined,
-          ...(decoded.sid ? { sid: decoded.sid } : {}),
-        },
-        auth.secret as Secret,
-        accessOpts
-      );
-
+      let rememberMe = decoded.persistent === true;
+      let session = await resolveActiveSession(user, decoded.activeBarbershopId);
       let cookieToken = tokenRecord.token;
+      let useCurrent = concurrentReuse;
       if (!concurrentReuse) {
         const refreshOpts: SignOptions = {
           expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
@@ -108,33 +75,48 @@ export class RefreshController {
           auth.refreshSecret as Secret,
           refreshOpts
         );
-        await refreshControllerRepository.deleteAllRefreshToken(refreshToken);
-        const rotated = await refreshControllerRepository.createRefreshTokenForRotated({
-          token: newRefreshToken,
-          userId: decoded.sub,
-          purpose: "session",
-          expiresAt: new Date(Date.now() + parseDuration(auth.refreshExpiresIn)),
-        });
-        cookieToken = newRefreshToken;
-
-        // Sessão deslizante: acompanha a nova validade do refresh token.
-        if (decoded.sid) {
-          await refreshControllerRepository
-            .updateAllUserSession({
-              where: { id: decoded.sid, revokedAt: null },
-              data: {
-                refreshTokenId: rotated.id,
-                lastSeenAt: new Date(),
-                expiresAt: new Date(Date.now() + parseDuration(auth.refreshExpiresIn)),
-              },
-            })
-            .catch((err: unknown) =>
-              log.error({ err, sid: decoded.sid }, "falha ao atualizar sessão no refresh")
-            );
+        const expiresAt = new Date(Date.now() + parseDuration(auth.refreshExpiresIn));
+        if (await rotateSessionToken(tokenRecord, newRefreshToken, expiresAt, decoded.sid)) {
+          cookieToken = newRefreshToken;
+        } else {
+          // Outra aba concluiu a rotação entre a leitura e a escrita, ou houve logout.
+          const winner = await readSessionToken();
+          if (!winner.record || !winner.concurrentReuse) return invalidToken();
+          cookieToken = winner.record.token;
+          useCurrent = true;
         }
-      } else {
+      }
+
+      if (useCurrent) {
+        const current = verify(cookieToken, auth.refreshSecret as Secret) as RefreshJwt;
+        if (
+          current.sub !== decoded.sub ||
+          current.sid !== decoded.sid ||
+          current.purpose !== "session"
+        ) {
+          return invalidToken();
+        }
+        rememberMe = current.persistent === true;
+        // Uma troca de unidade pode ter vencido a corrida com a renovação da aba.
+        if (current.activeBarbershopId !== decoded.activeBarbershopId) {
+          session = await resolveActiveSession(user, current.activeBarbershopId);
+        }
         log.info({ userId: decoded.sub }, "refresh reuse within grace window");
       }
+
+      const accessOpts: SignOptions = {
+        subject: user.id,
+        expiresIn: auth.expiresIn as SignOptions["expiresIn"],
+      };
+      const accessToken = sign(
+        {
+          role: session.role,
+          barbershopId: session.barbershopId ?? undefined,
+          ...(decoded.sid ? { sid: decoded.sid } : {}),
+        },
+        auth.secret as Secret,
+        accessOpts
+      );
 
       logAccess({
         userId: user.id,

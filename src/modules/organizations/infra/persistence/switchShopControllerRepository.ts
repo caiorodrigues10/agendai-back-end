@@ -26,31 +26,4 @@ export const switchShopControllerRepository = {
   createAuditLog(data: NonNullable<Prisma.AuditLogCreateArgs["data"]>) {
     return prisma.auditLog.create({ data });
   },
-  deleteAllRefreshToken(currentToken: string) {
-    return prisma.refreshToken.deleteMany({ where: { token: currentToken, purpose: "session" } });
-  },
-  createRefreshToken({
-    nextToken,
-    userId,
-    refreshExpiresMs,
-  }: {
-    nextToken: string;
-    userId: string;
-    refreshExpiresMs: number;
-  }) {
-    return prisma.refreshToken.create({
-      data: {
-        token: nextToken,
-        userId,
-        purpose: "session",
-        expiresAt: new Date(Date.now() + refreshExpiresMs),
-      },
-    });
-  },
-  updateAllUserSessionForRotateSessionRefreshToken(decodedSid: string, rotatedId: string) {
-    return prisma.userSession.updateMany({
-      where: { id: decodedSid, revokedAt: null },
-      data: { refreshTokenId: rotatedId, lastSeenAt: new Date() },
-    });
-  },
 };

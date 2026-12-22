@@ -1,11 +1,9 @@
 import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { registerRepository } from "@/modules/auth/infra/persistence/registerRepository";
 import { inject, injectable } from "tsyringe";
-import { sign, Secret, SignOptions } from "jsonwebtoken";
-import { randomBytes, randomUUID } from "crypto";
+import { randomBytes } from "crypto";
 import { FastifyReply } from "fastify";
 
-import auth from "@/config/auth";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { AppError } from "@/shared/errors/AppError";
 import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
@@ -22,7 +20,6 @@ import {
   ensureReferralCode,
 } from "@/modules/referrals/services/referralService";
 import { validateEmail } from "@/shared/services/emailValidationService";
-import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { seedBarbershopDefaults } from "@/shared/utils/seedBarbershopDefaults";
 import {
@@ -33,12 +30,8 @@ import {
 import { isAdvertisingRestricted } from "@/shared/segments/advertising";
 import type { BusinessSegment, TargetAudience } from "@prisma/client";
 import { geocodeCity } from "@/shared/services/geocodeCity";
-import { getAuthCookieSecurityOptions } from "../../utils/authCookieOptions";
-import {
-  createUserSession,
-  newSessionId,
-  type SessionContext,
-} from "../../services/userSessionService";
+import { issueAuthSession } from "../../services/issueAuthSession";
+import type { SessionContext } from "../../services/userSessionService";
 
 const logger = getModuleLogger("register");
 
@@ -222,46 +215,6 @@ export class RegisterUseCase {
       throw mapUniqueConstraintError(error) ?? error;
     }
 
-    const sid = newSessionId();
-
-    const accessOpts: SignOptions = {
-      subject: user.id,
-      expiresIn: auth.expiresIn as SignOptions["expiresIn"],
-    };
-    const accessToken = sign(
-      { role: user.role, barbershopId: user.barbershopId ?? undefined, sid },
-      auth.secret as Secret,
-      accessOpts
-    );
-
-    const expiresAt = new Date(Date.now() + parseDuration(auth.refreshExpiresIn));
-    const refreshOpts: SignOptions = {
-      expiresIn: auth.refreshExpiresIn as SignOptions["expiresIn"],
-    };
-    const refreshToken = sign(
-      { sub: user.id, jti: randomUUID(), sid },
-      auth.refreshSecret as Secret,
-      refreshOpts
-    );
-
-    await registerRepository.deleteAllRefreshToken(user.id);
-
-    const refreshTokenRow = await registerRepository.createRefreshToken({
-      refreshToken,
-      inputUserId: user.id,
-      expiresAt,
-    });
-
-    await createUserSession({
-      id: sid,
-      userId: user.id,
-      barbershopId: user.barbershopId,
-      refreshTokenId: refreshTokenRow.id,
-      expiresAt,
-      ip: context?.ip,
-      userAgent: context?.userAgent,
-    });
-
     // Código de indicação do novo owner (para compartilhar depois).
     // Segmento com restrição de publicidade (ex.: advocacia) não gera
     // código de indicação: indicação é divulgação comercial.
@@ -306,24 +259,11 @@ export class RegisterUseCase {
       logger.error({ err }, "Falha ao enfileirar e-mail de boas-vindas");
     });
 
-    if (reply) {
-      reply.setCookie("refresh_token", refreshToken, {
-        ...getAuthCookieSecurityOptions(),
-        maxAge: parseDuration(auth.refreshExpiresIn) / 1000,
-      });
-    }
-
-    const session = {
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: mapRole(user.role),
-        barbershopId: user.barbershopId ?? undefined,
-      },
-      accessToken,
-    };
-
-    return reply ? session : { ...session, refreshToken };
+    return issueAuthSession(
+      { ...user, cpf: normalizedCpf, emailVerified: false },
+      reply,
+      true,
+      context
+    );
   }
 }

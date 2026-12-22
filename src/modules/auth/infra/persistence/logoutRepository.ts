@@ -18,9 +18,9 @@ export const logoutRepository = {
       },
     });
   },
-  deleteAllRefreshTokenForRevokeRememberedDevice(userId: string) {
+  deleteRememberedDeviceToken(userId: string, token: string) {
     return prisma.refreshToken.deleteMany({
-      where: { userId, purpose: "remembered_device" },
+      where: { userId, token, purpose: "remembered_device" },
     });
   },
 };

@@ -1,21 +1,21 @@
 import { prisma } from "@/libs/prismaClient";
 
 export const switchAccountControllerRepository = {
-  createRefreshTokenForSessionTokenRow({
-    newSessionToken,
-    userId,
-    refreshExpiresMs,
-  }: {
-    newSessionToken: string;
-    userId: string;
-    refreshExpiresMs: number;
-  }) {
-    return prisma.refreshToken.create({
-      data: {
-        token: newSessionToken,
-        userId,
-        purpose: "session",
-        expiresAt: new Date(Date.now() + refreshExpiresMs),
+  findUser(id: string) {
+    return prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        barbershopId: true,
+        cpf: true,
+        emailVerified: true,
+        avatarUrl: true,
+        active: true,
+        deletedAt: true,
+        permissions: true,
       },
     });
   },

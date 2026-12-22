@@ -31,7 +31,7 @@ export class LogoutController {
       success: true,
     });
 
-    reply.setCookie('refresh_token', '', {
+    reply.setCookie("refresh_token", "", {
       ...getAuthCookieSecurityOptions(),
       maxAge: 0,
     });
@@ -61,12 +61,12 @@ export class LogoutController {
       success: true,
     });
 
-    reply.setCookie('refresh_token', '', {
+    reply.setCookie("refresh_token", "", {
       ...getAuthCookieSecurityOptions(),
       maxAge: 0,
     });
 
-    reply.setCookie(`saved_refresh_${user.id}`, '', {
+    reply.setCookie(`saved_refresh_${user.id}`, "", {
       ...getAuthCookieSecurityOptions(),
       maxAge: 0,
     });
@@ -98,19 +98,15 @@ export class LogoutController {
       return reply.status(403).send({ message: "Acesso negado" });
     }
 
-    const { record } = await findUsableRefreshToken(
-      savedCookie,
-      userId,
-      "remembered_device",
-    );
-    if (!record) {
+    const { record } = await findUsableRefreshToken(savedCookie, userId, "remembered_device");
+    if (!record || record.token !== savedCookie) {
       return reply.status(403).send({ message: "Acesso negado" });
     }
 
     const useCase = container.resolve(LogoutUseCase);
-    await useCase.revokeRememberedDevice(userId);
+    await useCase.revokeRememberedDevice(userId, savedCookie);
 
-    reply.setCookie(`saved_refresh_${userId}`, '', {
+    reply.setCookie(`saved_refresh_${userId}`, "", {
       ...getAuthCookieSecurityOptions(),
       maxAge: 0,
     });

@@ -39,9 +39,9 @@ export class LogoutUseCase {
     return count;
   }
 
-  /** Revoga SOMENTE os tokens de dispositivo lembrado (purpose: 'remembered_device'). */
-  async revokeRememberedDevice(userId: string): Promise<number> {
-    const result = await logoutRepository.deleteAllRefreshTokenForRevokeRememberedDevice(userId);
+  /** Esquecer a conta neste navegador preserva os demais dispositivos. */
+  async revokeRememberedDevice(userId: string, token: string): Promise<number> {
+    const result = await logoutRepository.deleteRememberedDeviceToken(userId, token);
     return result.count;
   }
 

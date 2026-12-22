@@ -8,7 +8,10 @@ import auth from "@/config/auth";
 
 import { mapRole, parseDuration } from "@/shared/utils/authUtils";
 import { resolveOrgAccessToBarbershop } from "@/shared/utils/organizationAccess";
-import { findUsableRefreshToken } from "@/modules/auth/services/refreshTokenUtils";
+import {
+  findUsableRefreshToken,
+  rotateSessionToken,
+} from "@/modules/auth/services/refreshTokenUtils";
 import { getAuthCookieSecurityOptions } from "@/modules/auth/utils/authCookieOptions";
 import { validateSchema } from "@/shared/utils/zodValidation";
 import { logAccess } from "@/shared/services/accessLogService";
@@ -158,9 +161,14 @@ export class SwitchShopController {
       throw error;
     }
 
-    if (decoded.sub !== userId || (decoded.purpose && decoded.purpose !== "session")) return;
+    if (
+      decoded.sub !== userId ||
+      decoded.sid !== request.user?.sid ||
+      (decoded.purpose !== undefined && decoded.purpose !== "session")
+    )
+      return;
 
-    const { record } = await findUsableRefreshToken(currentToken, userId, "session");
+    const { record } = await findUsableRefreshToken(currentToken, userId, "session", decoded.sid);
     if (!record) return;
 
     const refreshExpiresMs = parseDuration(auth.refreshExpiresIn);
@@ -180,20 +188,8 @@ export class SwitchShopController {
       refreshOpts
     );
 
-    await switchShopControllerRepository.deleteAllRefreshToken(currentToken);
-    const rotated = await switchShopControllerRepository.createRefreshToken({
-      nextToken,
-      userId,
-      refreshExpiresMs,
-    });
-
-    if (decoded.sid) {
-      await switchShopControllerRepository
-        .updateAllUserSessionForRotateSessionRefreshToken(decoded.sid, rotated.id)
-        .catch((err: unknown) =>
-          log.error({ err, sid: decoded.sid }, "switch-shop: falha ao atualizar sessão")
-        );
-    }
+    const expiresAt = new Date(Date.now() + refreshExpiresMs);
+    if (!(await rotateSessionToken(record, nextToken, expiresAt, decoded.sid))) return;
 
     reply.setCookie("refresh_token", nextToken, {
       ...getAuthCookieSecurityOptions(),
