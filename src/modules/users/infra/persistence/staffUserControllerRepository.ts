@@ -11,6 +11,7 @@ export const publicSelect = {
   createdAt: true,
   avatarUrl: true,
   permissions: true,
+  phone: true,
 } as const;
 
 export const staffUserControllerRepository = {
@@ -26,6 +27,7 @@ export const staffUserControllerRepository = {
       readonly createdAt: true;
       readonly avatarUrl: true;
       readonly permissions: true;
+      readonly phone: true;
     }
   ) {
     return prisma.user.findUnique({ where: { id }, select: publicSelect });

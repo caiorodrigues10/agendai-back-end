@@ -90,6 +90,7 @@ describe("UserRepository.list", () => {
       "id",
       "name",
       "permissions",
+      "phone",
       "role",
     ]);
     expect(args.select).not.toHaveProperty("password");

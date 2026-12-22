@@ -4,6 +4,7 @@ import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { spMinuteKey, withCronLock } from "@/shared/infra/redis/cronLock";
 import { withCronCorrelation } from "@/shared/utils/correlationContext";
 import { runOwnerBotPushes } from "@/modules/whatsappOwnerBot/ownerBotPush";
+import { runTeamReminders } from "@/modules/whatsappOwnerBot/teamReminder";
 
 type CronLogger = {
   info: (obj: object | string, msg?: string) => void;
@@ -35,6 +36,8 @@ export function scheduleOwnerBotPush(log: CronLogger): void {
               if (report.briefing > 0 || report.summary > 0) {
                 log.info(report, "Pushes do assistente processados");
               }
+              const team = await runTeamReminders(now);
+              if (team > 0) log.info({ team }, "Avisos de atendimento enviados à equipe");
             }
           );
         } catch (err) {

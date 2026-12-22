@@ -32,6 +32,7 @@ export const createUserSchema = z.object({
   password: buildNewPasswordSchema(NEW_PASSWORD_MAX_LENGTH),
   role: z.enum(["MASTER_ADMIN", "OWNER", "EMPLOYEE"]).optional(),
   barbershopId: z.string().uuid("ID de salão inválido").optional(),
+  phone: z.string().max(25).optional(),
   cpf: cpfSchema.optional()
 }).superRefine((data, ctx) => {
   const role = data.role ?? "EMPLOYEE";
@@ -101,6 +102,7 @@ export const staffUpdateUserSchema = z.object({
   active: z.boolean().optional(),
   avatarUrl: z.string().url().max(500).nullable().optional(),
   permissions: permissionsSchema,
+  phone: z.string().max(25).optional(),
   cpf: cpfSchema.optional(),
   password: buildNewPasswordSchema(NEW_PASSWORD_MAX_LENGTH).optional(),
 }).strict();

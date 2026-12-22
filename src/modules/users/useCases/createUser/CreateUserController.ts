@@ -4,6 +4,7 @@ import { CreateUserUseCase } from "./CreateUserUseCase";
 import { createUserSchema } from "../../schemas/userSchemas";
 import { ICreateUserDTO } from "../../dtos/ICreateUserDTO";
 import { AppError } from "@/shared/errors/AppError";
+import { resolveStaffPhone } from "../../staffPhone";
 import { createAuditLog } from "@/shared/services/auditLogService";
 
 export class CreateUserController {
@@ -29,6 +30,12 @@ export class CreateUserController {
 
     if (requester.role === "MASTER_ADMIN" && data.role === "EMPLOYEE" && !data.barbershopId) {
       throw new AppError("barbershopId é obrigatório para criar funcionário", 400);
+    }
+
+    if (data.role === "EMPLOYEE") {
+      data.phone = await resolveStaffPhone(data.phone ?? "");
+    } else {
+      delete data.phone;
     }
 
     const createUserUseCase = container.resolve(CreateUserUseCase);

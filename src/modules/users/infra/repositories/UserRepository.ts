@@ -52,6 +52,7 @@ const teamListSelect = {
   createdAt: true,
   avatarUrl: true,
   permissions: true,
+  phone: true,
 } as const;
 
 export class UserRepository implements IUserRepository {
@@ -127,6 +128,7 @@ export class UserRepository implements IUserRepository {
       createdAt: record.createdAt,
       avatarUrl: record.avatarUrl,
       permissions: record.permissions,
+      phone: record.phone,
     }));
 
     return { data, total };

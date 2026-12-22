@@ -29,8 +29,9 @@ export const helpCommands: OwnerBotCommand[] = [
     examples: ["menu", "comandos"],
     async run(ctx) {
       const profile = getOwnerBotSegmentProfile(ctx.segment);
+      // Funcionário só vê o que pode usar.
       const categories = OWNER_BOT_CATEGORY_ORDER.filter((category) =>
-        profile.categories.includes(category)
+        ctx.link.staffOnly ? category === "AGENDA" : profile.categories.includes(category)
       );
 
       const lines = categories.map(
@@ -44,7 +45,9 @@ export const helpCommands: OwnerBotCommand[] = [
           lines.join("\n"),
           "",
           "Responda com o número da categoria ou escreva o que precisa.",
-          "Exemplos: \"faturamento do mês\", \"quem é a Maria?\", \"despesas\".",
+          ctx.link.staffOnly
+            ? "Exemplos: \"agenda de hoje\", \"agendar\", \"remarcar\"."
+            : "Exemplos: \"faturamento do mês\", \"quem é a Maria?\", \"despesas\".",
         ].join("\n"),
         list: {
           kind: "COMMANDS",
@@ -53,7 +56,9 @@ export const helpCommands: OwnerBotCommand[] = [
             label: OWNER_BOT_CATEGORY_LABELS[category],
           })),
         },
-        suggestions: ["agenda de hoje", "faturamento do mês"],
+        suggestions: ctx.link.staffOnly
+          ? ["agenda de hoje"]
+          : ["agenda de hoje", "faturamento do mês"],
       };
     },
   },
@@ -70,7 +75,7 @@ export const helpCommands: OwnerBotCommand[] = [
     description: "Ajuda detalhada de um assunto",
     examples: ["ajuda financeiro", "exemplos de clientes"],
     async run(ctx) {
-      const topic = matchTopic(ctx.raw);
+      const topic = ctx.link.staffOnly ? "AGENDA" : matchTopic(ctx.raw);
       const commands = ctx.commands.filter(
         (command) =>
           command.category === topic &&
@@ -113,7 +118,7 @@ export const helpCommands: OwnerBotCommand[] = [
     examples: ["ajuda"],
     async run(ctx) {
       const profile = getOwnerBotSegmentProfile(ctx.segment);
-      const highlights = profile.highlights;
+      const highlights = ctx.link.staffOnly ? [] : profile.highlights;
 
       const lines = [
         `Vou te ajudar, ${ctx.link.ownerName.split(" ")[0]}! 😊 Sou o assistente do ${ctx.link.barbershopName}.`,
@@ -125,12 +130,15 @@ export const helpCommands: OwnerBotCommand[] = [
         "❌ *cancelar* — desmarcar um horário",
         "🔁 *remarcar* — mudar dia ou hora",
         "📋 *menu* — todas as opções",
-        "",
-        "Também posso:",
+        ...(highlights.length ? ["", "Também posso:"] : []),
         ...highlights.map((highlight) => `• ${highlight}`),
         "",
         `Quer exemplos de um assunto? Envie "ajuda ${OWNER_BOT_CATEGORY_LABELS[
-          profile.categories.includes("FINANCEIRO") ? "FINANCEIRO" : profile.categories[0]
+          ctx.link.staffOnly
+            ? "AGENDA"
+            : profile.categories.includes("FINANCEIRO")
+              ? "FINANCEIRO"
+              : profile.categories[0]
         ].toLowerCase()}".`,
       ];
 
@@ -138,7 +146,9 @@ export const helpCommands: OwnerBotCommand[] = [
 
       return {
         text: lines.join("\n"),
-        suggestions: ["menu", "agenda de hoje", "faturamento do mês"],
+        suggestions: ctx.link.staffOnly
+          ? ["menu", "agenda de hoje"]
+          : ["menu", "agenda de hoje", "faturamento do mês"],
       };
     },
   },

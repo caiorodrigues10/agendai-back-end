@@ -8,7 +8,7 @@ import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppS
 import { availableImportTargets } from "@/modules/dataImport/dataImport.constants";
 import { DataImportUseCases } from "@/modules/dataImport/dataImportUseCases";
 import { validateImportFile } from "@/modules/dataImport/utils/fileValidation";
-import { shopAllowsPhone } from "./authorizedPhones";
+import { isStaffOnlyPhone, shopAllowsPhone } from "./authorizedPhones";
 import { setNumberConnection } from "./extraNumbers";
 import { changeNumber, describeNumbers, parseNumberCommand } from "./numberCommands";
 import { hashOwnerBotLinkCode, verifyOwnerBotLinkCode } from "./linkCode";
@@ -276,6 +276,13 @@ export class OwnerBotService {
     // condição com log BLOCKED na ordem documentada. Texto usa filtrados.
     const links = media ? rawLinks : this.validLinks(phone, rawLinks);
 
+    const staffOnly =
+      links.length > 0 && links.every((link) => isStaffOnlyPhone(link.barbershop, phone));
+    if (staffOnly && (media || intent.type === "LINK_CODE")) {
+      await this.reply(phone, "Pelo seu número dá para ver e marcar a agenda. Escreva o que precisa.");
+      return;
+    }
+
     if (media) {
       await this.handleIncomingMedia(phone, message, links);
       return;
@@ -296,7 +303,7 @@ export class OwnerBotService {
 
     const state = (await this.store.getState(phone)) ?? { updatedAt: this.now().getTime() };
 
-    if (await this.handleNumberCommand(phone, text, links, state)) return;
+    if (!staffOnly && await this.handleNumberCommand(phone, text, links, state)) return;
 
     // Escolha de unidade para importação de mídia pendente.
     // Qualquer resposta vale como tentativa de escolha — resposta que não é
@@ -949,6 +956,7 @@ export class OwnerBotService {
   // ─── Contexto ──────────────────────────────────────────────────────────────
 
   private toContext(link: ActiveLink): OwnerBotLinkContext {
+    const staffOnly = isStaffOnlyPhone(link.barbershop, link.normalizedPhone);
     return {
       linkId: link.id,
       userId: link.userId,
@@ -957,9 +965,12 @@ export class OwnerBotService {
       normalizedPhone: link.normalizedPhone,
       segment: link.barbershop.businessSegment ?? "OTHER",
       ownerName: link.user.name,
-      role: link.user.role,
+      role: staffOnly ? "EMPLOYEE" : link.user.role,
+      staffOnly,
       timezone: link.barbershop.timezone ?? "America/Sao_Paulo",
-      permissions: link.user.permissions ?? [],
+      permissions: staffOnly
+        ? ["APPOINTMENTS_VIEW_ALL", "APPOINTMENTS_MANAGE"]
+        : (link.user.permissions ?? []),
     };
   }
 
@@ -1214,7 +1225,11 @@ export class OwnerBotService {
       }
     }
 
-    await this.reply(phone, OWNER_BOT_MESSAGES.unknown());
+    const unknown = OWNER_BOT_MESSAGES.unknown();
+    await this.reply(
+      phone,
+      context.staffOnly ? unknown.replace("\n• *faturamento do mês*", "") : unknown
+    );
   }
 
   private isOtherRequest(
@@ -1640,7 +1655,9 @@ export class OwnerBotService {
     }
 
     const access = ownerBotCommandAccess(command);
-    if (!ownerBotActorHasPermission(context.role, context.permissions, access.permissions)) {
+    const outsideStaffScope =
+      context.staffOnly && command.category !== "AGENDA" && !command.id.startsWith("help.");
+    if (outsideStaffScope || !ownerBotActorHasPermission(context.role, context.permissions, access.permissions)) {
       return {
         allowed: false,
         code: "PERMISSION_DENIED",
@@ -1649,7 +1666,7 @@ export class OwnerBotService {
     }
 
     const decision = await this.evaluateOwnerAccess(
-      context,
+      context.staffOnly ? { ...context, role: "OWNER" } : context,
       ownerBotCommandPlanRequirements(command)
     );
     if (!decision.allowed) {

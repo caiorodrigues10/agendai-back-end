@@ -7,4 +7,5 @@ export interface ICreateUserDTO {
   role?: RoleLiteral;
   barbershopId?: string;
   cpf?: string;
+  phone?: string;
 }

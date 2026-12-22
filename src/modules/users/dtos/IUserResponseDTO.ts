@@ -54,6 +54,7 @@ export const DEFAULT_EMPLOYEE_PERMISSIONS: EmployeePermission[] = [
 ];
 
 export interface IUserResponseDTO {
+  phone?: string | null;
   id: string;
   name: string;
   email: string;

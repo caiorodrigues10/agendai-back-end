@@ -31,6 +31,8 @@ model User {
   avatarUrl        String?   @db.VarChar(500)
   permissions      String[]  @default([])
   staffOrder       Int       @default(1000000)
+  /// WhatsApp do funcionário: recebe os agendamentos do dia e pode marcar pelo assistente.
+  phone            String?   @db.VarChar(15)
 
   barbershop                Barbershop?                @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   refreshTokens             RefreshToken[]
@@ -1079,6 +1081,10 @@ model Appointment {
   status              AppointmentStatus              @default(CONFIRMED)
   /// Quando o lembrete diário de WhatsApp foi enviado (evita duplicidade)
   reminderSentAt      DateTime?
+  /// Aviso do atendimento (com foto) já enviado ao dono e à equipe.
+  teamReminderSentAt  DateTime?
+  /// Quem da equipe já recebeu o quê (ver `teamNotice.ts`).
+  teamNotice          Json?
   createdAt           DateTime                       @default(now())
   updatedAt           DateTime                       @updatedAt
   publicAccessVersion Int                            @default(1)

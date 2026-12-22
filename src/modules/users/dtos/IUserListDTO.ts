@@ -42,6 +42,7 @@ export interface IUserListItem {
   createdAt: Date;
   avatarUrl: string | null;
   permissions: string[];
+  phone?: string | null;
 }
 
 export interface IUserListResult {

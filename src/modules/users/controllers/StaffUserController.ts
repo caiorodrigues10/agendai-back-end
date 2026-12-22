@@ -10,6 +10,7 @@ import { staffUpdateUserSchema, listTeamQuerySchema, reorderTeamSchema } from ".
 import type { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { assertCpfNotBlocked } from "@/shared/services/blockedEntityService";
 import { revokeAllSessionsForUser } from "@/modules/auth/services/userSessionService";
+import { resolveStaffPhone } from "../staffPhone";
 import { ListTeamUseCase } from "../useCases/listTeam/ListTeamUseCase";
 import { buildPaginationMeta } from "@/shared/utils/pagination";
 
@@ -74,9 +75,10 @@ export class StaffUserController {
 
     const parsed = staffUpdateUserSchema.parse(request.body);
     const { name, email, role, active, avatarUrl, permissions, cpf, password } = parsed;
+    const rawPhone = parsed.phone;
 
     // OWNER não mexe nos dados de outro proprietário (cada dono edita o próprio perfil).
-    const touchesIdentity = Boolean(name || email || cpf || password);
+    const touchesIdentity = Boolean(name || email || cpf || password || rawPhone);
     if (
       requester.role === "OWNER" &&
       target.role === "OWNER" &&
@@ -106,6 +108,8 @@ export class StaffUserController {
       if (cpfInUse) throw new AppError("CPF já cadastrado", 400);
     }
 
+    const phone = rawPhone ? await resolveStaffPhone(rawPhone, id) : undefined;
+
     const passwordHash = password
       ? await container.resolve<IHashProvider>("HashProvider").hash(password)
       : undefined;
@@ -120,6 +124,7 @@ export class StaffUserController {
         ...(avatarUrl !== undefined && { avatarUrl }),
         ...(permissions !== undefined && { permissions }),
         ...(cpf && { cpf }),
+        ...(phone && { phone }),
         ...(passwordHash && { password: passwordHash }),
       },
     });

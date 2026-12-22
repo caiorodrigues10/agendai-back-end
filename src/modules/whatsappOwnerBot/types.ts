@@ -317,6 +317,8 @@ export type OwnerBotLinkContext = {
   role: string;
   /** Fuso do estabelecimento (todos os "hoje"/períodos nascem dele). */
   timezone: string;
+  /** Número de funcionário: só comandos de agenda. */
+  staffOnly?: boolean;
   /** Permissões do usuário no momento do vínculo. */
   permissions?: string[];
 };

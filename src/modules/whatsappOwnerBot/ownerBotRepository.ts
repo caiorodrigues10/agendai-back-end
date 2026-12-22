@@ -1,5 +1,5 @@
 import { prisma } from "@/libs/prismaClient";
-import { shopAllowsPhone } from "./authorizedPhones";
+import { isStaffOnlyPhone, shopAllowsPhone, staffPhonesSelect } from "./authorizedPhones";
 import type { OwnerBotActionStatus } from "@prisma/client";
 import { sanitizeOwnerBotText, sanitizeOwnerBotValue } from "./ownerBotPrivacy";
 import {
@@ -25,6 +25,7 @@ export class OwnerBotRepository {
         businessSegment: true,
         whatsapp: true,
         extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+        users: staffPhonesSelect,
         active: true,
       },
     });
@@ -42,12 +43,14 @@ export class OwnerBotRepository {
         OR: [
           { whatsapp: { endsWith: normalizedPhone.slice(-4) } },
           { extraWhatsappNumbers: { some: { normalizedPhone } } },
+          { users: { some: { ...staffPhonesSelect.where, phone: normalizedPhone } } },
         ],
       },
       select: {
         id: true,
         whatsapp: true,
         extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+        users: staffPhonesSelect,
       },
     });
     const shopIds = candidates
@@ -185,6 +188,7 @@ export class OwnerBotRepository {
             businessSegment: true,
             whatsapp: true,
             extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+            users: staffPhonesSelect,
             active: true,
             timezone: true,
           },
@@ -215,6 +219,7 @@ export class OwnerBotRepository {
             businessSegment: true,
             whatsapp: true,
             extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+            users: staffPhonesSelect,
             active: true,
             timezone: true,
           },
@@ -485,7 +490,7 @@ export class OwnerBotRepository {
    * proativo; um simples número não permite identificar o dono bloqueado.
    */
   async findActiveOwnerRecipientsByShop(barbershopId: string) {
-    return prisma.ownerBotLink.findMany({
+    const links = await prisma.ownerBotLink.findMany({
       where: {
         barbershopId,
         revokedAt: null,
@@ -495,8 +500,22 @@ export class OwnerBotRepository {
         barbershop: { active: true },
       },
       orderBy: { linkedAt: "asc" },
-      select: { normalizedPhone: true, userId: true },
+      select: {
+        normalizedPhone: true,
+        userId: true,
+        barbershop: {
+          select: {
+            whatsapp: true,
+            extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+            users: staffPhonesSelect,
+          },
+        },
+      },
     });
+    // Agenda e financeiro do dono não vão para telefone que é só de funcionário.
+    return links
+      .filter((link) => !link.barbershop || !isStaffOnlyPhone(link.barbershop, link.normalizedPhone))
+      .map(({ normalizedPhone, userId }) => ({ normalizedPhone, userId }));
   }
 
   /** Compatibilidade para callers que só precisam do número. */
