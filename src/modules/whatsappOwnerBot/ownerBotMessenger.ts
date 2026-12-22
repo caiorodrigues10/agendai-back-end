@@ -1,6 +1,7 @@
 import { sendWhatsAppMessageDetailed } from "@/shared/services/evolutionApiService";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { BOT_MARK, salonScope } from "./salonBot";
 import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
 /**
@@ -22,9 +23,14 @@ export class EvolutionOwnerBotMessenger implements OwnerBotMessenger {
   async send(phone: string, text: string, retryReply = false): Promise<boolean> {
     const settings = await getPlatformWhatsAppSettings();
     if (!settings.ownerBotGloballyEnabled || settings.outboundPaused) return false;
-    const result = await sendWhatsAppMessageDetailed(phone, text, { platform: true });
+    const salon = salonScope.getStore();
+    const result = await sendWhatsAppMessageDetailed(
+      phone,
+      salon ? BOT_MARK + text : text,
+      salon ? { instanceName: salon.instanceName } : { platform: true }
+    );
     if (!result.ok) {
-      if (retryReply) {
+      if (retryReply && !salon) {
         const { enqueueBotReplyRetry } = await import("@/shared/infra/queue/whatsappQueue");
         await enqueueBotReplyRetry({
           botReply: "owner",

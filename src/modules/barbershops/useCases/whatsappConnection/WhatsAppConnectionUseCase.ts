@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import { registerSalonWebhook } from "@/modules/whatsappOwnerBot/salonWebhook";
 import { AppError } from "@/shared/errors/AppError";
 import { IBarbershopRepository } from "../../repositories/IBarbershopRepository";
 import {
@@ -108,6 +109,10 @@ export class WhatsAppConnectionUseCase {
       });
     }
 
+    const register = async () => {
+      await registerSalonWebhook(instanceName);
+    };
+
     if (input.method === "pairing_code") {
       const phoneNumber = normalizeWhatsAppPhone(input.phoneNumber);
       if (!/^(55)?\d{10,11}$/.test(phoneNumber)) {
@@ -132,6 +137,7 @@ export class WhatsAppConnectionUseCase {
         );
       }
 
+      await register();
       return {
         status: "connecting",
         connected: false,
@@ -142,6 +148,8 @@ export class WhatsAppConnectionUseCase {
     }
 
     const created = await createEvolutionInstance(instanceName, { qrcode: true });
+
+    await register();
 
     const state = await fetchEvolutionConnectionState(instanceName);
     if (state === "open") {

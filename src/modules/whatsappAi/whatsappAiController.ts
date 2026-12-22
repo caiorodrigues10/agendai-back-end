@@ -1,3 +1,5 @@
+import { asSelfChat } from "../whatsappOwnerBot/salonBot";
+import { routeToSalonBot } from "../whatsappOwnerBot/salonBotRouter";
 import { FastifyRequest, FastifyReply } from "fastify";
 import {
   processIncomingMessageSchema,
@@ -149,6 +151,12 @@ export class WhatsAppAiController {
     }
     if (!verifyWebhookSecret(provided, expected)) {
       throw new AppError("Webhook inválido", 401);
+    }
+
+    // Dono/ajudante no número do salão vão para o assistente, não para a IA de clientes.
+    if (await routeToSalonBot(asSelfChat(request.body))) {
+      reply.send({ success: true, data: { queued: true } });
+      return;
     }
 
     const platformSettings = await getPlatformWhatsAppSettings();

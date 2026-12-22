@@ -8,11 +8,11 @@ import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppS
 import { availableImportTargets } from "@/modules/dataImport/dataImport.constants";
 import { DataImportUseCases } from "@/modules/dataImport/dataImportUseCases";
 import { validateImportFile } from "@/modules/dataImport/utils/fileValidation";
-import { isStaffOnlyPhone, shopAllowsPhone } from "./authorizedPhones";
+import { prisma } from "@/libs/prismaClient";
+import { findSalonScope, isPlatformInstance, isStaffOnlyPhone, salonScope, shopAllowsPhone } from "./salonBot";
 import { setNumberConnection } from "./extraNumbers";
 import { changeNumber, describeNumbers, parseNumberCommand } from "./numberCommands";
 import { hashOwnerBotLinkCode, verifyOwnerBotLinkCode } from "./linkCode";
-import { isPlatformInstance } from "./ownerBotWebhook";
 import {
   formatDateLabel,
   formatRelativeDateLabel,
@@ -214,7 +214,12 @@ export class OwnerBotService {
     if (!acquired) return;
 
     try {
-      await this.handleIncomingInner(message, phone, text);
+      if (message.instanceName?.startsWith("shop-")) {
+        const scope = await findSalonScope(message.instanceName, phone);
+        if (scope) await salonScope.run(scope, () => this.handleIncomingInner(message, phone, text));
+      } else {
+        await this.handleIncomingInner(message, phone, text);
+      }
       await this.store.completeMessageProcessing?.(message.messageId);
     } catch (err) {
       await this.store.releaseMessageProcessing?.(message.messageId).catch(() => undefined);
@@ -229,6 +234,7 @@ export class OwnerBotService {
     // o formato gravado pode variar).
     return links.filter(
       (link) =>
+        (!salonScope.getStore() || link.barbershopId === salonScope.getStore()!.barbershopId) &&
         link.user?.role === "OWNER" &&
         link.user?.active !== false &&
         link.barbershop.active !== false &&
@@ -240,7 +246,15 @@ export class OwnerBotService {
   private async linkByShopPhone(phone: string): Promise<boolean> {
     if (typeof this.repo.findOwnerShopsByPhone !== "function") return false;
     let linked = false;
-    for (const { barbershopId, userId } of await this.repo.findOwnerShopsByPhone(phone)) {
+    const scope = salonScope.getStore();
+    const shops = scope
+      ? await prisma.user.findMany({
+          where: { barbershopId: scope.barbershopId, role: "OWNER", active: true, deletedAt: null },
+          select: { id: true },
+          take: 1,
+        }).then((users) => users.map((u) => ({ barbershopId: scope.barbershopId, userId: u.id })))
+      : await this.repo.findOwnerShopsByPhone(phone);
+    for (const { barbershopId, userId } of shops) {
       if (await this.repo.findActiveLinkByPhoneAndShop(phone, barbershopId)) continue;
       await this.repo.createLink({ userId, barbershopId, normalizedPhone: phone });
       await this.repo

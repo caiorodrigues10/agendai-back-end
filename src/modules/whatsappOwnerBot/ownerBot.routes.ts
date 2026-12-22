@@ -4,6 +4,7 @@ import { authorize } from "@/shared/infra/http/middlewares/authorize";
 import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscription";
 import { checkDashboardAccess } from "@/shared/infra/http/middlewares/checkDashboardAccess";
 import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
+import { getSalonBot, saveSalonBot } from "./salonBot";
 import { OwnerBotController } from "./ownerBotController";
 
 export async function ownerBotRoutes(app: FastifyInstance) {
@@ -38,6 +39,10 @@ export async function ownerBotRoutes(app: FastifyInstance) {
     { preHandler: ownerGuard },
     controller.unlink.bind(controller)
   );
+
+  const salonPath = "/barbershops/:barbershopId/owner-bot/salon-bot";
+  app.get(salonPath, { preHandler: ownerGuard }, getSalonBot);
+  app.put(salonPath, { preHandler: ownerGuard }, saveSalonBot);
 
   const numbersPath = "/barbershops/:barbershopId/owner-bot/numbers";
   app.get(numbersPath, { preHandler: ownerGuard }, controller.listNumbers.bind(controller));
