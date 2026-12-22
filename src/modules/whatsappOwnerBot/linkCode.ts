@@ -25,8 +25,12 @@ function codeSecret(): string {
 /** Gera um código aleatório de 6 caracteres. */
 export function generateOwnerBotLinkCode(): string {
   let code = "";
-  for (let index = 0; index < OWNER_BOT_LINK_CODE_LENGTH; index += 1) {
-    code += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
+  // Sem nenhum dígito, o código digitado sozinho se confunde com uma palavra.
+  while (!/\d/.test(code)) {
+    code = "";
+    for (let index = 0; index < OWNER_BOT_LINK_CODE_LENGTH; index += 1) {
+      code += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
+    }
   }
   return code;
 }

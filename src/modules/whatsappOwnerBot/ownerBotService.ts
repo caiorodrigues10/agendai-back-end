@@ -8,6 +8,9 @@ import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppS
 import { availableImportTargets } from "@/modules/dataImport/dataImport.constants";
 import { DataImportUseCases } from "@/modules/dataImport/dataImportUseCases";
 import { validateImportFile } from "@/modules/dataImport/utils/fileValidation";
+import { shopAllowsPhone } from "./authorizedPhones";
+import { setNumberConnection } from "./extraNumbers";
+import { changeNumber, describeNumbers, parseNumberCommand } from "./numberCommands";
 import { hashOwnerBotLinkCode, verifyOwnerBotLinkCode } from "./linkCode";
 import { isPlatformInstance } from "./ownerBotWebhook";
 import {
@@ -221,7 +224,7 @@ export class OwnerBotService {
 
   private validLinks(phone: string, links: ActiveLink[]): ActiveLink[] {
     // Revalidação por mensagem: o número que escreve precisa ser o telefone
-    // CADASTRADO no salão, o usuário precisa ser OWNER ativo e a loja ativa
+    // CADASTRADO no salão (principal ou extra), o usuário precisa ser OWNER ativo e a loja ativa
     // (o repositório já filtra dono/loja; o telefone é conferido aqui porque
     // o formato gravado pode variar).
     return links.filter(
@@ -229,7 +232,7 @@ export class OwnerBotService {
         link.user?.role === "OWNER" &&
         link.user?.active !== false &&
         link.barbershop.active !== false &&
-        normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") === phone
+        shopAllowsPhone(link.barbershop, phone)
     );
   }
 
@@ -292,6 +295,8 @@ export class OwnerBotService {
     }
 
     const state = (await this.store.getState(phone)) ?? { updatedAt: this.now().getTime() };
+
+    if (await this.handleNumberCommand(phone, text, links, state)) return;
 
     // Escolha de unidade para importação de mídia pendente.
     // Qualquer resposta vale como tentativa de escolha — resposta que não é
@@ -527,7 +532,7 @@ export class OwnerBotService {
     }
 
     // 2b. O remetente é o telefone cadastrado no salão.
-    if (normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") !== phone) {
+    if (!shopAllowsPhone(link.barbershop, phone)) {
       await this.reply(phone, OWNER_BOT_MESSAGES.notLinked());
       await this.repo
         .logAction({
@@ -763,6 +768,76 @@ export class OwnerBotService {
     }
   }
 
+  /** Só o número principal do salão gerencia os extras, e incluir pede confirmação. */
+  private async handleNumberCommand(
+    phone: string,
+    text: string,
+    links: ActiveLink[],
+    state: OwnerBotConversationState
+  ): Promise<boolean> {
+    const command = parseNumberCommand(text);
+    const pending = state.pendingNumber;
+    if (!command && !pending) return false;
+
+    const shopId = pending?.barbershopId ?? state.activeShopId;
+    const link =
+      links.find((item) => item.barbershopId === shopId) ??
+      (links.length === 1 ? links[0] : undefined);
+
+    if (pending) {
+      state.pendingNumber = undefined;
+      await this.saveState(phone, state);
+      if (!command) {
+        const answer = text.trim().toLowerCase();
+        if (/^(n[aã]o|cancelar)$/.test(answer)) {
+          await this.reply(phone, "Certo, não adicionei.");
+          return true;
+        }
+        if (answer !== "sim") return false;
+      }
+    }
+
+    if (!link) {
+      await this.reply(
+        phone,
+        "Envie *unidades* para escolher o salão, ou cadastre o número em Configurações > WhatsApp."
+      );
+      return true;
+    }
+    if (normalizeWhatsAppPhone(link.barbershop.whatsapp ?? "") !== phone) {
+      await this.reply(phone, "Só o número principal do salão pode gerenciar os números.");
+      return true;
+    }
+    const access = await this.evaluateOwnerAccess(this.toContext(link), ["SUBSCRIPTION"]);
+    if (!access.allowed) {
+      await this.reply(phone, access.safeMessage);
+      return true;
+    }
+
+    if (!command) {
+      await this.reply(phone, await changeNumber("ADD", link.barbershopId, pending!.phone));
+    } else if (command.type === "LIST") {
+      await this.reply(phone, await describeNumbers(link.barbershopId));
+    } else if (!command.phone) {
+      await this.reply(
+        phone,
+        `Escreva o número junto, com DDD. Ex.: *${command.type === "ADD" ? "adicionar" : "remover"} número 11 99999-9999*`
+      );
+    } else if (command.type === "REMOVE") {
+      await this.reply(phone, await changeNumber("REMOVE", link.barbershopId, command.phone));
+    } else {
+      state.pendingNumber = { phone: command.phone, barbershopId: link.barbershopId };
+      state.flow = undefined;
+      await this.saveState(phone, state);
+      await this.reply(
+        phone,
+        `Liberar o número ${command.phone} no ${link.barbershop.name}?\n` +
+          "Ele terá o *mesmo acesso que você*, inclusive ao faturamento.\n\nResponda *sim* ou *não*."
+      );
+    }
+    return true;
+  }
+
   private async handleLinkCode(phone: string, code: string, links: ActiveLink[]): Promise<void> {
     const codeHash = hashOwnerBotLinkCode(code);
     const pending = await this.repo.findPendingLinkCode(codeHash);
@@ -803,7 +878,12 @@ export class OwnerBotService {
 
     // O número que escreve tem que ser o telefone cadastrado no salão.
     const shopPhone = normalizeWhatsAppPhone(shop.whatsapp ?? "");
-    if (!shopPhone || shopPhone !== phone) {
+    // Código gerado no painel e enviado por um número desconectado = reconectar.
+    const disconnected = shop.extraWhatsappNumbers?.find(
+      (item) => item.normalizedPhone === phone && item.disconnectedAt
+    );
+    if (disconnected) await setNumberConnection(shop.id, phone, true);
+    else if (!shopAllowsPhone(shop, phone)) {
       await this.reply(phone, OWNER_BOT_MESSAGES.linkPhoneMismatch(maskPhone(shopPhone || phone)));
       return;
     }
@@ -1201,12 +1281,12 @@ export class OwnerBotService {
               (list.raw ? this.buildEntities(list.raw, context, state) : entities)),
             [resume.entityKey]: item.id,
           } as OwnerBotEntities)
-        : persistedEntities ??
+        : (persistedEntities ??
           (list.raw
             ? // Continuação de ação ambígua: as entidades vêm da FRASE ORIGINAL
               // (o número da resposta não carrega valor nem objeto nenhum).
               this.buildEntities(list.raw, context, state)
-            : entities);
+            : entities));
     await this.runCommand(command, context, state, resumedEntities, phone, preferences);
   }
 
@@ -2263,7 +2343,10 @@ export class OwnerBotService {
     }
 
     if (flow.step === "SERVICE") {
-      if (normalizeText(text) === "voltar" && (flow.kind === "SCHEDULE" || flow.kind === "WALK_IN")) {
+      if (
+        normalizeText(text) === "voltar" &&
+        (flow.kind === "SCHEDULE" || flow.kind === "WALK_IN")
+      ) {
         await this.startServiceStep(context, state, flow.kind, phone);
         return true;
       }
@@ -2271,7 +2354,11 @@ export class OwnerBotService {
       let choice = resolveListChoice(text, items, (entry) => entry.label);
       const services = await this.actions.listServices(context.barbershopId);
       // Quem já sabe o que quer pode digitar o serviço sem escolher o tipo.
-      if (choice.status === "none" && items[0]?.id.startsWith(CATEGORY_ID) && !/^\d/.test(text.trim())) {
+      if (
+        choice.status === "none" &&
+        items[0]?.id.startsWith(CATEGORY_ID) &&
+        !/^\d/.test(text.trim())
+      ) {
         const all = services.map((service) => ({ id: service.id, label: service.name }));
         choice = resolveListChoice(text, all, (entry) => entry.label);
       }
@@ -2517,9 +2604,9 @@ export class OwnerBotService {
       let current: { appointmentId: string; staffId?: string | null } | undefined;
       if (flow.kind === "RESCHEDULE") {
         const today = todayInTimezone(this.now(), context.timezone);
-        const appointment = (
-          await this.actions.listAppointments(context.barbershopId, today)
-        ).find((item) => item.id === flow.appointmentId);
+        const appointment = (await this.actions.listAppointments(context.barbershopId, today)).find(
+          (item) => item.id === flow.appointmentId
+        );
         if (!appointment?.serviceId) return null;
         serviceId = appointment.serviceId;
         current = { appointmentId: appointment.id, staffId: appointment.staffId };
@@ -2655,7 +2742,7 @@ export class OwnerBotService {
               created.time,
               created.serviceName ?? "serviço"
             ) +
-              (created.totalPrice ?? flow.servicePrice
+              ((created.totalPrice ?? flow.servicePrice)
                 ? `\nTotal: ${formatPrice(created.totalPrice ?? flow.servicePrice ?? 0)}`
                 : "")
           );

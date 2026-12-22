@@ -155,6 +155,12 @@ export class InvoiceRepository {
 
   /** WhatsApp do dono: o número verificado no bot do dono; sem ele, o do salão. */
   async findOwnerPhone(barbershopId: string): Promise<string | null> {
+    const shop = await prisma.barbershop.findUnique({
+      where: { id: barbershopId },
+      select: { whatsapp: true },
+    });
+    // Números extras não recebem no lugar do principal.
+    if (shop?.whatsapp) return shop.whatsapp;
     const link = await prisma.ownerBotLink.findFirst({
       where: {
         barbershopId,
@@ -164,12 +170,7 @@ export class InvoiceRepository {
       orderBy: { linkedAt: "desc" },
       select: { normalizedPhone: true },
     });
-    if (link) return link.normalizedPhone;
-    const shop = await prisma.barbershop.findUnique({
-      where: { id: barbershopId },
-      select: { whatsapp: true },
-    });
-    return shop?.whatsapp ?? null;
+    return link?.normalizedPhone ?? null;
   }
 
   /**

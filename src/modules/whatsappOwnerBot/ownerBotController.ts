@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -8,6 +9,13 @@ import {
   hashOwnerBotLinkCode,
   OWNER_BOT_LINK_CODE_TTL_MINUTES,
 } from "./linkCode";
+import { shopAllowsPhone } from "./authorizedPhones";
+import {
+  addExtraNumber,
+  listDevices,
+  removeExtraNumber,
+  setNumberConnection,
+} from "./extraNumbers";
 import { getOwnerBotSegmentProfile } from "./segmentProfiles";
 import { maskPhone } from "./messages";
 import { sanitizeOwnerBotText } from "./privacy";
@@ -81,11 +89,10 @@ export class OwnerBotController {
 
     const links = await this.repo.findActiveLinksByUser(user.id);
     // Um vínculo de um telefone antigo do salão não conta mais.
-    const shopPhone = normalizeWhatsAppPhone(shop.whatsapp ?? "");
     const link =
       links.find(
         (item) =>
-          item.barbershopId === resolvedBarbershopId && item.normalizedPhone === shopPhone
+          item.barbershopId === resolvedBarbershopId && shopAllowsPhone(shop, item.normalizedPhone)
       ) ?? null;
 
     const profile = getOwnerBotSegmentProfile(shop.businessSegment);
@@ -109,6 +116,33 @@ export class OwnerBotController {
         })),
       },
     });
+  }
+
+  async listNumbers(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId } = this.resolveParams(request);
+    reply.send({ success: true, data: await listDevices(barbershopId) });
+  }
+
+  async addNumber(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId } = this.resolveParams(request);
+    const { phone } = z.object({ phone: z.string().max(30) }).parse(request.body);
+    reply.status(201).send({ success: true, data: await addExtraNumber(barbershopId, phone) });
+  }
+
+  async setConnection(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId } = this.resolveParams(request);
+    const { phone, connected } = z
+      .object({ phone: z.string().max(15), connected: z.boolean() })
+      .parse(request.body);
+    await setNumberConnection(barbershopId, phone, connected);
+    reply.send({ success: true, data: { connected } });
+  }
+
+  async removeNumber(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId } = this.resolveParams(request);
+    const { numberId } = z.object({ numberId: z.string().uuid() }).parse(request.params);
+    await removeExtraNumber(barbershopId, numberId);
+    reply.send({ success: true, data: { removed: true } });
   }
 
   /** Preferências do assistente (briefing, resumo, alertas, tom, bloqueio). */

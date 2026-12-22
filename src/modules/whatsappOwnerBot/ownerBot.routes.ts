@@ -39,6 +39,20 @@ export async function ownerBotRoutes(app: FastifyInstance) {
     controller.unlink.bind(controller)
   );
 
+  const numbersPath = "/barbershops/:barbershopId/owner-bot/numbers";
+  app.get(numbersPath, { preHandler: ownerGuard }, controller.listNumbers.bind(controller));
+  app.post(numbersPath, { preHandler: ownerGuard }, controller.addNumber.bind(controller));
+  app.put(
+    `${numbersPath}/connection`,
+    { preHandler: ownerGuard },
+    controller.setConnection.bind(controller)
+  );
+  app.delete(
+    `${numbersPath}/:numberId`,
+    { preHandler: ownerGuard },
+    controller.removeNumber.bind(controller)
+  );
+
   app.get(
     "/barbershops/:barbershopId/owner-bot/preferences",
     { preHandler: ownerGuard },

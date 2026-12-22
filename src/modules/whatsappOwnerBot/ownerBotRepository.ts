@@ -1,5 +1,5 @@
 import { prisma } from "@/libs/prismaClient";
-import { normalizeWhatsAppPhone } from "@/shared/services/evolutionApiService";
+import { shopAllowsPhone } from "./authorizedPhones";
 import type { OwnerBotActionStatus } from "@prisma/client";
 import { sanitizeOwnerBotText, sanitizeOwnerBotValue } from "./ownerBotPrivacy";
 import {
@@ -24,6 +24,7 @@ export class OwnerBotRepository {
         name: true,
         businessSegment: true,
         whatsapp: true,
+        extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
         active: true,
       },
     });
@@ -36,11 +37,21 @@ export class OwnerBotRepository {
    */
   async findOwnerShopsByPhone(normalizedPhone: string) {
     const candidates = await prisma.barbershop.findMany({
-      where: { active: true, whatsapp: { endsWith: normalizedPhone.slice(-4) } },
-      select: { id: true, whatsapp: true },
+      where: {
+        active: true,
+        OR: [
+          { whatsapp: { endsWith: normalizedPhone.slice(-4) } },
+          { extraWhatsappNumbers: { some: { normalizedPhone } } },
+        ],
+      },
+      select: {
+        id: true,
+        whatsapp: true,
+        extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
+      },
     });
     const shopIds = candidates
-      .filter((shop) => normalizeWhatsAppPhone(shop.whatsapp ?? "") === normalizedPhone)
+      .filter((shop) => shopAllowsPhone(shop, normalizedPhone))
       .map((shop) => shop.id);
     if (!shopIds.length) return [];
 
@@ -173,6 +184,7 @@ export class OwnerBotRepository {
             name: true,
             businessSegment: true,
             whatsapp: true,
+            extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
             active: true,
             timezone: true,
           },
@@ -202,6 +214,7 @@ export class OwnerBotRepository {
             name: true,
             businessSegment: true,
             whatsapp: true,
+            extraWhatsappNumbers: { select: { normalizedPhone: true, disconnectedAt: true } },
             active: true,
             timezone: true,
           },

@@ -563,6 +563,7 @@ enum PetSize {
 model Barbershop {
   id                     String           @id @default(uuid()) @db.Uuid
   name                   String           @db.VarChar(200)
+  extraWhatsappNumbers   BarbershopWhatsAppNumber[]
   whatsapp               String           @db.VarChar(20)
   logoUrl                String?          @db.VarChar(500)
   /// public_id determinístico da logo no Cloudinary (agendaja/{id}/logo/logo).
@@ -5935,6 +5936,22 @@ model OwnerBotLink {
   @@index([barbershopId])
   @@index([normalizedPhone])
   @@map("owner_bot_links")
+}
+
+/// Números extras autorizados a falar com o assistente (além de Barbershop.whatsapp).
+model BarbershopWhatsAppNumber {
+  id              String   @id @default(uuid()) @db.Uuid
+  barbershopId    String   @db.Uuid
+  normalizedPhone String   @db.VarChar(15)
+  /// Preenchido = número desconectado. O principal só ganha linha aqui quando é desconectado.
+  disconnectedAt  DateTime?
+  createdAt       DateTime @default(now())
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@unique([barbershopId, normalizedPhone])
+  @@index([normalizedPhone])
+  @@map("barbershop_whatsapp_numbers")
 }
 
 /// Auditoria das ações executadas pelo assistente no WhatsApp.

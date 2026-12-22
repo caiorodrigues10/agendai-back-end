@@ -236,6 +236,8 @@ export type OwnerBotPendingMediaImport = {
 export type OwnerBotConversationState = {
   /** Importação de mídia pendente de escolha de salão. */
   pendingMediaImport?: OwnerBotPendingMediaImport;
+  /** Número extra aguardando "sim" para ser liberado. */
+  pendingNumber?: { phone: string; barbershopId: string };
   /** Unidade ativa no contexto (multi-unidade). */
   activeShopId?: string;
   /** Fluxo em andamento (multi-step). */
