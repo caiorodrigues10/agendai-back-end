@@ -304,6 +304,46 @@ describe("agenda em outro dia", () => {
     ["e depois de amanhã?", "2026-10-29"],
     ["e sexta?", "2026-10-30"],
     ["e na sexta-feira?", "2026-10-30"],
+    ["e 28?", "2026-10-28"],
+    ["E 28", "2026-10-28"],
+    ["e dia 28", "2026-10-28"],
+    ["e o 28", "2026-10-28"],
+    ["e no 28?", "2026-10-28"],
+    ["e pro 28", "2026-10-28"],
+    ["e pra 28?", "2026-10-28"],
+    ["e para o 28", "2026-10-28"],
+    ["e 28/10", "2026-10-28"],
+    ["e dia 28 de outubro", "2026-10-28"],
+    ["então e o dia 28?", "2026-10-28"],
+    ["mas e dia 28?", "2026-10-28"],
+    ["e agora dia 28", "2026-10-28"],
+    ["e o dia 28 também?", "2026-10-28"],
+    ["e dia 28 como tá?", "2026-10-28"],
+    ["e o dia 28 tem alguém?", "2026-10-28"],
+    ["como tá dia 28", "2026-10-28"],
+    ["como vai ser o dia 28?", "2026-10-28"],
+    ["tem cliente dia 28?", "2026-10-28"],
+    ["tem agendamento no dia 28?", "2026-10-28"],
+    ["o que tem dia 28", "2026-10-28"],
+    ["quantos clientes dia 28", "2026-10-28"],
+    ["quem vem dia 28", "2026-10-28"],
+    ["me mostra o dia 28", "2026-10-28"],
+    ["mostra a agenda do dia 28", "2026-10-28"],
+    ["ver dia 28", "2026-10-28"],
+    ["quero ver o dia 28", "2026-10-28"],
+    ["e p dia 28", "2026-10-28"],
+    ["dia vinte e oito", "2026-10-28"],
+    ["e o dia vinte e oito?", "2026-10-28"],
+    ["agenda do dia 28", "2026-10-28"],
+    ["no dia 28 tem alguém?", "2026-10-28"],
+    ["e hj?", "2026-10-27"],
+    ["e sábado?", "2026-10-31"],
+    ["e nesse sábado", "2026-10-31"],
+    ["e no próximo sábado?", "2026-10-31"],
+    ["e sexta que vem", "2026-10-30"],
+    ["e dia primeiro?", "2026-11-01"],
+    ["e dia 1º", "2026-11-01"],
+    ["agenda de sexta", "2026-10-30"],
   ];
 
   async function ask(texts: string[]) {
@@ -325,6 +365,14 @@ describe("agenda em outro dia", () => {
     const { actions } = await ask([text]);
     expect(actions.listAppointments).toHaveBeenLastCalledWith("shop-1", date);
   });
+
+  it.each(["quero marcar dia 28", "e 2 horas", "quanto gastei dia 28"])(
+    "não confunde com pergunta de agenda: %s",
+    async (text) => {
+      const { actions } = await ask([text]);
+      expect(actions.listAppointments).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(["tem vaga dia 28?", "horários livres dia 28", "tem horário na sexta?"])(
     "pergunta de vaga mostra horários: %s",

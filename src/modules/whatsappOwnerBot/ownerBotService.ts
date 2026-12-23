@@ -63,7 +63,7 @@ import {
   ownerBotCommandsForSegment,
 } from "./commands/registry";
 import { resolveOwnerBotPeriod } from "./commands/periods";
-import { isDayQuestion } from "./commands/askedDate";
+import { isContinuationQuestion, isDayQuestion } from "./commands/askedDate";
 import {
   extractOwnerBotAmount,
   extractOwnerBotPersonName,
@@ -1220,6 +1220,22 @@ export class OwnerBotService {
       context.segment,
       this.runtimeCapabilities()
     );
+    // Frase que só pergunta por um dia ("e 24?", "como tá sexta?") vem antes do
+    // casamento por palavras-chave, que confundiria "agendamento", "clientes"…
+    if (isDayQuestion(raw)) {
+      // "e 24?" depois de outra consulta continua no mesmo assunto.
+      const previous = isContinuationQuestion(raw)
+        ? this.recallMemory(state, entities, context.barbershopId)
+        : null;
+      const command = segmentCommands.find(
+        (item) => item.id === (previous?.commandId ?? "agenda.today")
+      );
+      if (command && command.risk === "READ") {
+        await this.runCommand(command, context, state, previous?.entities ?? entities, phone, preferences);
+        return;
+      }
+    }
+
     const match = matchOwnerBotCommand(raw, segmentCommands, context.segment);
 
     // Comando casado vem antes de saudação/troca: "oi, como foi o
@@ -1255,13 +1271,6 @@ export class OwnerBotService {
         await this.runCommand(command, context, state, remembered.entities, phone, preferences);
         return;
       }
-    }
-
-    // "e o dia 24?" sem consulta anterior: é a agenda daquele dia.
-    const agenda = isDayQuestion(raw) && segmentCommands.find((item) => item.id === "agenda.today");
-    if (agenda) {
-      await this.runCommand(agenda, context, state, entities, phone, preferences);
-      return;
     }
 
     const unknown = OWNER_BOT_MESSAGES.unknown();
