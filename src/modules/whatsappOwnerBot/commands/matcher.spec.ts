@@ -200,3 +200,9 @@ describe("frases da fila", () => {
     expect(matchOwnerBotCommand(phrase, OWNER_BOT_COMMANDS, "BARBERSHOP").best?.command.id).toBe(id);
   });
 });
+
+describe("tutorial no WhatsApp", () => {
+  it("'tutorial' responde a ajuda, que traz o passo a passo", () => {
+    expect(matchOwnerBotCommand("tutorial", OWNER_BOT_COMMANDS, "BARBERSHOP").best?.command.id).toBe("help.general");
+  });
+});

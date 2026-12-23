@@ -6,39 +6,37 @@ import { maskOwnerBotPhone } from "./privacy";
  * o dono lê no celular, em tela pequena.
  */
 
-/** A fila explicada para o dono, em quatro passos. */
+/** A fila explicada para o dono, em linhas curtas. */
 export const OWNER_BOT_QUEUE_GUIDE = [
-  "*Como funciona a fila*",
-  "1️⃣ *Entrar:* o cliente envia \"entrar na fila\" (com o atendente ligado) ou você envia *encaixe*",
-  "2️⃣ *Chamar:* envie *chamar próximo*",
-  "3️⃣ *Terminar:* envie *encerrar*",
-  "4️⃣ *Fim do dia:* envie *encerrar todas*",
-  "Foi embora? Envie *tirar da fila*. Para ver quem espera: *fila*.",
+  "💈 *Fila em 4 passos*",
+  "1️⃣ Chegou sem hora? *encaixe*",
+  "2️⃣ Chegou a vez? *chamar próximo*",
+  "3️⃣ Terminou? *encerrar*",
+  "4️⃣ Fim do dia? *encerrar todas*",
+  "",
+  "🚪 Desistiu? *tirar da fila*",
+  "👀 Quem espera? *fila*",
 ].join("\n");
 
-/** Comandos que o dono precisa saber de cor, iguais em todas as mensagens base. */
+/** O tutorial: vai nas boas-vindas e volta quando o dono envia "tutorial". */
 export const OWNER_BOT_ESSENTIALS = [
-  "*Ver a agenda*",
-  "📅 *agenda* — marcados de hoje",
-  "🟢 *horários livres* — vagas de hoje",
-  "🟢 *horários livres amanhã* — ou outro dia: \"horários livres sexta\"",
+  "*Tutorial rápido* 👇",
+  "Escreva a palavra em negrito.",
   "",
-  "*Mexer nos horários*",
-  "➕ *agendar* — marcar um cliente",
-  "🔁 *remarcar* — mudar dia ou hora",
-  "❌ *cancelar* — desmarcar",
-  "",
-  "*Encerrar*",
-  "📣 *chamar próximo* — passar o próximo da fila para o atendimento",
-  "✅ *encerrar* — finalizar um atendimento ou alguém da fila",
-  "🚪 *tirar da fila* — quem foi embora, sem cobrar",
-  "🏁 *encerrar todas* — no fim do dia, fecha o que ficou aberto",
-  "",
-  "📋 *menu* — todas as opções",
+  "📅 *Agenda*",
+  "Ver o dia: *agenda*",
+  "Ver vagas: *horários livres*",
+  "Outro dia: *horários livres sexta*",
+  "Marcar: *agendar*",
+  "Mudar: *remarcar*",
+  "Desmarcar: *cancelar*",
   "",
   OWNER_BOT_QUEUE_GUIDE,
   "",
-  "💡 Dúvida? Pergunte, por exemplo: *como faço para chamar o próximo*",
+  "✅ Se eu perguntar: *1* sim, *2* não",
+  "❓ Dúvida: *como funciona a fila*",
+  "🔁 Ver de novo: *tutorial*",
+  "📋 Tudo: *menu*",
 ].join("\n");
 
 export const OWNER_BOT_MESSAGES = {
