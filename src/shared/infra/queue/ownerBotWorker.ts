@@ -72,6 +72,10 @@ function createWorker(): Worker<OwnerBotJobData> {
     }
   );
 
+  worker.on("active", (job) => {
+    logger.info({ jobId: job.id }, "Job do assistente iniciado");
+  });
+
   worker.on("completed", (job) => {
     void markInboundDone(job?.id);
     const durationMs =

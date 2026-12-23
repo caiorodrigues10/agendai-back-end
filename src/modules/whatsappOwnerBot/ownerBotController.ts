@@ -243,12 +243,14 @@ export class OwnerBotController {
 
     const event = parseEvolutionWebhook(request.body);
     if (event.type === "IGNORED") {
+      logger.info({ reason: event.reason }, "Webhook do assistente ignorado");
       reply.send({ success: true, data: { ignored: event.reason } });
       return;
     }
 
     const platformSettings = await getPlatformWhatsAppSettings();
     if (!platformSettings.ownerBotGloballyEnabled) {
+      logger.info("Webhook do assistente ignorado: desligado globalmente");
       reply.send({ success: true, data: { ignored: "assistente do dono desligado globalmente" } });
       return;
     }
@@ -276,6 +278,7 @@ export class OwnerBotController {
       if (event.media) jobData.media = event.media;
       if (event.remoteJid) jobData.remoteJid = event.remoteJid;
       await enqueueOwnerBotMessage(jobData);
+      logger.info({ messageId: event.messageId }, "Mensagem do assistente enfileirada");
       reply.send({ success: true, data: { queued: true } });
     } catch (err) {
       logger.error({ err: ownerBotSafeLogError(err) }, "Fila do assistente indisponível");
