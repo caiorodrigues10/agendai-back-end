@@ -12,8 +12,10 @@ export interface IOutreachSendInput {
   text: string;
   /** Imagem opcional (https ou data:image/...;base64). Se falhar ao carregar, envia só o texto. */
   imageUrl?: string | null;
-  /** Sem `imageUrl`: manda as imagens de apresentação, com o texto na primeira. */
+  /** Primeiro contato sem `imageUrl`: só a imagem de capa, com o texto nela. */
   presentation?: boolean;
+  /** Lead interessado: as demais imagens, com o texto na primeira delas. */
+  followUp?: boolean;
 }
 
 /**
@@ -30,6 +32,10 @@ export interface IOutreachWhatsAppProvider {
   checkNumbers(numbers: string[]): Promise<Map<string, boolean> | null>;
 
   sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome>;
+
+  /** true = este lead ainda não recebeu as demais imagens (e fica reservado). */
+  claimFollowUp?(leadId: string): Promise<boolean>;
+  releaseFollowUp?(leadId: string): Promise<void>;
 
   /** Pausa global de envios da plataforma (kill switch do painel). */
   isOutboundPaused(): Promise<boolean>;

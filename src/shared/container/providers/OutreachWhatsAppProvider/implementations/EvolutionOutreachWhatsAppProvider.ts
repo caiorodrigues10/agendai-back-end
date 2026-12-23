@@ -109,6 +109,8 @@ async function evolutionCall(
 
 const PRESENTATION_FILES = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
+const followUpKey = (leadId: string) => `outreach:follow-up:${leadId}`;
+
 export async function loadPresentationImages(): Promise<string[]> {
   try {
     return await Promise.all(
@@ -280,18 +282,22 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       }
     }
 
-    if (!input.imageUrl && input.presentation) {
-      const images = await loadPresentationImages();
-      const [first, ...others] = images;
+    if (!input.imageUrl && (input.presentation || input.followUp)) {
+      const all = await loadPresentationImages();
+      const images = input.followUp ? all.slice(1) : all.slice(0, 1);
       // Sem os arquivos no servidor, segue só o texto.
-      if (first) {
-        const ok = await sendWhatsAppMedia(input.phone, first, input.text, { instanceName }, "image/jpeg");
-        if (!ok) return { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
-        // O lead já recebeu o texto: falha numa imagem extra não reenvia tudo.
-        for (const image of others) {
-          if (!(await sendWhatsAppMedia(input.phone, image, "", { instanceName }, "image/jpeg"))) {
-            logger.warn("Imagem de apresentação não enviada");
+      if (images.length) {
+        for (const [index, image] of images.entries()) {
+          if (index > 0 && !process.env.VITEST) {
+            await new Promise((resolve) => setTimeout(resolve, 2_000 + Math.random() * 2_000));
           }
+          const caption = index === 0 ? input.text : "";
+          const ok = await sendWhatsAppMedia(input.phone, image, caption, { instanceName }, "image/jpeg");
+          // Com o texto já entregue, falha numa imagem extra não reenvia tudo.
+          if (!ok && index === 0) {
+            return { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
+          }
+          if (!ok) logger.warn("Imagem de apresentação não enviada");
         }
         return { ok: true, providerId: null };
       }
@@ -320,6 +326,21 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       logger.warn({ err }, "Falha ao carregar imagem da campanha — enviando só o texto");
       return null;
     }
+  }
+
+  async claimFollowUp(leadId: string): Promise<boolean> {
+    try {
+      const ok = await getRedisConnection().set(followUpKey(leadId), "1", "EX", 90 * 86_400, "NX");
+      return Boolean(ok);
+    } catch (err) {
+      // Sem como garantir o envio único, não manda.
+      logger.warn({ err }, "Redis indisponível — imagens não enviadas");
+      return false;
+    }
+  }
+
+  async releaseFollowUp(leadId: string): Promise<void> {
+    await getRedisConnection().del(followUpKey(leadId)).catch(() => undefined);
   }
 
   async isOutboundPaused(): Promise<boolean> {

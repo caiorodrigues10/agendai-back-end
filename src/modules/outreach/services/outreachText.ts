@@ -126,6 +126,15 @@ export function isOptOutText(text: string): boolean {
   return OPT_OUT_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
+const INTEREST =
+  /\b(sim|quero|queria|interesse|interessado|interessada|claro|bora|manda|mande|envia|envie|pode (mandar|enviar|mostrar|sim)|como funciona|me mostra|preco|valor|quanto custa|conhecer|saber mais|gostei|link)\b/;
+
+/** A resposta mostra interesse? Na dúvida (ou com "não"), fica para atendimento humano. */
+export function isInterestText(text: string): boolean {
+  const normalized = normalizeReply(text);
+  return !/\bnao\b/.test(normalized) && INTEREST.test(normalized);
+}
+
 /**
  * Lê uma lista colada/CSV: uma linha por lead, em qualquer ordem de colunas
  * ("Maria;11912345678", "11912345678,Maria", ou só o telefone).

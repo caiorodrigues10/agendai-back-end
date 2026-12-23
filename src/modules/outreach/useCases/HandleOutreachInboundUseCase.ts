@@ -7,7 +7,8 @@
  *   2. Resposta de interesse: marca REPLIED, para de receber disparos e deixa o
  *      lead para atendimento humano.
  *
- * Não responde com IA nem inicia conversa além da confirmação do descadastro.
+ * Não responde com IA. Além da confirmação do descadastro, só envia (uma vez)
+ * as demais imagens a quem demonstrar interesse.
  */
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -15,9 +16,12 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
-import { isOptOutText, phoneVariants } from "../services/outreachText";
+import { isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:inbound");
+
+export const FOLLOW_UP_MESSAGE =
+  "Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\nhttps://agendai-pcts.onrender.com";
 
 export const OPT_OUT_CONFIRMATION =
   "Tudo certo! Você não receberá mais mensagens nossas. Se mudar de ideia, é só chamar por aqui.";
@@ -65,6 +69,18 @@ export class HandleOutreachInboundUseCase {
     if (lead.status !== "OPTED_OUT" && lead.status !== "REPLIED") {
       await this.leads.markReplied(lead.id);
     }
+    const contacted = lead.status === "SENT" || lead.status === "REPLIED";
+    if (contacted && isInterestText(message.text)) await this.sendFollowUp(lead.id, lead.phone);
     return { action: "replied" };
+  }
+
+  private async sendFollowUp(leadId: string, phone: string): Promise<void> {
+    try {
+      if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
+      const outcome = await this.whatsapp.sendMessage({ phone, text: FOLLOW_UP_MESSAGE, followUp: true });
+      if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
+    } catch (err) {
+      logger.warn({ err }, "Falha ao enviar as imagens ao lead interessado");
+    }
   }
 }
