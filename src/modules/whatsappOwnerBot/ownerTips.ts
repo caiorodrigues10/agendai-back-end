@@ -52,6 +52,9 @@ export const OWNER_TIPS: OwnerTip[] = [
   { id: "profit", path: "profit", dashboard: true, text: "📈 A tela *Lucro* ajuda a enxergar o que sobra de verdade depois dos custos." },
   { id: "referrals", path: "referrals", text: "🎁 Em *Indicações* você pode convidar outros donos e ver os benefícios disponíveis." },
   { id: "briefing", path: "overview", text: 'Sabia que posso te mandar a agenda toda manhã? Responda *ligar o briefing às 7:30*.' },
+  { id: "queue-how", path: "queue", text: "💈 Chegou cliente sem hora marcada? Envie *encaixe*. Depois é *chamar próximo* e *encerrar*." },
+  { id: "queue-close", path: "queue", text: "🏁 No fim do expediente, envie *encerrar todas*. Eu mostro o resumo antes de fechar." },
+  { id: "queue-leave", path: "queue", text: "🚪 Alguém desistiu de esperar? Envie *tirar da fila*. Nada é cobrado." },
 ];
 
 /** Próxima dica depois da última enviada; ao chegar no fim, recomeça. */

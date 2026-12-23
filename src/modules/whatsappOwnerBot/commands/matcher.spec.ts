@@ -44,9 +44,9 @@ function fuzzyPhrase(matches: number, total: number): string {
 }
 
 describe("matcher do assistente do dono", () => {
-  it("mantém os 91 comandos registrados", () => {
-    expect(OWNER_BOT_COMMANDS).toHaveLength(91);
-    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(91);
+  it("mantém os 92 comandos registrados", () => {
+    expect(OWNER_BOT_COMMANDS).toHaveLength(92);
+    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(92);
   });
 
   it.each(
@@ -179,5 +179,24 @@ describe("chamar o próximo da fila", () => {
   it.each(["chamar próximo", "chama o próximo", "chamar o próximo cliente"])("'%s'", (phrase) => {
     const match = matchOwnerBotCommand(phrase, OWNER_BOT_COMMANDS, "BARBERSHOP");
     expect(match.best?.command.id).toBe("queue.callNext");
+  });
+});
+
+describe("frases da fila", () => {
+  it.each([
+    ["manda o próximo", "queue.callNext"],
+    ["pode vir o próximo", "queue.callNext"],
+    ["o João desistiu", "queue.leave"],
+    ["fechar o expediente", "queue.closeAll"],
+    ["tem alguém esperando", "queue.status"],
+    ["como está a fila", "queue.status"],
+    ["como funciona a fila", "help.howto"],
+    ["como faço para chamar o próximo", "help.howto"],
+    ["como tirar da fila", "help.howto"],
+    ["como encerrar todas as filas", "help.howto"],
+    ["como faço para encerrar um atendimento", "help.howto"],
+    ["me ensina a agendar", "help.howto"],
+  ])("'%s' → %s", (phrase, id) => {
+    expect(matchOwnerBotCommand(phrase, OWNER_BOT_COMMANDS, "BARBERSHOP").best?.command.id).toBe(id);
   });
 });

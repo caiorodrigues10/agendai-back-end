@@ -92,7 +92,8 @@ export const prismaQueueJoinGateway: QueueJoinGateway = {
 export function wantsToJoinQueue(text: string): boolean {
   const value = normalizeAiText(text);
   if (/\b(sair|sai|tirar|tira|nao)\b/.test(value)) return false;
-  return /\b(entrar|entro|coloca\w*|colocar|bota\w*|poe|pegar|pego)\b.{0,20}\bfila\b/.test(value);
+  if (/\b(pegar|quero|tirar) (uma )?senha\b|\b(quero|vou) (esperar|ficar) na fila\b/.test(value)) return true;
+  return /\b(entrar|entro|marcar|coloca\w*|colocar|bota\w*|poe|pegar|pego)\b.{0,20}\bfila\b/.test(value);
 }
 
 const ABORT = /^(sair|cancelar|cancela|nao|2|deixa|deixa pra la|desisto)$/;

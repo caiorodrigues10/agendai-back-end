@@ -6,6 +6,16 @@ import { maskOwnerBotPhone } from "./privacy";
  * o dono lê no celular, em tela pequena.
  */
 
+/** A fila explicada para o dono, em quatro passos. */
+export const OWNER_BOT_QUEUE_GUIDE = [
+  "*Como funciona a fila*",
+  "1️⃣ *Entrar:* o cliente envia \"entrar na fila\" (com o atendente ligado) ou você envia *encaixe*",
+  "2️⃣ *Chamar:* envie *chamar próximo*",
+  "3️⃣ *Terminar:* envie *encerrar*",
+  "4️⃣ *Fim do dia:* envie *encerrar todas*",
+  "Foi embora? Envie *tirar da fila*. Para ver quem espera: *fila*.",
+].join("\n");
+
 /** Comandos que o dono precisa saber de cor, iguais em todas as mensagens base. */
 export const OWNER_BOT_ESSENTIALS = [
   "*Ver a agenda*",
@@ -25,6 +35,10 @@ export const OWNER_BOT_ESSENTIALS = [
   "🏁 *encerrar todas* — no fim do dia, fecha o que ficou aberto",
   "",
   "📋 *menu* — todas as opções",
+  "",
+  OWNER_BOT_QUEUE_GUIDE,
+  "",
+  "💡 Dúvida? Pergunte, por exemplo: *como faço para chamar o próximo*",
 ].join("\n");
 
 export const OWNER_BOT_MESSAGES = {
@@ -49,6 +63,7 @@ export const OWNER_BOT_MESSAGES = {
       "*encerrar todas* — fechar tudo o que ficou aberto hoje",
       "*falta* — marcar que o cliente não compareceu",
       "*encaixe* — colocar alguém na fila agora",
+      "*como funciona a fila* — passo a passo",
       "*ajuda* — mostrar esta lista",
       ...extraLines,
       "",
@@ -185,7 +200,8 @@ export const OWNER_BOT_MESSAGES = {
 
   noShowSuccess: (summary: string) => `Falta registrada: ${summary}`,
 
-  walkInSuccess: (summary: string) => `Cliente na fila: ${summary}`,
+  walkInSuccess: (summary: string) =>
+    `Cliente na fila: ${summary}\n\n💡 Quando chegar a vez, envie *chamar próximo*.`,
 
   nextClient: (summary: string | null) =>
     summary

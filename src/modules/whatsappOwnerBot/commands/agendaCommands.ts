@@ -143,7 +143,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     category: "AGENDA",
     risk: "READ",
     triggers: [
-      /^(?!.*\b(chamar|chama|chame)\b).*\b(proximo|proxima|que vem|seguinte)\b.*\b(cliente|paciente|aluno|tutor|atendimento)\b/,
+      /^(?!.*\b(chamar|chama|chame|manda|mandar|pode vir|pode entrar)\b).*\b(proximo|proxima|que vem|seguinte)\b.*\b(cliente|paciente|aluno|tutor|atendimento)\b/,
       /\bquem (e|esta) o (proximo|proxima)\b/,
     ],
     keywords: ["proximo", "cliente"],
@@ -336,6 +336,8 @@ export const agendaCommands: OwnerBotCommand[] = [
     triggers: [
       /\b(fila|queue|espera|tempo de espera|status da fila)\b/,
       /\bcomo (esta|ta) a fila\b/,
+      /^quem (esta|ta) aguardando$/,
+      /^tem (alguem|gente) (esperando|aguardando)$/,
     ],
     keywords: ["fila", "espera", "status"],
     description: "Status da fila e tempo de espera",

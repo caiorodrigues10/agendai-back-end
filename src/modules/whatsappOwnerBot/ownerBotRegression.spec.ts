@@ -108,7 +108,7 @@ const NFSE_COMMAND_IDS = [
 ];
 
 /** Comandos acrescentados depois da Fase 1 (Fase 2 do rascunho). */
-const FASE_2_COMMAND_IDS = ["account.preferences.update", "queue.callNext", "queue.closeAll", "queue.leave"];
+const FASE_2_COMMAND_IDS = ["account.preferences.update", "help.howto", "queue.callNext", "queue.closeAll", "queue.leave"];
 
 const SEGMENT = null;
 

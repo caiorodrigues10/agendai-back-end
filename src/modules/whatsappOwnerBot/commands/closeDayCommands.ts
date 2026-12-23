@@ -36,8 +36,8 @@ const leaveQueueCommand: OwnerBotCommand = {
   category: "AGENDA",
   risk: "WRITE",
   triggers: [
-    /^.*\b(tirar|tira|tire|remover|remove|remova|excluir|exclui)\b.*\bfila\b.*$/,
-    /^.*\b(saiu da fila|foi embora)\b.*$/,
+    /^(?!.*\b(como|me ensina|me explica|ensina|explica|tutorial|dicas?)\b).*\b(tirar|tira|tire|remover|remove|remova|excluir|exclui)\b.*\bfila\b.*$/,
+    /^(?!.*\b(como|me ensina|me explica|ensina|explica|tutorial|dicas?)\b).*\b(saiu da fila|foi embora|desistiu|nao vai (mais )?esperar)\b.*$/,
   ],
   keywords: ["tirar", "remover", "fila"],
   description: "Tirar alguém da fila sem cobrar",
@@ -94,7 +94,9 @@ const callNextCommand: OwnerBotCommand = {
   category: "AGENDA",
   risk: "WRITE",
   triggers: [
-    /^(?!.*\b(quem|qual)\b).*\b(chamar|chama|chame)\b.*\b(proximo|proxima|da fila)\b.*$/,
+    /^(?!.*\b(como|me ensina|me explica|ensina|explica|tutorial|dicas?)\b)(?!.*\b(quem|qual)\b).*\b(chamar|chama|chame|manda|mandar)\b.*\b(proximo|proxima|seguinte|da fila)\b.*$/,
+    /^(pode (vir|entrar) )?(o |a )?(proximo|proxima)( da fila)?( pode (vir|entrar))?$/,
+    /^pode (vir|entrar) (o |a )?(proximo|proxima)$/,
   ],
   keywords: ["chamar", "proximo"],
   description: "Chamar o próximo da fila",
@@ -129,7 +131,7 @@ export const closeDayCommands: OwnerBotCommand[] = [
     risk: "WRITE",
     access: { permissions: ["FINANCE_MANAGE"] },
     triggers: [
-      /^(?!.*\b(caixa|amanha|ontem)\b).*\b(encerr\w*|finaliz\w*|conclu\w*|fech\w*|termin\w*|zera\w*|limpa\w*)\b.*\b(todas?|todos|tudo|geral|filas|atendimentos|o dia)\b.*$/,
+      /^(?!.*\b(como|me ensina|me explica|ensina|explica|tutorial|dicas?)\b)(?!.*\b(caixa|amanha|ontem)\b).*\b(encerr\w*|finaliz\w*|conclu\w*|fech\w*|termin\w*|zera\w*|limpa\w*)\b.*\b(todas?|todos|tudo|geral|filas|atendimentos|o dia|expediente)\b.*$/,
     ],
     keywords: ["encerrar", "todas", "filas"],
     description: "Encerrar tudo o que ficou aberto hoje",
