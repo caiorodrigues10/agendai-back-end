@@ -965,7 +965,7 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     async removeFromQueue(queueItemId, actor) {
-      await dropFromQueue(actor.barbershopId, { id: queueItemId }, "Encerramento do dia");
+      await dropFromQueue(actor.barbershopId, { id: queueItemId }, "Retirado pelo assistente");
     },
 
     async completeAppointment(appointmentId, actor, options) {

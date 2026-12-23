@@ -662,7 +662,7 @@ describe("OwnerBotService", () => {
     );
   });
 
-  const openDay = () => ({
+  const openDay = (): Awaited<ReturnType<OwnerBotActions["openDay"]>> => ({
     queue: [
       { id: "q1", status: "IN_CHAIR" as const, customerName: "Beto", serviceName: "Corte", price: 60, appointmentId: null },
       { id: "q2", status: "WAITING" as const, customerName: "Caio", serviceName: "Corte", price: 60, appointmentId: null },
@@ -692,6 +692,36 @@ describe("OwnerBotService", () => {
       expect(sent.join(" ")).toContain("Dia encerrado");
     }
   );
+
+  it.each(["tirar da fila", "remover da fila", "tirar alguém da fila"])(
+    "%s remove quem só entrou na fila, sem cobrar",
+    async (text) => {
+      const actions = makeActions({ openDay: vi.fn(async () => openDay()) });
+      const { service, sent } = buildService({ repo: makeRepo(), actions });
+      for (const [index, message] of [text, "2", "1"].entries()) {
+        await service.handleIncoming({ messageId: `t${index}`, phone: OWNER_PHONE, text: message });
+      }
+      expect(actions.removeFromQueue).toHaveBeenCalledWith("q2", expect.anything());
+      expect(actions.completeQueueItem).not.toHaveBeenCalled();
+      expect(actions.markNoShow).not.toHaveBeenCalled();
+      expect(sent.join(" ")).toContain("Nada foi cobrado");
+    }
+  );
+
+  it("tirar da fila quem fez check-in também marca falta", async () => {
+    const day = openDay();
+    day.queue = [{ ...day.queue[0], id: "q9", customerName: "Ana Lima", appointmentId: "a1" }];
+    const actions = makeActions({ openDay: vi.fn(async () => day) });
+    const { service, sent } = buildService({ repo: makeRepo(), actions });
+
+    await service.handleIncoming({ messageId: "c1", phone: OWNER_PHONE, text: "a Ana foi embora" });
+    expect(sent.join(" ")).toContain("marcar falta");
+    expect(actions.markNoShow).not.toHaveBeenCalled();
+    await service.handleIncoming({ messageId: "c2", phone: OWNER_PHONE, text: "1" });
+
+    expect(actions.markNoShow).toHaveBeenCalledWith("a1", expect.anything());
+    expect(actions.removeFromQueue).toHaveBeenCalledWith("q9", expect.anything());
+  });
 
   it("encerrar também finaliza quem está só na fila", async () => {
     const actions = makeActions({ openDay: vi.fn(async () => openDay()) });

@@ -28,7 +28,69 @@ async function dayToClose(ctx: OwnerBotCommandContext) {
 const names = (lines: string[]) =>
   lines.length > 20 ? [...lines.slice(0, 20), `… e mais ${lines.length - 20}`] : lines;
 
+const plain = (text: string) =>
+  text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const leaveQueueCommand: OwnerBotCommand = {
+  id: "queue.leave",
+  category: "AGENDA",
+  risk: "WRITE",
+  triggers: [
+    /^.*\b(tirar|tira|tire|remover|remove|remova|excluir|exclui)\b.*\bfila\b.*$/,
+    /^.*\b(saiu da fila|foi embora)\b.*$/,
+  ],
+  keywords: ["tirar", "remover", "fila"],
+  description: "Tirar alguém da fila sem cobrar",
+  examples: ["tirar da fila", "o João foi embora"],
+  async run(ctx, entities) {
+    if (!ownerBotSupports(ctx.segment, "COMPLETE")) {
+      return { text: "Essa ação não está disponível para este tipo de estabelecimento." };
+    }
+    const today = todayInTimezone(ctx.now, ctx.timezone);
+    const open = await ctx.actions.openDay(ctx.actor.barbershopId, today, ctx.timezone);
+    if (!open.queue.length) return { text: "Não há ninguém na fila hoje. ✅" };
+
+    // "tirar o João da fila" já escolhe, se só uma pessoa tiver esse nome.
+    const words = plain(entities.raw ?? "").split(/\W+/);
+    const named = open.queue.filter((item) => words.includes(plain(item.customerName).split(" ")[0]));
+    const chosen = entities.appointmentId
+      ? open.queue.find((item) => item.id === entities.appointmentId)
+      : named.length === 1
+        ? named[0]
+        : undefined;
+
+    if (!chosen) {
+      if (entities.appointmentId) return { text: "Essa pessoa já saiu da fila. ✅" };
+      const items = open.queue.map((item) => ({
+        id: item.id,
+        label: `${item.customerName} (${item.serviceName})`,
+      }));
+      return {
+        text: `Quem você quer tirar da fila? Responda com o número ou o nome:\n${items
+          .map((item, index) => `${index + 1}. ${item.label}`)
+          .join("\n")}`,
+        list: { kind: "QUEUE", items, selection: { field: "subject", idField: "appointmentId" } },
+        flow: { kind: "COMMAND", step: "SELECT", commandId: "queue.leave" },
+      };
+    }
+
+    // Quem fez check-in também vira falta, senão o horário seria cobrado no fechamento.
+    const checkedIn = open.appointments.find(
+      (item) => item.id === chosen.appointmentId && item.status === "CHECKED_IN"
+    );
+    const summary = `Tirar ${chosen.customerName} (${chosen.serviceName}) da fila sem cobrar${
+      checkedIn ? ` e marcar falta no horário das ${checkedIn.time}` : ""
+    }`;
+    if (!ctx.confirmed) return { text: summary, confirmation: { summary } };
+
+    if (checkedIn) await ctx.actions.markNoShow(checkedIn.id, ctx.actor);
+    await ctx.actions.removeFromQueue(chosen.id, ctx.actor);
+    return { text: `🚪 ${chosen.customerName} saiu da fila. Nada foi cobrado.` };
+  },
+};
+
 export const closeDayCommands: OwnerBotCommand[] = [
+  leaveQueueCommand,
   {
     id: "queue.closeAll",
     category: "AGENDA",
@@ -73,7 +135,7 @@ export const closeDayCommands: OwnerBotCommand[] = [
               ]
             : []),
           "",
-          "Alguém faltou ou pagou outro valor? Responda 2, resolva essa pessoa e peça de novo.",
+          'Alguém foi embora, faltou ou pagou outro valor? Responda 2, resolva essa pessoa ("tirar da fila", "falta" ou "encerrar") e peça de novo.',
           ...(done.length ? ["Quem tiver WhatsApp pode receber o aviso de atendimento finalizado."] : []),
         ].join("\n");
         return { text: summary, confirmation: { summary } };
