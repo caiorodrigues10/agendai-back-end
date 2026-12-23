@@ -1,6 +1,7 @@
 import { ownerBotToday } from "./periods";
 import { formatBRL } from "./money";
 import { maskPhone } from "../messages";
+import { parseOwnerBotFutureDate } from "../dateParser";
 import { freeTimes } from "./freeTimes";
 import {
   findByIdOrName,
@@ -30,6 +31,8 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\bminha agenda\b/,
       /\bo que (eu )?tenho hoje\b/,
       /^agenda$/,
+      /\b(agenda|horarios)\b.*\bdia \d{1,2}\b/,
+      /\b(agenda|horarios)\b.*\b\d{1,2}\/\d{1,2}\b/,
     ],
     keywords: ["agenda", "horarios", "hoje"],
     description: "Ver a agenda do dia",
@@ -37,19 +40,23 @@ export const agendaCommands: OwnerBotCommand[] = [
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "day");
       const today = ownerBotToday(ctx.timezone, ctx.now);
-      const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, today);
+      // "dia 24", "24/12", "sexta": o dia que o dono pediu; sem dia, hoje.
+      const date = parseOwnerBotFutureDate(entities.raw, today) ?? today;
+      const isToday = date === today;
+      const day = isToday ? "hoje" : shortDate(date);
+      const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, date);
       const active = appointments.filter((item) => item.status !== "CANCELLED");
 
       if (!active.length) {
-        const free = await freeTimes(ctx, today);
+        const free = await freeTimes(ctx, date);
         const availability =
           free === null
             ? ""
             : free.length
-              ? `\n\nHorários livres hoje:\n${listTimes(free)}`
-              : "\n\nHoje não há mais horários livres (salão fechado ou expediente encerrado).";
+              ? `\n\nHorários livres ${day}:\n${listTimes(free)}`
+              : `\n\nNão há horários livres ${day} (salão fechado ou agenda encerrada).`;
         return {
-          text: `Ninguém marcado para hoje ainda.${await upcoming(ctx, today)}${availability}\n\nPara marcar um cliente, envie "agendar".`,
+          text: `Ninguém marcado para ${day} ainda.${isToday ? await upcoming(ctx, today) : ""}${availability}\n\nPara marcar um cliente, envie "agendar".`,
           suggestions: ["agendar", "fila agora"],
         };
       }
@@ -61,7 +68,7 @@ export const agendaCommands: OwnerBotCommand[] = [
 
       return {
         text: truncateAgenda(
-          `${ctx.labels.appointment === "agenda" ? "Agenda de hoje" : "Agenda de hoje"}:\n${lines.join("\n")}`
+          `Agenda de ${day}:\n${lines.join("\n")}`
         ),
         list: {
           kind: "APPOINTMENTS",
@@ -224,19 +231,22 @@ export const agendaCommands: OwnerBotCommand[] = [
     examples: ["horários livres amanhã", "tem vaga hoje?"],
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "day");
-      // O dia pedido ("amanhã"), não sempre hoje.
-      const date = ownerBotToday(ctx.timezone, period.from);
+      // O dia pedido ("amanhã", "dia 24"), não sempre hoje.
+      const today = ownerBotToday(ctx.timezone, ctx.now);
+      const asked = parseOwnerBotFutureDate(entities.raw, today);
+      const date = asked ?? ownerBotToday(ctx.timezone, period.from);
+      const label = asked && asked !== today ? shortDate(asked) : period.label;
       const free = await freeTimes(ctx, date);
 
       if (!free?.length) {
         return {
-          text: `Não achei horários livres para ${period.label}.`,
+          text: `Não achei horários livres para ${label}.`,
           suggestions: ["agenda de hoje", "agendar"],
         };
       }
 
       return {
-        text: `Horários livres (${period.label}):\n${listTimes(free)}`,
+        text: `Horários livres (${label}):\n${listTimes(free)}`,
         suggestions: ["agendar", "agenda de hoje"],
       };
     },

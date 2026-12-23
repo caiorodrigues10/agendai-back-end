@@ -3305,7 +3305,7 @@ export class OwnerBotService {
     // Follow-up curto ("e amanhã?", "e da maria?") herda o que faltou.
     const isFollowUp =
       /^(e|e ai|e ai|e dai|e dai|e depois|e o que mais)\b/.test(entities.raw) ||
-      /^(amanha|ontem|hoje|semana passada|mes passado)\b/.test(entities.raw);
+      /^(amanha|ontem|hoje|semana passada|mes passado|(no |para o |pro )?dia \d{1,2})\b/.test(entities.raw);
     if (!isFollowUp && !entities.clientName && !entities.period && !entities.amount) {
       return null;
     }

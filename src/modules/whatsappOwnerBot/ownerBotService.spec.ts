@@ -283,6 +283,18 @@ function buildService(options: {
   return { service, sent, store };
 }
 
+describe("agenda em outro dia", () => {
+  it('"agenda" e depois "E para o dia 28" responde o dia 28', async () => {
+    const actions = makeActions();
+    const repo = makeRepo({ findActiveLinksByPhone: vi.fn(async () => [makeLink()]) });
+    const { service, sent } = buildService({ repo, actions });
+    await service.handleIncoming({ messageId: "d1", phone: OWNER_PHONE, text: "agenda" });
+    await service.handleIncoming({ messageId: "d2", phone: OWNER_PHONE, text: "E para o dia 28" });
+    expect(actions.listAppointments).toHaveBeenLastCalledWith("shop-1", "2026-10-28");
+    expect(JSON.stringify(sent.at(-1))).toContain("28/10");
+  });
+});
+
 describe("OwnerBotService", () => {
   beforeEach(() => {
     vi.clearAllMocks();

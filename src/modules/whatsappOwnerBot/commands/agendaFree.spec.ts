@@ -25,7 +25,7 @@ function context(slots: string[]) {
 describe("agenda do dono no WhatsApp", () => {
   it("sem clientes, mostra os horários livres de hoje", async () => {
     const ctx = context(["09:00", "09:30"]);
-    const out = await command("agenda.today").run(ctx, {} as any);
+    const out = await command("agenda.today").run(ctx, { raw: "agenda" } as any);
     expect(out.text).toContain("09:00, 09:30");
     expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-23");
   });
@@ -41,14 +41,22 @@ describe("agenda do dono no WhatsApp", () => {
         status: "SCHEDULED",
       },
     ]);
-    const out = await command("agenda.today").run(ctx, {} as any);
+    const out = await command("agenda.today").run(ctx, { raw: "agenda" } as any);
     expect(out.text).toContain("29/12 09:30 — Larissa (Corte + barba)");
+  });
+
+  it.each(["e para o dia 24", "agenda dia 24", "e 24/12"])("responde o dia pedido: %s", async (raw) => {
+    const ctx = context(["09:00"]);
+    const out = await command("agenda.today").run(ctx, { raw } as any);
+    expect(ctx.actions.listAppointments).toHaveBeenCalledWith("shop-1", "2026-12-24");
+    expect(out.text).toContain("Ninguém marcado para 24/12");
+    expect(out.text).toContain("Horários livres 24/12");
   });
 
   it("horários livres de amanhã consulta amanhã", async () => {
     const ctx = context(["10:00"]);
     const period = { kind: "day", label: "amanhã", from: new Date("2026-12-24T03:00:00Z") };
-    await command("agenda.free").run(ctx, { period } as any);
+    await command("agenda.free").run(ctx, { period, raw: "horarios livres amanha" } as any);
     expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-24");
   });
 });
