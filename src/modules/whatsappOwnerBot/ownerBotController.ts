@@ -276,6 +276,7 @@ export class OwnerBotController {
         instanceName: event.instanceName,
       };
       if (event.media) jobData.media = event.media;
+      if (event.sentAt) jobData.receivedAt = event.sentAt;
       if (event.remoteJid) jobData.remoteJid = event.remoteJid;
       await enqueueOwnerBotMessage(jobData);
       logger.info({ messageId: event.messageId }, "Mensagem do assistente enfileirada");

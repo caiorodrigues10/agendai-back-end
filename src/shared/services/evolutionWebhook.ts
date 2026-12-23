@@ -27,6 +27,8 @@ export type EvolutionWebhookEvent =
       instanceName?: string;
       remoteJid?: string;
       media?: EvolutionMediaInfo;
+      /** Quando a pessoa enviou (ms), se a Evolution informar. */
+      sentAt?: number;
     }
   | { type: "IGNORED"; reason: string };
 
@@ -40,6 +42,13 @@ function asRecord(value: unknown): Json | null {
 
 function readString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/** `messageTimestamp` vem em segundos; nunca devolve um horário no futuro. */
+function readSentAt(value: unknown): number | undefined {
+  const seconds = Number(asRecord(value)?.low ?? value);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return Math.min(seconds * 1000, Date.now());
 }
 
 /** Extrai o texto da mensagem, qualquer que seja o tipo (texto, legenda de imagem...). */
@@ -142,6 +151,8 @@ export function parseEvolutionWebhook(payload: unknown): EvolutionWebhookEvent {
     instanceName,
     remoteJid,
   };
+  const sentAt = readSentAt(data.messageTimestamp);
+  if (sentAt) base.sentAt = sentAt;
   if (media) (base as { media?: EvolutionMediaInfo }).media = media;
   return base;
 }

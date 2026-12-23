@@ -289,7 +289,7 @@ export type OwnerBotConversationState = {
 };
 
 export type OwnerBotIncomingMessage = {
-  /** Quando o backend recebeu a mensagem (ms). */
+  /** Quando a mensagem foi enviada; sem essa informação, quando chegou (ms). */
   receivedAt?: number;
   /** Telefone citado no texto, que chega mascarado na fila. */
   mentionedPhone?: string;

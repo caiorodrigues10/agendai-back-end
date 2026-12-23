@@ -13,6 +13,7 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
 
 export interface OwnerBotJobData {
+  /** Quando a mensagem foi enviada; sem essa informação, quando chegou (ms). */
   receivedAt?: number;
   messageId: string;
   phone: string;

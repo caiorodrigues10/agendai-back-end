@@ -21,6 +21,7 @@ export async function routeToSalonBot(body: unknown): Promise<boolean> {
     phone: event.phone,
     text: sanitizeOwnerBotText(event.text),
     instanceName: event.instanceName,
+    ...(event.sentAt ? { receivedAt: event.sentAt } : {}),
     ...(mentionedPhone ? { mentionedPhone } : {}),
     ...(event.remoteJid ? { remoteJid: event.remoteJid } : {}),
     ...(event.media ? { media: event.media } : {}),
