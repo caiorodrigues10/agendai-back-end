@@ -74,3 +74,22 @@ describe("verifyWebhookSecret (compartilhado)", () => {
     expect(verifyWebhookSecret("segredo", undefined)).toBe(false);
   });
 });
+
+describe("remetente @lid", () => {
+  const body = (key: Record<string, unknown>) => ({
+    event: "messages.upsert",
+    data: { key: { id: "m1", remoteJid: "123456789012345@lid", ...key }, message: { conversation: "oi" } },
+  });
+
+  it("usa o telefone real quando a Evolution o envia", () => {
+    expect(parseEvolutionWebhook(body({ remoteJidAlt: "5511986090943@s.whatsapp.net" }))).toMatchObject({
+      type: "INBOUND_MESSAGE",
+      phone: expect.stringContaining("11986090943"),
+      remoteJid: "123456789012345@lid",
+    });
+  });
+
+  it("ignora quando não há telefone", () => {
+    expect(parseEvolutionWebhook(body({})).type).toBe("IGNORED");
+  });
+});

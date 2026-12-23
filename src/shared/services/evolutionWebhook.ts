@@ -116,7 +116,13 @@ export function parseEvolutionWebhook(payload: unknown): EvolutionWebhookEvent {
     return { type: "IGNORED", reason: "mensagem de grupo ou difusão" };
   }
 
-  const phone = normalizeWhatsAppPhone(remoteJid.split("@")[0] ?? "");
+  // "@lid" é um id interno do WhatsApp, não um telefone: o número real vem à parte.
+  const phoneJid = remoteJid.endsWith("@lid")
+    ? (readString(key.remoteJidAlt) ?? readString(key.senderPn) ?? readString(data.senderPn))
+    : remoteJid;
+  if (!phoneJid) return { type: "IGNORED", reason: "remetente @lid sem telefone" };
+
+  const phone = normalizeWhatsAppPhone(phoneJid.split("@")[0] ?? "");
   if (!phone) return { type: "IGNORED", reason: "número inválido" };
 
   const messageId = readString(key.id) ?? readString(data.messageId);
