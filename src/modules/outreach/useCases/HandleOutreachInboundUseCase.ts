@@ -16,12 +16,12 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
-import { isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
+import { getSiteUrl, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:inbound");
 
-export const FOLLOW_UP_MESSAGE =
-  "Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\nhttps://agendai-pcts.onrender.com";
+export const followUpMessage = () =>
+  `Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\n${getSiteUrl()}`;
 
 export const OPT_OUT_CONFIRMATION =
   "Tudo certo! Você não receberá mais mensagens nossas. Se mudar de ideia, é só chamar por aqui.";
@@ -77,7 +77,7 @@ export class HandleOutreachInboundUseCase {
   private async sendFollowUp(leadId: string, phone: string): Promise<void> {
     try {
       if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
-      const outcome = await this.whatsapp.sendMessage({ phone, text: FOLLOW_UP_MESSAGE, followUp: true });
+      const outcome = await this.whatsapp.sendMessage({ phone, text: followUpMessage(), followUp: true });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
     } catch (err) {
       logger.warn({ err }, "Falha ao enviar as imagens ao lead interessado");

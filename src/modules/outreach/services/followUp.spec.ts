@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { isInterestText } from "./outreachText";
-import { HandleOutreachInboundUseCase } from "../useCases/HandleOutreachInboundUseCase";
+import { buildOutreachMessage, isInterestText } from "./outreachText";
+import { followUpMessage, HandleOutreachInboundUseCase } from "../useCases/HandleOutreachInboundUseCase";
 import { getOutreachConfig } from "./outreachConfig";
 
 describe("imagens para lead interessado", () => {
@@ -27,6 +27,15 @@ describe("imagens para lead interessado", () => {
     await useCase.execute(message as any);
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ followUp: true }));
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("link do site", () => {
+  it("segue a FRONTEND_URL na primeira mensagem e nas seguintes", () => {
+    vi.stubEnv("FRONTEND_URL", "https://meudominio.com.br/");
+    expect(buildOutreachMessage("Veja: {{link}}", {}, "SAIR")).toBe("Veja: https://meudominio.com.br\n\nSAIR");
+    expect(followUpMessage()).toContain("\nhttps://meudominio.com.br");
     vi.unstubAllEnvs();
   });
 });

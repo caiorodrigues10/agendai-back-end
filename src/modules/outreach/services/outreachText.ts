@@ -1,7 +1,9 @@
 /**
  * Funções puras de texto/telefone da divulgação: normalização de número,
- * modelo de mensagem ({{nome}} + variações {a|b|c}) e detecção de descadastro.
+ * modelo de mensagem ({{nome}}, {{link}} + variações {a|b|c}) e detecção de descadastro.
  */
+
+import { getFrontendUrl } from "@/shared/constants/env";
 
 /** DDDs brasileiros em uso. */
 const VALID_DDD = new Set([
@@ -50,6 +52,11 @@ export function expandSpintax(text: string, rng: () => number = Math.random): st
   });
 }
 
+/** Endereço do site enviado na divulgação: segue a FRONTEND_URL do servidor. */
+export function getSiteUrl(): string {
+  return process.env.FRONTEND_URL ? getFrontendUrl() : "https://agendai-pcts.onrender.com";
+}
+
 /** Troca `{{nome}}`; sem nome, remove o marcador e o espaço antes dele. */
 export function renderLeadTemplate(template: string, vars: { name?: string | null }): string {
   const name = firstName(vars.name);
@@ -66,7 +73,9 @@ export function buildOutreachMessage(
   footer: string,
   rng: () => number = Math.random
 ): string {
-  const body = expandSpintax(renderLeadTemplate(template, vars), rng).trim();
+  const body = expandSpintax(renderLeadTemplate(template, vars), rng)
+    .replace(/\{\{\s*link\s*\}\}/gi, () => getSiteUrl())
+    .trim();
   return `${body}\n\n${footer.trim()}`;
 }
 
