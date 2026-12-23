@@ -1,7 +1,7 @@
 import { ownerBotToday } from "./periods";
 import { formatBRL } from "./money";
 import { maskPhone } from "../messages";
-import { parseOwnerBotFutureDate } from "../dateParser";
+import { askedDate } from "./askedDate";
 import { freeTimes } from "./freeTimes";
 import {
   findByIdOrName,
@@ -31,8 +31,9 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\bminha agenda\b/,
       /\bo que (eu )?tenho hoje\b/,
       /^agenda$/,
-      /\b(agenda|horarios)\b.*\bdia \d{1,2}\b/,
-      /\b(agenda|horarios)\b.*\b\d{1,2}\/\d{1,2}\b/,
+      /\bagenda\b.*\bdia \d{1,2}\b/,
+      /\b(quem|como (esta|ta)|o que (eu )?tenho|tem (alguem|cliente|algo)|alguem marcado)\b.*\b(dia \d{1,2}|\d{1,2}\/\d{1,2}|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/,
+      /\bagenda\b.*\b\d{1,2}\/\d{1,2}\b/,
     ],
     keywords: ["agenda", "horarios", "hoje"],
     description: "Ver a agenda do dia",
@@ -41,7 +42,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       const period = periodOrDefault(entities, ctx, "day");
       const today = ownerBotToday(ctx.timezone, ctx.now);
       // "dia 24", "24/12", "sexta": o dia que o dono pediu; sem dia, hoje.
-      const date = parseOwnerBotFutureDate(entities.raw, today) ?? today;
+      const date = askedDate(entities.raw, today) ?? today;
       const isToday = date === today;
       const day = isToday ? "hoje" : shortDate(date);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, date);
@@ -224,6 +225,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\b(horarios|vagas|disponibilidade| livre|livres|vago|vaga)\b.*\b(hoje|amanha|amanhã|disponiveis|disponíveis|livres)\b/,
       /\bquando (posso|da pra|tenho)\b/,
       /\bhorarios livres\b/,
+      /\b(horarios?|vagas?|livres?|disponivel|disponiveis)\b.*\b(dia \d{1,2}|\d{1,2}\/\d{1,2}|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/,
       /\bagenda de amanha\b/,
     ],
     keywords: ["horarios", "livres", "vagas"],
@@ -233,7 +235,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       const period = periodOrDefault(entities, ctx, "day");
       // O dia pedido ("amanhã", "dia 24"), não sempre hoje.
       const today = ownerBotToday(ctx.timezone, ctx.now);
-      const asked = parseOwnerBotFutureDate(entities.raw, today);
+      const asked = askedDate(entities.raw, today);
       const date = asked ?? ownerBotToday(ctx.timezone, period.from);
       const label = asked && asked !== today ? shortDate(asked) : period.label;
       const free = await freeTimes(ctx, date);

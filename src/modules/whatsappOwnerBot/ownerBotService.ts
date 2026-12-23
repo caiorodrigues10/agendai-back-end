@@ -63,6 +63,7 @@ import {
   ownerBotCommandsForSegment,
 } from "./commands/registry";
 import { resolveOwnerBotPeriod } from "./commands/periods";
+import { isDayQuestion } from "./commands/askedDate";
 import {
   extractOwnerBotAmount,
   extractOwnerBotPersonName,
@@ -1254,6 +1255,13 @@ export class OwnerBotService {
         await this.runCommand(command, context, state, remembered.entities, phone, preferences);
         return;
       }
+    }
+
+    // "e o dia 24?" sem consulta anterior: é a agenda daquele dia.
+    const agenda = isDayQuestion(raw) && segmentCommands.find((item) => item.id === "agenda.today");
+    if (agenda) {
+      await this.runCommand(agenda, context, state, entities, phone, preferences);
+      return;
     }
 
     const unknown = OWNER_BOT_MESSAGES.unknown();

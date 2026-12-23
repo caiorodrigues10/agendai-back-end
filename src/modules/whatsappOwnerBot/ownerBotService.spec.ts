@@ -284,15 +284,55 @@ function buildService(options: {
 }
 
 describe("agenda em outro dia", () => {
-  it('"agenda" e depois "E para o dia 28" responde o dia 28', async () => {
-    const actions = makeActions();
+  // "Hoje" no harness é terça, 27/10/2026.
+  const cases: Array<[string, string]> = [
+    ["E para o dia 28", "2026-10-28"],
+    ["e o dia 28?", "2026-10-28"],
+    ["e dia 28", "2026-10-28"],
+    ["dia 28?", "2026-10-28"],
+    ["e no dia 28", "2026-10-28"],
+    ["pro dia 28", "2026-10-28"],
+    ["e o 28?", "2026-10-28"],
+    ["28/10?", "2026-10-28"],
+    ["e 28 de outubro", "2026-10-28"],
+    ["agenda dia 28", "2026-10-28"],
+    ["como está o dia 28?", "2026-10-28"],
+    ["quem está marcado dia 28?", "2026-10-28"],
+    ["tem alguém no dia 28?", "2026-10-28"],
+    ["o que tenho dia 28", "2026-10-28"],
+    ["e amanhã?", "2026-10-28"],
+    ["e depois de amanhã?", "2026-10-29"],
+    ["e sexta?", "2026-10-30"],
+    ["e na sexta-feira?", "2026-10-30"],
+  ];
+
+  async function ask(texts: string[]) {
+    const actions = makeActions({ availableSlots: vi.fn(async () => [{ time: "09:00" }]) } as never);
     const repo = makeRepo({ findActiveLinksByPhone: vi.fn(async () => [makeLink()]) });
     const { service, sent } = buildService({ repo, actions });
-    await service.handleIncoming({ messageId: "d1", phone: OWNER_PHONE, text: "agenda" });
-    await service.handleIncoming({ messageId: "d2", phone: OWNER_PHONE, text: "E para o dia 28" });
-    expect(actions.listAppointments).toHaveBeenLastCalledWith("shop-1", "2026-10-28");
-    expect(JSON.stringify(sent.at(-1))).toContain("28/10");
+    for (const [index, text] of texts.entries()) {
+      await service.handleIncoming({ messageId: `d${index}`, phone: OWNER_PHONE, text });
+    }
+    return { actions, reply: JSON.stringify(sent.at(-1)) };
+  }
+
+  it.each(cases)('depois de "agenda": %s', async (text, date) => {
+    const { actions } = await ask(["agenda", text]);
+    expect(actions.listAppointments).toHaveBeenLastCalledWith("shop-1", date);
   });
+
+  it.each(cases)("sem consulta anterior: %s", async (text, date) => {
+    const { actions } = await ask([text]);
+    expect(actions.listAppointments).toHaveBeenLastCalledWith("shop-1", date);
+  });
+
+  it.each(["tem vaga dia 28?", "horários livres dia 28", "tem horário na sexta?"])(
+    "pergunta de vaga mostra horários: %s",
+    async (text) => {
+      const { reply } = await ask([text]);
+      expect(reply).toContain("09:00");
+    }
+  );
 });
 
 describe("OwnerBotService", () => {
