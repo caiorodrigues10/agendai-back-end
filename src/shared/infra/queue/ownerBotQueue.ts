@@ -8,6 +8,7 @@ import { botJobOptions } from "./botRetry";
 import { Queue, QueueEvents } from "bullmq";
 import { getApiRedisConnection, getRedisConnection } from "./redisConnection";
 import { toBullJobId } from "./jobId";
+import { saveInbound } from "./inboundMessages";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
 
@@ -72,10 +73,9 @@ export const ownerBotQueueEvents = new Proxy({} as QueueEvents, {
 export async function enqueueOwnerBotMessage(data: OwnerBotJobData): Promise<void> {
   if (process.env.VITEST) return;
   const jobId = toBullJobId(`ownerbot-${data.messageId}`);
-  await getQueue().add(
-    "handle",
-    { ...data, correlationId: data.correlationId ?? getCorrelationId() },
-    { jobId }
-  );
+  const job = { ...data, correlationId: data.correlationId ?? getCorrelationId() };
+  // Antes da fila: se o Redis falhar, a mensagem fica guardada.
+  await saveInbound("owner-bot", jobId!, job);
+  await getQueue().add("handle", job, { jobId });
   logger.debug({ messageId: data.messageId }, "Mensagem do assistente enfileirada");
 }

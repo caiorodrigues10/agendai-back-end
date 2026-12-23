@@ -55,6 +55,7 @@ import {
   stopDataExportWorker,
   startPostBroadcastWorker,
 } from "@/shared/infra/queue/workers";
+import { startInboundRecovery } from "@/shared/infra/queue/inboundSweeper";
 import { cleanupTimers as cleanupBruteForceTimers } from "@/shared/services/bruteForceProtection";
 import { initSentry } from "@/shared/utils/sentry";
 import { getModuleLogger, withCorrelationLogs } from "@/shared/utils/logger";
@@ -249,6 +250,7 @@ async function start() {
     await startNotificationDispatcher();
     await startOwnerBotWorker();
     await startWhatsAppAiWorker();
+    startInboundRecovery();
     await startOutreachWorker();
     await startDataImportWorker();
     await startDataExportWorker();

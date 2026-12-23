@@ -6591,3 +6591,16 @@ model SalonBot {
   ownerPhone   String     @db.VarChar(20)
   guestPhone   String?    @db.VarChar(20)
 }
+
+/// Mensagens recebidas pelo WhatsApp, para reenfileirar as que ficaram sem processar.
+model InboundWhatsAppMessage {
+  jobId     String    @id
+  queue     String
+  payload   String?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(dbgenerated("(now() AT TIME ZONE 'utc')"))
+  doneAt    DateTime?
+
+  @@index([doneAt, createdAt])
+  @@map("inbound_whatsapp_messages")
+}

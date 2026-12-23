@@ -14,6 +14,7 @@ import { runWorkerJob } from "./workerConcurrency";
 import { WhatsAppAiService } from "@/modules/whatsappAi/whatsappAiService";
 import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
 import { withPhoneLock } from "./phoneLock";
+import { markInboundDone } from "./inboundMessages";
 
 const logger = getModuleLogger("queue:whatsapp-ai");
 
@@ -69,6 +70,7 @@ function createWorker(): Worker<WhatsAppAiJobData> {
   );
 
   worker.on("completed", (job) => {
+    void markInboundDone(job?.id);
     const durationMs =
       job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
     logger.info(

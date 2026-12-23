@@ -14,6 +14,7 @@ import { runWorkerJob } from "./workerConcurrency";
 import { OwnerBotService } from "@/modules/whatsappOwnerBot/ownerBotService";
 import { shouldRunWorkers, getBotWorkerConcurrency } from "@/shared/config/processRole";
 import { withPhoneLock } from "./phoneLock";
+import { markInboundDone } from "./inboundMessages";
 
 const logger = getModuleLogger("queue:owner-bot");
 
@@ -72,6 +73,7 @@ function createWorker(): Worker<OwnerBotJobData> {
   );
 
   worker.on("completed", (job) => {
+    void markInboundDone(job?.id);
     const durationMs =
       job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;
     logger.info(
