@@ -12,6 +12,7 @@ function context(slots: string[]) {
     labels: { appointment: "agenda", service: "serviço", servicePlural: "serviços" },
     actions: {
       listAppointments: vi.fn(async () => []),
+      listAppointmentsRange: vi.fn(async () => []),
       listServices: vi.fn(async () => [
         { id: "longo", avgTimeMinutes: 60 },
         { id: "curto", avgTimeMinutes: 30 },
@@ -27,6 +28,21 @@ describe("agenda do dono no WhatsApp", () => {
     const out = await command("agenda.today").run(ctx, {} as any);
     expect(out.text).toContain("09:00, 09:30");
     expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-23");
+  });
+
+  it("sem ninguém hoje, mostra os próximos marcados", async () => {
+    const ctx = context(["09:00"]);
+    ctx.actions.listAppointmentsRange.mockResolvedValue([
+      {
+        date: new Date("2026-12-29T00:00:00Z"),
+        time: "09:30",
+        customerName: "Larissa",
+        serviceName: "Corte + barba",
+        status: "SCHEDULED",
+      },
+    ]);
+    const out = await command("agenda.today").run(ctx, {} as any);
+    expect(out.text).toContain("29/12 09:30 — Larissa (Corte + barba)");
   });
 
   it("horários livres de amanhã consulta amanhã", async () => {

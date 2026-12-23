@@ -9,7 +9,7 @@ import {
   shortDate,
   suggestionsLine,
 } from "./helpers";
-import type { OwnerBotCommand } from "./types";
+import type { OwnerBotCommand, OwnerBotCommandContext } from "./types";
 
 /**
  * Comandos de agenda, fila e lista de espera.
@@ -49,7 +49,7 @@ export const agendaCommands: OwnerBotCommand[] = [
               ? `\n\nHorários livres hoje:\n${listTimes(free)}`
               : "\n\nHoje não há mais horários livres (salão fechado ou expediente encerrado).";
         return {
-          text: `Ninguém marcado para hoje ainda.${availability}\n\nPara marcar um cliente, envie "agendar".`,
+          text: `Ninguém marcado para hoje ainda.${await upcoming(ctx, today)}${availability}\n\nPara marcar um cliente, envie "agendar".`,
           suggestions: ["agendar", "fila agora"],
         };
       }
@@ -818,6 +818,32 @@ function truncateAgenda(text: string): string {
 }
 
 export { formatBRL, suggestionsLine };
+
+/** Os próximos marcados nos 30 dias seguintes, para o dono não achar que sumiram. */
+async function upcoming(ctx: OwnerBotCommandContext, today: string): Promise<string> {
+  const day = (offset: number) =>
+    new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+  const appointments = await ctx.actions.listAppointmentsRange(
+    ctx.actor.barbershopId,
+    day(1),
+    day(30)
+  );
+  const next = appointments
+    .filter((item) => item.status !== "CANCELLED")
+    .map((item) => ({ ...item, ymd: item.date.toISOString().slice(0, 10) }))
+    .filter((item) => item.ymd > today)
+    .sort((a, b) => `${a.ymd} ${a.time}`.localeCompare(`${b.ymd} ${b.time}`));
+  if (!next.length) return "";
+
+  const lines = next
+    .slice(0, 5)
+    .map(
+      (item) =>
+        `• ${shortDate(item.ymd)} ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+    );
+  if (next.length > 5) lines.push(`…e mais ${next.length - 5}`);
+  return `\n\nPróximos marcados:\n${lines.join("\n")}`;
+}
 
 /** Até 24 horários; avisa quando há mais. */
 function listTimes(times: string[]): string {
