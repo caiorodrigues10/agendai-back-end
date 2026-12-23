@@ -5,6 +5,8 @@
  * separada da instância da plataforma e da IA: se o número for banido, o resto
  * continua funcionando. Use um chip exclusivo.
  */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import {
@@ -103,6 +105,21 @@ async function evolutionCall(
     }
   }
   return { ok: res.ok, status: res.status, json };
+}
+
+const PRESENTATION_FILES = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"];
+
+export async function loadPresentationImages(): Promise<string[]> {
+  try {
+    return await Promise.all(
+      PRESENTATION_FILES.map((file) =>
+        readFile(path.join(process.cwd(), "assets", "divulgacao", file), "base64")
+      )
+    );
+  } catch (err) {
+    logger.warn({ err }, "Imagens de apresentação não encontradas");
+    return [];
+  }
 }
 
 export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvider {
@@ -260,6 +277,23 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
         return ok
           ? { ok: true, providerId: null }
           : { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
+      }
+    }
+
+    if (!input.imageUrl && input.presentation) {
+      const images = await loadPresentationImages();
+      const [first, ...others] = images;
+      // Sem os arquivos no servidor, segue só o texto.
+      if (first) {
+        const ok = await sendWhatsAppMedia(input.phone, first, input.text, { instanceName }, "image/jpeg");
+        if (!ok) return { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
+        // O lead já recebeu o texto: falha numa imagem extra não reenvia tudo.
+        for (const image of others) {
+          if (!(await sendWhatsAppMedia(input.phone, image, "", { instanceName }, "image/jpeg"))) {
+            logger.warn("Imagem de apresentação não enviada");
+          }
+        }
+        return { ok: true, providerId: null };
       }
     }
 

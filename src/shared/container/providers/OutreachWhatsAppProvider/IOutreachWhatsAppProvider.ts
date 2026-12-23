@@ -12,6 +12,8 @@ export interface IOutreachSendInput {
   text: string;
   /** Imagem opcional (https ou data:image/...;base64). Se falhar ao carregar, envia só o texto. */
   imageUrl?: string | null;
+  /** Sem `imageUrl`: manda as imagens de apresentação, com o texto na primeira. */
+  presentation?: boolean;
 }
 
 /**

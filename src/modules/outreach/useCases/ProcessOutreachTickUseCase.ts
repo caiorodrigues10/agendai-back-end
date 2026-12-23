@@ -122,6 +122,7 @@ export class ProcessOutreachTickUseCase {
       phone: next.lead.phone,
       text,
       imageUrl: campaign.imageUrl,
+      presentation: true,
     });
 
     if (outcome.ok) {

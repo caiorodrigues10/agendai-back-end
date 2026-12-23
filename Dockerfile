@@ -36,6 +36,7 @@ COPY --chown=nodejs:nodejs --from=builder /app/dist ./dist
 COPY --chown=nodejs:nodejs --from=builder /app/scripts/backfillUserActivity.cjs ./scripts/backfillUserActivity.cjs
 COPY --chown=nodejs:nodejs --from=builder /app/scripts/production-preflight.cjs ./scripts/production-preflight.cjs
 COPY --chown=nodejs:nodejs --from=builder /app/prisma ./prisma
+COPY --chown=nodejs:nodejs --from=builder /app/assets ./assets
 COPY --chown=nodejs:nodejs --from=builder /app/.tesseract-cache ./.tesseract-cache
 COPY --chown=nodejs:nodejs --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
