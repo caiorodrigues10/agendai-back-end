@@ -1,3 +1,4 @@
+import { removeAppointmentFromQueue } from "@/modules/queue/services/removeAppointmentFromQueue";
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { appointmentTransactions } from "../infra/appointmentTransactions";
@@ -116,6 +117,10 @@ export class UpdateAppointmentUseCase {
       }
     }
 
+    if (data.status === "NO_SHOW") {
+      await removeAppointmentFromQueue(appointment.barbershopId, id, "Cliente não compareceu");
+    }
+
     publishAppointmentChange(isReschedule ? "rescheduled" : "updated", updated);
     return updated;
   }
@@ -206,6 +211,7 @@ export class CancelAppointmentUseCase {
       });
     }
 
+    await removeAppointmentFromQueue(appointment.barbershopId, id, "Agendamento cancelado");
     publishAppointmentChange("cancelled", appointment);
 
     // LGPD: o cancelamento remove a mídia de cliente na hora (o cron

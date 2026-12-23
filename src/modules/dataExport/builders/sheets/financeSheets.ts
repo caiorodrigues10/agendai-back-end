@@ -71,6 +71,7 @@ export const revenueSheet: SheetBuilder = {
         where: {
           barbershopId: ctx.shop.id,
           status: "COMPLETED",
+          NOT: { appointmentId: { not: null }, appointment: { status: "COMPLETED" } },
           ...(ctx.period.from && ctx.period.to
             ? { completedAt: { gte: ctx.period.from, lte: ctx.period.to } }
             : {}),

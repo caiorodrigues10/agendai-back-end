@@ -240,6 +240,8 @@ async function start() {
   warnMissingWhatsAppAiConfig(serverLogger);
 
   if (shouldRunWorkers(role)) {
+    // Sem isto, o que o robô muda no processo worker não chega à tela aberta.
+    await realtimeHub.start();
     startFiscalWorker();
     await startEmailWorker();
     await startWhatsAppWorker();

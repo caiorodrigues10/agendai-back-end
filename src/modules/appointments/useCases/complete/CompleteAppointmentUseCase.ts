@@ -1,3 +1,4 @@
+import { removeAppointmentFromQueue } from "@/modules/queue/services/removeAppointmentFromQueue";
 import { saveVisitProcedure } from "@/modules/clients/repositories/saveVisitProcedure";
 import type { AppTx } from "@/shared/infra/persistence/transactions";
 import { completeAppointmentRepository } from "@/modules/appointments/infra/persistence/completeAppointmentRepository";
@@ -261,6 +262,7 @@ export class CompleteAppointmentUseCase {
       /* avaliacao nao bloqueia a conclusao */
     }
 
+    await removeAppointmentFromQueue(request.barbershopId, request.appointmentId, "Encerrado pela agenda");
     publishRealtime(request.barbershopId, "appointments:changed");
     return {
       ...appointment,

@@ -1,3 +1,4 @@
+import { removeAppointmentFromQueue } from "@/modules/queue/services/removeAppointmentFromQueue";
 import { runTransaction, type AppTx } from "@/shared/infra/persistence/transactions";
 import {
   publicAppointmentManagementRepository,
@@ -142,6 +143,7 @@ export class PublicAppointmentManagementUseCase {
       await refundPromotionUsages(tx, appointment.id);
       return updated;
     });
+    await removeAppointmentFromQueue(cancelled.barbershopId, cancelled.id, "Cancelado pelo cliente");
     publishAppointmentChange("cancelled", cancelled);
 
     // Avisa o DONO por WhatsApp (TODOS os cancelamentos do cliente, não só

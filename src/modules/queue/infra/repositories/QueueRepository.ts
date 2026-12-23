@@ -1,3 +1,4 @@
+import { publishRealtime } from "@/shared/services/realtimeService";
 import { saveVisitProcedure, type VisitProcedure } from "@/modules/clients/repositories/saveVisitProcedure";
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { rlsTransaction } from "@/libs/prismaExtensions";
@@ -230,6 +231,23 @@ export class QueueRepository implements IQueueRepository {
       if (updated.count !== 1) {
         throw new Error("QUEUE_ITEM_ALREADY_COMPLETED");
       }
+      // Quem fez check-in: o horário da agenda encerra junto, na mesma transação.
+      if (queueItem.appointmentId) {
+        await tx.appointment.updateMany({
+          where: {
+            id: queueItem.appointmentId,
+            barbershopId: queueItem.barbershopId,
+            status: { in: ["CONFIRMED", "CHECKED_IN"] },
+          },
+          data: {
+            status: "COMPLETED",
+            finalPrice,
+            completedAt,
+            ...(details.paymentMethod ? { paymentMethod: details.paymentMethod } : {}),
+            ...(details.completedBy ? { completedBy: details.completedBy } : {}),
+          },
+        });
+      }
       await saveVisitProcedure(tx, {
         barbershopId: queueItem.barbershopId, clientId, occurredAt: completedAt, queueItemId: id,
       }, details.procedure, Boolean(details.fiado));
@@ -302,6 +320,7 @@ export class QueueRepository implements IQueueRepository {
       throw error;
     });
     const item = (await this.findById(id)) as IQueueItemResponseDTO;
+    publishRealtime(item.barbershopId, "appointments:changed");
     return { item, createdFiadoId };
   }
 
