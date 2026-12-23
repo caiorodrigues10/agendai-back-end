@@ -409,16 +409,13 @@ describe("OwnerBotService", () => {
     });
   });
 
-  it("orienta número desconhecido (uma vez por janela)", async () => {
+  it("não responde nada a número desconhecido", async () => {
     const repo = makeRepo({ findActiveLinksByPhone: vi.fn(async () => []) });
     const { service, sent } = buildService({ repo });
 
     await service.handleIncoming({ messageId: "m1", phone: OTHER_PHONE, text: "olá" });
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("Não encontrei um estabelecimento");
 
-    await service.handleIncoming({ messageId: "m2", phone: OTHER_PHONE, text: "olá de novo" });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(0);
   });
 
   it("víncula o número com um código válido e confirma", async () => {
@@ -848,7 +845,7 @@ describe("OwnerBotService", () => {
     await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text: "agenda de hoje" });
 
     expect(actions.listAppointments).not.toHaveBeenCalled();
-    expect(sent.join(" ")).toContain("Não encontrei um estabelecimento");
+    expect(sent).toHaveLength(0);
   });
 
   it("primeira escolha multi-unidade não entra em loop e repete o pedido original", async () => {
