@@ -105,6 +105,11 @@ function createWorker(): Worker<OwnerBotJobData> {
 
   worker.on("ready", () => resetIdleTimer());
 
+  setTimeout(() => {
+    const b = (worker as any).backend;
+    logger.info({ comandos: b?.connection?.status, espera: b?.blockingConnection?.status, socket: b?.blockingConnection?._client?.status }, "DIAG conexao");
+  }, 20_000).unref();
+
   return worker;
 }
 
