@@ -19,6 +19,9 @@ import { CompleteAppointmentUseCase } from "@/modules/appointments/useCases/comp
 import { ListServicesUseCase } from "@/modules/services/useCases/listServices/ListServicesUseCase";
 import { UpdateServiceUseCase } from "@/modules/services/useCases/updateService/UpdateServiceUseCase";
 import { CreateServiceUseCase } from "@/modules/services/useCases/createService/CreateServiceUseCase";
+import { loadOpenDay, dropFromQueue, type OpenDay } from "./openDay";
+import { UpdateQueueItemUseCase } from "@/modules/queue/useCases/updateQueueItem/UpdateQueueItemUseCase";
+import { prisma as queuePrisma } from "@/libs/prismaClient";
 import { ListQueueUseCase } from "@/modules/queue/useCases/listQueue/ListQueueUseCase";
 import { JoinQueueUseCase } from "@/modules/queue/useCases/joinQueue/JoinQueueUseCase";
 import { GetQueueMetricsUseCase } from "@/modules/queue/useCases/getQueueMetrics/GetQueueMetricsUseCase";
@@ -202,6 +205,13 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     actor: OwnerBotActor
   ): Promise<IAppointmentResponseDTO>;
   checkIn(appointmentId: string, actor: OwnerBotActor): Promise<{ queueItemId: string }>;
+  openDay(barbershopId: string, date: string, timezone: string): Promise<OpenDay>;
+  completeQueueItem(
+    queueItemId: string,
+    actor: OwnerBotActor,
+    options?: { finalPrice?: number; paymentMethod?: string }
+  ): Promise<unknown>;
+  removeFromQueue(queueItemId: string, actor: OwnerBotActor): Promise<void>;
   completeAppointment(
     appointmentId: string,
     actor: OwnerBotActor,
@@ -933,8 +943,33 @@ export function createOwnerBotActions(): OwnerBotActions {
       });
     },
 
+    openDay: loadOpenDay,
+
+    async completeQueueItem(queueItemId, actor, options) {
+      return requestContext.run({ barbershopId: actor.barbershopId }, async () => {
+        // A fila só conclui quem está em atendimento. A passagem é direta para
+        // não mandar "chegou sua vez" a quem já foi atendido.
+        await queuePrisma.queueItem.updateMany({
+          where: { id: queueItemId, barbershopId: actor.barbershopId, status: "WAITING" },
+          data: { status: "IN_CHAIR", calledAt: new Date() },
+        });
+        return container
+          .resolve(UpdateQueueItemUseCase)
+          .execute(
+            queueItemId,
+            "completed",
+            { id: actor.userId, role: actor.role, barbershopId: actor.barbershopId },
+            options
+          );
+      });
+    },
+
+    async removeFromQueue(queueItemId, actor) {
+      await dropFromQueue(actor.barbershopId, { id: queueItemId }, "Encerramento do dia");
+    },
+
     async completeAppointment(appointmentId, actor, options) {
-      return container.resolve(CompleteAppointmentUseCase).execute({
+      const completed = await container.resolve(CompleteAppointmentUseCase).execute({
         appointmentId,
         barbershopId: actor.barbershopId,
         userId: actor.userId,
@@ -942,6 +977,9 @@ export function createOwnerBotActions(): OwnerBotActions {
         ...(options?.finalPrice !== undefined ? { finalPrice: options.finalPrice } : {}),
         ...(options?.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),
       });
+      // Quem fez check-in tem um item na fila; sem isto ele ficaria lá para sempre.
+      await dropFromQueue(actor.barbershopId, { appointmentId }, "Encerrado pela agenda");
+      return completed;
     },
 
     async markNoShow(appointmentId, actor) {

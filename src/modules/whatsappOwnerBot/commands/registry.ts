@@ -9,6 +9,7 @@ import { serviceCommands } from "./serviceCommands";
 import { marketingCommands } from "./marketingCommands";
 import { operationCommands } from "./operationCommands";
 import { accountCommands } from "./accountCommands";
+import { closeDayCommands } from "./closeDayCommands";
 import { helpCommands } from "./helpCommands";
 import type { OwnerBotCommand, OwnerBotRiskClass } from "./types";
 
@@ -22,6 +23,7 @@ import type { OwnerBotCommand, OwnerBotRiskClass } from "./types";
  */
 export const OWNER_BOT_COMMANDS: OwnerBotCommand[] = [
   ...agendaCommands,
+  ...closeDayCommands,
   ...clientCommands,
   ...caseCommands,
   ...financialCommands,

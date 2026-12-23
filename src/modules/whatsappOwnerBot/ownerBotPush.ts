@@ -231,6 +231,8 @@ export class OwnerBotPushService {
       lines.push(`• Comissões: ${formatBRL(figures.commissions)}`);
     }
 
+    lines.push("", 'Ficou atendimento aberto? Envie "encerrar todas".');
+
     return this.sendToOwners(barbershopId, lines.join("\n"));
   }
 

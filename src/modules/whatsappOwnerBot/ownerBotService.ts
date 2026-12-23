@@ -2057,10 +2057,44 @@ export class OwnerBotService {
 
     const today = todayInTimezone(this.now(), context.timezone);
     const appointments = await this.actions.listAppointments(context.barbershopId, today);
-    const candidates = appointments.filter((item) => this.isSelectable(item.status, kind));
+    let candidates: Array<{
+      id: string;
+      time: string;
+      date: Date | string;
+      status: string;
+      customerName: string;
+      serviceName?: string | null;
+      servicePrice?: unknown;
+    }> = appointments.filter((item) => this.isSelectable(item.status, kind));
+
+    // Encerrar também vale para quem entrou na fila sem horário marcado.
+    if (kind === "COMPLETE") {
+      const open = await this.actions.openDay(context.barbershopId, today, context.timezone);
+      const walkIns = open.queue
+        .filter((item) => !item.appointmentId)
+        .sort((a, b) => Number(b.status === "IN_CHAIR") - Number(a.status === "IN_CHAIR"))
+        .map((item) => ({
+          id: `queue:${item.id}`,
+          time: item.status === "IN_CHAIR" ? "Atendendo" : "Na fila",
+          date: today,
+          status: item.status,
+          customerName: item.customerName,
+          serviceName: item.serviceName,
+          servicePrice: item.price,
+        }));
+      candidates = [
+        ...walkIns,
+        ...candidates.filter((item) => !open.billedAppointmentIds.includes(item.id)),
+      ];
+    }
 
     if (!candidates.length) {
-      await this.reply(phone, "Não há horários elegíveis hoje para essa ação.");
+      await this.reply(
+        phone,
+        kind === "COMPLETE"
+          ? "Não há ninguém na fila nem atendimento para encerrar hoje. ✅"
+          : "Não há horários elegíveis hoje para essa ação."
+      );
       return;
     }
 
@@ -2071,7 +2105,11 @@ export class OwnerBotService {
       step: "APPOINTMENT",
       operationId,
       commandId,
-      snapshots: Object.fromEntries(candidates.map((item) => [item.id, appointmentSnapshot(item)])),
+      snapshots: Object.fromEntries(
+        candidates
+          .filter((item) => !item.id.startsWith("queue:"))
+          .map((item) => [item.id, appointmentSnapshot(item)])
+      ),
       // Preço do serviço por agendamento: no encerramento, o dono só é
       // perguntado sobre valor e pagamento quando há cobrança.
       ...(kind === "COMPLETE"
@@ -2114,7 +2152,7 @@ export class OwnerBotService {
             item.serviceName ?? "serviço"
           )
         )
-        .join("\n")}`
+        .join("\n")}${kind === "COMPLETE" ? '\n\nPara fechar o dia de uma vez, envie "encerrar todas".' : ""}`
     );
   }
 
@@ -3053,10 +3091,16 @@ export class OwnerBotService {
         case "COMPLETE": {
           const flowEntities = flow.entities as
             { amount?: number; paymentMethod?: string } | undefined;
-          await this.actions.completeAppointment(flow.appointmentId ?? "", actor, {
+          const options = {
             ...(flowEntities?.amount !== undefined ? { finalPrice: flowEntities.amount } : {}),
             ...(flowEntities?.paymentMethod ? { paymentMethod: flowEntities.paymentMethod } : {}),
-          });
+          };
+          const chosen = flow.appointmentId ?? "";
+          if (chosen.startsWith("queue:")) {
+            await this.actions.completeQueueItem(chosen.slice("queue:".length), actor, options);
+          } else {
+            await this.actions.completeAppointment(chosen, actor, options);
+          }
           await this.log(context, phone, "COMPLETE", "WRITE", flow, "SUCCESS");
           await this.clearFlow(state, phone);
           const next = await this.nextClientLabel(context);

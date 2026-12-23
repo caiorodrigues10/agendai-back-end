@@ -788,7 +788,8 @@ export const agendaCommands: OwnerBotCommand[] = [
     category: "AGENDA",
     risk: "WRITE",
     triggers: [
-      /\b(encerrar|finalizar|terminar|concluir|finalizei)\b.*\b(atendimento|servico|corte|consulta|sessao|audiencia)\b/,
+      /\b(encerrar|encerra|finalizar|finaliza|terminar|concluir|conclui|finalizei|fechar)\b(?!.*\b(todas?|todos|tudo|geral|filas|atendimentos|dia|caixa)\b).*\b(atendimento|servico|corte|consulta|sessao|audiencia|fila|cliente)\b/,
+      /^(encerrar|encerra|finalizar|finaliza|concluir|conclui|finalizei)$/,
     ],
     keywords: ["encerrar", "finalizar", "atendimento"],
     description: "Encerrar atendimento e chamar o próximo",

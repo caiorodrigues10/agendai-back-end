@@ -125,6 +125,9 @@ function makeActions(overrides: Partial<OwnerBotActions> = {}): OwnerBotActions 
     rescheduleAppointment: vi.fn(async () => ({}) as never),
     checkIn: vi.fn(async () => ({ queueItemId: "queue-1" })),
     completeAppointment: vi.fn(async () => ({})),
+    openDay: vi.fn(async () => ({ queue: [], appointments: [], billedAppointmentIds: [] })),
+    completeQueueItem: vi.fn(async () => ({})),
+    removeFromQueue: vi.fn(async () => undefined),
     markNoShow: vi.fn(async () => ({})),
     joinQueue: vi.fn(async () => ({}) as never),
     listWaitlist: vi.fn(async () => []),
@@ -657,6 +660,52 @@ describe("OwnerBotService", () => {
       expect.objectContaining({ barbershopId: "shop-1" }),
       { finalPrice: 350, paymentMethod: "pix" }
     );
+  });
+
+  const openDay = () => ({
+    queue: [
+      { id: "q1", status: "IN_CHAIR" as const, customerName: "Beto", serviceName: "Corte", price: 60, appointmentId: null },
+      { id: "q2", status: "WAITING" as const, customerName: "Caio", serviceName: "Corte", price: 60, appointmentId: null },
+    ],
+    appointments: [
+      { id: "a1", time: "00:00", status: "CHECKED_IN" as const, customerName: "Ana", serviceName: "Corte", price: 60 },
+      { id: "a2", time: "00:00", status: "CHECKED_IN" as const, customerName: "Já Pago", serviceName: "Corte", price: 60 },
+    ],
+    billedAppointmentIds: ["a2"],
+  });
+
+  it.each(["encerrar todas", "encerrar todas as filas", "finalizar tudo", "fechar o dia", "encerra todos os atendimentos", "fechar as filas"])(
+    "%s encerra o dia só depois de confirmar",
+    async (text) => {
+      const actions = makeActions({ openDay: vi.fn(async () => openDay()) });
+      const { service, sent } = buildService({ repo: makeRepo(), actions });
+
+      await service.handleIncoming({ messageId: "m1", phone: OWNER_PHONE, text });
+      expect(sent.join(" ")).toContain("Encerrar o dia");
+      expect(sent.join(" ")).not.toContain("Já Pago");
+      expect(actions.completeAppointment).not.toHaveBeenCalled();
+
+      await service.handleIncoming({ messageId: "m2", phone: OWNER_PHONE, text: "1" });
+      expect(actions.completeAppointment).toHaveBeenCalledTimes(1);
+      expect(actions.completeQueueItem).toHaveBeenCalledWith("q1", expect.anything());
+      expect(actions.removeFromQueue).toHaveBeenCalledWith("q2", expect.anything());
+      expect(sent.join(" ")).toContain("Dia encerrado");
+    }
+  );
+
+  it("encerrar também finaliza quem está só na fila", async () => {
+    const actions = makeActions({ openDay: vi.fn(async () => openDay()) });
+    const { service, sent } = buildService({ repo: makeRepo(), actions });
+
+    for (const [index, text] of ["encerrar", "1", "60", "pix", "1"].entries()) {
+      await service.handleIncoming({ messageId: `w${index}`, phone: OWNER_PHONE, text });
+    }
+
+    expect(sent.join(" ")).toContain("Beto");
+    expect(actions.completeQueueItem).toHaveBeenCalledWith("q1", expect.anything(), {
+      finalPrice: 60,
+      paymentMethod: "pix",
+    });
   });
 
   it("encerrar atendimento sem cobrança não pergunta valor", async () => {

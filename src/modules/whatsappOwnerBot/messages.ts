@@ -18,6 +18,10 @@ export const OWNER_BOT_ESSENTIALS = [
   "🔁 *remarcar* — mudar dia ou hora",
   "❌ *cancelar* — desmarcar",
   "",
+  "*Encerrar*",
+  "✅ *encerrar* — finalizar um atendimento ou alguém da fila",
+  "🏁 *encerrar todas* — no fim do dia, fecha o que ficou aberto",
+  "",
   "📋 *menu* — todas as opções",
 ].join("\n");
 
@@ -38,6 +42,7 @@ export const OWNER_BOT_MESSAGES = {
       "*remarcar* — mudar data ou hora",
       "*check-in* — registrar a chegada do cliente",
       "*encerrar* — finalizar o atendimento e chamar o próximo",
+      "*encerrar todas* — fechar tudo o que ficou aberto hoje",
       "*falta* — marcar que o cliente não compareceu",
       "*encaixe* — colocar alguém na fila agora",
       "*ajuda* — mostrar esta lista",
