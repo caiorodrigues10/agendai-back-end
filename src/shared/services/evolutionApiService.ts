@@ -13,7 +13,7 @@
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { evolutionNotConfiguredError } from "@/modules/barbershops/utils/shopEvolutionInstance";
-import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
+import { getApiRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { recordPlatformSend } from "@/shared/services/humanPause";
 
@@ -139,7 +139,7 @@ export async function sendWhatsAppMessageDetailed(
   const dailyLimit = Number(process.env.WHATSAPP_DAILY_LIMIT_PER_INSTANCE || 200);
   if (!process.env.VITEST) {
     try {
-      const redis = getRedisConnection();
+      const redis = getApiRedisConnection();
       const day = new Date().toISOString().slice(0, 10);
       const quotaKey = `wa:quota:${instanceName}:${day}`;
       const used = await redis.incr(quotaKey);

@@ -53,7 +53,12 @@ function purposeOptions(purpose: RedisPurpose): RedisOptions {
       commandTimeout: envInt("REDIS_COMMAND_TIMEOUT_MS", 2_000, 100, 120_000),
     };
   }
-  return { maxRetriesPerRequest: null };
+  // A fila nunca desiste de reconectar: desistindo, os workers ficam mortos até
+  // um reinício, mesmo com o /health respondendo.
+  return {
+    maxRetriesPerRequest: null,
+    retryStrategy: (times: number) => Math.min(times * 200, 5000),
+  };
 }
 
 function assertRedisAllowedInTests(): void {
