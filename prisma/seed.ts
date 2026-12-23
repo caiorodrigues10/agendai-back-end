@@ -26,7 +26,7 @@ export interface SeedCliArgs {
 /**
  * Estratégia de captura (jul/2026):
  * - Trial 30 dias full Pro, sem cartão (já no produto)
- * - Essencial R$15: operação (fila/agenda/equipe ilimitada), sem dashboard
+ * - Essencial R$15: operação (fila/agenda/equipe ilimitada), com relatórios, financeiro e lucro
  * - Pro R$20: acesso completo (relatórios + financeiro)
  * - Anual: ~2 meses grátis (10× preço mensal) — melhor retenção vs desconto % puro
  */
@@ -34,7 +34,7 @@ export const defaultPlans = [
 	{
 		name: 'Essencial',
 		description:
-			'Fila, agenda e equipe ilimitada. Ideal para começar — sem relatórios avançados.',
+			'Fila, agenda e equipe ilimitada. Com relatórios, financeiro e lucro.',
 		price: 15.0,
 		billingCycle: 'MONTHLY' as const,
 		maxEmployees: 0,
@@ -46,7 +46,7 @@ export const defaultPlans = [
 			'Funcionários ilimitados',
 			'Perfil e feed do salão',
 			'Suporte por e-mail',
-			'Sem dashboard de relatórios/financeiro',
+			'Relatórios, financeiro e lucro',
 		],
 	},
 	{
@@ -68,7 +68,7 @@ export const defaultPlans = [
 	{
 		name: 'Pro',
 		description:
-			'Acesso completo: operação + dashboard de relatórios e financeiro do salão.',
+			'Acesso completo: tudo do Essencial + produtos, notas fiscais e promoções.',
 		price: 20.0,
 		billingCycle: 'MONTHLY' as const,
 		maxEmployees: 0,
@@ -76,9 +76,10 @@ export const defaultPlans = [
 		tierKey: 'pro',
 		features: [
 			'Tudo do Essencial',
-			'Dashboard de relatórios',
-			'Painel financeiro (despesas e fiado)',
-			'Insights de movimento',
+			'Produtos e estoque',
+			'Notas fiscais',
+			'Promoções',
+			'Equipamentos e várias unidades',
 			'Funcionários ilimitados',
 			'Suporte prioritário',
 		],
@@ -95,7 +96,7 @@ export const defaultPlans = [
 		features: [
 			'Tudo do Pro',
 			'2 meses grátis (pague 10, use 12)',
-			'Dashboard + financeiro',
+			'Todos os recursos',
 			'Melhor custo anual da plataforma',
 		],
 	},

@@ -11,6 +11,8 @@ export async function analyticsRoutes(app: FastifyInstance) {
 
   const ownerRoles = ['MASTER_ADMIN', 'OWNER'];
   const ownerGuard = [authenticate, authorize(ownerRoles), checkSubscription, checkDashboardAccess, setRlsContext];
+  // Recomendações fazem parte de Relatórios, liberado em todos os planos.
+  const reportsGuard = [authenticate, authorize(ownerRoles), checkSubscription, setRlsContext];
 
   app.get(
     '/barbershops/:barbershopId/analytics/enhanced-forecast',
@@ -20,13 +22,13 @@ export async function analyticsRoutes(app: FastifyInstance) {
 
   app.get(
     '/barbershops/:barbershopId/analytics/recommendations',
-    { preHandler: ownerGuard },
+    { preHandler: reportsGuard },
     controller.recommendations.bind(controller)
   );
 
   app.post(
     '/barbershops/:barbershopId/analytics/recommendations/:id/dismiss',
-    { preHandler: ownerGuard },
+    { preHandler: reportsGuard },
     controller.dismissRecommendation.bind(controller)
   );
 }

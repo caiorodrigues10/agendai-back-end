@@ -1061,7 +1061,7 @@ describe("OwnerBotService", () => {
   it("revalida o plano na confirmação e permite retry depois do acesso voltar", async () => {
     let blocked = false;
     const evaluateAccess = vi.fn(async ({ requirements }) => {
-      if (blocked && requirements?.includes("DASHBOARD")) {
+      if (blocked && requirements?.includes("SUBSCRIPTION")) {
         return {
           allowed: false as const,
           code: "DASHBOARD_REQUIRED" as const,

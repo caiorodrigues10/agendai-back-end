@@ -46,10 +46,8 @@ const CATEGORY_WRITE_PERMISSIONS: Partial<
 /** Regras de acesso efetivas do comando (defaults + exceções por id). */
 export function ownerBotCommandAccess(command: OwnerBotCommand): OwnerBotCommandAccess {
   const dashboard =
-    command.category === "FINANCEIRO" ||
     command.id === "client.inactive" ||
-    command.id === "team.ranking" ||
-    command.id === "team.commission";
+    command.id === "team.ranking";
   const productsInventory = command.category === "ESTOQUE";
   const advertising = new Set(["campaign.inactive", "op.notify.today", "rep.request"]).has(
     command.id

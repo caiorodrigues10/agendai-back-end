@@ -2,7 +2,6 @@ import { FastifyInstance } from "fastify";
 import { authenticate } from "../middlewares/authenticate";
 import { authorize } from "../middlewares/authorize";
 import { checkSubscription } from "../middlewares/checkSubscription";
-import { checkDashboardAccess } from "../middlewares/checkDashboardAccess";
 import { setRlsContext } from "../middlewares/setRlsContext";
 import { requirePermission } from "../middlewares/requirePermission";
 import { ExpenseController } from "@/modules/expenses/controllers/ExpenseController";
@@ -11,10 +10,10 @@ export async function expensesRoutes(app: FastifyInstance) {
   const expenses = new ExpenseController();
 
   const ownerRoles = ["MASTER_ADMIN", "OWNER"];
-  const ownerGuard = [authenticate, authorize(ownerRoles), checkSubscription, checkDashboardAccess, setRlsContext];
-  const viewGuard = [authenticate, checkSubscription, checkDashboardAccess, setRlsContext, requirePermission("FINANCE_VIEW", "FINANCE_MANAGE")];
-  const createGuard = [authenticate, checkSubscription, checkDashboardAccess, setRlsContext, requirePermission("FINANCE_CREATE", "FINANCE_MANAGE")];
-  const editGuard = [authenticate, checkSubscription, checkDashboardAccess, setRlsContext, requirePermission("FINANCE_EDIT", "FINANCE_MANAGE")];
+  const ownerGuard = [authenticate, authorize(ownerRoles), checkSubscription, setRlsContext];
+  const viewGuard = [authenticate, checkSubscription, setRlsContext, requirePermission("FINANCE_VIEW", "FINANCE_MANAGE")];
+  const createGuard = [authenticate, checkSubscription, setRlsContext, requirePermission("FINANCE_CREATE", "FINANCE_MANAGE")];
+  const editGuard = [authenticate, checkSubscription, setRlsContext, requirePermission("FINANCE_EDIT", "FINANCE_MANAGE")];
 
   app.get(
     "/expenses/summary",
