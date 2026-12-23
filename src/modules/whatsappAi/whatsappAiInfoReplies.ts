@@ -219,7 +219,7 @@ export function queueReply(info: AiQueueInfo, timezone: string): string {
       info.waitingCount === 0
         ? "Hoje a fila está vazia."
         : `Hoje há ${info.waitingCount} ${info.waitingCount === 1 ? "pessoa aguardando" : "pessoas aguardando"}.`;
-    return `Você não está na fila agora. ${now}\n\nPara entrar, responda "atendente" que a gente te coloca na fila. 🙌`;
+    return `Você não está na fila agora. ${now}\n\nPara entrar, envie *entrar na fila*. 🙌`;
   }
 
   if (mine.status === "IN_CHAIR") {

@@ -177,11 +177,11 @@ function pricingReply(salon: AiSalonContext, matched: AiSalonService | null): st
 }
 
 function greetingReply(salon: AiSalonContext): string {
-  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila\n⭐ Fidelidade\n🛍️ Produtos\n\nÉ só perguntar!`;
+  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nÉ só perguntar!`;
 }
 
 function unknownReply(salon: AiSalonContext): string {
-  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila\n⭐ Fidelidade\n🛍️ Produtos\n\nSe preferir, chame um atendente: responda "atendente".`;
+  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nSe preferir, chame um atendente: responda "atendente".`;
 }
 
 export type BuildAiResponseInput = {

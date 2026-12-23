@@ -143,9 +143,8 @@ export const agendaCommands: OwnerBotCommand[] = [
     category: "AGENDA",
     risk: "READ",
     triggers: [
-      /\b(proximo|proxima|que vem|seguinte)\b.*\b(cliente|paciente|aluno|tutor|atendimento)\b/,
+      /^(?!.*\b(chamar|chama|chame)\b).*\b(proximo|proxima|que vem|seguinte)\b.*\b(cliente|paciente|aluno|tutor|atendimento)\b/,
       /\bquem (e|esta) o (proximo|proxima)\b/,
-      /\bchamar (o|a|proximo|proxima)\b/,
     ],
     keywords: ["proximo", "cliente"],
     description: "Próximo cliente da fila",
@@ -155,8 +154,8 @@ export const agendaCommands: OwnerBotCommand[] = [
       const next = waiting[0];
       if (next) {
         return {
-          text: `Próximo da ${ctx.labels.queue}: ${next.customerName} (${next.serviceName ?? ctx.labels.service}).\n\nEnvie "check-in" para chamar.`,
-          suggestions: ["check-in", "fila agora"],
+          text: `Próximo da ${ctx.labels.queue}: ${next.customerName} (${next.serviceName ?? ctx.labels.service}).\n\nEnvie "chamar próximo" para chamar.`,
+          suggestions: ["chamar próximo", "fila agora"],
         };
       }
 

@@ -44,9 +44,9 @@ function fuzzyPhrase(matches: number, total: number): string {
 }
 
 describe("matcher do assistente do dono", () => {
-  it("mantém os 90 comandos registrados", () => {
-    expect(OWNER_BOT_COMMANDS).toHaveLength(90);
-    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(90);
+  it("mantém os 91 comandos registrados", () => {
+    expect(OWNER_BOT_COMMANDS).toHaveLength(91);
+    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(91);
   });
 
   it.each(
@@ -172,5 +172,12 @@ describe("matcher do assistente do dono", () => {
       "first",
       "second",
     ]);
+  });
+});
+
+describe("chamar o próximo da fila", () => {
+  it.each(["chamar próximo", "chama o próximo", "chamar o próximo cliente"])("'%s'", (phrase) => {
+    const match = matchOwnerBotCommand(phrase, OWNER_BOT_COMMANDS, "BARBERSHOP");
+    expect(match.best?.command.id).toBe("queue.callNext");
   });
 });

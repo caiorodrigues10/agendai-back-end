@@ -211,6 +211,7 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     actor: OwnerBotActor,
     options?: { finalPrice?: number; paymentMethod?: string }
   ): Promise<unknown>;
+  callQueueItem(queueItemId: string, actor: OwnerBotActor): Promise<unknown>;
   removeFromQueue(queueItemId: string, actor: OwnerBotActor): Promise<void>;
   completeAppointment(
     appointmentId: string,
@@ -962,6 +963,18 @@ export function createOwnerBotActions(): OwnerBotActions {
             options
           );
       });
+    },
+
+    async callQueueItem(queueItemId, actor) {
+      return requestContext.run({ barbershopId: actor.barbershopId }, () =>
+        container
+          .resolve(UpdateQueueItemUseCase)
+          .execute(queueItemId, "in_chair", {
+            id: actor.userId,
+            role: actor.role,
+            barbershopId: actor.barbershopId,
+          })
+      );
     },
 
     async removeFromQueue(queueItemId, actor) {

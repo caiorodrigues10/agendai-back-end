@@ -19,6 +19,7 @@ export const OWNER_BOT_ESSENTIALS = [
   "❌ *cancelar* — desmarcar",
   "",
   "*Encerrar*",
+  "📣 *chamar próximo* — passar o próximo da fila para o atendimento",
   "✅ *encerrar* — finalizar um atendimento ou alguém da fila",
   "🚪 *tirar da fila* — quem foi embora, sem cobrar",
   "🏁 *encerrar todas* — no fim do dia, fecha o que ficou aberto",
@@ -42,7 +43,8 @@ export const OWNER_BOT_MESSAGES = {
       "*cancelar* — cancelar um horário",
       "*remarcar* — mudar data ou hora",
       "*check-in* — registrar a chegada do cliente",
-      "*encerrar* — finalizar o atendimento e chamar o próximo",
+      "*chamar próximo* — chamar quem é o próximo da fila",
+      "*encerrar* — finalizar um atendimento",
       "*tirar da fila* — remover quem foi embora, sem cobrar",
       "*encerrar todas* — fechar tudo o que ficou aberto hoje",
       "*falta* — marcar que o cliente não compareceu",
@@ -187,7 +189,7 @@ export const OWNER_BOT_MESSAGES = {
 
   nextClient: (summary: string | null) =>
     summary
-      ? `Próximo da fila: ${summary}. Envie "check-in" para chamar.`
+      ? `Próximo da fila: ${summary}. Envie "chamar próximo" para chamar.`
       : "Não há mais ninguém na fila por enquanto.",
 
   slotUnavailable: () =>

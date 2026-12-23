@@ -39,6 +39,12 @@ import {
   type BookingImage,
   type BookingReply,
 } from "./whatsappAiBooking";
+import {
+  prismaQueueJoinGateway,
+  queueJoinStep,
+  type QueueJoinGateway,
+  type QueueJoinState,
+} from "./whatsappAiQueueJoin";
 import { detectManageAction, startManage } from "./whatsappAiManage";
 import type {
   AiHandleOutcome,
@@ -70,6 +76,7 @@ export type WhatsAppAiServiceDeps = {
   now?: () => Date;
   booking?: BookingGateway;
   info?: InfoGateway;
+  queueJoin?: QueueJoinGateway;
   isPausedByHuman?: (barbershopId: string, phone: string) => Promise<boolean>;
   clearHumanPause?: (barbershopId: string, phone: string) => Promise<void>;
   notifyHandoff?: (
@@ -146,6 +153,7 @@ export class WhatsAppAiService {
   private now: () => Date;
   private booking: BookingGateway;
   private info: InfoGateway;
+  private queueJoin: QueueJoinGateway;
   private isPausedByHuman: (barbershopId: string, phone: string) => Promise<boolean>;
 
   private clearHumanPause: (barbershopId: string, phone: string) => Promise<void>;
@@ -160,6 +168,7 @@ export class WhatsAppAiService {
     this.now = deps.now ?? (() => new Date());
     this.booking = deps.booking ?? prismaBookingGateway;
     this.info = deps.info ?? prismaInfoGateway;
+    this.queueJoin = deps.queueJoin ?? prismaQueueJoinGateway;
     this.isPausedByHuman = deps.isPausedByHuman ?? isAiPausedByHuman;
     this.clearHumanPause = deps.clearHumanPause ?? clearAiHumanPause;
     this.notifyHandoff = deps.notifyHandoff ?? notifyAiHandoff;
@@ -231,6 +240,12 @@ export class WhatsAppAiService {
     // Linha compartilhada da IA: o salão vem do número do cliente.
     // Um agendamento em andamento já sabe o salão.
     const ongoing = await this.store.getBooking(`${replyInstance ?? ""}:${phone}`);
+    const inQueue = await this.store.getBooking(`queue:${replyInstance ?? ""}:${phone}`);
+    if (!ongoing && inQueue) {
+      return this.answerForSalon(inQueue.barbershopId, phone, text, replyInstance, {
+        audio: message.audio,
+      });
+    }
     if (ongoing) {
       return this.answerForSalon(ongoing.barbershopId, phone, text, replyInstance, {
         ongoingBooking: ongoing,
@@ -397,6 +412,26 @@ export class WhatsAppAiService {
       options?.ongoingBooking !== undefined
         ? options.ongoingBooking
         : await this.store.getBooking(bookingKey);
+
+    // Entrada na fila: estado próprio, com o mesmo prazo do agendamento.
+    const queueKey = `queue:${bookingKey}`;
+    const queueState = (await this.store.getBooking(queueKey)) as unknown as QueueJoinState | null;
+    const joining = await queueJoinStep(context, queueState, phone, text, this.queueJoin);
+    if (queueState || joining) {
+      await this.store.setBooking(queueKey, (joining?.state ?? null) as unknown as AiBooking | null);
+    }
+    if (joining) {
+      await this.store.setBooking(bookingKey, null);
+      const conversationId = await this.recordExchange(barbershopId, phone, text, joining.reply);
+      await this.messenger.send(phone, joining.reply, replyInstance);
+      return {
+        status: "answered",
+        conversationId,
+        intent: "queue",
+        confidence: 1,
+        reply: joining.reply,
+      };
+    }
 
     // No passo de confirmação, revalidar o vínculo do cliente: vínculo
     // revogado (portal/CRM) não conclui agendamento.

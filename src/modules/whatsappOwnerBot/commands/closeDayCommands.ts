@@ -89,7 +89,39 @@ const leaveQueueCommand: OwnerBotCommand = {
   },
 };
 
+const callNextCommand: OwnerBotCommand = {
+  id: "queue.callNext",
+  category: "AGENDA",
+  risk: "WRITE",
+  triggers: [
+    /^(?!.*\b(quem|qual)\b).*\b(chamar|chama|chame)\b.*\b(proximo|proxima|da fila)\b.*$/,
+  ],
+  keywords: ["chamar", "proximo"],
+  description: "Chamar o próximo da fila",
+  examples: ["chamar próximo", "chama o próximo"],
+  async run(ctx) {
+    if (!ownerBotSupports(ctx.segment, "COMPLETE")) {
+      return { text: "Essa ação não está disponível para este tipo de estabelecimento." };
+    }
+    const today = todayInTimezone(ctx.now, ctx.timezone);
+    const open = await ctx.actions.openDay(ctx.actor.barbershopId, today, ctx.timezone);
+    const next = open.queue.find((item) => item.status === "WAITING");
+    if (!next) return { text: "Não há ninguém esperando na fila. ✅" };
+
+    // Se a fila mudar antes do "sim", o resumo muda e o robô pergunta de novo.
+    const summary = `Chamar ${next.customerName} (${next.serviceName}) para o atendimento`;
+    if (!ctx.confirmed) return { text: summary, confirmation: { summary } };
+
+    await ctx.actions.callQueueItem(next.id, ctx.actor);
+    return {
+      text: `📣 ${next.customerName} está em atendimento. Se tiver WhatsApp cadastrado, o aviso de "chegou sua vez" é enviado.`,
+      suggestions: ["encerrar", "fila agora"],
+    };
+  },
+};
+
 export const closeDayCommands: OwnerBotCommand[] = [
+  callNextCommand,
   leaveQueueCommand,
   {
     id: "queue.closeAll",
