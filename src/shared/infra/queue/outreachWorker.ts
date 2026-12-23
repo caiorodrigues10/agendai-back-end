@@ -45,6 +45,7 @@ function createWorker(): Worker<OutreachJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: 1,
       lockDuration: 60_000,
     }

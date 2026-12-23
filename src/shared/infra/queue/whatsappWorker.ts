@@ -90,6 +90,7 @@ function createWorker(): Worker<WhatsAppJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: getBotWorkerConcurrency(),
       lockDuration: 120_000,
       limiter: { max: 10, duration: 1000 },

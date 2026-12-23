@@ -47,6 +47,7 @@ function createWorker(): Worker<DataImportJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: 1,
       limiter: { max: 2, duration: 1000 },
     }

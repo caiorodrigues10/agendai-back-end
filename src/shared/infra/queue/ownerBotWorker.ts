@@ -66,6 +66,7 @@ function createWorker(): Worker<OwnerBotJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: getBotWorkerConcurrency(),
       settings: { backoffStrategy: botBackoff },
       lockDuration: 120_000,

@@ -307,7 +307,7 @@ export function startFiscalWorker() {
   worker = new Worker<{ id: string }>(
     name,
     (job) => runWorkerJob(job.data.id, () => handleFiscalTask(job.data.id)),
-    { connection: getRedisConnection(), concurrency: 1 }
+    { connection: getRedisConnection(), concurrency: 1, skipVersionCheck: true }
   );
   worker.on("error", () => log.error({}, "Falha no worker fiscal"));
   queue.on("error", () => log.error({}, "Fila fiscal indisponível"));

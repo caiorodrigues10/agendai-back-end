@@ -65,6 +65,7 @@ function createWorker(): Worker<PostBroadcastJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: 1,
       lockDuration: 300_000,
       limiter: { max: 1, duration: 3000 },

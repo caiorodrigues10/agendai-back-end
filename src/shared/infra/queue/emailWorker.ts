@@ -176,6 +176,7 @@ function createWorker(): Worker<EmailJobData> {
       ),
     {
       connection: getRedisConnection(),
+      skipVersionCheck: true,
       concurrency: 5,
       limiter: { max: 10, duration: 1000 },
     }
