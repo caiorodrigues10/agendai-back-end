@@ -397,7 +397,7 @@ describe("Appointments module", () => {
       sendSpy.mockRestore();
     });
 
-    it("usa evolutionInstanceName da barbearia quando configurado (não passa instanceName = undefined)", async () => {
+    it("usa a instância da plataforma (EVOLUTION_INSTANCE_NAME) mesmo com instância própria no salão", async () => {
       const sendSpy = vi
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
@@ -439,12 +439,12 @@ describe("Appointments module", () => {
       expect(sendSpy).toHaveBeenCalledOnce();
       const jobData = sendSpy.mock.calls[0][0] as { instanceName?: string };
       expect(jobData).toBeDefined();
-      expect(jobData.instanceName).toBe("minha-instancia");
+      expect(jobData.instanceName).toBe("test-instance");
 
       sendSpy.mockRestore();
     });
 
-    it("barbearia sem evolutionInstanceName: não enfileira lembrete", async () => {
+    it("barbearia sem instância própria: usa a da plataforma e enfileira o lembrete", async () => {
       const sendSpy = vi
         .spyOn(queueModule, "enqueueWhatsApp")
         .mockResolvedValue(undefined);
@@ -480,9 +480,11 @@ describe("Appointments module", () => {
       repo.appointments.forEach((a) => (a.createdAt = new Date(0)));
       const result = await useCase.execute();
 
-      expect(result.sent).toBe(0);
-      expect(result.failed).toBe(1);
-      expect(sendSpy).not.toHaveBeenCalled();
+      expect(result.sent).toBe(1);
+      expect(result.failed).toBe(0);
+      expect(sendSpy).toHaveBeenCalledOnce();
+      const jobData = sendSpy.mock.calls[0][0] as { instanceName?: string };
+      expect(jobData.instanceName).toBe("test-instance");
 
       sendSpy.mockRestore();
     });

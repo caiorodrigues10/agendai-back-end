@@ -12,3 +12,6 @@ process.env.REDIS_URL = process.env.REDIS_URL || "redis://localhost:6380";
 // (comportamento atual preservado); os testes da flag desligada a sobrescrevem
 // em runtime (`isPostsEnabled()` lê o process.env a cada chamada).
 process.env.POSTS_ENABLED = process.env.POSTS_ENABLED || "true";
+// Instância Evolution da plataforma (mensagens ao cliente): as notificações de
+// agenda, fila e fiado usam a env global em vez da instância do salão.
+process.env.EVOLUTION_INSTANCE_NAME = process.env.EVOLUTION_INSTANCE_NAME || "test-instance";

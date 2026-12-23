@@ -68,6 +68,31 @@ describe("aviso pendente ao cliente", () => {
     ]);
   });
 
+  it("envia o endereço com o link do mapa, menos no atendimento remoto", async () => {
+    const base = appointment().barbershop;
+    const barbershop = { ...base, address: "Rua A, 10", city: "São Paulo" };
+    db.findUnique.mockResolvedValue(appointment({ barbershop }));
+    await retryPendingClientNotices();
+    db.findUnique.mockResolvedValue(appointment({ barbershop, modality: "VIDEO" }));
+    await retryPendingClientNotices();
+    const [presential, remote] = db.enqueue.mock.calls.map(([job]) => job.message);
+    expect(presential).toContain("📍 Endereço: Rua A, 10, São Paulo");
+    expect(presential).toContain("https://www.google.com/maps/search/?api=1&query=Rua%20A");
+    expect(remote).not.toContain("Endereço");
+  });
+
+  it("envia o profissional e o link só para quem marcou pelo site", async () => {
+    const staff = { name: "João Silva" };
+    db.findUnique.mockResolvedValue(appointment({ staff }));
+    await retryPendingClientNotices();
+    db.findUnique.mockResolvedValue(appointment({ staff, source: "APP" }));
+    await retryPendingClientNotices();
+    const [site, panel] = db.enqueue.mock.calls.map(([job]) => job.message);
+    expect(site).toContain("(Corte com João)");
+    expect(site).toContain("/agendamento/gerenciar?token=");
+    expect(panel).not.toContain("/agendamento/gerenciar");
+  });
+
   it("descarta o aviso de horário que já passou", async () => {
     db.findUnique.mockResolvedValue(appointment({ date: new Date("2020-01-10T00:00:00.000Z") }));
     await retryPendingClientNotices();

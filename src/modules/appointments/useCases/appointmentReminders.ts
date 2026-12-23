@@ -1,4 +1,6 @@
 import { reminderKey } from "../services/reminderSchedule";
+import { buildLocationBlock } from "../services/locationBlock";
+import { buildManageLinkBlock, withStaffName } from "../services/manageLinkBlock";
 import { inject, injectable } from "tsyringe";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
@@ -83,10 +85,11 @@ const MODALITY_LABEL: Record<string, string> = {
 export function buildReminderMessage(
   appt: IAppointmentResponseDTO,
   _estimate: QueueWaitEstimate,
-  _now: Date = new Date()
+  _now: Date = new Date(),
+  extras = ""
 ): string {
   const shopLabel = appt.barbershopName?.trim() || "";
-  const serviceLabel = appt.serviceName?.trim() || "atendimento";
+  const serviceLabel = withStaffName(appt.serviceName?.trim() || "atendimento", appt.staffName);
   const modalityLabel = MODALITY_LABEL[appt.modality ?? "IN_PERSON"];
   const meetingLink = appt.meetingLink?.trim() || "";
 
@@ -95,7 +98,7 @@ export function buildReminderMessage(
 
   return (
     `Olá, ${appt.customerName}! 💈\n\n` +
-    `Seu horário${shopLabel ? ` na *${shopLabel}*` : ""} está confirmado para hoje às *${appt.time}* (${serviceLabel}${modalityLine}).${meetingLine}\n\n` +
+    `Seu horário${shopLabel ? ` na *${shopLabel}*` : ""} está confirmado para hoje às *${appt.time}* (${serviceLabel}${modalityLine}).${meetingLine}${extras}\n\n` +
     `Até já!`
   );
 }
@@ -130,13 +133,16 @@ export function buildQueueUpdateMessage(
 }
 
 /** Lembrete de véspera. */
-export function buildEveReminderMessage(appt: IAppointmentResponseDTO): string {
+export function buildEveReminderMessage(
+  appt: IAppointmentResponseDTO,
+  extras = ""
+): string {
   const shopLabel = appt.barbershopName?.trim() || "";
-  const serviceLabel = appt.serviceName?.trim() || "atendimento";
+  const serviceLabel = withStaffName(appt.serviceName?.trim() || "atendimento", appt.staffName);
   const day = new Date(appt.date).toISOString().slice(0, 10);
   return (
     `Olá, ${appt.customerName}! 💈\n\n` +
-    `Lembrete: seu horário${shopLabel ? ` na *${shopLabel}*` : ""} é amanhã (${day.slice(8, 10)}/${day.slice(5, 7)}) às *${appt.time}* (${serviceLabel}).\n\n` +
+    `Lembrete: seu horário${shopLabel ? ` na *${shopLabel}*` : ""} é amanhã (${day.slice(8, 10)}/${day.slice(5, 7)}) às *${appt.time}* (${serviceLabel}).${extras}\n\n` +
     `Se não puder vir, avise o salão.`
   );
 }
@@ -177,7 +183,7 @@ export class SendAppointmentRemindersUseCase {
     // repetir a query para o segundo envio (mensagem de fila) do mesmo agendamento.
     const shopCache = new Map<
       string,
-      { evolutionInstanceName?: string | null; timezone: string }
+      { evolutionInstanceName?: string | null; timezone: string; location: string }
     >();
     const estimates = new Map<
       string,
@@ -191,10 +197,6 @@ export class SendAppointmentRemindersUseCase {
           estimate = await this.getQueueWaitEstimate.execute(appt.barbershopId);
           estimates.set(appt.barbershopId, estimate);
         }
-        const mainMessage = eve
-          ? buildEveReminderMessage(appt)
-          : buildReminderMessage(appt, estimate, now);
-
         let shop = shopCache.get(appt.barbershopId);
         if (!shop) {
           const [fetched, timezone] = await Promise.all([
@@ -204,6 +206,7 @@ export class SendAppointmentRemindersUseCase {
           shop = {
             evolutionInstanceName: fetched?.evolutionInstanceName ?? null,
             timezone,
+            location: buildLocationBlock(fetched?.address, fetched?.city),
           };
           shopCache.set(appt.barbershopId, shop);
         }
@@ -231,9 +234,14 @@ export class SendAppointmentRemindersUseCase {
           continue;
         }
 
+        // Só atendimento presencial leva o endereço do salão.
+        const location = (appt.modality ?? "IN_PERSON") === "IN_PERSON" ? shop.location : "";
+        const extras = location + buildManageLinkBlock(appt);
         const result = await enqueueWhatsApp({
           phone: appt.whatsapp,
-          message: mainMessage,
+          message: eve
+            ? buildEveReminderMessage(appt, extras)
+            : buildReminderMessage(appt, estimate, now, extras),
           instanceName,
           deduplicationKey: reminderKey(eve ? "reminder-eve" : "reminder", appt),
           notificationType: "APPOINTMENT_REMINDER",

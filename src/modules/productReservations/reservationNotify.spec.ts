@@ -59,14 +59,14 @@ describe("reservationNotify — aviso de reserva ao salão", () => {
     mocks.enqueueEmail.mockResolvedValue(undefined);
   });
 
-  it("envia WhatsApp quando o salão tem WhatsApp e instância conectados", async () => {
+  it("envia WhatsApp quando o salão tem WhatsApp (instância da plataforma)", async () => {
     await notifyShopAboutReservation(input());
 
     expect(mocks.enqueueWhatsApp).toHaveBeenCalledTimes(1);
     const job = mocks.enqueueWhatsApp.mock.calls[0][0];
     expect(job).toMatchObject({
       phone: "11999999999",
-      instanceName: "minha-instancia",
+      instanceName: "test-instance",
       deduplicationKey: `product-reservation:${RESERVATION}:whatsapp`,
       notificationType: "PRODUCT_RESERVED_SHOP_ALERT",
       barbershopId: SHOP,
@@ -82,14 +82,18 @@ describe("reservationNotify — aviso de reserva ao salão", () => {
     expect(job.message).toContain("Retirada até:");
   });
 
-  it("não envia WhatsApp sem instância conectada (mesmo com WhatsApp do salão)", async () => {
-    mocks.barbershopFindUnique.mockResolvedValue({ ...SHOP_ROW, evolutionInstanceName: "  " });
+  it("não envia WhatsApp sem instância da plataforma configurada", async () => {
+    const previousInstance = process.env.EVOLUTION_INSTANCE_NAME;
+    process.env.EVOLUTION_INSTANCE_NAME = "";
+    try {
+      await notifyShopAboutReservation(input());
 
-    await notifyShopAboutReservation(input());
-
-    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
-    // O e-mail segue independente da instância de WhatsApp.
-    expect(mocks.enqueueEmail).toHaveBeenCalledTimes(1);
+      expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
+      // O e-mail segue independente da instância de WhatsApp.
+      expect(mocks.enqueueEmail).toHaveBeenCalledTimes(1);
+    } finally {
+      process.env.EVOLUTION_INSTANCE_NAME = previousInstance;
+    }
   });
 
   it("não envia WhatsApp quando o salão não tem WhatsApp cadastrado", async () => {

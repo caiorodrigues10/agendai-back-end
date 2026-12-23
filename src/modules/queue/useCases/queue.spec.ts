@@ -857,7 +857,7 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
-  it("usa evolutionInstanceName da barbearia quando configurado", async () => {
+  it("usa a instância da plataforma (EVOLUTION_INSTANCE_NAME)", async () => {
     shops.findById = vi
       .fn()
       .mockResolvedValue({ id: "shop-evo", name: "Evo Shop", evolutionInstanceName: "instancia-zeca" });
@@ -872,10 +872,10 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
     expect(sendSpy).toHaveBeenCalledTimes(1);
     const jobData = sendSpy.mock.calls[0][0] as { instanceName?: string };
     expect(jobData).toBeDefined();
-    expect(jobData.instanceName).toBe("instancia-zeca");
+    expect(jobData.instanceName).toBe("test-instance");
   });
 
-  it("sem evolutionInstanceName na barbearia, não enfileira WhatsApp", async () => {
+  it("sem instância no salão, usa a da plataforma e enfileira WhatsApp", async () => {
     shops.findById = vi
       .fn()
       .mockResolvedValue({ id: "shop-1", name: "Barbearia Central", evolutionInstanceName: null });
@@ -887,7 +887,9 @@ describe("NotifyQueuePositionUpdatesUseCase", () => {
 
     await notifyUseCase.execute("shop-1");
 
-    expect(sendSpy).not.toHaveBeenCalled();
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    const jobData = sendSpy.mock.calls[0][0] as { instanceName?: string };
+    expect(jobData.instanceName).toBe("test-instance");
   });
 });
 

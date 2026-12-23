@@ -112,19 +112,25 @@ describe("runLateAppointmentAlerts", () => {
     expect(clientCall.message).toContain("https://app.agenda-ja.test/agendamento/gerenciar?token=");
   });
 
-  it("salão sem instância WhatsApp: não envia para ninguém e não conta como enviado", async () => {
-    mocks.barbershopFindUnique.mockResolvedValue({
-      name: "Sem Instância",
-      whatsapp: null,
-      queueAlertPhone: null,
-      evolutionInstanceName: null,
-    });
-    mocks.appointmentFindMany.mockResolvedValue([apptOf()]);
-    const report = await runLateAppointmentAlerts(new Date("2026-10-05T22:20:00.000Z"));
-    // Nenhuma mensagem sai sem instância: não conta como enviado.
-    expect(report.sent).toBe(0);
-    expect(report.skipped).toBe(1);
-    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
+  it("sem instância da plataforma (EVOLUTION_INSTANCE_NAME) não envia e não conta como enviado", async () => {
+    const previousInstance = process.env.EVOLUTION_INSTANCE_NAME;
+    process.env.EVOLUTION_INSTANCE_NAME = "";
+    try {
+      mocks.barbershopFindUnique.mockResolvedValue({
+        name: "Sem Instância",
+        whatsapp: null,
+        queueAlertPhone: null,
+        evolutionInstanceName: null,
+      });
+      mocks.appointmentFindMany.mockResolvedValue([apptOf()]);
+      const report = await runLateAppointmentAlerts(new Date("2026-10-05T22:20:00.000Z"));
+      // Nenhuma mensagem sai sem a instância da plataforma: não conta como enviado.
+      expect(report.sent).toBe(0);
+      expect(report.skipped).toBe(1);
+      expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
+    } finally {
+      process.env.EVOLUTION_INSTANCE_NAME = previousInstance;
+    }
   });
 
   it("agendamento de outro dia civil (fuso) é ignorado", async () => {

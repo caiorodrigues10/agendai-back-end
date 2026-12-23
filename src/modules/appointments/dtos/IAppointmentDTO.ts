@@ -106,6 +106,8 @@ export interface IAppointmentResponseDTO {
   status: AppointmentStatus;
   /** Canal de origem do agendamento. */
   source?: AppointmentSource;
+  /** Versão do link público de gerenciamento. */
+  publicAccessVersion?: number;
   clientId?: string | null;
   clientPackageId?: string | null;
   petId?: string | null;

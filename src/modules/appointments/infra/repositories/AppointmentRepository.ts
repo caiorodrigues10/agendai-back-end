@@ -49,6 +49,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
     time: record.time,
     status: record.status as AppointmentStatus,
     source: record.source as IAppointmentResponseDTO["source"],
+    publicAccessVersion: record.publicAccessVersion,
     clientId: record.clientId ?? null,
     clientPackageId: record.clientPackageId ?? null,
     petId: record.petId ?? null,
