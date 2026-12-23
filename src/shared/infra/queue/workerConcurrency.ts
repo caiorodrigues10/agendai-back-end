@@ -12,11 +12,15 @@ const waiting: Array<() => void> = [];
 
 /** Compartilha as vagas entre todos os consumidores BullMQ deste processo. */
 export async function runWorkerJob<T>(correlationId: string, task: () => Promise<T>): Promise<T> {
+  logger.info({ correlationId, running, waiting: waiting.length, limit }, "DIAG entrou");
   if (running >= limit) {
     await new Promise<void>((resolve) => waiting.push(resolve));
   } else {
     running++;
   }
+
+  logger.info({ correlationId, running }, "DIAG pegou vaga");
+  const inicio = Date.now();
 
   // Só avisa: interromper a tarefa poderia duplicar um envio.
   const slow = setTimeout(() => {
@@ -28,6 +32,7 @@ export async function runWorkerJob<T>(correlationId: string, task: () => Promise
     return await runWithCorrelationId(correlationId, task);
   } finally {
     clearTimeout(slow);
+    logger.info({ correlationId, ms: Date.now() - inicio }, "DIAG terminou");
     const next = waiting.shift();
     if (next) next();
     else running--;

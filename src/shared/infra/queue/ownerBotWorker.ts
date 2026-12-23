@@ -47,7 +47,8 @@ function createWorker(): Worker<OwnerBotJobData> {
           if (!_service) _service = new OwnerBotService();
           const service = _service;
           await withPhoneLock(`ownerbot:${job.data.phone}`, () =>
-            service.handleIncoming({
+            (logger.info({ jobId: job.id }, "DIAG conversa reservada"), service.handleIncoming)
+            .call(service, {
               messageId: job.data.messageId,
               phone: job.data.phone,
               text: job.data.text,
