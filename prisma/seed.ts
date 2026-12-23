@@ -26,7 +26,7 @@ export interface SeedCliArgs {
 /**
  * Estratégia de captura (jul/2026):
  * - Trial 30 dias full Pro, sem cartão (já no produto)
- * - Essencial R$14: operação (fila/agenda/equipe ilimitada), sem dashboard
+ * - Essencial R$15: operação (fila/agenda/equipe ilimitada), sem dashboard
  * - Pro R$20: acesso completo (relatórios + financeiro)
  * - Anual: ~2 meses grátis (10× preço mensal) — melhor retenção vs desconto % puro
  */
@@ -35,7 +35,7 @@ export const defaultPlans = [
 		name: 'Essencial',
 		description:
 			'Fila, agenda e equipe ilimitada. Ideal para começar — sem relatórios avançados.',
-		price: 14.0,
+		price: 15.0,
 		billingCycle: 'MONTHLY' as const,
 		maxEmployees: 0,
 		hasDashboard: false,
@@ -53,7 +53,7 @@ export const defaultPlans = [
 		name: 'Essencial Anual',
 		description:
 			'Mesmo Essencial, cobrado anualmente. Equivale a 10 meses — 2 meses grátis.',
-		price: 140.0, // 14 × 10
+		price: 150.0, // 15 × 10
 		billingCycle: 'YEARLY' as const,
 		maxEmployees: 0,
 		hasDashboard: false,

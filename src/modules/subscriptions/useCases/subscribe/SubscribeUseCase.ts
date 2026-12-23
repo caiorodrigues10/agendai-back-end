@@ -404,7 +404,8 @@ export class SubscribeUseCase {
     let productId = plan.abacateProductId;
     if (!productId) {
       const product = await this.abacateService.ensureProduct({
-        externalId: plan.id,
+        // o preço entra no id para não reaproveitar o produto do valor antigo
+        externalId: `${plan.id}-${Math.round(plan.price * 100)}`,
         name: plan.name,
         priceReais: plan.price,
         description: plan.description,

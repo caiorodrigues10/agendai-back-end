@@ -197,7 +197,7 @@ describe("prisma/seed", () => {
       await seedPlans(db);
 
       expect(db.plan.rows).toHaveLength(countAfterFirst);
-      expect(db.plan.rows.find((r: any) => r.name === "Essencial").price).toBe(14);
+      expect(db.plan.rows.find((r: any) => r.name === "Essencial").price).toBe(15);
       expect(db.plan.rows.find((r: any) => r.name === "Essencial").active).toBe(true);
     });
   });
