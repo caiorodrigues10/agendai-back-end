@@ -1,27 +1,23 @@
 /// <reference types="vitest/globals" />
-const token = vi.hoisted(() => vi.fn(() => "abc"));
+import { buildManageLinkBlock, buildManageUrl, withStaffName } from "./manageLinkBlock";
+import { readShortManageCode } from "./publicAppointmentToken";
 
-vi.mock("./publicAppointmentToken", () => ({ createPublicAppointmentToken: token }));
-
-import { buildManageLinkBlock, withStaffName } from "./manageLinkBlock";
-
-const appointment = { id: "a1", barbershopId: "shop-1", date: "2099-01-10T00:00:00.000Z" };
+const id = "3f2b8c1a-9d4e-4f6a-8b2c-1e5d7a9c0b34";
 
 describe("link de remarcar ou cancelar", () => {
-  it("só entra para agendamento feito pelo site", () => {
-    expect(buildManageLinkBlock({ ...appointment, source: "APP" })).toBe("");
-    expect(buildManageLinkBlock({ ...appointment, source: "WHATSAPP_OWNER_BOT" })).toBe("");
-    expect(buildManageLinkBlock({ ...appointment, source: "PUBLIC" })).toContain(
-      "/agendamento/gerenciar?token=abc"
-    );
+  it("é curto e aparece com as duas opções", () => {
+    const text = buildManageLinkBlock({ id });
+    expect(text).toContain("*remarcar* ou *cancelar*");
+    expect(buildManageUrl(id).split("/g#")[1]).toHaveLength(38);
   });
 
-  it("vale além de 14 dias quando o horário é distante", () => {
-    token.mockClear();
-    buildManageLinkBlock({ ...appointment, source: "PUBLIC", publicAccessVersion: 3 });
-    const [, , version, , expiresIn] = token.mock.calls[0] as unknown[];
-    expect(version).toBe(3);
-    expect(expiresIn as number).toBeGreaterThan(14 * 86_400);
+  it("só vale para o agendamento e a versão assinados", () => {
+    const code = buildManageUrl(id, 2).split("/g#")[1];
+    const read = readShortManageCode(code)!;
+    expect(read.appointmentId).toBe(id);
+    expect(read.matches(2)).toBe(true);
+    expect(read.matches(3)).toBe(false);
+    expect(readShortManageCode("abc")).toBeNull();
   });
 
   it("acrescenta o primeiro nome do profissional", () => {

@@ -9,6 +9,7 @@ import { runAppointmentTransaction } from "../appointmentAtomic";
 import { refundPromotionUsages } from "@/modules/pricingEngine/appointmentPricing";
 import {
   createPublicAppointmentToken,
+  readShortManageCode,
   readPublicAppointmentToken,
 } from "../../services/publicAppointmentToken";
 import { publishAppointmentChange } from "../../services/publishAppointmentChange";
@@ -51,10 +52,35 @@ async function getAppointment(id: string, barbershopId: string, version: number)
   return appointment;
 }
 
+/** Aceita o código curto do WhatsApp e o token longo dos links já enviados. */
+async function findByManageToken(token: string) {
+  const short = readShortManageCode(token);
+  if (!short) {
+    const payload = readPublicAppointmentToken(token, "manage");
+    return getAppointment(payload.sub, payload.barbershopId, payload.version);
+  }
+  const appointment = await publicAppointmentManagementRepository.findAppointment({
+    id: short.appointmentId,
+  });
+  // O link curto vence dois dias depois do dia marcado.
+  if (
+    !appointment ||
+    !short.matches(appointment.publicAccessVersion) ||
+    appointment.date.getTime() + 3 * 86_400_000 < Date.now()
+  ) {
+    throw new AppError(
+      "Link de agendamento inválido ou expirado",
+      401,
+      undefined,
+      "INVALID_APPOINTMENT_TOKEN"
+    );
+  }
+  return appointment;
+}
+
 export class PublicAppointmentManagementUseCase {
   async exchange(token: string) {
-    const payload = readPublicAppointmentToken(token, "manage");
-    const appointment = await getAppointment(payload.sub, payload.barbershopId, payload.version);
+    const appointment = await findByManageToken(token);
     return {
       appointment,
       sessionToken: createPublicAppointmentToken(

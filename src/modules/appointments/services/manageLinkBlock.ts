@@ -1,32 +1,18 @@
 import { getFrontendUrl } from "@/shared/constants/env";
-import { createPublicAppointmentToken } from "./publicAppointmentToken";
+import { createShortManageCode } from "./publicAppointmentToken";
 
-const DAY_SECONDS = 86_400;
+/** Endereço curto da página onde o cliente remarca ou cancela. */
+export function buildManageUrl(appointmentId: string, publicAccessVersion?: number | null): string {
+  return `${getFrontendUrl()}/g#${createShortManageCode(appointmentId, publicAccessVersion ?? 1)}`;
+}
 
-/**
- * Link de remarcar/cancelar das mensagens ao cliente. Só entra para quem marcou
- * pelo site (`source = PUBLIC`). O link vale até depois do dia marcado, com o
- * mínimo de 14 dias.
- */
+/** Opções de remarcar e cancelar das mensagens ao cliente. */
 export function buildManageLinkBlock(appointment: {
   id: string;
-  barbershopId: string;
-  source?: string | null;
   publicAccessVersion?: number | null;
-  date: Date | string;
 }): string {
-  if (appointment.source !== "PUBLIC") return "";
-
-  const untilDate = Math.ceil((new Date(appointment.date).getTime() - Date.now()) / 1000);
-  const token = createPublicAppointmentToken(
-    appointment.id,
-    appointment.barbershopId,
-    appointment.publicAccessVersion ?? 1,
-    "manage",
-    Math.max(14 * DAY_SECONDS, untilDate + 2 * DAY_SECONDS)
-  );
-
-  return `\n\n🔁 Remarcar ou cancelar: ${getFrontendUrl()}/agendamento/gerenciar?token=${token}`;
+  const url = buildManageUrl(appointment.id, appointment.publicAccessVersion);
+  return `\n\n🔁 Precisa mudar? Responda *remarcar* ou *cancelar*, ou toque:\n${url}`;
 }
 
 /** "Corte com João": o primeiro nome basta para o cliente saber quem vai atender. */

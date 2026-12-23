@@ -81,7 +81,7 @@ describe("aviso pendente ao cliente", () => {
     expect(remote).not.toContain("Endereço");
   });
 
-  it("envia o profissional e o link só para quem marcou pelo site", async () => {
+  it("envia o profissional e o link também para horário marcado no painel", async () => {
     const staff = { name: "João Silva" };
     db.findUnique.mockResolvedValue(appointment({ staff }));
     await retryPendingClientNotices();
@@ -89,8 +89,8 @@ describe("aviso pendente ao cliente", () => {
     await retryPendingClientNotices();
     const [site, panel] = db.enqueue.mock.calls.map(([job]) => job.message);
     expect(site).toContain("(Corte com João)");
-    expect(site).toContain("/agendamento/gerenciar?token=");
-    expect(panel).not.toContain("/agendamento/gerenciar");
+    expect(site).toContain("/g#");
+    expect(panel).toContain("/g#");
   });
 
   it("descarta o aviso de horário que já passou", async () => {

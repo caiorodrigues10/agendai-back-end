@@ -7,8 +7,7 @@ import {
   shouldSendOwnerAlert,
 } from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
-import { getFrontendUrl } from "@/shared/constants/env";
-import { createPublicAppointmentToken } from "../../services/publicAppointmentToken";
+import { buildManageUrl } from "../../services/manageLinkBlock";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { isOvernightHours } from "@/modules/barbershops/utils/shopOpenState";
 import {
@@ -112,14 +111,7 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
         now.getTime() < ctx.closeAt.getTime() &&
         ctx.closeAt.getTime() - now.getTime() <= LATE_IMPATIENT_WINDOW_MINUTES * 60_000;
 
-      const manageUrl =
-        level === 3
-          ? `${getFrontendUrl()}/agendamento/gerenciar?token=${createPublicAppointmentToken(
-              appt.id,
-              appt.barbershopId,
-              appt.publicAccessVersion ?? 1
-            )}`
-          : null;
+      const manageUrl = level === 3 ? buildManageUrl(appt.id, appt.publicAccessVersion) : null;
 
       const msgCtx = {
         customerName: appt.customerName,

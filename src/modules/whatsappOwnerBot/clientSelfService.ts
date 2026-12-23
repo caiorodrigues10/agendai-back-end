@@ -16,7 +16,7 @@ import {
   type BookingGateway,
 } from "@/modules/whatsappAi/whatsappAiBooking";
 import { detectManageAction, type ManagedAppointment } from "@/modules/whatsappAi/whatsappAiManage";
-import { buildManageLinkBlock } from "@/modules/appointments/services/manageLinkBlock";
+import { buildManageUrl } from "@/modules/appointments/services/manageLinkBlock";
 import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { prisma } from "@/libs/prismaClient";
@@ -67,8 +67,7 @@ async function manageLink(item: Item): Promise<string> {
       select: { publicAccessVersion: true },
     })
   );
-  // O link vale também para horário marcado fora do site.
-  return buildManageLinkBlock({ ...item, ...row, source: "PUBLIC" }).trim();
+  return `👉 ${buildManageUrl(item.id, row?.publicAccessVersion)}`;
 }
 
 const describe = (item: Item) =>

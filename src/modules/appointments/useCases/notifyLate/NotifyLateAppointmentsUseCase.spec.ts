@@ -109,7 +109,7 @@ describe("runLateAppointmentAlerts", () => {
     const clientCall = mocks.enqueueWhatsApp.mock.calls[0][0];
     expect(clientCall.notificationType).toBe("APPOINTMENT_LATE_CLOSE");
     expect(clientCall.deduplicationKey).toBe("late3:appt-1:client");
-    expect(clientCall.message).toContain("https://app.agenda-ja.test/agendamento/gerenciar?token=");
+    expect(clientCall.message).toContain("https://app.agenda-ja.test/g#");
   });
 
   it("sem instância da plataforma (EVOLUTION_INSTANCE_NAME) não envia e não conta como enviado", async () => {
