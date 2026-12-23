@@ -97,6 +97,20 @@ export async function addExtraNumber(barbershopId: string, raw: string) {
 
   // Um número de outro estabelecimento não pode ser "puxado" para este.
   // Contexto sem salão: com o RLS do dono, os números dos outros ficariam invisíveis.
+  // Sobras de estabelecimento apagado (inativo e sem número) não prendem o telefone.
+  await requestContext.run({}, async () => {
+    const leftover = {
+      normalizedPhone: phone,
+      barbershopId: { not: barbershopId },
+      barbershop: { active: false, whatsapp: "" },
+    };
+    await prisma.ownerBotLink.updateMany({
+      where: { ...leftover, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await prisma.barbershopWhatsAppNumber.deleteMany({ where: leftover });
+  });
+
   const [asExtra, candidates] = await requestContext.run({}, async () =>
     Promise.all([
       prisma.barbershopWhatsAppNumber.findFirst({

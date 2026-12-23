@@ -23,6 +23,12 @@ export class DeleteBarbershopUseCase {
           cancelReason: "Salão desativado",
         },
       });
+      // Libera os telefones para uso em outro estabelecimento.
+      await tx.barbershopWhatsAppNumber.deleteMany({ where: { barbershopId: id } });
+      await tx.ownerBotLink.updateMany({
+        where: { barbershopId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
       await tx.barbershop.update({
         where: { id },
         data: {

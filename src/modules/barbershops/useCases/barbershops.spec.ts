@@ -16,6 +16,8 @@ vi.mock("@/libs/prismaClient", () => ({
       refreshToken: { deleteMany: vi.fn() },
       subscription: { updateMany: vi.fn() },
       barbershop: { update: vi.fn() },
+      barbershopWhatsAppNumber: { deleteMany: vi.fn() },
+      ownerBotLink: { updateMany: vi.fn() },
     })),
   },
 }));
