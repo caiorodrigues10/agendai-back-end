@@ -5,6 +5,7 @@ import {
 } from "./catalog";
 import { getOwnerBotSegmentProfile } from "../segmentProfiles";
 import { commandApplies } from "./matcher";
+import { OWNER_BOT_ESSENTIALS } from "../messages";
 import type { OwnerBotCommand, OwnerBotCommandCategory } from "./types";
 
 /**
@@ -45,6 +46,7 @@ export const helpCommands: OwnerBotCommand[] = [
           lines.join("\n"),
           "",
           "Responda com o número da categoria ou escreva o que precisa.",
+          "🟢 Vagas: \"horários livres\" ou \"horários livres amanhã\".",
           ctx.link.staffOnly
             ? "Exemplos: \"agenda de hoje\", \"agendar\", \"remarcar\"."
             : "Exemplos: \"faturamento do mês\", \"quem é a Maria?\", \"despesas\".",
@@ -125,11 +127,7 @@ export const helpCommands: OwnerBotCommand[] = [
         "",
         "*Como usar:* escreva o que precisa, do seu jeito. Eu pergunto o que faltar.",
         "",
-        "📅 *agenda* — horários de hoje",
-        "➕ *agendar* — marcar um cliente",
-        "❌ *cancelar* — desmarcar um horário",
-        "🔁 *remarcar* — mudar dia ou hora",
-        "📋 *menu* — todas as opções",
+        OWNER_BOT_ESSENTIALS,
         ...(highlights.length ? ["", "Também posso:"] : []),
         ...highlights.map((highlight) => `• ${highlight}`),
         "",

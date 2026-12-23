@@ -206,6 +206,7 @@ export class OwnerBotPushService {
       lines.push('Agenda livre. Quer encaixar alguém? Me chame com "agendar".');
     }
 
+    lines.push("", 'Ver vagas: "horários livres" · Ver o dia: "agenda"');
     return this.sendToOwners(barbershopId, lines.join("\n"));
   }
 

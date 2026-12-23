@@ -1,3 +1,4 @@
+import { resolveOwnerBotPhone } from "@/modules/whatsappOwnerBot/botPhone";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
 import { ZodError } from "zod";
@@ -210,7 +211,9 @@ export class AppointmentController {
         "INVALID_APPOINTMENT_TOKEN"
       );
     const result = await new PublicAppointmentManagementUseCase().exchange(token);
-    reply.send({ success: true, data: result });
+    // Número que mandou o link, para o celular voltar à conversa.
+    const whatsappPhone = await resolveOwnerBotPhone();
+    reply.send({ success: true, data: { ...result, whatsappPhone } });
   }
 
   async publicManage(request: FastifyRequest, reply: FastifyReply): Promise<void> {

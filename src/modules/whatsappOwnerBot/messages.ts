@@ -6,10 +6,25 @@ import { maskOwnerBotPhone } from "./privacy";
  * o dono lê no celular, em tela pequena.
  */
 
+/** Comandos que o dono precisa saber de cor, iguais em todas as mensagens base. */
+export const OWNER_BOT_ESSENTIALS = [
+  "*Ver a agenda*",
+  "📅 *agenda* — marcados de hoje",
+  "🟢 *horários livres* — vagas de hoje",
+  "🟢 *horários livres amanhã* — ou outro dia: \"horários livres sexta\"",
+  "",
+  "*Mexer nos horários*",
+  "➕ *agendar* — marcar um cliente",
+  "🔁 *remarcar* — mudar dia ou hora",
+  "❌ *cancelar* — desmarcar",
+  "",
+  "📋 *menu* — todas as opções",
+].join("\n");
+
 export const OWNER_BOT_MESSAGES = {
   welcome: (shopName: string, ownerName: string) =>
     `Oi, ${ownerName.split(" ")[0]}! 👋 Sou o assistente do ${shopName}.\n\n` +
-    `É só me escrever. Por exemplo:\n📅 *agenda* — ver os horários de hoje\n➕ *agendar* — marcar um cliente\n📋 *menu* — ver todas as opções\n\n` +
+    `${OWNER_BOT_ESSENTIALS}\n\n` +
     `Ficou com dúvida? Envie *ajuda*.`,
 
   help: (shopName: string, profile: OwnerBotSegmentProfile, extraLines: string[] = []) =>
@@ -18,6 +33,7 @@ export const OWNER_BOT_MESSAGES = {
       "",
       "*agendar* — criar um horário",
       "*agenda* — ver os horários de hoje",
+      "*horários livres* — ver as vagas",
       "*cancelar* — cancelar um horário",
       "*remarcar* — mudar data ou hora",
       "*check-in* — registrar a chegada do cliente",
@@ -51,11 +67,11 @@ export const OWNER_BOT_MESSAGES = {
 
   linkSuccess: (shopName: string, ownerName: string, masked: string) =>
     `Tudo certo, ${ownerName.split(" ")[0]}! ✅ Este número (${masked}) agora fala com o ${shopName}.\n\n` +
-    `Comece por aqui:\n📅 *agenda* — horários de hoje\n➕ *agendar* — marcar um cliente\n📋 *menu* — todas as opções\n\n` +
+    `${OWNER_BOT_ESSENTIALS}\n\n` +
     `Se precisar de instruções, envie *ajuda*.`,
 
   alreadyLinked: (shopName: string) =>
-    `Você já está conectado ao ${shopName} ✅\nEnvie *menu* para ver as opções ou *ajuda* para instruções.`,
+    `Você já está conectado ao ${shopName} ✅\nEnvie *agenda* para ver o dia, *horários livres* para ver as vagas ou *menu* para as opções.`,
 
   subscriptionBlocked: () =>
     "Seu plano está sem acesso ativo. Regularize a assinatura para usar o assistente por aqui.",
@@ -70,13 +86,13 @@ export const OWNER_BOT_MESSAGES = {
   cancelledFlow: () => "Tudo bem, parei por aqui. 👍\nEnvie *menu* quando quiser.",
 
   unknown: () =>
-    "Não entendi 🤔\nVocê pode escrever, por exemplo:\n• *agendar*\n• *agenda de hoje*\n• *faturamento do mês*\n\nOu envie *menu* para ver as opções e *ajuda* para saber como pedir.",
+    "Não entendi 🤔\nVocê pode escrever, por exemplo:\n• *agendar*\n• *agenda de hoje*\n• *horários livres*\n• *faturamento do mês*\n\nOu envie *menu* para ver as opções e *ajuda* para saber como pedir.",
 
   evolutionOffline: () =>
     "O WhatsApp da plataforma está indisponível agora. Tente novamente em alguns instantes.",
 
   agendaEmpty: () =>
-    "📅 Nenhum horário hoje.\nPara marcar um cliente, envie *agendar*.",
+    "📅 Nenhum horário hoje.\nPara ver as vagas, envie *horários livres*.\nPara marcar um cliente, envie *agendar*.",
 
   agendaHeader: (shopName: string, label: string) => `Agenda de ${shopName} — ${label}:`,
 

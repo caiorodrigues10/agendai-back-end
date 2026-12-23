@@ -25,7 +25,7 @@ export const agendaCommands: OwnerBotCommand[] = [
     category: "AGENDA",
     risk: "READ",
     triggers: [
-      /\b(agenda|horarios|atendimentos|servicos|consultas|banhos|ordens|aulas|lavagens|sessoes|audiencias)\b.*\b(hoje|de hoje|de hj)\b/,
+      /\b(agenda|horarios|atendimentos|servicos|consultas|banhos|ordens|aulas|lavagens|sessoes|audiencias)\b(?!.*\b(livres?|vagos?|vagas?|disponivel|disponiveis)\b).*\b(hoje|de hoje|de hj)\b/,
       /\b(hoje|de hoje|de hj)\b.*\b(agenda|horarios|atendimentos|clientes|pacientes|tutores|alunos|audiencias)\b/,
       /\bver (a )?agenda\b/,
       /\bminha agenda\b/,
@@ -225,6 +225,9 @@ export const agendaCommands: OwnerBotCommand[] = [
       /\b(horarios|vagas|disponibilidade| livre|livres|vago|vaga)\b.*\b(hoje|amanha|amanhã|disponiveis|disponíveis|livres)\b/,
       /\bquando (posso|da pra|tenho)\b/,
       /\bhorarios livres\b/,
+      /^(livres?|vagas?)$/,
+      // Casa a frase inteira para ganhar de "horários ... hoje" (agenda do dia).
+      /^.*\b(horarios?|vagas?)\b.*\b(livres?|vagos?|vagas?|disponivel|disponiveis)\b.*$/,
       /\b(horarios?|vagas?|livres?|disponivel|disponiveis)\b.*\b(dia \d{1,2}|\d{1,2}\/\d{1,2}|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/,
       /\bagenda de amanha\b/,
     ],
@@ -248,7 +251,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       }
 
       return {
-        text: `Horários livres (${label}):\n${listTimes(free)}`,
+        text: `🟢 Horários livres (${label}) — ${free.length}:\n\n${listTimes(free)}\n\nOutro dia? Envie \"horários livres amanhã\" ou \"horários livres dia 28\".\nPara marcar, envie \"agendar\".`,
         suggestions: ["agendar", "agenda de hoje"],
       };
     },
@@ -858,7 +861,18 @@ async function upcoming(ctx: OwnerBotCommandContext, today: string): Promise<str
 }
 
 /** Até 24 horários; avisa quando há mais. */
+/** Todos os horários, separados por período para ler fácil no celular. */
 function listTimes(times: string[]): string {
-  const shown = times.slice(0, 24).join(", ");
-  return times.length > 24 ? `${shown} e mais ${times.length - 24}` : shown;
+  const periods = [
+    { label: "🌅 *Manhã*", from: "00:00", to: "12:00" },
+    { label: "☀️ *Tarde*", from: "12:00", to: "18:00" },
+    { label: "🌙 *Noite*", from: "18:00", to: "24:00" },
+  ];
+  return periods
+    .map(({ label, from, to }) => {
+      const list = times.filter((time) => time >= from && time < to);
+      return list.length ? `${label}\n${list.join(", ")}` : "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
 }
