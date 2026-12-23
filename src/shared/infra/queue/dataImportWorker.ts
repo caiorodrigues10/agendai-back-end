@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ da importação de planilhas.
  *
@@ -53,6 +54,7 @@ function createWorker(): Worker<DataImportJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("failed", (job, err) => {
     logger.error({ err, jobId: job?.id, batchId: job?.data?.batchId }, "Job de importação falhou");
     resetIdleTimer();

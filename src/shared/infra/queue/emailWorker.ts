@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 import { Worker, Job, UnrecoverableError } from "bullmq";
 import { shouldRunWorkers } from "@/shared/config/processRole";
 import { container } from "tsyringe";
@@ -182,6 +183,7 @@ function createWorker(): Worker<EmailJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("failed", (job, err) => {
     logger.error(
       { err, jobId: job?.id, correlationId: job?.data?.correlationId },

@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ para broadcast de posts via WhatsApp.
  * Lazy com auto-stop — sobe quando há jobs, para após 60s ocioso.
@@ -72,6 +73,7 @@ function createWorker(): Worker<PostBroadcastJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("stalled", (jobId) => {
     logger.warn({ jobId }, "Post broadcast job stalled — será retentado");
   });

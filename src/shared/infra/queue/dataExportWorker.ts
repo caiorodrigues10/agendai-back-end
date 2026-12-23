@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ da exportação de planilhas.
  *
@@ -55,6 +56,7 @@ function createWorker(): Worker<DataExportJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("failed", (job, err) => {
     logger.error(
       { err, jobId: job?.id, exportId: job?.data?.exportId },

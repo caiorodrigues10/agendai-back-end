@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ para envio de WhatsApp.
  * Lazy com auto-stop — sobe quando há jobs, para após 60s ocioso.
@@ -97,6 +98,7 @@ function createWorker(): Worker<WhatsAppJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("completed", (job) => {
     const durationMs =
       job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;

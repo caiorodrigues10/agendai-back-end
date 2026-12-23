@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 import { botBackoff } from "./botRetry";
 /**
  * Worker BullMQ do atendente de IA.
@@ -70,6 +71,7 @@ function createWorker(): Worker<WhatsAppAiJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("completed", (job) => {
     void markInboundDone(job?.id);
     const durationMs =

@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 import { clientNoticeMark } from "@/modules/appointments/services/clientNotice";
 import { reminderMark } from "@/modules/appointments/services/reminderSchedule";
 import { Job, Worker, UnrecoverableError } from "bullmq";
@@ -294,6 +295,7 @@ function createWorker(): Worker<NotificationJobData> {
       limiter: { max: 10, duration: 1_000 },
     },
   );
+  destravarWorker(instance);
   instance.on("completed", (job) => {
     const durationMs =
       job && job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : null;

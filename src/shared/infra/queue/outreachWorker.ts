@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ da divulgação. Fica sempre ligado (os jobs são atrasados de
  * propósito) e processa um envio por vez, em toda a plataforma.
@@ -51,6 +52,7 @@ function createWorker(): Worker<OutreachJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("failed", (job, err) => {
     logger.error({ err, jobId: job?.id }, "Outreach job failed");
   });

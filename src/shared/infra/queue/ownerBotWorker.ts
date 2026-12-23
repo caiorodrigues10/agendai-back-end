@@ -1,3 +1,4 @@
+import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 import { botBackoff } from "./botRetry";
 /**
  * Worker BullMQ do assistente de WhatsApp.
@@ -74,6 +75,7 @@ function createWorker(): Worker<OwnerBotJobData> {
     }
   );
 
+  destravarWorker(worker);
   worker.on("active", (job) => {
     logger.info({ jobId: job.id }, "Job do assistente iniciado");
   });
