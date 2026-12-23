@@ -2,7 +2,13 @@ import { notifyAiHandoff } from "./whatsappAiHandoffNotice";
 import { clearAiHumanPause, countStreak, isAiPausedByHuman } from "@/shared/services/humanPause";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { detectAiIntent, isAiAcknowledgement, shouldEscalate, type AiIntent } from "./whatsappAiIntent";
+import {
+  detectAiIntent,
+  isAiAcknowledgement,
+  normalizeAiText,
+  shouldEscalate,
+  type AiIntent,
+} from "./whatsappAiIntent";
 import { buildAiResponse, matchAiService } from "./whatsappAiResponses";
 import { prismaInfoGateway, type InfoGateway } from "./whatsappAiInfo";
 import {
@@ -24,6 +30,7 @@ import { hasWhatsAppAiAccess } from "./whatsappAiSubscription";
 import { resolveAiInstanceRoute } from "./whatsappAiWebhook";
 import {
   advanceBooking,
+  parseBookingAffirmation,
   prismaBookingGateway,
   startBooking,
   supportsGuidedBooking,
@@ -32,6 +39,7 @@ import {
   type BookingImage,
   type BookingReply,
 } from "./whatsappAiBooking";
+import { detectManageAction, startManage } from "./whatsappAiManage";
 import type {
   AiHandleOutcome,
   AiInboundMessage,
@@ -191,7 +199,9 @@ export class WhatsAppAiService {
     phone: string,
     text: string
   ): Promise<AiHandleOutcome> {
-    const route = resolveAiInstanceRoute(message.instanceName);
+    const route = message.platformLine
+      ? ({ kind: "ai_line" } as const)
+      : resolveAiInstanceRoute(message.instanceName);
     if (route.kind === "ignored") {
       return { status: "ignored", reason: route.reason };
     }
@@ -410,6 +420,9 @@ export class WhatsAppAiService {
     }
 
     const step = await this.bookingStep(context, ongoing, phone, text, options?.image);
+    if (!step && ongoing?.step === "manageBlocked") {
+      await this.store.setBooking(bookingKey, null);
+    }
     if (step) {
       await this.store.setBooking(bookingKey, step.booking);
       const conversationId = await this.recordExchange(barbershopId, phone, text, step.reply);
@@ -466,9 +479,28 @@ export class WhatsAppAiService {
     text: string,
     image?: BookingImage
   ): Promise<BookingReply | null> {
-    if (ongoing?.barbershopId === context.id) {
-      return advanceBooking(ongoing, text, phone, this.booking, this.now(), image);
-    }
+    // "cancelar" sozinho, no meio de um fluxo, é desistir dele (tratado no passo).
+    const action = detectManageAction(text);
+    const current = ongoing?.barbershopId === context.id ? ongoing : null;
+    const bare = /^(cancelar|cancela)$/.test(normalizeAiText(text));
+    if (current) {
+      // Pedido bloqueado por regra do salão não prende a conversa: só o
+      // pedido de atendente continua no fluxo.
+      if (current.step !== "manageBlocked" || parseBookingAffirmation(text) === "human") {
+        if (action && !bare) {
+          const managed = await startManage(context, action, phone, this.booking);
+          if (managed) return managed;
+        }
+        const leavingManage =
+          current.step.startsWith("manage") &&
+          detectAiIntent(text).intent === "scheduling" &&
+          supportsGuidedBooking(context.businessSegment) &&
+          (await this.booking.isBookingEnabled(context.id));
+        if (leavingManage) return startBooking(context);
+        return advanceBooking(current, text, phone, this.booking, this.now(), image);
+      }
+      }
+    if (action) return startManage(context, action, phone, this.booking);
     if (
       detectAiIntent(text).intent !== "scheduling" ||
       !supportsGuidedBooking(context.businessSegment)

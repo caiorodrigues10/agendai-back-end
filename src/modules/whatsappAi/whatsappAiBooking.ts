@@ -1,9 +1,10 @@
 /**
- * Agendamento guiado pelo WhatsApp: para quem → serviço → dia → horário → confirmação.
+ * Agendamento guiado pelo WhatsApp: para quem → serviço → profissional → dia → horário → confirmação.
  *
  * Cria o agendamento de verdade, com o mesmo caso de uso da página pública.
  * Para criança ou outro adulto, o agendamento fica ligado ao responsável.
  */
+import { AppError } from "@/shared/errors/AppError";
 import { resolveListChoice } from "../whatsappOwnerBot/listChoice";
 import {
   formatPrice,
@@ -22,6 +23,12 @@ import { GetAvailableSlotsUseCase } from "@/modules/appointments/useCases/appoin
 import { assertOperationEnabled } from "@/shared/utils/assertOperationEnabled";
 import { salonClientWhatsappKey } from "@/modules/clients/utils/ensureSalonClient";
 import { normalizeAiText } from "./whatsappAiIntent";
+import { advanceManage, type ManageAction, type ManagedAppointment } from "./whatsappAiManage";
+import { listPublicStaffRepository } from "@/modules/barbershops/infra/persistence/listPublicStaffRepository";
+import { PublicAppointmentManagementUseCase } from "@/modules/appointments/useCases/publicManagement/PublicAppointmentManagementUseCase";
+import { createPublicAppointmentToken } from "@/modules/appointments/services/publicAppointmentToken";
+import { getShopToday } from "@/modules/products/utils/productExpiration";
+import { aiPhoneCandidates } from "./whatsappAiPhone";
 
 const logger = getModuleLogger("whatsapp-ai:booking");
 
@@ -46,10 +53,16 @@ export type BookingStep =
   | "name"
   | "phone"
   | "service"
+  | "staff"
   | "date"
   | "time"
   | "photo"
-  | "confirm";
+  | "confirm"
+  | "manageList"
+  | "manageDate"
+  | "manageTime"
+  | "manageConfirm"
+  | "manageBlocked";
 
 export type AiBooking = {
   barbershopId: string;
@@ -72,7 +85,16 @@ export type AiBooking = {
   date?: string;
   slots?: string[];
   time?: string;
+  /** Profissionais mostrados ao cliente. */
+  staffOptions?: BookingStaff[];
+  /** Profissional escolhido; ausente = sem preferência. */
+  staff?: BookingStaff;
+  manageAction?: ManageAction;
+  appointments?: ManagedAppointment[];
+  target?: ManagedAppointment;
 };
+
+export type BookingStaff = { id: string; name: string };
 
 export type BookingService = MenuService & { durationMinutes?: number };
 
@@ -90,7 +112,18 @@ export type BookingGateway = {
   isBookingEnabled(barbershopId: string): Promise<boolean>;
   findClientName(barbershopId: string, phone: string): Promise<string | null>;
   listServices(barbershopId: string): Promise<BookingService[]>;
-  listSlots(barbershopId: string, serviceId: string, date: string): Promise<string[]>;
+  listSlots(
+    barbershopId: string,
+    serviceId: string,
+    date: string,
+    staffId?: string,
+    excludeAppointmentId?: string
+  ): Promise<string[]>;
+  listStaff?(barbershopId: string): Promise<BookingStaff[]>;
+  /** Próximos horários confirmados ligados a este número. */
+  listAppointments?(barbershopId: string, phone: string, timezone: string): Promise<ManagedAppointment[]>;
+  cancel?(barbershopId: string, appointmentId: string): Promise<void>;
+  reschedule?(barbershopId: string, appointmentId: string, date: string, time: string): Promise<void>;
   create(input: {
     barbershopId: string;
     serviceId: string;
@@ -100,6 +133,7 @@ export type BookingGateway = {
     responsibleWhatsapp: string | null;
     date: string;
     time: string;
+    staffId?: string;
     referenceImageIds?: string[];
     referenceImageUploadSessionId?: string;
   }): Promise<void>;
@@ -150,6 +184,16 @@ export function parseBookingAffirmation(
     return "yes";
   }
   return null;
+}
+
+/** A mesma sessão curta que o link "Remarcar ou cancelar" abre no site. */
+async function managementSession(barbershopId: string, appointmentId: string): Promise<string> {
+  const appointment = await prisma.appointment.findFirst({
+    where: { id: appointmentId, barbershopId },
+    select: { publicAccessVersion: true },
+  });
+  if (!appointment) throw new AppError("Agendamento não encontrado", 404);
+  return createPublicAppointmentToken(appointmentId, barbershopId, appointment.publicAccessVersion, "session");
 }
 
 export const prismaBookingGateway: BookingGateway = {
@@ -231,9 +275,65 @@ export const prismaBookingGateway: BookingGateway = {
     );
     return { imageId: uploaded.id, uploadSessionId: uploaded.uploadSessionId };
   },
-  async listSlots(barbershopId, serviceId, date) {
+  async listStaff(barbershopId) {
+    return listPublicStaffRepository.listUser(barbershopId);
+  },
+  async listAppointments(barbershopId, phone, timezone) {
+    const variants = aiPhoneCandidates(phone);
+    const key = salonClientWhatsappKey(phone);
+    if (!variants.length || !key) return [];
+    const rows = await prisma.appointment.findMany({
+      where: {
+        barbershopId,
+        status: "CONFIRMED",
+        date: { gte: new Date(`${getShopToday(timezone)}T00:00:00.000Z`) },
+        // O próprio número, ou dependente marcado por este responsável.
+        OR: [
+          { whatsapp: { in: variants } },
+          { responsibleName: { not: null }, client: { normalizedWhatsapp: key } },
+        ],
+      },
+      select: {
+        id: true,
+        date: true,
+        time: true,
+        serviceId: true,
+        staffId: true,
+        customerName: true,
+        service: { select: { name: true } },
+        staff: { select: { name: true } },
+      },
+      orderBy: [{ date: "asc" }, { time: "asc" }],
+      take: 10,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      date: row.date.toISOString().slice(0, 10),
+      time: row.time,
+      serviceId: row.serviceId,
+      serviceName: row.service?.name ?? "Atendimento",
+      staffId: row.staffId,
+      staffName: row.staff?.name ?? null,
+      customerName: row.customerName,
+    }));
+  },
+  async cancel(barbershopId, appointmentId) {
+    await requestContext.run({ barbershopId }, async () => {
+      const session = await managementSession(barbershopId, appointmentId);
+      await new PublicAppointmentManagementUseCase().cancel(session, "Cancelado pelo WhatsApp");
+    });
+  },
+  async reschedule(barbershopId, appointmentId, date, time) {
+    await requestContext.run({ barbershopId }, async () => {
+      const session = await managementSession(barbershopId, appointmentId);
+      await new PublicAppointmentManagementUseCase().reschedule(session, date, time);
+    });
+  },
+  async listSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId) {
     const slots = await requestContext.run({ barbershopId }, () =>
-      new GetAvailableSlotsUseCase().execute(barbershopId, serviceId, date)
+      new GetAvailableSlotsUseCase().execute(barbershopId, serviceId, date, staffId, {
+        excludeAppointmentId,
+      })
     );
     return slots.map((slot) => slot.time);
   },
@@ -297,7 +397,7 @@ export function parseBookingDate(text: string, timezone: string, now: Date): str
   return date >= base && date <= limit ? isoDate(date) : null;
 }
 
-const brDate = (date: string) => date.split("-").reverse().join("/");
+export const brDate = (date: string) => date.split("-").reverse().join("/");
 
 /** Índice da lista: aceita "2", "2.", "item 2", "opcao 2". */
 export function parseListIndex(text: string): number | null {
@@ -386,13 +486,56 @@ function pickService(booking: AiBooking, text: string): BookingReply {
   };
 }
 
+const staffQuestion = (options: BookingStaff[]) =>
+  `Com quem você quer ser atendido?\n\n${numbered([...options.map((member) => member.name), "Sem preferência"])}\n\nResponda com o número ou o nome.`;
+
+/** Depois do serviço: pergunta o profissional quando há mais de um. */
+async function askStaff(result: BookingReply, gateway: BookingGateway): Promise<BookingReply> {
+  const booking = result.booking;
+  if (booking?.step !== "date" || !gateway.listStaff) return result;
+  // Serviço incluído depois: vale o profissional já escolhido.
+  if (booking.staffOptions) {
+    return result;
+  }
+  const options = await gateway.listStaff(booking.barbershopId);
+  if (options.length < 2) return result;
+  const summary = result.reply.split(`\n\n${DATE_QUESTION}`)[0];
+  const more = (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING ? "\nPara incluir outro serviço, envie *mais*." : "";
+  return {
+    reply: `${summary}\n\n${staffQuestion(options)}${more}`,
+    booking: { ...booking, staffOptions: options, step: "staff" },
+  };
+}
+
+function pickStaff(booking: AiBooking, text: string): BookingReply {
+  const options = booking.staffOptions ?? [];
+  const value = normalizeAiText(text);
+  const any =
+    parseListIndex(text) === options.length + 1 ||
+    /\b(sem preferencia|qualquer|tanto faz|pular)\b/.test(value);
+  if (any) return { reply: DATE_QUESTION, booking: { ...booking, staff: undefined, step: "date" } };
+
+  const choice = resolveListChoice(text.replace(/^\s*com\s+(o\s+|a\s+)?/i, ""), options, (member) => member.name);
+  if (choice.status !== "ok") {
+    return { reply: `Não entendi. ${staffQuestion(options)}`, booking };
+  }
+  return {
+    reply: `Com ${choice.item.name} 👍\n\n${DATE_QUESTION}`,
+    booking: { ...booking, staff: choice.item, step: "date" },
+  };
+}
+
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 /** Inícios em que todos os serviços cabem em sequência (até 30 min de espera entre eles). */
 async function findPlans(booking: AiBooking, date: string, gateway: BookingGateway) {
   const cart = booking.cart!;
   const slots = await Promise.all(
-    cart.map((item) => gateway.listSlots(booking.barbershopId, item.id, date))
+    cart.map((item) =>
+      booking.staff
+        ? gateway.listSlots(booking.barbershopId, item.id, date, booking.staff.id)
+        : gateway.listSlots(booking.barbershopId, item.id, date)
+    )
   );
   const plans: Record<string, string[]> = {};
   for (const start of slots[0]) {
@@ -439,9 +582,10 @@ function askConfirmation(booking: AiBooking): BookingReply {
     .map((item, i) => `✂️ ${cart.length > 1 ? `${times[i]} ` : ""}${item.name}${item.price ? ` — ${formatPrice(item.price)}` : ""}`)
     .join("\n");
   const total = cartTotal(cart) ? `\n💰 Total: ${formatPrice(cartTotal(cart))}` : "";
+  const staff = booking.staff ? `\n💈 Com ${booking.staff.name}` : "";
   const photo = booking.photo ? "\n📷 Foto de referência recebida" : "";
   return {
-    reply: `Confira:\n\n👤 ${who}\n${lines}\n📅 ${brDate(booking.date!)} às ${booking.time}${total}${photo}\n\nConfirma? *sim* ou *não*.`,
+    reply: `Confira:\n\n👤 ${who}\n${lines}${staff}\n📅 ${brDate(booking.date!)} às ${booking.time}${total}${photo}\n\nConfirma? *sim* ou *não*.`,
     booking: { ...booking, step: "confirm" },
   };
 }
@@ -454,6 +598,9 @@ export async function advanceBooking(
   now: Date = new Date(),
   image?: BookingImage
 ): Promise<BookingReply> {
+  if (booking.step.startsWith("manage")) {
+    return advanceManage(booking, text, phone, gateway, now);
+  }
   const value = normalizeAiText(text);
   const affirmation = parseBookingAffirmation(text);
   if (affirmation === "human") {
@@ -465,7 +612,9 @@ export async function advanceBooking(
   }
   if (affirmation === "abort") {
     return {
-      reply: `Tudo bem, não marquei nada. Um atendente do ${booking.salonName} pode te ajudar por aqui.`,
+      reply: `Tudo bem, não marquei nada. Um atendente do ${booking.salonName} pode te ajudar por aqui.${
+        /^cancela/.test(value) ? "\n\nPara cancelar um horário já marcado, envie *cancelar* de novo." : ""
+      }`,
       booking: null,
     };
   }
@@ -522,9 +671,17 @@ export async function advanceBooking(
       return askService({ ...booking, phone: own }, gateway);
     }
     case "service":
-      return pickService(booking, text);
+      return askStaff(pickService(booking, text), gateway);
+    case "staff":
+      if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) {
+        // Pergunta o profissional de novo depois do serviço novo.
+        return menuReply({ ...booking, staffOptions: undefined });
+      }
+      return pickStaff(booking, text);
     case "date": {
-      if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) return menuReply(booking);
+      if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) {
+        return menuReply({ ...booking, staffOptions: undefined });
+      }
       const date = parseBookingDate(text, booking.timezone, now);
       if (!date) return repeat(`Data inválida. Envie *hoje*, *amanhã* ou algo como 20/12 (até ${MAX_DAYS_AHEAD} dias).`);
       return askTime(booking, date, gateway);
@@ -574,6 +731,7 @@ export async function advanceBooking(
             responsibleWhatsapp: dependent ? contact : null,
             date: booking.date!,
             time: times[i],
+            ...(booking.staff ? { staffId: booking.staff.id } : {}),
             ...(i === 0 && booking.photo
               ? {
                   referenceImageIds: [booking.photo.imageId],
@@ -597,9 +755,11 @@ export async function advanceBooking(
         }
       }
       return {
-        reply: `Agendado! ✅\n\n${booking.name}, ${brDate(booking.date!)} às ${booking.time} no ${booking.salonName}.`,
+        reply: `Agendado! ✅\n\n${booking.name}, ${brDate(booking.date!)} às ${booking.time}${booking.staff ? ` com ${booking.staff.name}` : ""} no ${booking.salonName}.\n\nPara mudar depois, envie *remarcar* ou *cancelar*.`,
         booking: null,
       };
     }
+    default:
+      return repeat("Envie *agendar*, *meus horários* ou *atendente*.");
   }
 }

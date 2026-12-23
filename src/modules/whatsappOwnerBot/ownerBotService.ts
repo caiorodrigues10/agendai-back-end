@@ -87,6 +87,7 @@ import type {
   OwnerBotIntent,
   OwnerBotLinkContext,
 } from "./types";
+import { handOffToClientAssistant } from "./clientHandoff";
 
 /**
  * Assistente de WhatsApp do dono.
@@ -132,6 +133,8 @@ export type OwnerBotAccessEvaluators = {
 };
 
 export type OwnerBotServiceDeps = {
+  /** Cliente escrevendo no número da plataforma. */
+  clientHandoff?: typeof handOffToClientAssistant;
   repo?: OwnerBotRepository;
   store?: OwnerBotStore;
   messenger?: OwnerBotMessenger;
@@ -172,6 +175,7 @@ const appointmentSnapshot = (item: { date: Date | string; time: string; status: 
   `${(item.date instanceof Date ? item.date.toISOString() : String(item.date)).slice(0, 10)}|${item.time}|${item.status}`;
 
 export class OwnerBotService {
+  private clientHandoff: typeof handOffToClientAssistant;
   private repo: OwnerBotRepository;
   private store: OwnerBotStore;
   private messenger: OwnerBotMessenger;
@@ -184,6 +188,7 @@ export class OwnerBotService {
   private isPaused: () => Promise<boolean>;
 
   constructor(deps: OwnerBotServiceDeps = {}) {
+    this.clientHandoff = deps.clientHandoff ?? handOffToClientAssistant;
     this.repo = deps.repo ?? new OwnerBotRepository();
     this.store = deps.store ?? createOwnerBotStore();
     this.messenger = deps.messenger ?? new EvolutionOwnerBotMessenger();
@@ -312,6 +317,7 @@ export class OwnerBotService {
     }
 
     if (!links.length) {
+      if (await this.passToClient(message, phone, text)) return;
       // Anti-spam: número desconhecido responde no máximo uma vez a cada 10 min.
       if (await this.store.allowUnlinkedReply(phone)) {
         await this.reply(phone, OWNER_BOT_MESSAGES.notLinked());
@@ -436,6 +442,24 @@ export class OwnerBotService {
     await this.dispatchMessage(context, state, intent, text, phone, preferences);
   }
 
+  /** Só no número da plataforma: o do salão já vai direto ao atendente. */
+  private async passToClient(
+    message: OwnerBotIncomingMessage,
+    phone: string,
+    text: string
+  ): Promise<boolean> {
+    if (message.instanceName?.startsWith("shop-")) return false;
+    const type = message.media?.type;
+    return this.clientHandoff({
+      messageId: message.messageId,
+      phone,
+      text,
+      instanceName: message.instanceName,
+      ...(type === "image" ? { image: { remoteJid: message.remoteJid } } : {}),
+      ...(type === "audio" ? { audio: true } : {}),
+    });
+  }
+
   // ─── Vínculo ───────────────────────────────────────────────────────────────
 
   /** Mensagem com a lista numerada das unidades vinculadas. */
@@ -456,6 +480,7 @@ export class OwnerBotService {
     //    Sem vínculo não há salão para atribuir o log — e `barbershopId` é
     //    obrigatório e tem foreign key. Não se inventa id: não há log.
     if (!links.length) {
+      if (await this.passToClient(message, phone, (message.text ?? "").trim())) return;
       if (await this.store.allowUnlinkedReply(phone)) {
         await this.reply(phone, OWNER_BOT_MESSAGES.notLinked());
       }

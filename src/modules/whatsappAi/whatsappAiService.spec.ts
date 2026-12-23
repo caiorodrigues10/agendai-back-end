@@ -1,3 +1,4 @@
+import type { BookingGateway } from "./whatsappAiBooking";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { WhatsAppAiService } from "./whatsappAiService";
 import { InMemoryWhatsAppAiStore } from "./whatsappAiStore";
@@ -110,6 +111,8 @@ function buildService(
     hasAccess: async () => true,
     now: () => new Date("2026-10-27T12:00:00Z"),
     info,
+    // Sem acesso à agenda: cancelar/remarcar caem no atendente.
+    booking: {} as BookingGateway,
   });
 }
 
@@ -657,7 +660,7 @@ describe("atendente de IA — painel/API", () => {
   });
 });
 
-describe("atendente de IA — cancelar e remarcar vão para um atendente", () => {
+describe("atendente de IA — sem acesso à agenda, cancelar e remarcar vão para um atendente", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.EVOLUTION_AI_INSTANCE_NAME = AI_INSTANCE;

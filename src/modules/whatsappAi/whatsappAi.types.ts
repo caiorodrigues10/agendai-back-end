@@ -50,6 +50,8 @@ export type AiInboundMessage = {
   image?: { remoteJid?: string };
   /** Áudio recebido: não é transcrito, só pede para escrever. */
   audio?: boolean;
+  /** Cliente escreveu no número da plataforma (encaminhado pelo robô do dono). */
+  platformLine?: boolean;
 };
 
 export type AiHandleOutcome =
