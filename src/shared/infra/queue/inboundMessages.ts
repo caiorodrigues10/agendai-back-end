@@ -14,6 +14,10 @@ const logger = getModuleLogger("queue:inbound");
 const SWEEP_MS = 60_000;
 const MIN_AGE_MS = 2 * 60_000;
 const MAX_AGE_MS = 30 * 60_000;
+// O assistente do dono pergunta antes de agir, então pode esperar o dia todo.
+const OWNER_MAX_AGE_MS = 24 * 60 * 60_000;
+// Só com pendências antigas: consulta menos, para o Neon poder dormir.
+const SLOW_SWEEP_MS = 15 * 60_000;
 const KEEP_MS = 24 * 60 * 60_000;
 const MAX_ATTEMPTS = 3;
 
@@ -27,6 +31,7 @@ export interface InboundTarget {
 // Começa ligado: depois de um reinício pode haver pendências no banco.
 let mayHavePending = true;
 let running = false;
+let nextSweepAt = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function key(): Buffer {
@@ -56,6 +61,7 @@ export async function saveInbound(queue: InboundQueue, jobId: string, data: unkn
       VALUES (${jobId}, ${queue}, ${seal(data)})
       ON CONFLICT ("jobId") DO NOTHING`;
     mayHavePending = true;
+    nextSweepAt = 0;
   } catch (err) {
     logger.warn({ err, jobId }, "Não foi possível guardar a mensagem recebida");
   }
@@ -74,7 +80,7 @@ export async function markInboundDone(jobId: string | undefined): Promise<void> 
 }
 
 export async function sweepInbound(targets: Record<InboundQueue, InboundTarget>): Promise<void> {
-  if (!mayHavePending || running) return;
+  if (!mayHavePending || running || Date.now() < nextSweepAt) return;
   running = true;
   // Desliga antes de ler: uma mensagem que chegue durante a varredura religa.
   mayHavePending = false;
@@ -87,9 +93,12 @@ export async function sweepInbound(targets: Record<InboundQueue, InboundTarget>)
     >`
       SELECT "jobId", "queue", "payload", "createdAt" FROM "inbound_whatsapp_messages"
       WHERE "doneAt" IS NULL AND "attempts" < ${MAX_ATTEMPTS}
-        AND "createdAt" > ${new Date(now - MAX_AGE_MS)}
+        AND "createdAt" > ${new Date(now - OWNER_MAX_AGE_MS)}
+        AND ("queue" = 'owner-bot' OR "createdAt" > ${new Date(now - MAX_AGE_MS)})
       ORDER BY "createdAt" LIMIT 50`;
     if (rows.length > 0) mayHavePending = true;
+    const onlyOld = rows.every((row) => now - row.createdAt.getTime() > MAX_AGE_MS);
+    nextSweepAt = rows.length > 0 && onlyOld ? now + SLOW_SWEEP_MS : 0;
 
     for (const row of rows) {
       if (now - row.createdAt.getTime() < MIN_AGE_MS) continue;

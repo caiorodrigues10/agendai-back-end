@@ -21,6 +21,7 @@ import {
 } from "./messages";
 import { parseOwnerBotIntent } from "./intentParser";
 import { resolveListChoice } from "./listChoice";
+import { LATE_AFTER_MS, lateQuestion, loadValidUntil } from "./lateMessage";
 import {
   formatPrice,
   numbered,
@@ -281,6 +282,26 @@ export class OwnerBotService {
     return linked;
   }
 
+  /** true = mensagem atrasada: não executar. */
+  private async holdLateMessage(
+    message: OwnerBotIncomingMessage,
+    phone: string,
+    text: string,
+    links: ActiveLink[]
+  ): Promise<boolean> {
+    const { receivedAt } = message;
+    const now = this.now().getTime();
+    if (!receivedAt || now - receivedAt <= LATE_AFTER_MS) return false;
+    const link = links[0];
+    // Sem salão vinculado não há expediente: descarta só o que é muito antigo.
+    if (!link) return now - receivedAt > 30 * 60_000;
+    const timezone = link.barbershop.timezone || "America/Sao_Paulo";
+    if (now <= (await loadValidUntil(link.barbershopId, timezone, receivedAt))) {
+      await this.reply(phone, lateQuestion(text, receivedAt, timezone));
+    }
+    return true;
+  }
+
   private async handleIncomingInner(
     message: OwnerBotIncomingMessage,
     phone: string,
@@ -305,6 +326,8 @@ export class OwnerBotService {
       await this.reply(phone, "Pelo seu número dá para ver e marcar a agenda. Escreva o que precisa.");
       return;
     }
+
+    if (await this.holdLateMessage(message, phone, text, links)) return;
 
     if (media) {
       await this.handleIncomingMedia(phone, message, links);

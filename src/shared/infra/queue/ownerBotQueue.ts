@@ -13,6 +13,7 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import { getCorrelationId } from "@/shared/utils/correlationContext";
 
 export interface OwnerBotJobData {
+  receivedAt?: number;
   messageId: string;
   phone: string;
   text: string;
@@ -73,7 +74,7 @@ export const ownerBotQueueEvents = new Proxy({} as QueueEvents, {
 export async function enqueueOwnerBotMessage(data: OwnerBotJobData): Promise<void> {
   if (process.env.VITEST) return;
   const jobId = toBullJobId(`ownerbot-${data.messageId}`);
-  const job = { ...data, correlationId: data.correlationId ?? getCorrelationId() };
+  const job = { ...data, receivedAt: data.receivedAt ?? Date.now(), correlationId: data.correlationId ?? getCorrelationId() };
   // Antes da fila: se o Redis falhar, a mensagem fica guardada.
   await saveInbound("owner-bot", jobId!, job);
   await getQueue().add("handle", job, { jobId });

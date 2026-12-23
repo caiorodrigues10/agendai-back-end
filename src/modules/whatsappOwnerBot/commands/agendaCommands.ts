@@ -46,7 +46,9 @@ export const agendaCommands: OwnerBotCommand[] = [
       const isToday = date === today;
       const day = isToday ? "hoje" : shortDate(date);
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, date);
-      const active = appointments.filter((item) => item.status !== "CANCELLED");
+      const marked = appointments.filter((item) => item.status !== "CANCELLED");
+      // Hoje, o que já foi concluído sai da lista (continua salvo no sistema).
+      const active = isToday ? marked.filter((item) => item.status !== "COMPLETED") : marked;
 
       if (!active.length) {
         const free = await freeTimes(ctx, date);
@@ -57,7 +59,7 @@ export const agendaCommands: OwnerBotCommand[] = [
               ? `\n\nHorários livres ${day}:\n${listTimes(free)}`
               : `\n\nNão há horários livres ${day} (salão fechado ou agenda encerrada).`;
         return {
-          text: `Ninguém marcado para ${day} ainda.${isToday ? await upcoming(ctx, today) : ""}${availability}\n\nPara marcar um cliente, envie "agendar".`,
+          text: `${marked.length ? "Nenhum atendimento pendente" : "Ninguém marcado"} para ${day}${marked.length ? "" : " ainda"}.${isToday ? await upcoming(ctx, today) : ""}${availability}\n\nPara marcar um cliente, envie "agendar".`,
           suggestions: ["agendar", "fila agora"],
         };
       }

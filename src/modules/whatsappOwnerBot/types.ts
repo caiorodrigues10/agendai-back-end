@@ -289,6 +289,8 @@ export type OwnerBotConversationState = {
 };
 
 export type OwnerBotIncomingMessage = {
+  /** Quando o backend recebeu a mensagem (ms). */
+  receivedAt?: number;
   /** Telefone citado no texto, que chega mascarado na fila. */
   mentionedPhone?: string;
   /** Id da mensagem na Evolution (chave de idempotência). */
