@@ -75,7 +75,7 @@ async function notifyShopWhatsApp(input: ReservationNotifyInput): Promise<void> 
       where: { id: input.barbershopId },
       select: { whatsapp: true, evolutionInstanceName: true },
     });
-    const instanceName = shop?.evolutionInstanceName?.trim();
+    const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
     if (!shop?.whatsapp || !instanceName) return;
 
     const ownerPrefs = await getOwnerBotPreferences(

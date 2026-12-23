@@ -93,7 +93,7 @@ async function deliver(appointmentId: string): Promise<void> {
   }
 
   // Impedimentos temporários: fica pendente para a próxima rodada.
-  const instanceName = shop.evolutionInstanceName?.trim();
+  const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!instanceName) return;
   const trialEnd = new Date(shop.createdAt);
   trialEnd.setDate(trialEnd.getDate() + TRIAL_DAYS);

@@ -5,6 +5,7 @@ import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
 import { createAuditLog } from "@/shared/services/auditLogService";
+import { purgeBarbershop } from "@/modules/users/infra/persistence/purgeBarbershop";
 
 export interface IDeleteAccountDTO {
   userId: string;
@@ -32,6 +33,11 @@ export class DeleteAccountUseCase {
     const passwordOk = await this.hashProvider.compare(data.password, user.password);
     if (!passwordOk) {
       throw new AppError("Senha incorreta", 401);
+    }
+
+    if (user.role === "OWNER" && user.barbershopId) {
+      await purgeBarbershop(user.barbershopId);
+      return { success: true, message: "Conta excluída com sucesso" };
     }
 
     const now = new Date();

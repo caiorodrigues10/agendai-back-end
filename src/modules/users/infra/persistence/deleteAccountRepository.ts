@@ -14,6 +14,7 @@ export const deleteAccountRepository = {
         deletedAt: true,
         password: true,
         barbershopId: true,
+        role: true,
       },
     });
   },

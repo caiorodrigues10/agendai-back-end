@@ -269,7 +269,7 @@ export class ChargeFiadoUseCase {
         fiado.description,
         payment
       ),
-      instanceName: shop?.evolutionInstanceName?.trim() || undefined,
+      instanceName: process.env.EVOLUTION_INSTANCE_NAME?.trim() || undefined,
       deduplicationKey,
       notificationType: "FIADO_CHARGE",
       barbershopId: fiado.barbershopId,

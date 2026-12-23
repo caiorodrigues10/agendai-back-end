@@ -80,7 +80,7 @@ export class JoinQueueController {
           data.barbershopId
         ).catch(() => null);
         const alertsAllowed = ownerPrefs ? shouldSendOwnerAlert(ownerPrefs) : true;
-        if (shop?.whatsapp && shop.evolutionInstanceName?.trim() && alertsAllowed) {
+        if (shop?.whatsapp && process.env.EVOLUTION_INSTANCE_NAME?.trim() && alertsAllowed) {
           const serviceName = shop.services[0]?.name ?? "Serviço";
           const msg =
             `*Novo cliente na fila*\n\n` +
@@ -91,7 +91,7 @@ export class JoinQueueController {
           await enqueueWhatsApp({
             phone: shop.whatsapp,
             message: msg,
-            instanceName: shop.evolutionInstanceName?.trim() || undefined,
+            instanceName: process.env.EVOLUTION_INSTANCE_NAME?.trim() || undefined,
             deduplicationKey: `join:${data.barbershopId}:${item.id}`,
             notificationType: "QUEUE_JOINED_SHOP_ALERT",
             barbershopId: data.barbershopId,

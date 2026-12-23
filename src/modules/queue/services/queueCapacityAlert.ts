@@ -15,9 +15,9 @@ export async function notifyQueueCapacity(barbershopId: string, queueItemId: str
     }),
     prisma.queueItem.count({ where: { barbershopId, status: "WAITING" } }),
   ]);
-  const destination = shop?.queueAlertPhone || shop?.whatsapp;
-  const instanceName = shop?.evolutionInstanceName?.trim() || process.env.EVOLUTION_INSTANCE_NAME?.trim();
-  if (!shop?.queueAlertEnabled || !destination || !instanceName || waiting <= shop.queueAlertThreshold) return;
+  const destination = shop?.whatsapp || shop?.queueAlertPhone;
+  const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim() || process.env.EVOLUTION_INSTANCE_NAME?.trim();
+  if (!shop || !destination || !instanceName || waiting <= shop.queueAlertThreshold) return;
   const ownerPrefs = await getOwnerBotPreferences(new OwnerBotRepository(), barbershopId).catch(() => null);
   if (ownerPrefs && !shouldSendOwnerAlert(ownerPrefs)) return;
   await enqueueWhatsApp({

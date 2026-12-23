@@ -225,7 +225,7 @@ export class SendAppointmentRemindersUseCase {
           continue;
         }
 
-        const instanceName = shop.evolutionInstanceName?.trim();
+        const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
         if (!instanceName) {
           failed++;
           continue;

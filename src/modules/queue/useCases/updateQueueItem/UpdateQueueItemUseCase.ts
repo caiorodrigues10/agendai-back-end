@@ -193,7 +193,7 @@ export class UpdateQueueItemUseCase {
     if (shouldNotifyCustomer) {
       try {
         const shop = await this.barbershopRepository.findById(item.barbershopId);
-        const instanceName = shop?.evolutionInstanceName?.trim();
+        const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
         if (instanceName) {
           const called = item.status === "waiting" && nextStatus === "in_chair";
           await enqueueWhatsApp({

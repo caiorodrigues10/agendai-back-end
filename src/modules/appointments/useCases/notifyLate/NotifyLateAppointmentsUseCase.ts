@@ -241,7 +241,7 @@ async function loadShopContext(
     shopName: shop.name,
     ownerPhone: shop.queueAlertPhone?.trim() || shop.whatsapp?.trim() || null,
     ownerAlertAllowed: ownerPrefs ? shouldSendOwnerAlert(ownerPrefs, "CLIENT_LATE") : true,
-    instanceName: shop.evolutionInstanceName?.trim() || null,
+    instanceName: process.env.EVOLUTION_INSTANCE_NAME?.trim() || null,
     todayKey,
   };
 }

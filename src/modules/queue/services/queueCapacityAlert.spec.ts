@@ -32,16 +32,16 @@ describe("notifyQueueCapacity", () => {
     mocks.countWaiting.mockResolvedValue(11);
     await notifyQueueCapacity("shop-1", "queue-11", "Cliente");
     expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-      phone: "11888888888",
+      phone: "11999999999",
       notificationType: "QUEUE_CAPACITY_ALERT",
       deduplicationKey: "queue-capacity:shop-1:queue-11",
     }));
   });
 
-  it("não envia quando o recurso está desativado", async () => {
+  it("envia mesmo sem ativação manual", async () => {
     mocks.findShop.mockResolvedValue({ name: "Studio", whatsapp: "11999999999", queueAlertEnabled: false, queueAlertThreshold: 10, queueAlertPhone: null, evolutionInstanceName: "studio" });
     mocks.countWaiting.mockResolvedValue(20);
     await notifyQueueCapacity("shop-1", "queue-20", "Cliente");
-    expect(mocks.enqueue).not.toHaveBeenCalled();
+    expect(mocks.enqueue).toHaveBeenCalled();
   });
 });

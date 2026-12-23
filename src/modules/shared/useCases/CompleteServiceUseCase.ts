@@ -137,7 +137,7 @@ export class CompleteServiceUseCase {
   }) {
     try {
       const shop = await this.barbershopRepository.findById(barbershopId);
-      const instanceName = shop?.evolutionInstanceName?.trim();
+      const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
       if (instanceName) {
         await enqueueWhatsApp({
           phone,

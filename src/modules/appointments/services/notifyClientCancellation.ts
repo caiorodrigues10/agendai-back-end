@@ -224,7 +224,7 @@ async function notifyClientCancellationInternal(
     },
   });
 
-  const instanceName = shop?.evolutionInstanceName?.trim();
+  const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!instanceName) {
     logger.warn(
       { appointmentId, barbershopId },

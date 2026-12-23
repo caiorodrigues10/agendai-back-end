@@ -64,7 +64,7 @@ export async function notifyCustomerJoinedQueue(
   if (isPlaceholderWhatsApp(item.whatsapp)) return;
 
   const shop = await barbershopRepository.findById(item.barbershopId);
-  const instanceName = shop?.evolutionInstanceName?.trim();
+  const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!instanceName) return;
 
   const waiting = await queueRepository.findWaitingByBarbershop(item.barbershopId);
@@ -135,7 +135,7 @@ export class NotifyQueuePositionUpdatesUseCase {
 
     const shop = await this.barbershopRepository.findById(barbershopId);
     const shopLabel = shop?.name?.trim() || "";
-    const instanceName = shop?.evolutionInstanceName?.trim();
+    const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
     if (!instanceName) return { notified: 0, failed: 0 };
 
     let notified = 0;
