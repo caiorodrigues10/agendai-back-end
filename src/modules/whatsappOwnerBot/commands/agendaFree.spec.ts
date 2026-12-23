@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from "vitest";
+import { agendaCommands } from "./agendaCommands";
+
+const command = (id: string) => agendaCommands.find((item) => item.id === id)!;
+
+function context(slots: string[]) {
+  return {
+    actor: { barbershopId: "shop-1" },
+    timezone: "America/Sao_Paulo",
+    now: new Date("2026-12-23T04:22:00Z"), // 01:22 em São Paulo
+    periods: {},
+    labels: { appointment: "agenda", service: "serviço", servicePlural: "serviços" },
+    actions: {
+      listAppointments: vi.fn(async () => []),
+      listServices: vi.fn(async () => [
+        { id: "longo", avgTimeMinutes: 60 },
+        { id: "curto", avgTimeMinutes: 30 },
+      ]),
+      availableSlots: vi.fn(async () => slots.map((time) => ({ time }))),
+    },
+  } as any;
+}
+
+describe("agenda do dono no WhatsApp", () => {
+  it("sem clientes, mostra os horários livres de hoje", async () => {
+    const ctx = context(["09:00", "09:30"]);
+    const out = await command("agenda.today").run(ctx, {} as any);
+    expect(out.text).toContain("09:00, 09:30");
+    expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-23");
+  });
+
+  it("horários livres de amanhã consulta amanhã", async () => {
+    const ctx = context(["10:00"]);
+    const period = { kind: "day", label: "amanhã", from: new Date("2026-12-24T03:00:00Z") };
+    await command("agenda.free").run(ctx, { period } as any);
+    expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-24");
+  });
+});

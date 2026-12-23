@@ -1,6 +1,7 @@
 import { ownerBotToday } from "./periods";
 import { formatBRL } from "./money";
 import { maskPhone } from "../messages";
+import { freeTimes } from "./freeTimes";
 import {
   findByIdOrName,
   numberedList,
@@ -40,9 +41,16 @@ export const agendaCommands: OwnerBotCommand[] = [
       const active = appointments.filter((item) => item.status !== "CANCELLED");
 
       if (!active.length) {
+        const free = await freeTimes(ctx, today);
+        const availability =
+          free === null
+            ? ""
+            : free.length
+              ? `\n\nHorários livres hoje:\n${listTimes(free)}`
+              : "\n\nHoje não há mais horários livres (salão fechado ou expediente encerrado).";
         return {
-          text: `Não há ${ctx.labels.appointment === "agenda" ? "horários" : ctx.labels.servicePlural} na agenda de hoje.\n\nQuer agendar? Envie "agendar".`,
-          suggestions: ["agendar", "horários livres amanhã", "fila agora"],
+          text: `Ninguém marcado para hoje ainda.${availability}\n\nPara marcar um cliente, envie "agendar".`,
+          suggestions: ["agendar", "fila agora"],
         };
       }
 
@@ -216,11 +224,11 @@ export const agendaCommands: OwnerBotCommand[] = [
     examples: ["horários livres amanhã", "tem vaga hoje?"],
     async run(ctx, entities) {
       const period = periodOrDefault(entities, ctx, "day");
-      const date = ownerBotToday(ctx.timezone, ctx.now);
-      const slots = await ctx.actions.availability(ctx.actor.barbershopId, date);
-      const free = slots.map((slot) => slot.time).slice(0, 12);
+      // O dia pedido ("amanhã"), não sempre hoje.
+      const date = ownerBotToday(ctx.timezone, period.from);
+      const free = await freeTimes(ctx, date);
 
-      if (!free.length) {
+      if (!free?.length) {
         return {
           text: `Não achei horários livres para ${period.label}.`,
           suggestions: ["agenda de hoje", "agendar"],
@@ -228,7 +236,7 @@ export const agendaCommands: OwnerBotCommand[] = [
       }
 
       return {
-        text: `Horários livres (${period.label}):\n${free.join(", ")}`,
+        text: `Horários livres (${period.label}):\n${listTimes(free)}`,
         suggestions: ["agendar", "agenda de hoje"],
       };
     },
@@ -810,3 +818,9 @@ function truncateAgenda(text: string): string {
 }
 
 export { formatBRL, suggestionsLine };
+
+/** Até 24 horários; avisa quando há mais. */
+function listTimes(times: string[]): string {
+  const shown = times.slice(0, 24).join(", ");
+  return times.length > 24 ? `${shown} e mais ${times.length - 24}` : shown;
+}

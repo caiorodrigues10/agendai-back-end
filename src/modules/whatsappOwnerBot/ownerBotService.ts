@@ -1912,8 +1912,10 @@ export class OwnerBotService {
     await this.saveState(phone, state);
 
     const parts = [outcome.text];
-    if (outcome.suggestions?.length) {
-      parts.push(`\nQuer ver ${outcome.suggestions[0]}?`);
+    const next = outcome.suggestions?.[0];
+    // Não repete o que o próprio texto já manda enviar.
+    if (next && !outcome.text.includes(`"${next}"`)) {
+      parts.push(`\n\nVocê também pode enviar "${next}".`);
     }
     await this.reply(phone, parts.join(""));
   }
