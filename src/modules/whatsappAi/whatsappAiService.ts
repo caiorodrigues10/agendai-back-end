@@ -350,7 +350,12 @@ export class WhatsAppAiService {
     if (typeof this.repo.findTransferredConversation === "function") {
       const transferred = await this.repo.findTransferredConversation(barbershopId, phone);
       if (transferred) {
-        if (isReturnToBotText(text) && typeof this.repo.returnToBot === "function") {
+        const changing =
+          !isReturnToBotText(text) && (await this.wantsToChangeOpenSchedule(context, phone, text));
+        if (changing && typeof this.repo.returnToBot === "function") {
+          await this.repo.returnToBot(transferred.id);
+          await this.store.setBooking(bookingKey, null);
+        } else if (isReturnToBotText(text) && typeof this.repo.returnToBot === "function") {
           await this.repo.returnToBot(transferred.id);
           await this.store.setBooking(bookingKey, null);
           const reply = "Voltei ao atendimento automático. Como posso te ajudar?";
@@ -454,6 +459,14 @@ export class WhatsAppAiService {
       }
     }
 
+    // Cumpriu todos os horários: silêncio até pedir para marcar de novo.
+    if (ongoing?.barbershopId !== context.id && (await this.isDormant(context, phone, text))) {
+      const conversation = await this.repo.findOrCreateConversation(barbershopId, phone);
+      await this.repo.createMessage({ conversationId: conversation.id, direction: "INBOUND", content: text });
+      await this.repo.updateConversationLastMessage(conversation.id);
+      return { status: "ignored", reason: "cliente sem horário em aberto" };
+    }
+
     const step = await this.bookingStep(context, ongoing, phone, text, options?.image);
     if (!step && ongoing?.step === "manageBlocked") {
       await this.store.setBooking(bookingKey, null);
@@ -504,6 +517,22 @@ export class WhatsAppAiService {
       confidence: processed.confidence,
       reply: processed.reply,
     };
+  }
+
+  private async wantsToChangeOpenSchedule(context: AiSalonContext, phone: string, text: string) {
+    const action = detectManageAction(text);
+    if ((action !== "cancel" && action !== "reschedule") || !this.booking.listAppointments) return false;
+    const open = await this.booking
+      .listAppointments(context.id, phone, context.timezone)
+      .catch(() => []);
+    return open.length > 0;
+  }
+
+  private async isDormant(context: AiSalonContext, phone: string, text: string) {
+    const { intent } = detectAiIntent(text);
+    if (intent === "scheduling" || intent === "queue" || intent === "human_transfer") return false;
+    if (!this.booking.hasFinishedAll) return false;
+    return this.booking.hasFinishedAll(context.id, phone, context.timezone).catch(() => false);
   }
 
   /** Passo do agendamento guiado, ou null para seguir o atendimento comum. */

@@ -40,11 +40,34 @@ const LIST_PATTERN =
 
 /** A mensagem é um pedido sobre um horário já marcado? */
 export function detectManageAction(text: string): ManageAction | null {
-  const { intent } = detectAiIntent(text);
-  if (intent === "cancel" || intent === "reschedule") return intent;
+  const request = detectClientRequest(text);
+  if (request) return request;
   const value = normalizeAiText(text);
   if (/\b(marcar|agendar|reservar)\b/.test(value)) return null;
   return LIST_PATTERN.test(value) ? "list" : null;
+}
+
+// Texto já sem acento e em minúsculas.
+const THING = "(horario|hora|dia|data|agendamento|marcacao|corte)";
+const RESCHEDULE = new RegExp(
+  [
+    "\\b(remarc|remarqu|remaq|reagend|reajend)\\w*",
+    `\\b(mudar?|mudo|trocar?|troco|alterar?|altero|adiar?|adio|antecipar?|antecipo|transferir|passar)\\b.{0,25}\\b${THING}\\b`,
+    "\\b(marcar?|agendar?)\\b.{0,15}\\b(outro|outra) (horario|hora|dia|data)\\b",
+    "\\b(adiar|adia|antecipar|antecipa)\\b",
+  ].join("|")
+);
+const CANCEL = /\b(cancel|cansel|canel|desmarc|dismarc)\w*/;
+/** "não quero cancelar" não é um pedido. */
+const NEGATED = /\b(nao|nem) (quero |vou |precisa |preciso )?(cancel|cansel|desmarc|remarc|reagend|mudar|trocar|alterar|adiar)/;
+
+export function detectClientRequest(text: string): "cancel" | "reschedule" | null {
+  const value = normalizeAiText(text);
+  if (NEGATED.test(value)) return null;
+  if (RESCHEDULE.test(value)) return "reschedule";
+  if (CANCEL.test(value)) return "cancel";
+  const { intent } = detectAiIntent(text);
+  return intent === "cancel" || intent === "reschedule" ? intent : null;
 }
 
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] ?? "";
@@ -66,7 +89,7 @@ function askDate(booking: AiBooking, target: ManagedAppointment): BookingReply {
   };
 }
 
-function choose(booking: AiBooking, target: ManagedAppointment): BookingReply {
+export function choose(booking: AiBooking, target: ManagedAppointment): BookingReply {
   if (booking.manageAction === "reschedule") return askDate(booking, target);
   return {
     reply: `Cancelar este horário?\n\n${describe(target)}\n\nResponda *sim* para cancelar ou *não* para manter.`,

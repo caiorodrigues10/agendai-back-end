@@ -1,6 +1,6 @@
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
-import { aiPhoneCandidates, AI_PHONE_MAX_LENGTH, canonicalAiPhone } from "./whatsappAiPhone";
+import { aiPhoneCandidates, AI_PHONE_MAX_LENGTH, canonicalAiPhone, clientPhoneVariants } from "./whatsappAiPhone";
 import type { AiResolvedSalon, AiSalonContext } from "./whatsappAi.types";
 
 const conversationSelect = {
@@ -477,7 +477,7 @@ export class WhatsAppAiRepository {
    * agora para o cliente final.
    */
   async resolveSalonsByPhone(phone: string): Promise<AiResolvedSalon[]> {
-    const candidates = aiPhoneCandidates(phone);
+    const candidates = clientPhoneVariants(phone);
     if (candidates.length === 0) return [];
 
     const identities = await prisma.clientIdentity.findMany({

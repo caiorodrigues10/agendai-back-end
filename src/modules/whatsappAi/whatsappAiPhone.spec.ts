@@ -1,3 +1,4 @@
+import { clientPhoneVariants } from "./whatsappAiPhone";
 import { describe, expect, it } from "vitest";
 import { aiPhoneCandidates, canonicalAiPhone, maskAiPhone } from "./whatsappAiPhone";
 
@@ -64,5 +65,14 @@ describe("maskAiPhone", () => {
 
   it("mascara número curto", () => {
     expect(maskAiPhone("12")).toBe("**");
+  });
+});
+
+describe("nono dígito", () => {
+  it("acha o cadastro com o 9 quando o WhatsApp entrega sem", () => {
+    expect(clientPhoneVariants("551187654321")).toContain("11987654321");
+  });
+  it("acha o cadastro sem o 9 quando o WhatsApp entrega com", () => {
+    expect(clientPhoneVariants("5511987654321")).toContain("551187654321");
   });
 });
