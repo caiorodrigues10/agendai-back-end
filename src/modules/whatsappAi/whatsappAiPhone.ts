@@ -41,26 +41,6 @@ export function aiPhoneCandidates(raw: string | null | undefined): string[] {
   return [...candidates];
 }
 
-/**
- * Variantes com e sem o nono dígito: o WhatsApp às vezes entrega o celular sem
- * ele (e o cadastro tem, ou o contrário). Usado para achar salão e horários.
- */
-export function clientPhoneVariants(raw: string | null | undefined): string[] {
-  const variants = new Set(aiPhoneCandidates(raw));
-  const national = /^55(\d{10,11})$/.exec(canonicalAiPhone(raw))?.[1];
-  if (national) {
-    const area = national.slice(0, 2);
-    const local = national.slice(2);
-    const other = /^[6-9]\d{7}$/.test(local)
-      ? `${area}9${local}`
-      : /^9[6-9]\d{7}$/.test(local)
-        ? `${area}${local.slice(1)}`
-        : null;
-    if (other) variants.add(other).add(`55${other}`);
-  }
-  return [...variants];
-}
-
 /** Telefone mascarado para log/auditoria (nunca o número completo). */
 export function maskAiPhone(raw: string | null | undefined): string {
   const digits = (raw ?? "").replace(/\D/g, "");

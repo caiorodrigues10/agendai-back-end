@@ -1,10 +1,11 @@
 /**
  * Número da plataforma: o cliente só recebe notificações, com duas exceções.
- * Com horário marcado, pode *remarcar* e *cancelar* por aqui quantas vezes
- * quiser. Sem horário em aberto, nada é respondido.
+ * *remarcar* devolve o link do site e *cancelar* cancela por aqui, depois do
+ * *sim*. Qualquer outra mensagem fica sem resposta.
  */
 import { WhatsAppAiRepository } from "@/modules/whatsappAi/whatsappAiRepository";
 import { createWhatsAppAiStore, type WhatsAppAiStore } from "@/modules/whatsappAi/whatsappAiStore";
+import { normalizeAiText } from "@/modules/whatsappAi/whatsappAiIntent";
 import { canonicalAiPhone } from "@/modules/whatsappAi/whatsappAiPhone";
 import {
   brDate,
@@ -14,12 +15,7 @@ import {
   type AiBooking,
   type BookingGateway,
 } from "@/modules/whatsappAi/whatsappAiBooking";
-import {
-  advanceManage,
-  choose,
-  detectClientRequest,
-  type ManagedAppointment,
-} from "@/modules/whatsappAi/whatsappAiManage";
+import { detectManageAction, type ManagedAppointment } from "@/modules/whatsappAi/whatsappAiManage";
 import { buildManageUrl } from "@/modules/appointments/services/manageLinkBlock";
 import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 import { requestContext } from "@/shared/infra/http/requestContext";
@@ -27,9 +23,30 @@ import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 
-export { detectClientRequest };
-
 const logger = getModuleLogger("owner-bot:client-self-service");
+
+// Texto já sem acento e em minúsculas.
+const THING = "(horario|hora|dia|data|agendamento|marcacao|corte)";
+const RESCHEDULE = new RegExp(
+  [
+    "\\b(remarc|remarqu|remaq|reagend|reajend)\\w*",
+    `\\b(mudar?|mudo|trocar?|troco|alterar?|altero|adiar?|adio|antecipar?|antecipo|transferir|passar)\\b.{0,25}\\b${THING}\\b`,
+    "\\b(marcar?|agendar?)\\b.{0,15}\\b(outro|outra) (horario|hora|dia|data)\\b",
+    "\\b(adiar|adia|antecipar|antecipa)\\b",
+  ].join("|")
+);
+const CANCEL = /\b(cancel|cansel|canel|desmarc|dismarc)\w*/;
+/** "não quero cancelar" não é um pedido. */
+const NEGATED = /\b(nao|nem) (quero |vou |precisa |preciso )?(cancel|cansel|desmarc|remarc|reagend|mudar|trocar|alterar|adiar)/;
+
+export function detectClientRequest(text: string): "cancel" | "reschedule" | null {
+  const value = normalizeAiText(text);
+  if (NEGATED.test(value)) return null;
+  if (RESCHEDULE.test(value)) return "reschedule";
+  if (CANCEL.test(value)) return "cancel";
+  const known = detectManageAction(text);
+  return known === "cancel" || known === "reschedule" ? known : null;
+}
 
 type Item = ManagedAppointment & { barbershopId: string; salonName: string; timezone: string };
 
@@ -38,7 +55,6 @@ export type ClientSelfServiceDeps = {
   timezone?: (barbershopId: string) => Promise<string>;
   gateway?: BookingGateway;
   link?: (item: Item) => Promise<string>;
-  now?: () => Date;
   store?: Pick<WhatsAppAiStore, "getBooking" | "setBooking" | "allowReply">;
 };
 
@@ -88,32 +104,7 @@ export async function replyToClient(
     if (!pending && !wanted) return null;
     if (!(await store.allowReply(phone))) return null;
 
-    if (pending?.manageAction === "reschedule" && wanted !== "reschedule" && !(wanted === "cancel" && !/^\s*cancela(r)?\s*$/i.test(text))) {
-      const items = (pending.appointments ?? []) as Item[];
-      let step;
-      if (pending.step === "manageList" && parseBookingAffirmation(text) !== "abort") {
-        const index = parseListIndex(text);
-        const chosen = index ? items[index - 1] : undefined;
-        if (!chosen) return "Responda com o número do horário, ou *sair* para não mudar nada.";
-        step = choose(
-          { ...pending, barbershopId: chosen.barbershopId, salonName: chosen.salonName, timezone: chosen.timezone },
-          chosen
-        );
-      } else {
-        step = await requestContext.run({ barbershopId: pending.barbershopId }, () =>
-          advanceManage(pending, text, phone, gateway, (deps.now ?? (() => new Date()))())
-        );
-      }
-      // Regra do salão (prazo, horário ocupado) encerra o pedido: é só enviar de novo.
-      const blocked = step.booking?.step === "manageBlocked";
-      await store.setBooking(key, blocked ? null : step.booking);
-      if (step.needsHuman) return "Não consegui fazer isso agora. Fale direto com o estabelecimento, por favor.";
-      return blocked
-        ? step.reply.replace("Se precisar de ajuda, envie *atendente*.", "Envie *remarcar* para tentar outro horário.")
-        : step.reply;
-    }
-
-    if (pending && pending.manageAction !== "reschedule" && wanted !== "reschedule") {
+    if (pending && wanted !== "reschedule") {
       const items = (pending.appointments ?? []) as Item[];
       const answer = parseBookingAffirmation(text);
       const bareCancel = /^\s*cancela(r)?\s*$/i.test(text);
@@ -151,27 +142,14 @@ export async function replyToClient(
     // Número sem nenhum horário (ou desconhecido) não recebe resposta.
     if (!items.length) return null;
 
-    const single = items.length === 1 ? items[0] : undefined;
-    const request = {
-      barbershopId: items[0].barbershopId,
-      salonName: items[0].salonName,
-      timezone: items[0].timezone,
-      step: "manageList",
-      manageAction: wanted!,
-      appointments: items,
-    } as AiBooking;
-    const list = items.map((item, i) => `*${i + 1}.*\n${describe(item)}`).join("\n\n");
-
     if (wanted === "reschedule") {
-      if (!single) {
-        await store.setBooking(key, request);
-        return `Qual horário você quer remarcar?\n\n${list}\n\nResponda com o número, ou *sair*.`;
-      }
-      const step = choose(request, single);
-      await store.setBooking(key, step.booking);
-      return `${step.reply}\n\nSe preferir, escolha pelo link:\n${await (deps.link ?? manageLink)(single)}`;
+      const blocks = await Promise.all(
+        items.map(async (item) => `${describe(item)}\n${await (deps.link ?? manageLink)(item)}`)
+      );
+      return `Claro! É só tocar no link para escolher o novo horário 👇\n\n${blocks.join("\n\n")}`;
     }
 
+    const single = items.length === 1 ? items[0] : undefined;
     await store.setBooking(key, {
       barbershopId: items[0].barbershopId,
       salonName: items[0].salonName,
@@ -182,6 +160,7 @@ export async function replyToClient(
       target: single,
     } as AiBooking);
     if (single) return askConfirm(single);
+    const list = items.map((item, i) => `*${i + 1}.*\n${describe(item)}`).join("\n\n");
     return `Qual horário você quer cancelar?\n\n${list}\n\nResponda com o número, ou *sair*.`;
   } catch (err) {
     logger.warn({ err }, "Pedido do cliente pelo WhatsApp não concluído");

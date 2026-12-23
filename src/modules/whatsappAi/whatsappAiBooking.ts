@@ -28,7 +28,7 @@ import { listPublicStaffRepository } from "@/modules/barbershops/infra/persisten
 import { PublicAppointmentManagementUseCase } from "@/modules/appointments/useCases/publicManagement/PublicAppointmentManagementUseCase";
 import { createPublicAppointmentToken } from "@/modules/appointments/services/publicAppointmentToken";
 import { getShopToday } from "@/modules/products/utils/productExpiration";
-import { clientPhoneVariants } from "./whatsappAiPhone";
+import { aiPhoneCandidates } from "./whatsappAiPhone";
 
 const logger = getModuleLogger("whatsapp-ai:booking");
 
@@ -122,8 +122,6 @@ export type BookingGateway = {
   listStaff?(barbershopId: string): Promise<BookingStaff[]>;
   /** Próximos horários confirmados ligados a este número. */
   listAppointments?(barbershopId: string, phone: string, timezone: string): Promise<ManagedAppointment[]>;
-  /** Cumpriu todos os horários e não marcou outro. */
-  hasFinishedAll?(barbershopId: string, phone: string, timezone: string): Promise<boolean>;
   cancel?(barbershopId: string, appointmentId: string): Promise<void>;
   reschedule?(barbershopId: string, appointmentId: string, date: string, time: string): Promise<void>;
   create(input: {
@@ -281,8 +279,9 @@ export const prismaBookingGateway: BookingGateway = {
     return listPublicStaffRepository.listUser(barbershopId);
   },
   async listAppointments(barbershopId, phone, timezone) {
-    const variants = clientPhoneVariants(phone);
-    if (!variants.length) return [];
+    const variants = aiPhoneCandidates(phone);
+    const key = salonClientWhatsappKey(phone);
+    if (!variants.length || !key) return [];
     const rows = await prisma.appointment.findMany({
       where: {
         barbershopId,
@@ -291,7 +290,7 @@ export const prismaBookingGateway: BookingGateway = {
         // O próprio número, ou dependente marcado por este responsável.
         OR: [
           { whatsapp: { in: variants } },
-          { responsibleName: { not: null }, client: { normalizedWhatsapp: { in: variants } } },
+          { responsibleName: { not: null }, client: { normalizedWhatsapp: key } },
         ],
       },
       select: {
@@ -317,38 +316,6 @@ export const prismaBookingGateway: BookingGateway = {
       staffName: row.staff?.name ?? null,
       customerName: row.customerName,
     }));
-  },
-  async hasFinishedAll(barbershopId, phone, timezone) {
-    const variants = clientPhoneVariants(phone);
-    if (!variants.length) return false;
-    const mine = {
-      barbershopId,
-      OR: [
-        { whatsapp: { in: variants } },
-        { responsibleName: { not: null }, client: { normalizedWhatsapp: { in: variants } } },
-      ],
-    };
-    const open = await prisma.appointment.findFirst({
-      where: {
-        AND: [
-          mine,
-          {
-            OR: [
-              { status: "CHECKED_IN" },
-              { status: "CONFIRMED", date: { gte: new Date(`${getShopToday(timezone)}T00:00:00.000Z`) } },
-            ],
-          },
-        ],
-      },
-      select: { id: true },
-    });
-    if (open) return false;
-    const latest = await prisma.appointment.findFirst({
-      where: mine,
-      orderBy: [{ date: "desc" }, { time: "desc" }],
-      select: { status: true },
-    });
-    return latest?.status === "COMPLETED" || latest?.status === "NO_SHOW";
   },
   async cancel(barbershopId, appointmentId) {
     await requestContext.run({ barbershopId }, async () => {
