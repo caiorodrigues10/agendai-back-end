@@ -10,6 +10,7 @@ import {
   OWNER_BOT_LINK_CODE_TTL_MINUTES,
 } from "./linkCode";
 import { shopAllowsPhone } from "./authorizedPhones";
+import { resolveOwnerBotPhone } from "./botPhone";
 import {
   addExtraNumber,
   listDevices,
@@ -97,7 +98,7 @@ export class OwnerBotController {
 
     const profile = getOwnerBotSegmentProfile(shop.businessSegment);
     const logs = await this.repo.listActionLogs(resolvedBarbershopId, { limit: 20 });
-    const botPhone = process.env.OWNER_BOT_PHONE?.trim() || null;
+    const botPhone = await resolveOwnerBotPhone();
 
     reply.send({
       success: true,
