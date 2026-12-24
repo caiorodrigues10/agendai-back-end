@@ -1,3 +1,4 @@
+import { getFrontendUrl } from '@/shared/constants/env'
 import { BRAND_NAME } from '@/config/brand';
 /**
  * Layout base dos e-mails transacionais da Agenda Já.
@@ -82,7 +83,7 @@ export function agendaiEmailBase(opts: {
 		bodyHtml,
 		ctaLabel,
 		ctaUrl,
-		logoUrl,
+		logoUrl = `${getFrontendUrl()}/brand/agendaja-logo-email.png`,
 		kicker,
 		theme = 'light',
 		preferencesUrl,

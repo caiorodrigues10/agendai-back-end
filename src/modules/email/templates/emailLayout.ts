@@ -1,4 +1,4 @@
-import { BRAND_NAME, BRAND_NAME_UPPER } from '@/config/brand';
+import { BRAND_NAME } from '@/config/brand';
 import { getFrontendUrl } from '@/shared/constants/env'
 
 const ACCENT = '#047857'
@@ -27,9 +27,11 @@ export function emailLayout(opts: {
     <tr><td align="center">
       <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e5e5e5;overflow:hidden;">
         <tr><td style="height:4px;background:${ACCENT};"></td></tr>
-        <tr><td style="padding:28px 28px 8px;">
-          <p style="margin:0;font-size:12px;font-weight:800;letter-spacing:0.08em;color:${ACCENT};">${BRAND_NAME_UPPER}</p>
-          <h1 style="margin:12px 0 0;font-size:22px;line-height:1.25;font-weight:800;">${opts.title}</h1>
+        <tr><td align="center" bgcolor="#0F1E18" style="background:#0F1E18;padding:16px 28px;">
+          <img src="${frontendUrl('/brand/agendaja-logo-email.png')}" alt="${BRAND_NAME}" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0;color:#ffffff;font-size:20px;font-weight:800;"/>
+        </td></tr>
+        <tr><td style="padding:24px 28px 8px;">
+          <h1 style="margin:0;font-size:22px;line-height:1.25;font-weight:800;">${opts.title}</h1>
         </td></tr>
         <tr><td style="padding:8px 28px 32px;font-size:15px;line-height:1.55;color:#525252;">
           ${opts.bodyHtml}

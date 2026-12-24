@@ -11,14 +11,21 @@ function escapeHtml(s: string): string {
 		.replace(/"/g, '&quot;')
 }
 
-function apiUrl(path = ''): string {
+/** Base pública da API: os links de e-mail abrem no aparelho de quem recebe. */
+function apiUrl(path: string): string {
 	const base = (
+		process.env.PUBLIC_API_URL ||
 		process.env.API_PUBLIC_URL ||
 		process.env.BACKEND_URL ||
-		'http://localhost:3333'
-	).replace(/\/$/, '')
-	if (!path) return base
-	return `${base}${path.startsWith('/') ? path : `/${path}`}`
+		// O Render define sozinho em todo web service.
+		process.env.RENDER_EXTERNAL_URL ||
+		// Em produção o front repassa /api/auth/* para a API.
+		(process.env.NODE_ENV === 'production' ? getFrontendUrl() : 'http://localhost:3333')
+	)
+		.trim()
+		.replace(/\/+$/, '')
+		.replace(/\/api$/, '')
+	return `${base}${path}`
 }
 
 export function buildVerifyEmail(input: {
