@@ -2,6 +2,7 @@ import type { ReservationPaymentMethod } from "@/modules/productReservations/pro
 import { sanitizeCustomerName } from "@/modules/productReservations/reservationNotify";
 import { formatBRL } from "./money";
 import { normalizeName } from "./helpers";
+import { reservationCreateCommand } from "./reservationCreateCommand";
 import type {
   OwnerBotCommand,
   OwnerBotCommandContext,
@@ -11,7 +12,7 @@ import type {
 import type { OwnerBotReservation } from "../ownerBotActions";
 
 /**
- * Reservas de produto pelo WhatsApp: ver, marcar retirada e cancelar.
+ * Reservas de produto pelo WhatsApp: ver, criar, marcar retirada e cancelar.
  * Toda mudança passa pelo use case do painel, que avisa as telas em tempo real.
  */
 
@@ -279,4 +280,5 @@ export const reservationCommands: OwnerBotCommand[] = [
     examples: ["cancelar reserva Maria"],
     run: (ctx, entities) => finalize(ctx, entities, "CANCELED"),
   },
+  reservationCreateCommand,
 ];

@@ -125,6 +125,7 @@ describe("regressão dos comandos da Fase 1", () => {
         "reservation.picked",
         "reservation.pickup",
         "reservation.cancel",
+        "reservation.create",
       ].sort()
     );
   });

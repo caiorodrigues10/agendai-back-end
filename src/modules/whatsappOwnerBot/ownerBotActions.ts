@@ -626,6 +626,15 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   ): Promise<Array<{ id: string; name: string; stockQty: number; minStock: number }>>;
 
   // ─── Reservas de produto ─────────────────────────────────────────────────
+  listReservableProducts(
+    barbershopId: string
+  ): Promise<{ id: string; name: string; price: number; available: number | null }[]>;
+  /** null quando o cliente já atingiu o limite de reservas abertas. */
+  createReservation(
+    barbershopId: string,
+    productId: string,
+    input: { customerName: string; whatsapp: string; quantity: number }
+  ): Promise<{ id: string; expiresAt: Date } | null>;
   listReservations(
     barbershopId: string,
     status: "RESERVED" | "PICKED_UP"
@@ -1408,6 +1417,23 @@ export function createOwnerBotActions(): OwnerBotActions {
         role: "OWNER",
         barbershopId,
       })) as Array<{ id: string; name: string; stockQty: number; minStock: number }>;
+    },
+
+    async listReservableProducts(barbershopId) {
+      const useCase = container.resolve(ProductReservationUseCases);
+      const { products } = await useCase.listPublicProducts(barbershopId);
+      return products;
+    },
+
+    async createReservation(barbershopId, productId, input) {
+      const useCase = container.resolve(ProductReservationUseCases);
+      try {
+        const { reservation } = await useCase.reserve(barbershopId, productId, input);
+        return reservation;
+      } catch (error) {
+        if (error instanceof AppError && error.code === "RESERVATION_LIMIT_REACHED") return null;
+        throw error;
+      }
     },
 
     async listReservations(barbershopId, status) {
