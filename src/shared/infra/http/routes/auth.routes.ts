@@ -14,6 +14,7 @@ import {
   ForgotPasswordWhatsAppController,
   validateConfirmWhatsAppCode,
   validateForgotPasswordWhatsApp,
+  validateRecoveryNumbers,
 } from "@/modules/auth/useCases/forgotPasswordWhatsApp/ForgotPasswordWhatsAppController";
 import { ResetPasswordController, validateResetPassword } from "@/modules/auth/useCases/resetPassword/ResetPasswordController";
 import { AcceptOwnerInviteController, validateAcceptOwnerInvite } from "@/modules/auth/useCases/acceptInvite/AcceptOwnerInviteController";
@@ -70,6 +71,10 @@ export async function authRoutes(app: FastifyInstance) {
   }, forgotPassword.handle.bind(forgotPassword));
 
   const forgotWhatsApp = new ForgotPasswordWhatsAppController();
+  app.post("/auth/forgot-password/whatsapp/numbers", {
+    config: { rateLimit: { max: 10, timeWindow: "1 hour" } },
+    preHandler: [validateRecoveryNumbers, verifyRecaptcha],
+  }, forgotWhatsApp.numbers.bind(forgotWhatsApp));
   app.post("/auth/forgot-password/whatsapp", {
     config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
     preHandler: [validateForgotPasswordWhatsApp, verifyRecaptcha],

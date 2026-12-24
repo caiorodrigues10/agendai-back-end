@@ -27,11 +27,33 @@ vi.mock("@/modules/auth/infra/persistence/forgotPasswordRepository", () => ({
   },
 }));
 vi.mock("@/shared/services/accessLogService", () => ({ logAccess: vi.fn() }));
-vi.mock("@/shared/services/evolutionApiService", () => ({ sendWhatsAppMessageDetailed: mocks.send }));
+vi.mock("@/shared/services/evolutionApiService", () => ({
+  sendWhatsAppMessageDetailed: mocks.send,
+  normalizeWhatsAppPhone: (p: string) => {
+    const d = p.replace(/\D/g, "");
+    return d && d.length <= 11 ? `55${d}` : d;
+  },
+}));
 
 import { ForgotPasswordWhatsAppUseCase } from "./ForgotPasswordWhatsAppUseCase";
 
-const user = { name: "Ana Souza", email: "ana@x.com", active: true, role: "OWNER", phone: "11999990000" };
+const user = {
+  id: "u1",
+  name: "Ana Souza",
+  email: "ana@x.com",
+  active: true,
+  role: "OWNER",
+  phone: "11999990000",
+  barbershopId: "s",
+};
+
+const shop = {
+  whatsapp: "11988881111",
+  extraWhatsappNumbers: [
+    { normalizedPhone: "5511977772222", disconnectedAt: null },
+    { normalizedPhone: "5511966663333", disconnectedAt: new Date() },
+  ],
+};
 
 describe("ForgotPasswordWhatsAppUseCase", () => {
   const useCase = new ForgotPasswordWhatsAppUseCase();
@@ -41,6 +63,7 @@ describe("ForgotPasswordWhatsAppUseCase", () => {
     vi.clearAllMocks();
     mocks.findUser.mockResolvedValue(user);
     mocks.send.mockResolvedValue({ ok: true });
+    mocks.shop.mockResolvedValue(shop);
   });
 
   const sentCode = () => /\d{6}/.exec(mocks.send.mock.calls[0][1] as string)![0];
@@ -61,9 +84,40 @@ describe("ForgotPasswordWhatsAppUseCase", () => {
   });
 
   it("não usa o número do salão para funcionário", async () => {
-    mocks.findUser.mockResolvedValue({ ...user, role: "EMPLOYEE", phone: null, barbershopId: "s" });
+    mocks.findUser.mockResolvedValue({ ...user, role: "EMPLOYEE", phone: null });
+    expect((await useCase.numbers("ana@x.com")).numbers).toEqual([]);
     await useCase.request("ana@x.com", "ip");
-    expect(mocks.shop).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("lista mascarada: conta, principal e extras conectados", async () => {
+    const { numbers } = await useCase.numbers("ana@x.com");
+    expect(numbers.map((n) => [n.kind, n.masked])).toEqual([
+      ["account", "(••) •••••-0000"],
+      ["main", "(••) •••••-1111"],
+      ["extra", "(••) •••••-2222"],
+    ]);
+    expect(JSON.stringify(numbers)).not.toContain("97777");
+  });
+
+  it("envia para o número escolhido", async () => {
+    const { numbers } = await useCase.numbers("ana@x.com");
+    await useCase.request("ana@x.com", "ip", numbers[2].id);
+    expect(mocks.send.mock.calls[0][0]).toBe("5511977772222");
+  });
+
+  it("recusa id desconhecido e número removido depois da listagem", async () => {
+    const { numbers } = await useCase.numbers("ana@x.com");
+    await expect(useCase.request("ana@x.com", "ip", "outro")).rejects.toThrow("expirou");
+    mocks.shop.mockResolvedValue({ ...shop, extraWhatsappNumbers: [] });
+    await expect(useCase.request("ana@x.com", "ip", numbers[2].id)).rejects.toThrow("expirou");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("conta inexistente ou administrador não tem números", async () => {
+    mocks.findUser.mockResolvedValue(null);
+    expect((await useCase.numbers("x@x.com")).numbers).toEqual([]);
+    mocks.findUser.mockResolvedValue({ ...user, role: "MASTER_ADMIN" });
+    expect((await useCase.numbers("ana@x.com")).numbers).toEqual([]);
   });
 });
