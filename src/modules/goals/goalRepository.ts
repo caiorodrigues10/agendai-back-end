@@ -1,5 +1,6 @@
 import { prisma } from "@/libs/prismaClient";
 import { Prisma } from "@prisma/client";
+import { getShopTimezone, shopDayRange } from "@/modules/financial/ledger/shopTime";
 
 export interface CreateGoalData {
   barbershopId: string;
@@ -58,16 +59,35 @@ export class GoalRepository {
     let current = 0;
 
     if (goal.metric === "REVENUE") {
-      const result = await prisma.queueItem.aggregate({
-        where: {
-          barbershopId,
-          completedBy: goal.professionalId,
-          status: "COMPLETED",
-          completedAt: { gte: goal.startDate, lte: goal.endDate },
-        },
-        _sum: { finalPrice: true },
-      });
-      current = Number(result._sum.finalPrice ?? 0);
+      // Início e fim são dias civis: o último dia entra inteiro, no fuso do salão.
+      const timezone = await getShopTimezone(barbershopId);
+      const completedAt = {
+        gte: shopDayRange(goal.startDate.toISOString().slice(0, 10), timezone).start,
+        lte: shopDayRange(goal.endDate.toISOString().slice(0, 10), timezone).end,
+      };
+      const [queue, agenda] = await Promise.all([
+        prisma.queueItem.aggregate({
+          where: {
+            barbershopId,
+            completedBy: goal.professionalId,
+            status: "COMPLETED",
+            completedAt,
+          },
+          _sum: { finalPrice: true },
+        }),
+        // Atendimento concluído pela agenda, sem passar pela fila.
+        prisma.appointment.aggregate({
+          where: {
+            barbershopId,
+            staffId: goal.professionalId,
+            status: "COMPLETED",
+            completedAt,
+            queueItems: { none: { status: "COMPLETED" } },
+          },
+          _sum: { finalPrice: true },
+        }),
+      ]);
+      current = Number(queue._sum.finalPrice ?? 0) + Number(agenda._sum.finalPrice ?? 0);
     } else if (goal.metric === "APPOINTMENTS") {
       current = await prisma.appointment.count({
         where: {

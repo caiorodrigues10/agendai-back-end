@@ -49,7 +49,11 @@ import { GetFiadoSummaryUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { AddFiadoPaymentUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { ChargeFiadoUseCase } from "@/modules/fiado/useCases/fiadoUseCases";
 import { CashMovementUseCases } from "@/modules/cash/cashMovementUseCases";
-import { DailyCloseoutUseCases, computeDay } from "@/modules/financial/dailyCloseoutUseCases";
+import {
+  DailyCloseoutUseCases,
+  computeDay,
+  computeRange,
+} from "@/modules/financial/dailyCloseoutUseCases";
 import { ProfitUseCases } from "@/modules/profit/profitUseCases";
 import { GetBarbershopInsightsUseCase } from "@/modules/barbershops/useCases/getBarbershopInsights/GetBarbershopInsightsUseCase";
 import { GoalUseCases } from "@/modules/goals/goalUseCases";
@@ -351,7 +355,18 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   >;
 
   // ─── Financeiro ────────────────────────────────────────────────────────────
-  insights(barbershopId: string, period: "7d" | "30d" | "90d" | "1y"): Promise<OwnerBotInsights>;
+  insights(
+    barbershopId: string,
+    period: "7d" | "30d" | "90d" | "1y",
+    /** Intervalo exato; sem ele, os últimos N dias do `period`. */
+    range?: { from: Date; to: Date }
+  ): Promise<OwnerBotInsights>;
+  /** Os mesmos números do dia, somados em um intervalo (semana, mês). */
+  rangeFigures(
+    barbershopId: string,
+    from: Date,
+    to: Date
+  ): ReturnType<OwnerBotActions["dayFigures"]>;
   periodProfit(
     barbershopId: string,
     monthKey: string
@@ -475,7 +490,7 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   }>;
   commissionSummary(
     barbershopId: string,
-    query: { from?: string; to?: string; professionalId?: string }
+    query: { from?: string; to?: string; professionalId?: string; timeZone?: string }
   ): Promise<{
     grossTotal: number;
     commissionTotal: number;
@@ -493,8 +508,11 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
       target: number;
       period: string;
       professionalId?: string | null;
-      currentValue?: number;
-      progressPercent?: number;
+      startDate: Date | string;
+      endDate: Date | string;
+      /** Ausentes quando o progresso não pôde ser calculado. */
+      current?: number;
+      percentage?: number;
     }>
   >;
   goalProgress(goalId: string, barbershopId: string): Promise<Record<string, unknown>>;
@@ -1133,8 +1151,16 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     // ─── Financeiro ──────────────────────────────────────────────────────────
-    async insights(barbershopId, period) {
-      return (await insightsUseCase.execute(barbershopId, period)) as unknown as OwnerBotInsights;
+    async insights(barbershopId, period, range) {
+      return (await insightsUseCase.execute(
+        barbershopId,
+        period,
+        range
+      )) as unknown as OwnerBotInsights;
+    },
+
+    async rangeFigures(barbershopId, from, to) {
+      return computeRange(barbershopId, from, to);
     },
 
     async periodProfit(barbershopId, monthKey) {
@@ -1295,6 +1321,7 @@ export function createOwnerBotActions(): OwnerBotActions {
         from: query.from,
         to: query.to,
         professionalId: query.professionalId,
+        timeZone: query.timeZone,
       });
     },
 

@@ -78,14 +78,18 @@ function normalizeWhatsapp(w: string): string {
 export class GetBarbershopInsightsUseCase {
   async execute(
     barbershopId: string,
-    period: InsightsPeriod = "30d"
+    period: InsightsPeriod = "30d",
+    /** Intervalo exato (ex.: semana passada); substitui os "últimos N dias". */
+    range?: { from: Date; to: Date }
   ): Promise<BarbershopInsightsDTO> {
     const days = periodDays(period);
     const timezone = await getShopTimezone(barbershopId);
-    const to = new Date();
+    const currentTime = new Date();
+    const to = range?.to ?? currentTime;
     // Limites no FUSO DO SALÃO — "últimos N dias" começa na meia-noite local do salão.
-    const from = dayjs(to).tz(timezone).subtract(days, "day").startOf("day").toDate();
-    const inactiveCutoff = dayjs(to).tz(timezone).subtract(30, "day").toDate();
+    const from =
+      range?.from ?? dayjs(currentTime).tz(timezone).subtract(days, "day").startOf("day").toDate();
+    const inactiveCutoff = dayjs(currentTime).tz(timezone).subtract(30, "day").toDate();
 
     const [queueItems, appointments, expenses, fiadosOpen, staffUsers, services] =
       await Promise.all([

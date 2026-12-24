@@ -62,7 +62,7 @@ export type OwnerBotSegmentProfile = {
 
 /** Campos que podem ser continuados pelo fluxo genérico. */
 export type OwnerBotContinuationField =
-  "amount" | "phone" | "subject" | "clientName" | "serviceName" | "staffName" | "date" | "time";
+  "amount" | "phone" | "subject" | "clientName" | "serviceName" | "staffName" | "date" | "time" | "paymentMethod";
 
 /** Metadados para transformar uma escolha numérica em entidade do comando. */
 export type OwnerBotListSelection = {

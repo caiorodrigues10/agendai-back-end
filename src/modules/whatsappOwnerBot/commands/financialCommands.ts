@@ -1,7 +1,9 @@
 import { maskPhone } from "../messages";
 import { formatBRL, formatBRLShort, formatPercent } from "./money";
 import { ownerBotToday } from "./periods";
-import { findByIdOrName, numberedList, periodOrDefault, suggestionsLine } from "./helpers";
+import { extractOwnerBotPaymentMethod } from "./extractors";
+import { calendarDate, financePeriod, INVALID_DATE_MESSAGE } from "./financePeriod";
+import { findByIdOrName, numberedList, shortDate, suggestionsLine } from "./helpers";
 import { shopDateKey } from "@/modules/financial/ledger/shopTime";
 import type { IFiadoResponseDTO } from "@/modules/fiado/dtos/IFiadoDTO";
 import type {
@@ -39,7 +41,8 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Faturamento, ticket e atendimentos do período",
     examples: ["faturamento de hoje", "quanto fiz este mês", "faturamento de outubro"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "day");
+      const period = financePeriod(entities, ctx, "day");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
       const text = await revenueForPeriod(ctx, period, entities);
       return {
         text,
@@ -62,7 +65,8 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Ticket médio",
     examples: ["ticket médio", "quanto dá em média"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "month");
+      const period = financePeriod(entities, ctx, "month");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
       if (period.kind === "month" && period.monthKey) {
         const profit = await ctx.actions.computePeriodProfit(
           ctx.actor.barbershopId,
@@ -83,9 +87,9 @@ export const financialCommands: OwnerBotCommand[] = [
         };
       }
 
-      const insights = await ctx.actions.insights(ctx.actor.barbershopId, "30d");
+      const insights = await ctx.actions.insights(ctx.actor.barbershopId, "30d", period);
       return {
-        text: `Ticket médio (últimos 30 dias): ${formatBRL(insights.kpis.avgTicket)} por ${
+        text: `Ticket médio (${period.label}): ${formatBRL(insights.kpis.avgTicket)} por ${
           ctx.labels.ticketUnit
         }.`,
         suggestions: ["faturamento do mês", "melhor serviço"],
@@ -105,14 +109,18 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Caixa do dia: entradas, saídas e formas de pagamento",
     examples: ["como está o caixa", "quanto tem no caixa hoje"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "day");
-      const date = ownerBotToday(ctx.timezone, ctx.now);
+      const period = financePeriod(entities, ctx, "day");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
+      // Um dia tem o detalhe por forma de pagamento; semana e mês somam o intervalo.
+      const date = period.kind === "day" ? shopDateKey(period.from, ctx.timezone) : undefined;
       const [figures, summary] = await Promise.all([
-        ctx.actions.dayFigures(ctx.actor.barbershopId, date),
-        ctx.actions.cashSummary(ctx.actor.barbershopId, ctx.now),
+        date
+          ? ctx.actions.dayFigures(ctx.actor.barbershopId, date)
+          : ctx.actions.rangeFigures(ctx.actor.barbershopId, period.from, period.to),
+        date ? ctx.actions.cashSummary(ctx.actor.barbershopId, calendarDate(date)) : undefined,
       ]);
 
-      const methods = Object.entries(summary.summary ?? {})
+      const methods = Object.entries(summary?.summary ?? {})
         .filter(([, value]) => value.count > 0)
         .map(([method, value]) => `${methodLabel(method)}: ${formatBRL(value.total)}`)
         .join("\n");
@@ -147,13 +155,24 @@ export const financialCommands: OwnerBotCommand[] = [
     keywords: ["fechamento", "caixa", "dia"],
     description: "Status do fechamento do caixa do dia",
     examples: ["fechei o caixa hoje?", "status do fechamento"],
-    async run(ctx) {
-      const closeout = await ctx.actions.closeout(ctx.actor.barbershopId, ctx.now);
+    async run(ctx, entities) {
+      const period = financePeriod(entities, ctx, "day");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
+      if (period.kind !== "day") {
+        return {
+          text: "O fechamento é por dia. Pergunte, por exemplo, “fechei o caixa ontem?”.",
+          suggestions: [],
+        };
+      }
+      const date = shopDateKey(period.from, ctx.timezone);
+      const closeout = await ctx.actions.closeout(ctx.actor.barbershopId, calendarDate(date));
       const closed = Boolean(closeout.closedAt);
       const discrepancy = Number(closeout.discrepancy ?? 0);
 
       const lines = [
-        closed ? "Caixa de hoje já fechado." : "Caixa de hoje ainda não foi fechado.",
+        closed
+          ? `Caixa de ${period.label} já fechado.`
+          : `Caixa de ${period.label} não foi fechado.`,
         `• Saldo inicial: ${formatBRL(Number(closeout.balanceOpen ?? 0))}`,
         `• Dinheiro: ${formatBRL(Number(closeout.cashReceived ?? 0))}`,
         `• Pix: ${formatBRL(Number(closeout.pixReceived ?? 0))}`,
@@ -165,7 +184,10 @@ export const financialCommands: OwnerBotCommand[] = [
 
       return {
         text: lines.join("\n"),
-        suggestions: closed ? ["resumo de hoje"] : ["fechar o caixa do dia"],
+        suggestions:
+          closed || date !== ownerBotToday(ctx.timezone, ctx.now)
+            ? ["resumo de hoje"]
+            : ["fechar o caixa do dia"],
       };
     },
   },
@@ -183,7 +205,8 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Despesas do período por categoria",
     examples: ["despesas do mês", "quanto gastei"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "month");
+      const period = financePeriod(entities, ctx, "month");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
       const [expenses, summary] = await Promise.all([
         ctx.actions.listExpenses(ctx.actor.barbershopId, {
           // A listagem filtra por dia civil (YYYY-MM-DD) em `referenceDate`;
@@ -244,7 +267,8 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Lucro e margem do período",
     examples: ["lucro do mês", "quanto sobrou"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "month");
+      const period = financePeriod(entities, ctx, "month");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
       if (period.kind === "month" && period.monthKey) {
         const profit = await ctx.actions.computePeriodProfit(
           ctx.actor.barbershopId,
@@ -266,10 +290,10 @@ export const financialCommands: OwnerBotCommand[] = [
         };
       }
 
-      const insights = await ctx.actions.insights(ctx.actor.barbershopId, "30d");
+      const insights = await ctx.actions.insights(ctx.actor.barbershopId, "30d", period);
       return {
         text: [
-          "Lucro (últimos 30 dias):",
+          `Lucro (${period.label}):`,
           `• Faturamento: ${formatBRL(insights.kpis.revenue)}`,
           `• Despesas: ${formatBRL(insights.kpis.expenses)}`,
           `• Lucro: ${formatBRL(insights.kpis.netProfit)}`,
@@ -291,9 +315,10 @@ export const financialCommands: OwnerBotCommand[] = [
     description: "Comissões a receber",
     examples: ["comissões do mês", "resumo de comissões"],
     async run(ctx, entities) {
-      const period = periodOrDefault(entities, ctx, "month");
-      const from = period.from.toISOString().slice(0, 10);
-      const to = period.to.toISOString().slice(0, 10);
+      const period = financePeriod(entities, ctx, "month");
+      if (!period) return { text: INVALID_DATE_MESSAGE, suggestions: [] };
+      const from = shopDateKey(period.from, ctx.timezone);
+      const to = shopDateKey(period.to, ctx.timezone);
 
       let professionalId: string | undefined;
       let professionalName: string | undefined;
@@ -334,6 +359,7 @@ export const financialCommands: OwnerBotCommand[] = [
         from,
         to,
         professionalId,
+        timeZone: ctx.timezone,
       });
 
       if (!summary.byProfessional.length) {
@@ -431,14 +457,25 @@ export const financialCommands: OwnerBotCommand[] = [
         };
       }
 
+      const staff = await ctx.actions.listStaff(ctx.actor.barbershopId);
+      const today = ownerBotToday(ctx.timezone, ctx.now);
       const lines = goals.map((goal, index) => {
-        const progress = goal.progressPercent ?? goal.currentValue;
-        const target = goal.target;
-        const falta =
-          typeof progress === "number" && typeof target === "number"
-            ? ` — faltam ${formatBRL(Math.max(0, target - progress))}`
-            : "";
-        return `${index + 1}. ${goal.metric} (${goal.period}): ${progress ?? 0}/${target}${falta}`;
+        const { label, format } = goalMetric(goal.metric);
+        const name = staff.find((item) => item.id === goal.professionalId)?.name;
+        // Datas de meta são dias civis (@db.Date): lidas em UTC.
+        const start = new Date(goal.startDate).toISOString().slice(0, 10);
+        const end = new Date(goal.endDate).toISOString().slice(0, 10);
+        const head = `${index + 1}. ${label}${name ? ` — ${name}` : ""} (${shortDate(
+          start
+        )} a ${shortDate(end)}${end < today ? ", encerrada" : ""})`;
+        const target = Number(goal.target);
+        if (goal.current === undefined) {
+          return `${head}: não consegui calcular o progresso (meta ${format(target)})`;
+        }
+        const missing = target - goal.current;
+        return `${head}: ${format(goal.current)} de ${format(target)} (${goal.percentage}%)${
+          missing > 0 ? ` — faltam ${format(missing)}` : " ✅"
+        }`;
       });
 
       return {
@@ -751,7 +788,28 @@ export const financialCommands: OwnerBotCommand[] = [
       const fiado = resolved.selected;
 
       const amount = entities.amount ?? fiado.remainingAmount;
-      const summary = `Registrar pagamento de ${formatBRL(amount)} do fiado de ${fiado.customerName}`;
+      const paymentMethod =
+        (entities.paymentMethod as string | undefined) ??
+        extractOwnerBotPaymentMethod(entities.raw);
+      if (!paymentMethod) {
+        const prompt = `Como ${fiado.customerName} pagou? Responda: Pix, Dinheiro, Crédito ou Débito.`;
+        return {
+          text: prompt,
+          flow: {
+            kind: "COMMAND",
+            step: "FIELD",
+            commandId: "fin.fiado.payment",
+            pendingField: "paymentMethod",
+            prompt,
+            // Mantém o fiado e o valor já escolhidos.
+            entities: { fiadoId: fiado.id, amount },
+          },
+          suggestions: [],
+        };
+      }
+      const summary = `Registrar pagamento de ${formatBRL(amount)} (${methodLabel(
+        paymentMethod.toUpperCase()
+      )}) do fiado de ${fiado.customerName}`;
       if (!ctx.confirmed) {
         return {
           text: `${summary}\n\nConfirma? Responda 1-Sim ou 2-Não.`,
@@ -763,7 +821,7 @@ export const financialCommands: OwnerBotCommand[] = [
         {
           fiadoId: fiado.id,
           amount,
-          paymentMethod: "pix",
+          paymentMethod,
           idempotencyKey: ctx.operationId,
         },
         ctx.actor
@@ -838,11 +896,16 @@ export const financialCommands: OwnerBotCommand[] = [
     keywords: ["fechar", "caixa", "fechamento"],
     description: "Fechar o caixa do dia",
     examples: ["fechar o caixa de hoje"],
-    async run(ctx) {
-      const figures = await ctx.actions.dayFigures(
-        ctx.actor.barbershopId,
-        ownerBotToday(ctx.timezone, ctx.now)
-      );
+    async run(ctx, entities) {
+      const today = ownerBotToday(ctx.timezone, ctx.now);
+      const period = financePeriod(entities, ctx, "day");
+      if (!period || period.kind !== "day" || shopDateKey(period.from, ctx.timezone) !== today) {
+        return {
+          text: "Por aqui eu só fecho o caixa de hoje. Para conferir outro dia, pergunte “fechei o caixa ontem?”.",
+          suggestions: ["caixa de ontem"],
+        };
+      }
+      const figures = await ctx.actions.dayFigures(ctx.actor.barbershopId, today);
       const summary = `Fechar o caixa de hoje (dinheiro ${formatBRL(
         figures.cashReceived
       )}, pix ${formatBRL(figures.pixReceived)}, cartão ${formatBRL(figures.cardReceived)})`;
@@ -858,7 +921,7 @@ export const financialCommands: OwnerBotCommand[] = [
 
       const result = await ctx.actions.closeCashDay(
         ctx.actor.barbershopId,
-        ctx.now,
+        calendarDate(today),
         ctx.actor.userId,
         {
           cashReceived: figures.cashReceived,
@@ -903,7 +966,7 @@ async function revenueForPeriod(
   }
 
   if (period.kind === "day") {
-    const date = ownerBotToday(ctx.timezone, ctx.now);
+    const date = shopDateKey(period.from, ctx.timezone);
     const [figures, appointments] = await Promise.all([
       ctx.actions.dayFigures(ctx.actor.barbershopId, date),
       ctx.actions.listAppointments(ctx.actor.barbershopId, date),
@@ -927,13 +990,26 @@ async function revenueForPeriod(
   }
 
   const preset = period.kind === "week" ? "7d" : "90d";
-  const insights = await ctx.actions.insights(ctx.actor.barbershopId, preset);
+  const insights = await ctx.actions.insights(ctx.actor.barbershopId, preset, period);
   return [
     `Faturamento (${period.label}): ${formatBRL(insights.kpis.revenue)}`,
     `• Atendimentos concluídos: ${insights.kpis.completedServices}`,
     `• Ticket médio: ${formatBRL(insights.kpis.avgTicket)}`,
     `• Clientes diferentes: ${insights.kpis.uniqueCustomers}`,
   ].join("\n");
+}
+
+function goalMetric(metric: string): { label: string; format: (value: number) => string } {
+  switch (metric) {
+    case "REVENUE":
+      return { label: "Faturamento", format: formatBRL };
+    case "PRODUCTS_SOLD":
+      return { label: "Venda de produtos", format: formatBRL };
+    case "APPOINTMENTS":
+      return { label: "Atendimentos", format: String };
+    default:
+      return { label: metric, format: String };
+  }
 }
 
 /** Título da despesa a partir do que o dono escreveu. */

@@ -122,7 +122,7 @@ function parseAmount(rawValue: string): number | undefined {
  * Devolve o nome em caixa alta, como está no cadastro.
  */
 export function extractOwnerBotPersonName(raw: string): string | undefined {
-  const text = normalizeText(raw);
+  const text = withoutFiadoWords(normalizeText(raw));
   const patterns = [
     /\b(?:quem e|qual e|sobre)\s+(?:o|a|ao|da|do)?\s*([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha| esse| essa| esse| esse))?$/,
     /\b(?:do|da|de|para|pra)\s+([a-z][a-z\s]{1,40}?)(?:\s+(?:hoje|ontem|amanha))?$/,
@@ -139,6 +139,38 @@ export function extractOwnerBotPersonName(raw: string): string | undefined {
     }
   }
   return undefined;
+}
+
+const PAYMENT_PHRASE =
+  /\b(?:(?:no|na|em|com|por|via)\s+)?(?:pix|dinheiro|especie|cartao(?:\s+de\s+(?:credito|debito))?)\b|\b(?:no|na|em|com|por|via)\s+(?:credito|debito)\b/g;
+
+/** Em frases de fiado, "do fiado" e "no pix" não fazem parte do nome do cliente. */
+function withoutFiadoWords(text: string): string {
+  if (!/\b(?:fiado|divida)\b/.test(text)) return text;
+  return text
+    .replace(PAYMENT_PHRASE, " ")
+    .replace(/\b(?:(?:do|da|no|na|de|o|a)\s+)?(?:fiado|divida)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^(?:a|o)\s+/, "")
+    .trim();
+}
+
+/**
+ * Forma de pagamento citada no recebimento de um fiado. "Débito" e "crédito"
+ * soltos no meio da frase não contam ("o débito da Ana" é a dívida).
+ */
+export function extractOwnerBotPaymentMethod(raw: string): string | undefined {
+  const found = normalizeText(raw).match(PAYMENT_PHRASE);
+  if (!found) return undefined;
+  const methods = new Set(
+    found.map((phrase) => {
+      if (/pix/.test(phrase)) return "pix";
+      if (/dinheiro|especie/.test(phrase)) return "cash";
+      return /debito/.test(phrase) ? "debit_card" : "credit_card";
+    })
+  );
+  // Duas formas na mesma frase: melhor perguntar.
+  return methods.size === 1 ? [...methods][0] : undefined;
 }
 
 /** Nome de serviço citado ("corte + barba", "o serviço tintura"). */

@@ -1,5 +1,9 @@
 import { normalizeText, parseOwnerBotDate, parseOwnerBotTime } from "./dateParser";
-import { extractOwnerBotAmount, extractOwnerBotPhone } from "./commands/extractors";
+import {
+  extractOwnerBotAmount,
+  extractOwnerBotPaymentMethod,
+  extractOwnerBotPhone,
+} from "./commands/extractors";
 import type { OwnerBotContinuationField, OwnerBotListItem } from "./types";
 
 export const OWNER_BOT_CONTINUATION_MAX_TEXT_LENGTH = 300;
@@ -56,6 +60,16 @@ export function parseOwnerBotContinuationValue(
       return { ok: false, message: "Qual o valor? (ex.: 80 ou R$ 1.200,50)" };
     }
     return { ok: true, value: amount };
+  }
+
+  if (field === "paymentMethod") {
+    // Na resposta à pergunta, "crédito" e "débito" sozinhos valem.
+    const answer = normalizeText(trimmed).replace(/^(credito|debito)\b/, "no $1");
+    const method = extractOwnerBotPaymentMethod(answer);
+    if (!method) {
+      return { ok: false, message: "Responda: Pix, Dinheiro, Crédito ou Débito." };
+    }
+    return { ok: true, value: method };
   }
 
   if (field === "phone") {

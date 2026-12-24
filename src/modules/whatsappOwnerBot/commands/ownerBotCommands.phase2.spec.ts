@@ -105,7 +105,7 @@ describe("comandos financeiros — resolução de fiado", () => {
     const command = financialCommands.find((item) => item.id === "fin.fiado.payment")!;
 
     await command.run(makeContext(actions), {
-      raw: "",
+      raw: "maria pagou 50 do fiado no pix",
       fiadoId: "fiado-50",
       clientName: "Maria",
       amount: 50,

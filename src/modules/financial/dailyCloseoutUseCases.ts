@@ -47,7 +47,15 @@ interface DayFigures {
 export async function computeDay(barbershopId: string, calendarDate: string): Promise<DayFigures> {
   const timezone = await getShopTimezone(barbershopId);
   const { start, end } = shopDayRange(calendarDate, timezone);
+  return computeRange(barbershopId, start, end);
+}
 
+/** Os mesmos números de `computeDay` em um intervalo qualquer (limites inclusivos). */
+export async function computeRange(
+  barbershopId: string,
+  start: Date,
+  end: Date
+): Promise<DayFigures> {
   const [cashMovements, fiados, commissions] = await Promise.all([
     prisma.cashMovement.findMany({
       where: { barbershopId, occurredAt: { gte: start, lte: end } },
