@@ -14,7 +14,7 @@ type CronLogger = {
 
 /**
  * Agenda os lembretes de agendamento via WhatsApp (America/Sao_Paulo).
- * - A cada 30 min das 08:00 às 20:30: lembretes do dia ainda não enviados,
+ * - A cada 30 min das 07:00 às 20:30: lembretes do dia ainda não enviados,
  *   o que recupera falhas e quedas do servidor.
  * - Também reenvia confirmações e remarcações pendentes, e roda ao subir.
  * - A partir das 18:00: também o lembrete de véspera.
@@ -54,18 +54,18 @@ export function scheduleAppointmentReminders(log: CronLogger): void {
 
   try {
     cron.schedule(
-      "*/30 8-20 * * *",
+      "*/30 7-20 * * *",
       withCronCorrelation("appointment-reminders", run),
       { timezone: "America/Sao_Paulo" }
     );
     // Se o servidor acabou de subir (deploy ou "acordou"), recupera o que ficou
     // para trás sem esperar a próxima rodada. Só no horário comercial.
     const hourNow = Number(spMinuteKey(new Date()).split("-")[3]);
-    if (!process.env.VITEST && hourNow >= 8 && hourNow <= 20) {
+    if (!process.env.VITEST && hourNow >= 7 && hourNow <= 20) {
       void withCronCorrelation("appointment-reminders", run)();
     }
     log.info(
-      { schedule: "*/30 8-20 * * *", timezone: "America/Sao_Paulo" },
+      { schedule: "*/30 7-20 * * *", timezone: "America/Sao_Paulo" },
       "Cron de lembretes de agendamento agendado"
     );
   } catch (err) {

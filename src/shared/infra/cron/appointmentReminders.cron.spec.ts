@@ -43,18 +43,18 @@ describe("scheduleAppointmentReminders", () => {
     vi.restoreAllMocks();
   });
 
-  it("registra cron.schedule com timezone America/Sao_Paulo e expressão */30 8-20 * * *", () => {
+  it("registra cron.schedule com timezone America/Sao_Paulo e expressão */30 7-20 * * *", () => {
     scheduleAppointmentReminders(log);
 
     expect(schedule).toHaveBeenCalledTimes(1);
     const args = schedule.mock.calls[0];
-    expect(args[0]).toBe("*/30 8-20 * * *");
+    expect(args[0]).toBe("*/30 7-20 * * *");
     expect(args[2]).toEqual({ timezone: "America/Sao_Paulo" });
     expect(typeof args[1]).toBe("function");
 
     // Confirma que o log de "agendado" foi emitido.
     expect(log.info).toHaveBeenCalledWith(
-      { schedule: "*/30 8-20 * * *", timezone: "America/Sao_Paulo" },
+      { schedule: "*/30 7-20 * * *", timezone: "America/Sao_Paulo" },
       "Cron de lembretes de agendamento agendado"
     );
   });
