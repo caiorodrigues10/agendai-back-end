@@ -14,7 +14,6 @@
  *   OUTREACH_WINDOW_END_HOUR         — hora local que fecha a janela (padrão 18)
  *   OUTREACH_SEND_DAYS               — dias da semana, 0=domingo (padrão 1,2,3,4,5)
  *   OUTREACH_UTC_OFFSET_HOURS        — fuso em relação ao UTC (padrão -3, Brasília)
- *   OUTREACH_OPT_OUT_FOOTER          — rodapé obrigatório de descadastro
  *   OUTREACH_BREAKER_FAILURES        — falhas seguidas que pausam a campanha (padrão 5)
  *   OUTREACH_RECONTACT_DAYS          — não reenviar para quem recebeu há menos de N dias (padrão 30)
  *   OUTREACH_WEBHOOK_URL             — URL pública do webhook de entrada (opcional;
@@ -30,15 +29,11 @@ export interface OutreachConfig {
   windowEndHour: number;
   sendDays: number[];
   utcOffsetHours: number;
-  optOutFooter: string;
   breakerFailures: number;
   recontactDays: number;
 }
 
 const HOUR_MS = 3_600_000;
-
-export const DEFAULT_OPT_OUT_FOOTER =
-  "Se não quiser receber mais mensagens, responda SAIR.";
 
 function intEnv(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name]?.trim();
@@ -73,7 +68,6 @@ export function getOutreachConfig(): OutreachConfig {
     windowEndHour: endHour,
     sendDays: daysEnv("OUTREACH_SEND_DAYS", [1, 2, 3, 4, 5]),
     utcOffsetHours: intEnv("OUTREACH_UTC_OFFSET_HOURS", -3, -12, 14),
-    optOutFooter: process.env.OUTREACH_OPT_OUT_FOOTER?.trim() || DEFAULT_OPT_OUT_FOOTER,
     breakerFailures: intEnv("OUTREACH_BREAKER_FAILURES", 5, 2, 50),
     recontactDays: intEnv("OUTREACH_RECONTACT_DAYS", 30, 0, 365),
   };

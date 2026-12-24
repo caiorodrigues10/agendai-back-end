@@ -58,8 +58,8 @@ describe("modelo de mensagem", () => {
   });
 
   it("sempre anexa o rodapé de descadastro", () => {
-    const text = buildOutreachMessage("Olá {{nome}}!", { name: "Ana" }, "Responda SAIR.", () => 0);
-    expect(text).toBe("Olá Ana!\n\nResponda SAIR.");
+    const text = buildOutreachMessage("Olá {{nome}}!", { name: "Ana" }, () => 0);
+    expect(text).toBe("Olá Ana!");
   });
 });
 

@@ -16,7 +16,7 @@ Se o número de divulgação for banido, o resto continua funcionando.
 4. Inicia — `POST /api/admin/outreach/campaigns/:id/start`.
 5. Um worker (fila BullMQ `outreach`) envia **uma mensagem por vez**, com
    intervalo aleatório, só na janela comercial e até a cota diária.
-6. Quem responde **SAIR** (ou "não quero", "parar"...) é bloqueado na hora.
+6. Quem responde "sair", "não quero", "parar"... é bloqueado na hora, sem resposta.
    Quem responde qualquer outra coisa vira `REPLIED` e sai dos disparos
    (atendimento humano).
 
@@ -30,7 +30,6 @@ Se o número de divulgação for banido, o resto continua funcionando.
 | Não recontactar quem recebeu há menos de | 30 dias |
 | Pausa automática após falhas seguidas | 5 |
 | Confere se o número tem WhatsApp antes de enviar | sim |
-| Rodapé de descadastro anexado em TODA mensagem | sim |
 | Só envia com a instância conectada | sim |
 | Respeita a pausa global (`outboundPaused`) | sim |
 
@@ -97,7 +96,7 @@ Permissões: leitura usa `internal:whatsapp:read`; ações usam `internal:whatsa
 
 - `{{nome}}` vira o primeiro nome do lead (sem nome, o marcador some).
 - `{olá|oi|e aí}` sorteia uma variação por envio (evita mensagens idênticas).
-- O rodapé de descadastro (`OUTREACH_OPT_OUT_FOOTER`) é sempre anexado.
+- Nenhum rodapé é anexado à mensagem.
 
 Exemplo:
 

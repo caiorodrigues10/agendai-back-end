@@ -64,19 +64,18 @@ export function renderLeadTemplate(template: string, vars: { name?: string | nul
 }
 
 /**
- * Mensagem final: modelo + variações + rodapé de descadastro (SEMPRE anexado).
+ * Mensagem final: modelo + variações. Sem rodapé.
  */
 export function buildOutreachMessage(
   template: string,
   vars: { name?: string | null },
-  footer: string,
   rng: () => number = Math.random
 ): string {
-  const body = expandSpintax(renderLeadTemplate(template, vars), rng)
+  // Qualquer outro link escrito no modelo vira o do site.
+  return expandSpintax(renderLeadTemplate(template, vars), rng)
     .replace(/\{\{\s*link\s*\}\}/gi, () => SITE_URL)
-    .trim();
-  // Qualquer outro link escrito no modelo ou no rodapé vira o do site.
-  return `${body}\n\n${footer.trim()}`.replace(ANY_LINK, () => SITE_URL);
+    .trim()
+    .replace(ANY_LINK, () => SITE_URL);
 }
 
 function normalizeReply(text: string): string {

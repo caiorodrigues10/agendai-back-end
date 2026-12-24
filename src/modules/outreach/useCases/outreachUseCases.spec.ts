@@ -163,7 +163,7 @@ describe("CancelCampaignUseCase", () => {
 });
 
 describe("ProcessOutreachTickUseCase", () => {
-  it("envia uma mensagem com rodapé de descadastro e reagenda", async () => {
+  it("envia uma mensagem sem rodapé e reagenda", async () => {
     const { campaign, created } = await runningCampaign(["5511911112222", "5511933334444"]);
     leads.leads[0]!.name = "maria silva";
     const provider = makeProvider();
@@ -173,7 +173,7 @@ describe("ProcessOutreachTickUseCase", () => {
     expect(result.action).toBe("reschedule");
     expect(provider.sent).toHaveLength(1);
     expect(provider.sent[0]!.text).toContain("Olá Maria!");
-    expect(provider.sent[0]!.text).toContain("SAIR");
+    expect(provider.sent[0]!.text).not.toContain("SAIR");
     expect(created[0]!.status).toBe("SENT");
     expect(campaigns.campaigns[0]!.sentCount).toBe(1);
   });
@@ -296,7 +296,7 @@ describe("HandleOutreachInboundUseCase", () => {
     text,
   });
 
-  it("SAIR descadastra, cancela pendentes e confirma por WhatsApp", async () => {
+  it("SAIR descadastra e cancela pendentes, sem responder", async () => {
     const { campaign, created } = await runningCampaign(["5511911112222"]);
     const provider = makeProvider();
 
@@ -305,7 +305,7 @@ describe("HandleOutreachInboundUseCase", () => {
     expect(result).toEqual({ action: "opted_out" });
     expect(created[0]!.status).toBe("OPTED_OUT");
     expect(campaigns.recipients.find((r) => r.campaignId === campaign.id)?.status).toBe("SKIPPED");
-    expect(provider.sent).toHaveLength(1);
+    expect(provider.sent).toHaveLength(0);
   });
 
   it("acha o lead mesmo com o número sem o nono dígito", async () => {

@@ -33,8 +33,8 @@ describe("imagens para lead interessado", () => {
 
 describe("link do site", () => {
   it("só leva o link do site, mesmo que o modelo tenha outro", () => {
-    expect(buildOutreachMessage("Veja {{link}} https://i.ibb.co/x.png", {}, "SAIR")).toBe(
-      "Veja https://agendaja.dev.br/ https://agendaja.dev.br/\n\nSAIR"
+    expect(buildOutreachMessage("Veja {{link}} https://i.ibb.co/x.png", {})).toBe(
+      "Veja https://agendaja.dev.br/ https://agendaja.dev.br/"
     );
     expect(followUpMessage()).toContain("\nhttps://agendaja.dev.br/");
   });

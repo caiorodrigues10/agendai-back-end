@@ -127,7 +127,7 @@ export class ProcessOutreachTickUseCase {
       return later(10_000 + jitter(10_000), "número sem WhatsApp");
     }
 
-    const text = buildOutreachMessage(campaign.message, { name: next.lead.name }, cfg.optOutFooter);
+    const text = buildOutreachMessage(campaign.message, { name: next.lead.name });
     const outcome = await this.whatsapp.sendMessage({
       phone: next.lead.phone,
       text,

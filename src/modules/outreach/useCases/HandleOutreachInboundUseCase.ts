@@ -7,8 +7,8 @@
  *   2. Resposta de interesse: marca REPLIED, para de receber disparos e deixa o
  *      lead para atendimento humano.
  *
- * Não responde com IA. Além da confirmação do descadastro, só envia (uma vez)
- * o link do site a quem demonstrar interesse.
+ * Não responde com IA e não confirma o descadastro. Só envia (uma vez) o link
+ * do site a quem demonstrar interesse.
  */
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -22,9 +22,6 @@ const logger = getModuleLogger("outreach:inbound");
 
 export const followUpMessage = () =>
   `Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\n${SITE_URL}`;
-
-export const OPT_OUT_CONFIRMATION =
-  "Tudo certo! Você não receberá mais mensagens nossas. Se mudar de ideia, é só chamar por aqui.";
 
 @injectable()
 export class HandleOutreachInboundUseCase {
@@ -53,15 +50,7 @@ export class HandleOutreachInboundUseCase {
     }
 
     if (optOut) {
-      const alreadyOptedOut = lead.status === "OPTED_OUT";
       await this.leads.optOut(lead.id);
-      if (!alreadyOptedOut) {
-        try {
-          await this.whatsapp.sendMessage({ phone: lead.phone, text: OPT_OUT_CONFIRMATION });
-        } catch (err) {
-          logger.warn({ err }, "Falha ao confirmar descadastro");
-        }
-      }
       logger.info({ leadId: lead.id }, "Lead de divulgação descadastrado");
       return { action: "opted_out" };
     }
