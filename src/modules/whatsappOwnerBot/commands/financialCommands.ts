@@ -1,6 +1,7 @@
 import { maskPhone } from "../messages";
 import { formatBRL, formatBRLShort, formatPercent } from "./money";
 import { ownerBotToday } from "./periods";
+import { compareShortPeriods } from "./financeCompare";
 import { extractOwnerBotPaymentMethod } from "./extractors";
 import { calendarDate, financePeriod, INVALID_DATE_MESSAGE } from "./financePeriod";
 import { findByIdOrName, numberedList, shortDate, suggestionsLine } from "./helpers";
@@ -498,7 +499,9 @@ export const financialCommands: OwnerBotCommand[] = [
     keywords: ["comparar", "comparacao", "mes"],
     description: "Comparativo com o período anterior",
     examples: ["como foi esse mês comparado ao anterior", "faturamento vs mês passado"],
-    async run(ctx) {
+    async run(ctx, entities) {
+      const short = await compareShortPeriods(ctx, entities.raw ?? "");
+      if (short) return short;
       const trend = await ctx.actions.profitTrend(ctx.actor.barbershopId, 6);
       if (trend.length < 2) {
         return {
@@ -905,29 +908,59 @@ export const financialCommands: OwnerBotCommand[] = [
           suggestions: ["caixa de ontem"],
         };
       }
-      const figures = await ctx.actions.dayFigures(ctx.actor.barbershopId, today);
-      const summary = `Fechar o caixa de hoje (dinheiro ${formatBRL(
-        figures.cashReceived
-      )}, pix ${formatBRL(figures.pixReceived)}, cartão ${formatBRL(figures.cardReceived)})`;
+
+      const openingBalance = entities.openingBalance as number | undefined;
+      const countedCash = entities.countedCash as number | undefined;
+      // Sem o que há de fato na gaveta não existe conferência: pergunta antes.
+      if (openingBalance === undefined) {
+        return askCashValue(
+          "openingBalance",
+          "Com quanto em dinheiro o caixa começou hoje (troco)? Se começou vazio, responda 0."
+        );
+      }
+      if (countedCash === undefined) {
+        return askCashValue(
+          "countedCash",
+          "Conte o dinheiro da gaveta agora, com o troco. Quanto tem?"
+        );
+      }
+
+      const date = calendarDate(today);
+      const [figures, current] = await Promise.all([
+        ctx.actions.dayFigures(ctx.actor.barbershopId, today),
+        ctx.actions.closeout(ctx.actor.barbershopId, date),
+      ]);
+      const expected = openingBalance + figures.cashReceived;
 
       if (!ctx.confirmed) {
+        const summary = [
+          "Fechar o caixa de hoje",
+          `• Saldo inicial: ${formatBRL(openingBalance)}`,
+          `• Movimento em dinheiro: ${formatBRL(figures.cashReceived)}`,
+          `• Deveria ter na gaveta: ${formatBRL(expected)}`,
+          `• Você contou: ${formatBRL(countedCash)}`,
+          `• ${differenceLabel(countedCash - expected)}`,
+          `• Pix: ${formatBRL(figures.pixReceived)}`,
+          `• Cartão: ${formatBRL(figures.cardReceived)}`,
+          ...(current.closedAt
+            ? ["⚠️ O caixa de hoje já foi fechado. Confirmar substitui o fechamento anterior."]
+            : []),
+        ].join("\n");
         return {
-          text:
-            `${summary}\n\n⚠️ Fechar o caixa não pode ser desfeito.\n` +
-            "Para confirmar, digite CONFIRMAR.",
+          text: `${summary}\n\nPara confirmar, digite CONFIRMAR.`,
           confirmation: { summary, strong: true },
         };
       }
 
       const result = await ctx.actions.closeCashDay(
         ctx.actor.barbershopId,
-        calendarDate(today),
+        date,
         ctx.actor.userId,
         {
-          cashReceived: figures.cashReceived,
+          cashReceived: countedCash,
           pixReceived: figures.pixReceived,
           cardReceived: figures.cardReceived,
-          balanceOpen: 0,
+          balanceOpen: openingBalance,
         }
       );
 
@@ -935,7 +968,8 @@ export const financialCommands: OwnerBotCommand[] = [
       return {
         text: [
           "Caixa de hoje fechado.",
-          `• Diferença: ${formatBRL(discrepancy)}`,
+          `• Contado: ${formatBRL(countedCash)}`,
+          `• ${differenceLabel(discrepancy)}`,
           "• Sem desfazer: fechamento de caixa é definitivo.",
         ].join("\n"),
         suggestions: ["resumo de hoje", "faturamento de hoje"],
@@ -943,6 +977,29 @@ export const financialCommands: OwnerBotCommand[] = [
     },
   },
 ];
+
+function askCashValue(
+  field: "openingBalance" | "countedCash",
+  prompt: string
+): OwnerBotCommandOutcome {
+  return {
+    text: prompt,
+    flow: {
+      kind: "COMMAND",
+      step: "FIELD",
+      commandId: "fin.cash.close",
+      pendingField: field,
+      prompt,
+    },
+    suggestions: [],
+  };
+}
+
+function differenceLabel(value: number): string {
+  const cents = Math.round(value * 100);
+  if (cents === 0) return "Diferença: nenhuma ✅";
+  return `${cents < 0 ? "Falta" : "Sobra"}: ${formatBRL(Math.abs(cents) / 100)}`;
+}
 
 /** Revenue by period — same source as the app screens. */
 async function revenueForPeriod(

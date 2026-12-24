@@ -72,6 +72,17 @@ export function parseOwnerBotContinuationValue(
     return { ok: true, value: method };
   }
 
+  if (field === "openingBalance" || field === "countedCash") {
+    // Zero é resposta válida (gaveta vazia), e só um valor sozinho é aceito.
+    const answer = normalizeText(trimmed).replace(/[.!\s]+$/, "");
+    if (/^(zero|nada|vazio)$/.test(answer)) return { ok: true, value: 0 };
+    const match = answer.match(/^(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d{1,2}))?(?:\s*reais)?$/);
+    if (!match) {
+      return { ok: false, message: "Qual o valor em dinheiro? (ex.: 0, 350 ou 1.200,50)" };
+    }
+    return { ok: true, value: Number(`${match[1].replace(/\./g, "")}.${match[2] ?? 0}`) };
+  }
+
   if (field === "phone") {
     const phone = extractOwnerBotPhone(trimmed);
     if (!phone) {

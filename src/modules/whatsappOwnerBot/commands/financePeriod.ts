@@ -27,6 +27,12 @@ const WEEKDAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "s
 
 export const INVALID_DATE_MESSAGE = "Não entendi essa data. Envie, por exemplo, 20/12.";
 
+const RANGE_SIDE = `(\\d{1,2})(?:\\/(\\d{1,2})(?:\\/(\\d{4}|\\d{2}))?| de (${MONTHS.join("|")})(?: de (\\d{4}))?)?`;
+const DATE_RANGE = new RegExp(
+  `(?:\\bentre (?:os dias |o dia |dia )?${RANGE_SIDE} e |(?:\\b(?:do dia|dia) )?\\b${RANGE_SIDE} (?:a|ao|ate) )(?:o )?(?:dia )?${RANGE_SIDE}(?![\\d/:h])`
+);
+const monthNumber = (name?: string) => (name ? MONTHS.indexOf(name) + 1 : undefined);
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /**
@@ -60,6 +66,55 @@ export function financePeriod(
     const key = `${year}-${pad(month)}-${pad(date)}`;
     return dayjs.utc(key).format("YYYY-MM-DD") === key ? key : null;
   };
+
+  // "de 10/12 a 15/12", "do dia 10 ao dia 15", "de 10 a 15 de dezembro".
+  const between = text.match(DATE_RANGE);
+  if (between) {
+    const found = between[0];
+    const groups = between.slice(1);
+    const [startDay, startNum, startYear, startName, startNameYear] = groups[0]
+      ? groups.slice(0, 5)
+      : groups.slice(5, 10);
+    const [endDay, endNum, endYear, endName, endNameYear] = groups.slice(10);
+    const startMonth = startNum ? Number(startNum) : monthNumber(startName);
+    const endMonth = endNum ? Number(endNum) : monthNumber(endName);
+    // Sem mês nem "dia", os números podem ser outra coisa ("de 2 a 3").
+    if (startMonth || endMonth || /\bdia\b/.test(found)) {
+      const year = (typed?: string) =>
+        typed ? (typed.length === 2 ? 2000 + Number(typed) : Number(typed)) : undefined;
+      const typedStart = year(startYear ?? startNameYear);
+      const typedEnd = year(endYear ?? endNameYear);
+      // Mês que falta: o outro lado; sem nenhum, o mês mais recente que serve.
+      let month = endMonth ?? startMonth;
+      let endsYear = typedEnd ?? todayUtc.year();
+      if (!month) {
+        month = todayUtc.month() + 1;
+        if (Number(startDay) > todayUtc.date()) {
+          month = month === 1 ? 12 : month - 1;
+          if (month === 12) endsYear -= 1;
+        }
+      }
+      let firstMonth = startMonth ?? month;
+      if (!startMonth && Number(startDay) > Number(endDay)) {
+        firstMonth = month === 1 ? 12 : month - 1;
+      }
+      // "28/12 a 05/01" começa no ano anterior ao do fim.
+      let startsYear = typedStart ?? (firstMonth > month ? endsYear - 1 : endsYear);
+      let from = build(startsYear, firstMonth, Number(startDay));
+      if (from && from > today && !typedStart && !typedEnd) {
+        startsYear -= 1;
+        endsYear -= 1;
+        from = build(startsYear, firstMonth, Number(startDay));
+      }
+      const to = build(endsYear, month, Number(endDay));
+      if (!from || !to || from > to) return null;
+      const show = (key: string) =>
+        key.slice(0, 4) === today.slice(0, 4)
+          ? shortDate(key)
+          : `${shortDate(key)}/${key.slice(0, 4)}`;
+      return { kind: "range", label: `${show(from)} a ${show(to)}`, ...range(from, to) };
+    }
+  }
 
   const numeric = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/);
   const named = text.match(

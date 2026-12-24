@@ -49,7 +49,11 @@ function setup() {
     rangeFigures: vi.fn(async (_shop: string, _from: Date, _to: Date) => figures),
     cashSummary: vi.fn(async (_shop: string, _date: Date) => ({ summary: {}, totalMovements: 0 })),
     closeout: vi.fn(async (_shop: string, _date: Date) => ({ closedAt: null })),
-    closeCashDay: vi.fn(),
+    closeCashDay: vi.fn(async (..._args: unknown[]) => ({ cashDiscrepancy: -15 })),
+    profitTrend: vi.fn(async () => [
+      { period: "2026-11", revenue: 100, netProfit: 50, marginPercent: 50 },
+      { period: "2026-12", revenue: 200, netProfit: 80, marginPercent: 40 },
+    ]),
     listAppointments: vi.fn(async (_shop: string, _date: string) => []),
     insights: vi.fn(async (_shop: string, _preset: string, _range?: { from: Date; to: Date }) => ({
       kpis: { revenue: 500, completedServices: 5, avgTicket: 100, uniqueCustomers: 4 },
@@ -179,5 +183,63 @@ describe("finanças pelo WhatsApp", () => {
     const answer = await bot.say("como está minha meta");
     expect(answer).toContain("Faturamento — João (01/12 a 31/12)");
     expect(answer).toMatch(/400,00 de R\$\s*1\.000,00 \(40%\)/);
+  });
+
+  it("fecha o caixa com o valor contado e mostra a falta", async () => {
+    expect(await bot.say("fechar o caixa")).toContain("começou hoje");
+    expect(await bot.say("50")).toContain("Quanto tem?");
+    // Resposta que não é um valor repete a pergunta.
+    expect(await bot.say("uns cinquenta")).toContain("Quanto tem?");
+    // Saldo 50 + movimento 10 = 60 esperado; contou 45.
+    const summary = await bot.say("45");
+    expect(summary).toMatch(/Deveria ter na gaveta: R\$\s*60,00/);
+    expect(summary).toMatch(/Falta: R\$\s*15,00/);
+    expect(bot.actions.closeCashDay).not.toHaveBeenCalled();
+
+    expect(await bot.say("CONFIRMAR")).toContain("Caixa de hoje fechado");
+    expect(bot.actions.closeCashDay.mock.calls[0][3]).toMatchObject({
+      balanceOpen: 50,
+      cashReceived: 45,
+    });
+  });
+
+  it("aceita gaveta e saldo zerados", async () => {
+    await bot.say("fechar o caixa");
+    await bot.say("0");
+    expect(await bot.say("zero")).toMatch(/Falta: R\$\s*10,00/);
+  });
+
+  it.each([
+    ["faturamento de 10/12 a 15/12", "2026-12-10", "2026-12-16", "10/12 a 15/12"],
+    ["faturamento do dia 10 ao dia 15", "2026-12-10", "2026-12-16", "10/12 a 15/12"],
+    ["faturamento de 10 a 15 de dezembro", "2026-12-10", "2026-12-16", "10/12 a 15/12"],
+    ["faturamento entre 10/12 e 15/12", "2026-12-10", "2026-12-16", "10/12 a 15/12"],
+    ["faturamento de 28/11 a 05/12", "2026-11-28", "2026-12-06", "28/11 a 05/12"],
+    ["faturamento do dia 28 ao dia 30", "2026-11-28", "2026-12-01", "28/11 a 30/11"],
+  ])("%s usa o intervalo inteiro", async (message, from, after, label) => {
+    expect(await bot.say(message)).toContain(label);
+    const range = bot.actions.insights.mock.calls[0][2]!;
+    expect(range.from.toISOString()).toBe(`${from}T03:00:00.000Z`);
+    expect(range.to.getTime()).toBe(Date.parse(`${after}T03:00:00.000Z`) - 1);
+  });
+
+  it("intervalo invertido não é aceito", async () => {
+    expect(await bot.say("faturamento de 15/12 a 10/12")).toContain("Não entendi essa data");
+  });
+
+  it.each([
+    ["comparar com a semana passada", ["2026-12-20", "2026-12-13"]],
+    ["como foi essa semana comparado à semana passada", ["2026-12-20", "2026-12-13"]],
+    ["comparar a semana passada com a retrasada", ["2026-12-13", "2026-12-06"]],
+    ["comparar hoje com ontem", ["2026-12-24", "2026-12-23"]],
+  ])("%s compara o período pedido", async (message, starts) => {
+    expect(await bot.say(message)).toContain("Diferença");
+    const froms = bot.actions.insights.mock.calls.map((call) => call[2]!.from.toISOString());
+    expect(froms).toEqual(starts.map((day) => `${day}T03:00:00.000Z`));
+    expect(bot.actions.profitTrend).not.toHaveBeenCalled();
+  });
+
+  it("comparativo por mês continua mensal", async () => {
+    expect(await bot.say("faturamento vs mês passado")).toContain("2026-11");
   });
 });

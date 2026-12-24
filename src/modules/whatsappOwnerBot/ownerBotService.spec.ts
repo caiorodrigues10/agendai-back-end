@@ -824,6 +824,9 @@ describe("OwnerBotService", () => {
       phone: OWNER_PHONE,
       text: "fechar o caixa de hoje",
     });
+    // Antes de confirmar, o dono informa o troco inicial e o que contou.
+    await service.handleIncoming({ messageId: "m1a", phone: OWNER_PHONE, text: "0" });
+    await service.handleIncoming({ messageId: "m1b", phone: OWNER_PHONE, text: "100" });
     expect(sent.join(" ")).toContain("CONFIRMAR");
     expect(actions.closeCashDay).not.toHaveBeenCalled();
 
