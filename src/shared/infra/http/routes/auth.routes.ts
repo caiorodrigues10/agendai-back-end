@@ -10,6 +10,11 @@ import { GoogleLoginController, validateGoogleLogin } from "@/modules/auth/useCa
 import { LogoutController } from "@/modules/auth/useCases/logout/LogoutController";
 import { SwitchAccountController, validateSwitchAccount } from "@/modules/auth/useCases/switchAccount/SwitchAccountController";
 import { ForgotPasswordController, validateForgotPassword } from "@/modules/auth/useCases/forgotPassword/ForgotPasswordController";
+import {
+  ForgotPasswordWhatsAppController,
+  validateConfirmWhatsAppCode,
+  validateForgotPasswordWhatsApp,
+} from "@/modules/auth/useCases/forgotPasswordWhatsApp/ForgotPasswordWhatsAppController";
 import { ResetPasswordController, validateResetPassword } from "@/modules/auth/useCases/resetPassword/ResetPasswordController";
 import { AcceptOwnerInviteController, validateAcceptOwnerInvite } from "@/modules/auth/useCases/acceptInvite/AcceptOwnerInviteController";
 import { VerifyWhatsAppController } from "@/modules/auth/useCases/verifyWhatsApp/VerifyWhatsAppController";
@@ -63,6 +68,16 @@ export async function authRoutes(app: FastifyInstance) {
     config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
     preHandler: [validateForgotPassword, verifyRecaptcha],
   }, forgotPassword.handle.bind(forgotPassword));
+
+  const forgotWhatsApp = new ForgotPasswordWhatsAppController();
+  app.post("/auth/forgot-password/whatsapp", {
+    config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
+    preHandler: [validateForgotPasswordWhatsApp, verifyRecaptcha],
+  }, forgotWhatsApp.request.bind(forgotWhatsApp));
+  app.post("/auth/forgot-password/whatsapp/confirm", {
+    config: { rateLimit: { max: 10, timeWindow: "1 hour" } },
+    preHandler: [validateConfirmWhatsAppCode],
+  }, forgotWhatsApp.confirm.bind(forgotWhatsApp));
 
   app.post("/auth/reset-password", {
     config: { rateLimit: { max: 5, timeWindow: "1 hour" } },
