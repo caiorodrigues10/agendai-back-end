@@ -47,7 +47,7 @@ describe("reservas pelo bot", () => {
 
   it("pede confirmação antes de alterar e fixa a reserva", async () => {
     const context = ctx();
-    const entities = { raw: "retirou maria" } as { raw: string; reservationId?: string };
+    const entities = { raw: "retirou maria pix" } as { raw: string; reservationId?: string };
     const out = await reservationCommands[2].run(context, entities);
     expect(out.confirmation?.destinatario).toBe("Maria Silva");
     expect(entities.reservationId).toBe("a");
@@ -57,7 +57,14 @@ describe("reservas pelo bot", () => {
   it("grava depois de confirmado", async () => {
     const context = ctx(true);
     await run("reservation.cancel", context, "cancelar reserva joao");
-    expect(context.actions.finalizeReservation).toHaveBeenCalledWith("shop", "b", "CANCELED");
+    expect(context.actions.finalizeReservation).toHaveBeenCalledWith("shop", "b", "CANCELED", undefined);
+  });
+
+  it("pergunta a forma de pagamento antes de registrar a retirada", async () => {
+    const context = ctx(true);
+    const out = await run("reservation.pickup", context, "retirou maria");
+    expect(out.list?.items.map((i) => i.id)).toContain("pix");
+    expect(context.actions.finalizeReservation).not.toHaveBeenCalled();
   });
 
   it("sem nome e com várias reservas, pergunta qual", async () => {

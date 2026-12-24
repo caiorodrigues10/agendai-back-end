@@ -63,7 +63,10 @@ export class ProductReservationController {
   async updateStatus(request: FastifyRequest, reply: FastifyReply) {
     const { id } = productReservationIdParamsSchema.parse(request.params);
     const body = updateProductReservationStatusSchema.parse(request.body);
-    const data = await this.useCase().updateStatus(id, staffShopId(request), body);
+    const barbershopId = staffShopId(request);
+    const data = await this.useCase().updateStatus(id, barbershopId, body, {
+      actor: { id: request.user!.id, role: request.user!.role, barbershopId },
+    });
     reply.send({ success: true, data });
   }
 }

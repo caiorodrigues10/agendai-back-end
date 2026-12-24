@@ -33,7 +33,7 @@ export const createProductReservationSchema = z.object({
 
 /** GET /product-reservations */
 export const productListReservationsQuerySchema = z.object({
-  status: z.enum(["RESERVED", "PICKED_UP", "CANCELED"]).optional(),
+  status: z.enum(["RESERVED", "PICKED_UP", "CANCELED", "EXPIRED"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -43,7 +43,16 @@ export const productReservationIdParamsSchema = z.object({
   id: z.string().uuid("id de reserva inválido"),
 });
 
-export const updateProductReservationStatusSchema = z.object({
-  // RESERVED é o status inicial e não é um alvo válido: só PICKED_UP/CANCELED finalizam.
-  status: z.enum(["PICKED_UP", "CANCELED"]),
-});
+/** Fiado fica de fora: exige cliente identificado e é lançado na aba Vendas. */
+export const RESERVATION_PAYMENT_METHODS = ["cash", "pix", "credit_card", "debit_card"] as const;
+export type ReservationPaymentMethod = (typeof RESERVATION_PAYMENT_METHODS)[number];
+
+// RESERVED e EXPIRED não são alvos manuais. A retirada registra a venda,
+// por isso exige a forma de pagamento.
+export const updateProductReservationStatusSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("PICKED_UP"),
+    paymentMethod: z.enum(RESERVATION_PAYMENT_METHODS),
+  }),
+  z.object({ status: z.literal("CANCELED") }),
+]);

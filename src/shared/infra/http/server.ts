@@ -14,6 +14,7 @@ import { stopPostBroadcastWorker } from "@/shared/infra/queue/postBroadcastWorke
 import { closePostRenderPool } from "@/shared/infra/worker/postRenderPool";
 import { scheduleWhatsAppConnectionMonitor } from "@/shared/infra/cron/whatsappConnection.cron";
 import { scheduleAppointmentReminders } from "@/shared/infra/cron/appointmentReminders.cron";
+import { scheduleProductReservationDeadlines } from "@/shared/infra/cron/productReservations.cron";
 import { schedulePostPublisher } from "@/shared/infra/cron/postPublisher.cron";
 import { scheduleEmailReminders } from "@/shared/infra/cron/emailReminders.cron";
 import { scheduleTrialCardCharges } from "@/shared/infra/cron/trialCardCharges.cron";
@@ -324,6 +325,7 @@ function registerCrons(log: CronLog): void {
   const jobs = [
     ['monitor de conexão do WhatsApp', () => scheduleWhatsAppConnectionMonitor(log)],
     ['lembretes de agendamento', () => scheduleAppointmentReminders(log)],
+    ['prazos de reservas de produto', () => scheduleProductReservationDeadlines(log)],
     ['publicação de posts', () => schedulePostPublisher(log)],
     ['cobrança pós-trial', () => scheduleTrialCardCharges(log)],
     ['limpeza de logs', () => scheduleCleanOldLogs(log)],

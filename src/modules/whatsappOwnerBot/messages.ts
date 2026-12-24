@@ -22,7 +22,7 @@ export const OWNER_BOT_QUEUE_GUIDE = [
 export const OWNER_BOT_RESERVATION_GUIDE = [
   "📦 *Produtos reservados*",
   "Ver quem reservou: *reservas*",
-  "Cliente levou: *retirou Maria*",
+  "Cliente levou: *retirou Maria pix* (registra a venda)",
   "Desistiu: *cancelar reserva Maria*",
   "Já levados: *retiradas*",
   "(troque Maria pelo nome do cliente)",

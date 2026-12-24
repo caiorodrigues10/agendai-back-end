@@ -178,6 +178,7 @@ export class QueueRepository implements IQueueRepository {
           serviceId: true,
           clientId: true,
           customerName: true,
+          appointmentId: true,
           appointment: { select: { clientPackageId: true } },
         },
       });

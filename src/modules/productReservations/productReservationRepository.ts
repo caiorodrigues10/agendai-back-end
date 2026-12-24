@@ -76,6 +76,7 @@ export interface IProductReservationRepository {
   ): Promise<{ data: ProductReservationRow[]; total: number }>;
   findById(id: string, barbershopId: string): Promise<ProductReservationRow | null>;
   markFinalized(id: string, barbershopId: string, status: ProductReservationStatus): Promise<boolean>;
+  reopen(id: string, barbershopId: string): Promise<void>;
 }
 
 export class ProductReservationRepository implements IProductReservationRepository {
@@ -303,6 +304,14 @@ export class ProductReservationRepository implements IProductReservationReposito
       product: { name: string };
     };
     return { ...rest, productName: product.name };
+  }
+
+  /** Desfaz a retirada quando a venda não pôde ser registrada. */
+  async reopen(id: string, barbershopId: string) {
+    await prisma.productReservation.updateMany({
+      where: { id, barbershopId, status: "PICKED_UP" },
+      data: { status: "RESERVED" },
+    });
   }
 
   /**

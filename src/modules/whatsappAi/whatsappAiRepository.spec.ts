@@ -9,6 +9,7 @@ vi.mock("@/libs/prismaClient", () => ({
     clientIdentity: { findMany: vi.fn() },
     clientSalonLink: { findMany: vi.fn() },
     salonClient: { findMany: vi.fn() },
+    productReservation: { findMany: vi.fn() },
   },
 }));
 

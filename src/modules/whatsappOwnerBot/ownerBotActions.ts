@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import type { ReservationPaymentMethod } from "@/modules/productReservations/productReservationSchemas";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
@@ -632,7 +633,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   finalizeReservation(
     barbershopId: string,
     id: string,
-    status: "PICKED_UP" | "CANCELED"
+    status: "PICKED_UP" | "CANCELED",
+    sale?: { userId: string; role: string; paymentMethod: ReservationPaymentMethod }
   ): Promise<void>;
 
   // ─── auditing, preferências e campanhas ───────────────────────────────────
@@ -1418,9 +1420,19 @@ export function createOwnerBotActions(): OwnerBotActions {
       return data.map((item) => ({ ...item, productName: item.productName ?? "Produto" }));
     },
 
-    async finalizeReservation(barbershopId, id, status) {
+    async finalizeReservation(barbershopId, id, status, sale) {
       const useCase = container.resolve(ProductReservationUseCases);
-      await useCase.updateStatus(id, barbershopId, { status });
+      if (status === "CANCELED") {
+        await useCase.updateStatus(id, barbershopId, { status });
+        return;
+      }
+      if (!sale) throw new AppError("Informe a forma de pagamento", 400);
+      await useCase.updateStatus(
+        id,
+        barbershopId,
+        { status, paymentMethod: sale.paymentMethod },
+        { actor: { id: sale.userId, role: sale.role, barbershopId } }
+      );
     },
 
     async stockAlerts(barbershopId) {

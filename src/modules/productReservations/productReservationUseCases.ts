@@ -15,6 +15,13 @@ import {
   RESERVATION_MAX_OPEN_PER_WHATSAPP,
 } from "./reservationRules";
 import { notifyShopAboutReservation } from "./reservationNotify";
+import { notifyClientReservation } from "./reservationClientNotify";
+import {
+  assertCanSellReservation,
+  hasReservationSale,
+  registerReservationSale,
+  type ReservationActor,
+} from "./reservationSale";
 import type { z } from "zod";
 import type {
   createProductReservationSchema,
@@ -177,6 +184,19 @@ export class ProductReservationUseCases {
       expiresAt: reservation.expiresAt,
     }).catch(() => undefined);
 
+    void notifyClientReservation("confirmed", {
+      id: reservation.id,
+      barbershopId,
+      shopName: shop.name,
+      timezone,
+      productName: row.name,
+      quantity: reservation.quantity,
+      unitPrice: reservation.unitPrice,
+      whatsapp: reservation.whatsapp,
+      customerName: reservation.customerName,
+      expiresAt: reservation.expiresAt,
+    });
+
     const summary: ReservationSummary = {
       id: reservation.id,
       productId,
@@ -199,20 +219,58 @@ export class ProductReservationUseCases {
     return { data, total, page: query.page, limit: query.limit };
   }
 
-  async updateStatus(id: string, barbershopId: string, input: UpdateStatusInput) {
+  /**
+   * Finaliza a reserva. Na retirada, registra a venda. A reserva é "tomada"
+   * antes da venda (só sai de RESERVED uma vez) e volta atrás se a venda falhar.
+   * `notifyClient: false` quando o próprio cliente cancelou pelo WhatsApp.
+   */
+  async updateStatus(
+    id: string,
+    barbershopId: string,
+    input: UpdateStatusInput,
+    options: { actor?: ReservationActor; notifyClient?: boolean } = {},
+  ) {
+    const finalized = () =>
+      new AppError("Esta reserva já foi finalizada e não pode ser alterada", 409, undefined, "RESERVATION_FINALIZED");
     const existing = await this.repo.findById(id, barbershopId);
     if (!existing) throw new AppError("Reserva não encontrada", 404);
-    if (existing.status !== "RESERVED") {
-      throw new AppError("Esta reserva já foi finalizada e não pode ser alterada", 409, undefined, "RESERVATION_FINALIZED");
+    if (existing.status !== "RESERVED") throw finalized();
+
+    const { actor } = options;
+    if (input.status === "PICKED_UP") {
+      if (!actor) throw new AppError("Usuário não identificado para registrar a venda", 401);
+      await assertCanSellReservation(actor);
     }
 
-    const updated = await this.repo.markFinalized(id, barbershopId, input.status);
-    if (!updated) {
-      throw new AppError("Esta reserva já foi finalizada e não pode ser alterada", 409, undefined, "RESERVATION_FINALIZED");
+    if (!(await this.repo.markFinalized(id, barbershopId, input.status))) throw finalized();
+
+    if (input.status === "PICKED_UP") {
+      try {
+        await registerReservationSale(existing, actor!, input.paymentMethod);
+      } catch (err) {
+        // Se a venda já foi gravada (falha posterior a ela), a retirada vale.
+        if (!(await hasReservationSale(barbershopId, id))) {
+          await this.repo.reopen(id, barbershopId);
+          throw err;
+        }
+      }
     }
+
     publishRealtime(barbershopId, "reservations:changed");
     const reservation = await this.repo.findById(id, barbershopId);
     if (!reservation) throw new AppError("Reserva não encontrada", 404);
+
+    if (input.status === "CANCELED" && options.notifyClient !== false) {
+      const shop = await this.repo.findShopForPublic(barbershopId);
+      if (shop) {
+        void notifyClientReservation("canceled", {
+          ...reservation,
+          shopName: shop.name,
+          timezone: shop.timezone,
+          productName: reservation.productName ?? "produto",
+        });
+      }
+    }
     return reservation;
   }
 }

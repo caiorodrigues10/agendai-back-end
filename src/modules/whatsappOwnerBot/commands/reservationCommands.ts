@@ -1,3 +1,4 @@
+import type { ReservationPaymentMethod } from "@/modules/productReservations/productReservationSchemas";
 import { sanitizeCustomerName } from "@/modules/productReservations/reservationNotify";
 import { formatBRL } from "./money";
 import { normalizeName } from "./helpers";
@@ -21,9 +22,24 @@ const COMMAND_WORDS = new Set(
   (
     "retirou retirada retirado retirar entreguei entregue entregar levou buscou marcar marque marca " +
     "confirmar confirma dar baixa como cancelar cancela cancele reserva reservas " +
-    "de da do das dos a o as os um uma que ja foi pra para produto produtos cliente"
+    "de da do das dos a o as os um uma que ja foi pra para produto produtos cliente " +
+    "no na em pagou pix dinheiro credito debito cartao"
   ).split(" ")
 );
+
+const PAYMENT_OPTIONS: { id: ReservationPaymentMethod; label: string; pattern: RegExp }[] = [
+  { id: "pix", label: "Pix", pattern: /\bpix\b/ },
+  { id: "cash", label: "Dinheiro", pattern: /\bdinheiro\b/ },
+  { id: "credit_card", label: "Cartão de crédito", pattern: /\bcredito\b/ },
+  { id: "debit_card", label: "Cartão de débito", pattern: /\bdebito\b/ },
+];
+
+function paymentFrom(entities: OwnerBotEntities) {
+  const chosen = entities.reservationPayment;
+  if (typeof chosen === "string") return PAYMENT_OPTIONS.find((o) => o.id === chosen);
+  const text = normalizeName(entities.raw);
+  return PAYMENT_OPTIONS.find((o) => o.pattern.test(text));
+}
 
 function targetQuery(raw: string): string[] {
   return normalizeName(raw)
@@ -133,22 +149,45 @@ async function finalize(
   const customer = sanitizeCustomerName(target.customerName);
   const total = formatBRL(target.quantity * target.unitPrice);
 
+  const payment = pickup ? paymentFrom(entities) : undefined;
+  if (pickup && !payment) {
+    return {
+      text: [
+        `Como ${customer} pagou ${total}?`,
+        ...PAYMENT_OPTIONS.map((option, index) => `${index + 1}. ${option.label}`),
+        "",
+        "Responda com o número.",
+      ].join("\n"),
+      list: {
+        kind: "RESERVATIONS",
+        items: PAYMENT_OPTIONS.map(({ id, label }) => ({ id, label })),
+        resume: { mode: "ENTITY", commandId, entityKey: "reservationPayment" },
+        entities: { ...entities },
+      },
+    };
+  }
+
   if (!ctx.confirmed) {
     return {
       text: "",
       confirmation: {
-        summary: `${description} — ${customer}`,
-        registro: description,
+        summary: `${description} — ${customer}${payment ? ` (${payment.label})` : ""}`,
+        registro: payment ? `${description} — ${payment.label}` : description,
         valor: total,
         destinatario: customer,
       },
     };
   }
 
-  await ctx.actions.finalizeReservation(ctx.actor.barbershopId, target.id, status);
+  await ctx.actions.finalizeReservation(
+    ctx.actor.barbershopId,
+    target.id,
+    status,
+    payment && { userId: ctx.actor.userId, role: ctx.actor.role, paymentMethod: payment.id }
+  );
   return {
     text: pickup
-      ? `✅ Retirada registrada: ${itemLabel(target)}.\n\nO estoque não baixa sozinho: registre a venda no painel, em Produtos > Vendas.`
+      ? `✅ Retirada e venda registradas: ${itemLabel(target)} — ${total} (${payment!.label}).`
       : `❌ Reserva cancelada: ${itemLabel(target)}.`,
     affectedIds: [target.id],
     suggestions: ["reservas"],

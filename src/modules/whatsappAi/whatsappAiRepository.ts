@@ -486,7 +486,7 @@ export class WhatsAppAiRepository {
     });
     const identityIds = identities.map((identity) => identity.id);
 
-    const [links, crmClients] = await Promise.all([
+    const [links, crmClients, reservations] = await Promise.all([
       identityIds.length
         ? prisma.clientSalonLink.findMany({
             where: {
@@ -501,6 +501,12 @@ export class WhatsAppAiRepository {
         where: { normalizedWhatsapp: { in: candidates.filter((c) => c.length <= 11) } },
         select: { barbershopId: true, barbershop: { select: salonSummarySelect } },
       }),
+      // Quem só reservou produto ainda não tem cadastro no CRM.
+      prisma.productReservation.findMany({
+        where: { whatsapp: { in: candidates }, status: "RESERVED", expiresAt: { gt: new Date() } },
+        select: { barbershopId: true, barbershop: { select: salonSummarySelect } },
+        distinct: ["barbershopId"],
+      }),
     ]);
 
     const byId = new Map<string, AiResolvedSalon>();
@@ -512,7 +518,7 @@ export class WhatsAppAiRepository {
         source: "client_link",
       });
     }
-    for (const client of crmClients) {
+    for (const client of [...crmClients, ...(reservations ?? [])]) {
       if (!client.barbershop.active) continue;
       if (byId.has(client.barbershop.id)) continue;
       byId.set(client.barbershop.id, {

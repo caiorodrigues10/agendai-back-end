@@ -1,4 +1,5 @@
 import { notifyAiHandoff } from "./whatsappAiHandoffNotice";
+import { handleClientReservation } from "@/modules/productReservations/clientReservationChat";
 import { clearAiHumanPause, countStreak, isAiPausedByHuman } from "@/shared/services/humanPause";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -405,6 +406,26 @@ export class WhatsAppAiService {
         conversationId: conversation.id,
         salonId: barbershopId,
         reply: options.selectionMessage,
+      };
+    }
+
+    const reservationReply = await handleClientReservation({
+      phone,
+      text,
+      key: bookingKey,
+      store: this.store,
+      barbershopId,
+    });
+    if (reservationReply) {
+      await this.store.setBooking(bookingKey, null);
+      const conversationId = await this.recordExchange(barbershopId, phone, text, reservationReply);
+      await this.messenger.send(phone, reservationReply, replyInstance);
+      return {
+        status: "answered",
+        conversationId,
+        intent: "products",
+        confidence: 1,
+        reply: reservationReply,
       };
     }
 

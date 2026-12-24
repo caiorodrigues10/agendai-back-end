@@ -1,7 +1,13 @@
 /// <reference types="vitest/globals" />
 import { AppError } from "@/shared/errors/AppError";
 
-const { assertShop, notifyShop } = vi.hoisted(() => ({
+const { assertShop, notifyShop, notifyClient, sale } = vi.hoisted(() => ({
+  notifyClient: vi.fn().mockResolvedValue(undefined),
+  sale: {
+    assertCanSellReservation: vi.fn(),
+    registerReservationSale: vi.fn(),
+    hasReservationSale: vi.fn().mockResolvedValue(false),
+  },
   assertShop: vi.fn(),
   notifyShop: vi.fn().mockResolvedValue(undefined),
 }));
@@ -9,6 +15,8 @@ vi.mock("@/shared/utils/assertPublicShopOperationalAccess", () => ({
   assertPublicShopOperationalAccess: assertShop,
 }));
 vi.mock("./reservationNotify", () => ({ notifyShopAboutReservation: notifyShop }));
+vi.mock("./reservationClientNotify", () => ({ notifyClientReservation: notifyClient }));
+vi.mock("./reservationSale", () => sale);
 
 import { ProductReservationUseCases } from "./productReservationUseCases";
 import { createProductReservationSchema } from "./productReservationSchemas";
@@ -58,6 +66,8 @@ const reservationRow = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const actor = { id: "owner-1", role: "OWNER", barbershopId: SHOP_ID };
+
 function makeRepo(overrides: Partial<Record<keyof IProductReservationRepository, unknown>> = {}) {
   const repo = {
     findShopForPublic: vi.fn().mockResolvedValue(shop),
@@ -69,6 +79,7 @@ function makeRepo(overrides: Partial<Record<keyof IProductReservationRepository,
     listReservations: vi.fn().mockResolvedValue({ data: [], total: 0 }),
     findById: vi.fn().mockResolvedValue(null),
     markFinalized: vi.fn().mockResolvedValue(false),
+    reopen: vi.fn(),
     ...overrides,
   };
   return repo;
@@ -373,7 +384,7 @@ describe("ProductReservationUseCases — painel do dono", () => {
     });
 
     await expect(
-      useCases.updateStatus(RESERVATION_ID, SHOP_ID, { status: "PICKED_UP" }),
+      useCases.updateStatus(RESERVATION_ID, SHOP_ID, { status: "PICKED_UP", paymentMethod: "pix" }, { actor }),
     ).rejects.toMatchObject({
       statusCode: 409,
       code: "RESERVATION_FINALIZED",
@@ -389,10 +400,34 @@ describe("ProductReservationUseCases — painel do dono", () => {
       markFinalized: vi.fn().mockResolvedValue(true),
     });
 
-    const result = await useCases.updateStatus(RESERVATION_ID, SHOP_ID, { status: "PICKED_UP" });
+    const result = await useCases.updateStatus(
+      RESERVATION_ID,
+      SHOP_ID,
+      { status: "PICKED_UP", paymentMethod: "pix" },
+      { actor },
+    );
+    expect(sale.registerReservationSale).toHaveBeenCalledWith(expect.anything(), actor, "pix");
 
     expect(repo.markFinalized).toHaveBeenCalledWith(RESERVATION_ID, SHOP_ID, "PICKED_UP");
     expect(result.status).toBe("PICKED_UP");
+  });
+
+  it("devolve a reserva para RESERVED quando a venda falha", async () => {
+    sale.registerReservationSale.mockRejectedValueOnce(new AppError("Sem estoque", 409));
+    const { repo, useCases } = useCasesWith({
+      findById: vi.fn().mockResolvedValue(reservationRow()),
+      markFinalized: vi.fn().mockResolvedValue(true),
+    });
+
+    await expect(
+      useCases.updateStatus(
+        RESERVATION_ID,
+        SHOP_ID,
+        { status: "PICKED_UP", paymentMethod: "cash" },
+        { actor },
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(repo.reopen).toHaveBeenCalledWith(RESERVATION_ID, SHOP_ID);
   });
 
   it("pagina a lista de reservas do salão", async () => {

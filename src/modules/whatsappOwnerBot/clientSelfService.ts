@@ -1,6 +1,6 @@
 /**
- * Número da plataforma: o cliente só recebe notificações, com duas exceções.
- * *remarcar* devolve o link do site e *cancelar* cancela por aqui, depois do
+ * Número da plataforma: o cliente só recebe notificações, com poucas exceções:
+ * *minhas reservas* / *cancelar reserva* (produtos). Além delas, *remarcar* devolve o link do site e *cancelar* cancela por aqui, depois do
  * *sim*. Qualquer outra mensagem fica sem resposta.
  */
 import { WhatsAppAiRepository } from "@/modules/whatsappAi/whatsappAiRepository";
@@ -20,6 +20,10 @@ import { buildManageUrl } from "@/modules/appointments/services/manageLinkBlock"
 import { getShopTimezone } from "@/modules/financial/ledger/shopTime";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { prisma } from "@/libs/prismaClient";
+import {
+  handleClientReservation,
+  type ClientReservationGateway,
+} from "@/modules/productReservations/clientReservationChat";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 
@@ -55,6 +59,7 @@ export type ClientSelfServiceDeps = {
   timezone?: (barbershopId: string) => Promise<string>;
   gateway?: BookingGateway;
   link?: (item: Item) => Promise<string>;
+  reservations?: ClientReservationGateway;
   store?: Pick<WhatsAppAiStore, "getBooking" | "setBooking" | "allowReply">;
 };
 
@@ -97,6 +102,21 @@ export async function replyToClient(
     requestContext.run({ barbershopId }, () =>
       gateway.listAppointments!(barbershopId, phone, zone)
     );
+
+  // Reservas de produto primeiro: "cancelar reserva" não é cancelar horário.
+  const reservationReply = await handleClientReservation({
+    phone,
+    text,
+    key,
+    store,
+    gateway: deps.reservations,
+  });
+  if (reservationReply) {
+    await store.setBooking(key, null);
+    // Um cancelamento já feito é sempre respondido, mesmo no limite de respostas.
+    const done = reservationReply.startsWith("Reserva cancelada");
+    return (await store.allowReply(phone)) || done ? reservationReply : null;
+  }
 
   try {
     const pending = await store.getBooking(key);

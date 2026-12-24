@@ -3390,6 +3390,7 @@ enum ProductReservationStatus {
   RESERVED
   PICKED_UP
   CANCELED
+  EXPIRED
 }
 
 enum StockMovementType {
@@ -3503,6 +3504,8 @@ model ProductReservation {
   status       ProductReservationStatus @default(RESERVED)
   /// now() + PRODUCT_RESERVATION_RETENTION_HOURS (padrão 48h).
   expiresAt    DateTime
+  /// Quando o lembrete de retirada foi enviado ao cliente (null = ainda não).
+  reminderSentAt DateTime?
   createdAt    DateTime                 @default(now())
   updatedAt    DateTime                 @updatedAt
 
