@@ -12,6 +12,7 @@ import { SwitchAccountController, validateSwitchAccount } from "@/modules/auth/u
 import { ForgotPasswordController, validateForgotPassword } from "@/modules/auth/useCases/forgotPassword/ForgotPasswordController";
 import { ResetPasswordController, validateResetPassword } from "@/modules/auth/useCases/resetPassword/ResetPasswordController";
 import { AcceptOwnerInviteController, validateAcceptOwnerInvite } from "@/modules/auth/useCases/acceptInvite/AcceptOwnerInviteController";
+import { VerifyWhatsAppController } from "@/modules/auth/useCases/verifyWhatsApp/VerifyWhatsAppController";
 import { ResendVerificationEmailController } from "@/modules/auth/useCases/resendVerification/ResendVerificationEmailController";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
 import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
@@ -42,6 +43,7 @@ export async function authRoutes(app: FastifyInstance) {
   const acceptOwnerInvite = new AcceptOwnerInviteController();
   const resendVerification = new ResendVerificationEmailController();
   const authSessions = new AuthSessionController();
+  const verifyWhatsApp = new VerifyWhatsAppController();
 
   app.post("/auth/login", { ...authRateLimit, preHandler: [validateLogin, verifyRecaptcha] }, login.handle.bind(login));
   app.post("/auth/register", { ...authRateLimit, preHandler: [validateRegister, verifyRecaptcha] }, register.handle.bind(register));
@@ -103,6 +105,15 @@ export async function authRoutes(app: FastifyInstance) {
     config: { rateLimit: { max: 3, timeWindow: "10 minutes" } },
     preHandler: [authenticate, setRlsContext],
   }, resendVerification.handle.bind(resendVerification));
+
+  app.post("/auth/verify-whatsapp/send", {
+    config: { rateLimit: { max: 3, timeWindow: "10 minutes" } },
+    preHandler: [authenticate, setRlsContext],
+  }, verifyWhatsApp.send.bind(verifyWhatsApp));
+  app.post("/auth/verify-whatsapp/confirm", {
+    config: { rateLimit: { max: 10, timeWindow: "10 minutes" } },
+    preHandler: [authenticate, setRlsContext],
+  }, verifyWhatsApp.confirm.bind(verifyWhatsApp));
 
   // Contas salvas — NÃO requer autenticação (acesso via cookie saved_refresh)
   app.post("/auth/switch-account", { ...authRateLimit, preHandler: [validateSwitchAccount] }, switchAccount.handle.bind(switchAccount));
