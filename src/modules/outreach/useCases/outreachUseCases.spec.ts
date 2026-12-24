@@ -178,6 +178,21 @@ describe("ProcessOutreachTickUseCase", () => {
     expect(campaigns.campaigns[0]!.sentCount).toBe(1);
   });
 
+  it("no modo contínuo, envia para quem foi cadastrado depois do início", async () => {
+    const { campaign } = await runningCampaign(["5511911112222"]);
+    const provider = makeProvider();
+    const useCase = new ProcessOutreachTickUseCase(campaigns, provider, leads);
+    await useCase.execute(campaign.id, MONDAY_NOON);
+    await leads.createMany([{ phone: "5511933334444", name: null, source: null }]);
+
+    const pulled = await useCase.execute(campaign.id, MONDAY_NOON);
+    await useCase.execute(campaign.id, MONDAY_NOON);
+
+    expect(pulled).toMatchObject({ action: "reschedule", reason: "novos contatos" });
+    expect(provider.sent).toHaveLength(2);
+    expect(campaigns.campaigns[0]!.status).toBe("RUNNING");
+  });
+
   it("não envia fora da janela comercial", async () => {
     const { campaign } = await runningCampaign(["5511911112222"]);
     const provider = makeProvider();

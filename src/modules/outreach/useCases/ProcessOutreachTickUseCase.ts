@@ -15,6 +15,7 @@ import { getModuleLogger } from "@/shared/utils/logger";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import type { IOutreachRecipientWithLead, OutreachTickResult } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
+import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import {
   getOutreachConfig,
   isInsideSendWindow,
@@ -57,7 +58,9 @@ export class ProcessOutreachTickUseCase {
     @inject("OutreachCampaignRepository")
     private campaigns: IOutreachCampaignRepository,
     @inject("OutreachWhatsAppProvider")
-    private whatsapp: IOutreachWhatsAppProvider
+    private whatsapp: IOutreachWhatsAppProvider,
+    @inject("OutreachLeadRepository")
+    private leads?: IOutreachLeadRepository
   ) {}
 
   async execute(campaignId: string, now: Date = new Date()): Promise<OutreachTickResult> {
@@ -104,6 +107,13 @@ export class ProcessOutreachTickUseCase {
     if (!next) {
       await this.whatsapp.releaseSendSlot();
       await this.campaigns.refreshCounts(campaignId);
+      // Modo contínuo: a campanha fica ligada e puxa os contatos cadastrados depois do início.
+      if (this.leads && process.env.OUTREACH_CONTINUOUS?.trim() !== "false") {
+        const ids = await this.leads.findEligibleIds({ limit: 5_000 });
+        if (ids.length > 0) await this.campaigns.addRecipients(campaignId, ids);
+        const added = await this.campaigns.findNextPendingRecipient(campaignId);
+        return later(added ? 1_000 : 10 * MINUTE_MS, added ? "novos contatos" : "aguardando novos contatos");
+      }
       await this.campaigns.complete(campaignId);
       return done("sem destinatários pendentes");
     }

@@ -225,7 +225,12 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
     const count = (status: string) => grouped.find((row) => row.status === status)?._count._all ?? 0;
     await prisma.outreachCampaign.update({
       where: { id: campaignId },
-      data: { sentCount: count("SENT"), failedCount: count("FAILED"), skippedCount: count("SKIPPED") },
+      data: {
+        recipientCount: grouped.reduce((sum: number, row: { _count: { _all: number } }) => sum + row._count._all, 0),
+        sentCount: count("SENT"),
+        failedCount: count("FAILED"),
+        skippedCount: count("SKIPPED"),
+      },
     });
   }
 }

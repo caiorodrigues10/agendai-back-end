@@ -113,3 +113,8 @@ Exemplo:
 - A Evolution usa a conexão não oficial do WhatsApp Web: **não há garantia contra
   banimento**. Para volume maior, o caminho seguro é a API oficial da Meta.
 - Registre a base legal do contato (LGPD) e mantenha o descadastro funcionando.
+
+## Modo contínuo
+
+A campanha em andamento puxa sozinha os contatos novos e não se encerra (use Cancelar).
+Para voltar ao comportamento antigo: `OUTREACH_CONTINUOUS=false`.
