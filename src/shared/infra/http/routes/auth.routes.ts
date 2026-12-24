@@ -126,6 +126,9 @@ export async function authRoutes(app: FastifyInstance) {
     preHandler: [authenticate, setRlsContext],
   }, resendVerification.handle.bind(resendVerification));
 
+  app.get("/auth/verify-whatsapp/numbers", {
+    preHandler: [authenticate, setRlsContext],
+  }, verifyWhatsApp.numbers.bind(verifyWhatsApp));
   app.post("/auth/verify-whatsapp/send", {
     config: { rateLimit: { max: 3, timeWindow: "10 minutes" } },
     preHandler: [authenticate, setRlsContext],

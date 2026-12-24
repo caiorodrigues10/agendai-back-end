@@ -1,15 +1,17 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { injectable } from "tsyringe";
 
-import { prisma } from "@/libs/prismaClient";
+import {
+  allowedPhones,
+  maskPhone,
+  type PhoneKind,
+  type PhoneOwner,
+} from "@/modules/auth/services/userPhones";
 import { forgotPasswordRepository } from "@/modules/auth/infra/persistence/forgotPasswordRepository";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { AppError } from "@/shared/errors/AppError";
 import { logAccess } from "@/shared/services/accessLogService";
-import {
-  normalizeWhatsAppPhone,
-  sendWhatsAppMessageDetailed,
-} from "@/shared/services/evolutionApiService";
+import { sendWhatsAppMessageDetailed } from "@/shared/services/evolutionApiService";
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const logger = getModuleLogger("forgot-password-whatsapp");
@@ -29,12 +31,8 @@ const staleList = () => new AppError("A lista de números expirou. Busque os nú
 
 const optionsKey = (email: string) => `forgotpwd:wa:options:${email}`;
 
-type PhoneKind = "account" | "main" | "extra";
 type Option = { id: string; phone: string; kind: PhoneKind };
-type RecoveryUser = { id: string; phone: string | null; role: string; barbershopId: string | null };
-
-/** Só os 4 últimos dígitos saem do servidor. */
-const mask = (phone: string) => `(••) •••••-${phone.slice(-4)}`;
+type RecoveryUser = PhoneOwner & { id: string };
 
 @injectable()
 export class ForgotPasswordWhatsAppUseCase {
@@ -51,7 +49,7 @@ export class ForgotPasswordWhatsAppUseCase {
     // Os ids são sorteados e ficam no servidor: o navegador nunca vê o telefone.
     const options = await this.options(email, user);
     return {
-      numbers: options.map(({ id, phone, kind }) => ({ id, masked: mask(phone), kind })),
+      numbers: options.map(({ id, phone, kind }) => ({ id, masked: maskPhone(phone), kind })),
     };
   }
 
@@ -76,11 +74,11 @@ export class ForgotPasswordWhatsAppUseCase {
     if (numberId) {
       const chosen = (await this.storedOptions(email)).find((option) => option.id === numberId);
       // Confere de novo: o número pode ter sido removido depois da listagem.
-      const stillAllowed = (await this.allowedPhones(user)).some((p) => p.phone === chosen?.phone);
+      const stillAllowed = (await allowedPhones(user)).some((p) => p.phone === chosen?.phone);
       if (!chosen || !stillAllowed) throw staleList();
       phone = chosen.phone;
     } else {
-      phone = (await this.allowedPhones(user))[0]?.phone;
+      phone = (await allowedPhones(user))[0]?.phone;
     }
     if (!phone) return GENERIC;
 
@@ -142,47 +140,10 @@ export class ForgotPasswordWhatsAppUseCase {
     return user;
   }
 
-  /**
-   * Dono: o telefone da conta e os números do salão que usam o bot (principal e
-   * extras). Demais usuários: só o próprio telefone, nunca os do salão.
-   * Número desconectado do bot não recebe código.
-   */
-  private async allowedPhones(user: RecoveryUser) {
-    const shop = user.barbershopId
-      ? await prisma.barbershop.findUnique({
-          where: { id: user.barbershopId },
-          select: {
-            whatsapp: true,
-            extraWhatsappNumbers: {
-              orderBy: { createdAt: "asc" },
-              select: { normalizedPhone: true, disconnectedAt: true },
-            },
-          },
-        })
-      : null;
-
-    const extras = shop?.extraWhatsappNumbers ?? [];
-    const blocked = new Set(extras.filter((n) => n.disconnectedAt).map((n) => n.normalizedPhone));
-    const candidates: { raw: string; kind: PhoneKind }[] = [{ raw: user.phone ?? "", kind: "account" }];
-    if (user.role === "OWNER") {
-      candidates.push({ raw: shop?.whatsapp ?? "", kind: "main" });
-      for (const n of extras) candidates.push({ raw: n.normalizedPhone, kind: "extra" });
-    }
-
-    const found = new Map<string, PhoneKind>();
-    for (const { raw, kind } of candidates) {
-      const phone = normalizeWhatsAppPhone(raw);
-      if (!phone || blocked.has(phone)) continue;
-      // O mesmo número da conta e do salão aparece uma vez, com o papel no salão.
-      if (!found.has(phone) || found.get(phone) === "account") found.set(phone, kind);
-    }
-    return [...found].map(([phone, kind]) => ({ phone, kind }));
-  }
-
   /** Mantém o id de quem já foi listado, para buscar de novo não invalidar a tela aberta. */
   private async options(email: string, user: RecoveryUser): Promise<Option[]> {
     const previous = await this.storedOptions(email);
-    const options = (await this.allowedPhones(user)).map((item) => ({
+    const options = (await allowedPhones(user)).map((item) => ({
       ...item,
       id: previous.find((o) => o.phone === item.phone)?.id ?? randomUUID(),
     }));

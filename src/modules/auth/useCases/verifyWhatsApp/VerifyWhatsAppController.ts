@@ -3,8 +3,14 @@ import { AppError } from "@/shared/errors/AppError";
 import { VerifyWhatsAppUseCase } from "./VerifyWhatsAppUseCase";
 
 export class VerifyWhatsAppController {
+  async numbers(request: FastifyRequest, reply: FastifyReply) {
+    const data = await new VerifyWhatsAppUseCase().numbers(request.user!.id);
+    return reply.status(200).send({ success: true, ...data });
+  }
+
   async send(request: FastifyRequest, reply: FastifyReply) {
-    const data = await new VerifyWhatsAppUseCase().send(request.user!.id);
+    const chosen = (request.body as { numberId?: unknown } | undefined)?.numberId;
+    const data = await new VerifyWhatsAppUseCase().send(request.user!.id, typeof chosen === "string" ? chosen : undefined);
     return reply.status(200).send({ success: true, ...data });
   }
 

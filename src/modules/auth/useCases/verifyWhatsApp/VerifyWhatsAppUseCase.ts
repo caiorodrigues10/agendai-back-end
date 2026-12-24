@@ -1,5 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/libs/prismaClient";
+import { allowedPhones, maskPhone } from "@/modules/auth/services/userPhones";
 import { rlsTransaction } from "@/libs/prismaExtensions";
 import { AppError } from "@/shared/errors/AppError";
 import { getApiRedisConnection } from "@/shared/infra/queue/redisConnection";
@@ -13,22 +14,35 @@ const MAX_SENDS_PER_DAY = 5;
 const key = (kind: string, id: string) => `verify-wa:${kind}:${id}`;
 const hash = (userId: string, code: string) => createHash("sha256").update(`${userId}:${code}`).digest("hex");
 
+/** Identifica o número escolhido sem mandar o telefone ao navegador. */
+const numberId = (userId: string, phone: string) => hash(userId, phone).slice(0, 32);
+
 export class VerifyWhatsAppUseCase {
-  /** O telefone vem sempre do cadastro, nunca do corpo da requisição. */
-  private async findTarget(userId: string) {
+  /** Os telefones vêm sempre do cadastro, nunca do corpo da requisição. */
+  private async findPhones(userId: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, role: true, phone: true, emailVerified: true, barbershop: { select: { whatsapp: true } } },
+      select: { id: true, name: true, role: true, phone: true, emailVerified: true, barbershopId: true },
     });
     if (!user) throw new AppError("Usuário não encontrado", 404);
     if (user.emailVerified) throw new AppError("Sua conta já está verificada", 400);
-    const phone = (user.phone || (user.role === "OWNER" ? user.barbershop?.whatsapp : null))?.replace(/\D/g, "");
-    if (!phone) throw new AppError("Sua conta não tem um WhatsApp cadastrado. Use a verificação por e-mail.", 400);
-    return { user, phone };
+    const phones = await allowedPhones(user);
+    if (!phones.length) throw new AppError("Sua conta não tem um WhatsApp disponível. Use a verificação por e-mail.", 400);
+    return { user, phones };
   }
 
-  async send(userId: string) {
-    const { user, phone } = await this.findTarget(userId);
+  async numbers(userId: string) {
+    const { phones } = await this.findPhones(userId);
+    return {
+      numbers: phones.map(({ phone, kind }) => ({ id: numberId(userId, phone), masked: maskPhone(phone), kind })),
+    };
+  }
+
+  async send(userId: string, chosenId?: string) {
+    const { user, phones } = await this.findPhones(userId);
+    // Sem escolha (tela antiga), vale o primeiro: conta, depois principal.
+    const phone = chosenId ? phones.find((p) => numberId(userId, p.phone) === chosenId)?.phone : phones[0].phone;
+    if (!phone) throw new AppError("Esse número não está mais disponível. Escolha outro.", 400);
     const redis = getApiRedisConnection();
 
     const free = await redis.set(key("cooldown", userId), "1", "EX", COOLDOWN_SECONDS, "NX");
