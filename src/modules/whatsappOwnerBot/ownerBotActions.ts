@@ -63,6 +63,7 @@ import {
   type OwnerBotInvoiceActions,
 } from "./ownerBotInvoiceActions";
 import { ProductCatalogUseCase } from "@/modules/products/useCases/productUseCases";
+import { ProductReservationUseCases } from "@/modules/productReservations/productReservationUseCases";
 import { ListServicePackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { ListClientPackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { VoucherUseCases } from "@/modules/vouchers/voucherUseCases";
@@ -148,6 +149,16 @@ export type OwnerBotExpenseInput = {
   paymentMethod?: string | null;
   notes?: string | null;
   categoryId?: string | null;
+};
+
+export type OwnerBotReservation = {
+  id: string;
+  productName: string;
+  customerName: string;
+  quantity: number;
+  unitPrice: number;
+  expiresAt: Date;
+  updatedAt: Date;
 };
 
 export interface OwnerBotActions extends OwnerBotInvoiceActions {
@@ -612,6 +623,17 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   lowStockProducts(
     barbershopId: string
   ): Promise<Array<{ id: string; name: string; stockQty: number; minStock: number }>>;
+
+  // ─── Reservas de produto ─────────────────────────────────────────────────
+  listReservations(
+    barbershopId: string,
+    status: "RESERVED" | "PICKED_UP"
+  ): Promise<OwnerBotReservation[]>;
+  finalizeReservation(
+    barbershopId: string,
+    id: string,
+    status: "PICKED_UP" | "CANCELED"
+  ): Promise<void>;
 
   // ─── auditing, preferências e campanhas ───────────────────────────────────
   actionLogs(
@@ -1384,6 +1406,21 @@ export function createOwnerBotActions(): OwnerBotActions {
         role: "OWNER",
         barbershopId,
       })) as Array<{ id: string; name: string; stockQty: number; minStock: number }>;
+    },
+
+    async listReservations(barbershopId, status) {
+      const useCase = container.resolve(ProductReservationUseCases);
+      const { data } = await useCase.listReservations(barbershopId, {
+        status,
+        page: 1,
+        limit: 100,
+      });
+      return data.map((item) => ({ ...item, productName: item.productName ?? "Produto" }));
+    },
+
+    async finalizeReservation(barbershopId, id, status) {
+      const useCase = container.resolve(ProductReservationUseCases);
+      await useCase.updateStatus(id, barbershopId, { status });
     },
 
     async stockAlerts(barbershopId) {

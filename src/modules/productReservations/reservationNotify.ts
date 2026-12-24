@@ -92,7 +92,8 @@ async function notifyShopWhatsApp(input: ReservationNotifyInput): Promise<void> 
       `Cliente: ${sanitizeCustomerName(input.customerName)}\n` +
       `Contato: ${formatPhoneBR(input.whatsapp)}\n` +
       `Total: ${money(total)}\n` +
-      `Retirada até: ${shopDateTime(input.expiresAt, input.shopTimezone || "America/Sao_Paulo")}`;
+      `Retirada até: ${shopDateTime(input.expiresAt, input.shopTimezone || "America/Sao_Paulo")}\n\n` +
+      `Para controlar por aqui, envie *reservas*.`;
 
     await enqueueWhatsApp({
       phone: shop.whatsapp,

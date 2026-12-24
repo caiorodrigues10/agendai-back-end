@@ -18,6 +18,16 @@ export const OWNER_BOT_QUEUE_GUIDE = [
   "👀 Quem espera? *fila*",
 ].join("\n");
 
+/** Reservas de produto: aparece no *menu*. */
+export const OWNER_BOT_RESERVATION_GUIDE = [
+  "📦 *Produtos reservados*",
+  "Ver quem reservou: *reservas*",
+  "Cliente levou: *retirou Maria*",
+  "Desistiu: *cancelar reserva Maria*",
+  "Já levados: *retiradas*",
+  "(troque Maria pelo nome do cliente)",
+].join("\n");
+
 /** O tutorial: vai nas boas-vindas e volta quando o dono envia "tutorial". */
 export const OWNER_BOT_ESSENTIALS = [
   "*Tutorial rápido* 👇",

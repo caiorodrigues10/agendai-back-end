@@ -117,7 +117,15 @@ describe("regressão dos comandos da Fase 1", () => {
     const ids = OWNER_BOT_COMMANDS.map((command) => command.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(
-      [...FASE_1_COMMAND_IDS, ...NFSE_COMMAND_IDS, ...FASE_2_COMMAND_IDS].sort()
+      [
+        ...FASE_1_COMMAND_IDS,
+        ...NFSE_COMMAND_IDS,
+        ...FASE_2_COMMAND_IDS,
+        "reservation.list",
+        "reservation.picked",
+        "reservation.pickup",
+        "reservation.cancel",
+      ].sort()
     );
   });
 

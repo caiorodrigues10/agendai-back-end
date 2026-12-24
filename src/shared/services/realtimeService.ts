@@ -20,7 +20,8 @@ import type { WebSocket } from "ws";
 import type { RedisOptions } from "ioredis";
 import { getModuleLogger } from "@/shared/utils/logger";
 
-export type RealtimeTopic = "queue:changed" | "appointments:changed" | "invoices:changed";
+export type RealtimeTopic = 
+  "queue:changed" | "appointments:changed" | "invoices:changed" | "reservations:changed";
 
 export interface RealtimeEvent {
   type: RealtimeTopic;
@@ -88,7 +89,8 @@ function isRealtimeEvent(value: unknown): value is RealtimeEvent {
   return (
     (event.type === "queue:changed" ||
       event.type === "appointments:changed" ||
-      event.type === "invoices:changed") &&
+      event.type === "invoices:changed" ||
+      event.type === "reservations:changed") &&
     typeof event.barbershopId === "string" &&
     event.barbershopId.length > 0
   );

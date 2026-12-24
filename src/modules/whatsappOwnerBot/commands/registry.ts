@@ -5,6 +5,7 @@ import { financialCommands } from "./financialCommands";
 import { invoiceCommands } from "./invoiceCommands";
 import { staffCommands } from "./staffCommands";
 import { inventoryCommands } from "./inventoryCommands";
+import { reservationCommands } from "./reservationCommands";
 import { serviceCommands } from "./serviceCommands";
 import { marketingCommands } from "./marketingCommands";
 import { operationCommands } from "./operationCommands";
@@ -32,6 +33,7 @@ export const OWNER_BOT_COMMANDS: OwnerBotCommand[] = [
   ...invoiceCommands,
   ...staffCommands,
   ...inventoryCommands,
+  ...reservationCommands,
   ...serviceCommands,
   ...marketingCommands,
   ...operationCommands,

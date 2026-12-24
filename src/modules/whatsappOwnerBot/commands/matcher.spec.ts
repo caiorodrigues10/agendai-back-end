@@ -44,9 +44,9 @@ function fuzzyPhrase(matches: number, total: number): string {
 }
 
 describe("matcher do assistente do dono", () => {
-  it("mantém os 92 comandos registrados", () => {
-    expect(OWNER_BOT_COMMANDS).toHaveLength(92);
-    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(92);
+  it("mantém os 96 comandos registrados", () => {
+    expect(OWNER_BOT_COMMANDS).toHaveLength(96);
+    expect(new Set(OWNER_BOT_COMMANDS.map((command) => command.id)).size).toBe(96);
   });
 
   it.each(

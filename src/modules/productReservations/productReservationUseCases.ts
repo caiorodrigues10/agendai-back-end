@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
+import { publishRealtime } from "@/shared/services/realtimeService";
 import { getShopToday } from "@/modules/products/utils/productExpiration";
 import { assertPublicShopOperationalAccess } from "@/shared/utils/assertPublicShopOperationalAccess";
 import {
@@ -158,6 +159,8 @@ export class ProductReservationUseCases {
       now,
     });
 
+    publishRealtime(barbershopId, "reservations:changed");
+
     // Aviso ao salão (WhatsApp + e-mail) é best-effort: dispara sem await para
     // a resposta 201 não esperar o envio, e cada canal tem o próprio try/catch
     // lá dentro — falha de um não afeta o outro nem a reserva já criada.
@@ -207,6 +210,7 @@ export class ProductReservationUseCases {
     if (!updated) {
       throw new AppError("Esta reserva já foi finalizada e não pode ser alterada", 409, undefined, "RESERVATION_FINALIZED");
     }
+    publishRealtime(barbershopId, "reservations:changed");
     const reservation = await this.repo.findById(id, barbershopId);
     if (!reservation) throw new AppError("Reserva não encontrada", 404);
     return reservation;

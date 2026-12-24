@@ -5,7 +5,8 @@ import {
 } from "./catalog";
 import { getOwnerBotSegmentProfile } from "../segmentProfiles";
 import { commandApplies } from "./matcher";
-import { OWNER_BOT_ESSENTIALS } from "../messages";
+import { OWNER_BOT_ESSENTIALS, OWNER_BOT_RESERVATION_GUIDE } from "../messages";
+import { ownerBotActorHasPermission } from "./access";
 import type { OwnerBotCommand, OwnerBotCommandCategory } from "./types";
 
 /**
@@ -39,6 +40,11 @@ export const helpCommands: OwnerBotCommand[] = [
         (category, index) => `${index + 1}. ${OWNER_BOT_CATEGORY_LABELS[category]}`
       );
 
+      // Só ensina reservas a quem pode usar.
+      const showReservations =
+        categories.includes("ESTOQUE") &&
+        ownerBotActorHasPermission(ctx.link.role, ctx.link.permissions, ["PRODUCTS_VIEW"]);
+
       return {
         text: [
           `O que você quer fazer, ${ctx.link.ownerName.split(" ")[0]}?`,
@@ -46,6 +52,7 @@ export const helpCommands: OwnerBotCommand[] = [
           lines.join("\n"),
           "",
           "Responda com o número da categoria ou escreva o que precisa.",
+          ...(showReservations ? ["", OWNER_BOT_RESERVATION_GUIDE, ""] : []),
           "🟢 Vagas: \"horários livres\" ou \"horários livres amanhã\".",
           ctx.link.staffOnly
             ? "Exemplos: \"agenda de hoje\", \"agendar\", \"remarcar\"."
