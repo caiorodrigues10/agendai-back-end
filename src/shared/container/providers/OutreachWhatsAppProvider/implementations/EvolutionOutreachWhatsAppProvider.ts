@@ -18,7 +18,6 @@ import {
   sendWhatsAppMessageDetailed,
 } from "@/shared/services/evolutionApiService";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
-import { loadSecureExternalImage } from "@/shared/services/secureImageLoader";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getOutreachConfig } from "@/modules/outreach/services/outreachConfig";
 import type {
@@ -107,20 +106,15 @@ async function evolutionCall(
   return { ok: res.ok, status: res.status, json };
 }
 
-const PRESENTATION_FILES = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"];
-
 const followUpKey = (leadId: string) => `outreach:follow-up:${leadId}`;
 
-export async function loadPresentationImages(): Promise<string[]> {
+/** Arte da divulgação: vai anexada ao WhatsApp, nunca como link. */
+export async function loadPresentationImage(): Promise<string | null> {
   try {
-    return await Promise.all(
-      PRESENTATION_FILES.map((file) =>
-        readFile(path.join(process.cwd(), "assets", "divulgacao", file), "base64")
-      )
-    );
+    return await readFile(path.join(process.cwd(), "assets", "divulgacao", "apresentacao.png"), "base64");
   } catch (err) {
-    logger.warn({ err }, "Imagens de apresentação não encontradas");
-    return [];
+    logger.warn({ err }, "Imagem de apresentação não encontrada");
+    return null;
   }
 }
 
@@ -272,35 +266,15 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   async sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
     const instanceName = requireInstanceName();
 
-    if (input.imageUrl) {
-      const image = await this.loadImage(input.imageUrl);
-      if (image) {
-        const ok = await sendWhatsAppMedia(input.phone, image.base64, input.text, { instanceName }, image.mimeType);
-        return ok
-          ? { ok: true, providerId: null }
-          : { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
-      }
-    }
-
-    if (!input.imageUrl && (input.presentation || input.followUp)) {
-      const all = await loadPresentationImages();
-      const images = input.followUp ? all.slice(1) : all.slice(0, 1);
-      // Sem os arquivos no servidor, segue só o texto.
-      if (images.length) {
-        for (const [index, image] of images.entries()) {
-          if (index > 0 && !process.env.VITEST) {
-            await new Promise((resolve) => setTimeout(resolve, 2_000 + Math.random() * 2_000));
-          }
-          const caption = index === 0 ? input.text : "";
-          const ok = await sendWhatsAppMedia(input.phone, image, caption, { instanceName }, "image/jpeg");
-          // Com o texto já entregue, falha numa imagem extra não reenvia tudo.
-          if (!ok && index === 0) {
-            return { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
-          }
-          if (!ok) logger.warn("Imagem de apresentação não enviada");
-        }
-        return { ok: true, providerId: null };
-      }
+    if (input.presentation) {
+      // Sem a imagem não envia: a divulgação sai sempre com ela.
+      const image = await loadPresentationImage();
+      const ok =
+        image !== null &&
+        (await sendWhatsAppMedia(input.phone, image, input.text, { instanceName }, "image/png"));
+      return ok
+        ? { ok: true, providerId: null }
+        : { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
     }
 
     const result = await sendWhatsAppMessageDetailed(input.phone, input.text, { instanceName });
@@ -310,22 +284,6 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       errorCode: result.errorCode ?? "SEND_FAILED",
       error: result.error ?? "Falha ao enviar",
     };
-  }
-
-  private async loadImage(imageUrl: string): Promise<{ base64: string; mimeType: string } | null> {
-    if (imageUrl.startsWith("data:image")) {
-      const match = imageUrl.match(/^data:(image\/[\w.+-]+);base64,(.+)$/);
-      return match ? { mimeType: match[1]!, base64: match[2]! } : null;
-    }
-    if (!/^https:\/\//.test(imageUrl)) return null;
-    try {
-      const { buffer, mimeType } = await loadSecureExternalImage(imageUrl, { timeoutMs: 10_000 });
-      if (buffer.length === 0) return null;
-      return { base64: buffer.toString("base64"), mimeType: mimeType ?? "image/jpeg" };
-    } catch (err) {
-      logger.warn({ err }, "Falha ao carregar imagem da campanha — enviando só o texto");
-      return null;
-    }
   }
 
   async claimFollowUp(leadId: string): Promise<boolean> {

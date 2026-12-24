@@ -265,7 +265,7 @@ export async function sendWhatsAppMedia(
         media: imageBase64,
         caption,
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (!res.ok) {

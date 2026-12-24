@@ -8,7 +8,7 @@
  *      lead para atendimento humano.
  *
  * Não responde com IA. Além da confirmação do descadastro, só envia (uma vez)
- * as demais imagens a quem demonstrar interesse.
+ * o link do site a quem demonstrar interesse.
  */
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -16,12 +16,12 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
-import { getSiteUrl, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
+import { SITE_URL, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:inbound");
 
 export const followUpMessage = () =>
-  `Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\n${getSiteUrl()}`;
+  `Que bom! 😊 Olha mais um pouco do AgendaJá. O primeiro mês é grátis, depois é só R$ 15 por mês:\n${SITE_URL}`;
 
 export const OPT_OUT_CONFIRMATION =
   "Tudo certo! Você não receberá mais mensagens nossas. Se mudar de ideia, é só chamar por aqui.";
@@ -80,7 +80,7 @@ export class HandleOutreachInboundUseCase {
       const outcome = await this.whatsapp.sendMessage({ phone, text: followUpMessage(), followUp: true });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
     } catch (err) {
-      logger.warn({ err }, "Falha ao enviar as imagens ao lead interessado");
+      logger.warn({ err }, "Falha ao responder o lead interessado");
     }
   }
 }

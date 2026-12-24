@@ -32,10 +32,10 @@ describe("imagens para lead interessado", () => {
 });
 
 describe("link do site", () => {
-  it("segue a FRONTEND_URL na primeira mensagem e nas seguintes", () => {
-    vi.stubEnv("FRONTEND_URL", "https://meudominio.com.br/");
-    expect(buildOutreachMessage("Veja: {{link}}", {}, "SAIR")).toBe("Veja: https://meudominio.com.br\n\nSAIR");
-    expect(followUpMessage()).toContain("\nhttps://meudominio.com.br");
-    vi.unstubAllEnvs();
+  it("só leva o link do site, mesmo que o modelo tenha outro", () => {
+    expect(buildOutreachMessage("Veja {{link}} https://i.ibb.co/x.png", {}, "SAIR")).toBe(
+      "Veja https://agendaja.dev.br/ https://agendaja.dev.br/\n\nSAIR"
+    );
+    expect(followUpMessage()).toContain("\nhttps://agendaja.dev.br/");
   });
 });

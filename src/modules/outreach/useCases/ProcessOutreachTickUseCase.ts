@@ -131,7 +131,6 @@ export class ProcessOutreachTickUseCase {
     const outcome = await this.whatsapp.sendMessage({
       phone: next.lead.phone,
       text,
-      imageUrl: campaign.imageUrl,
       presentation: true,
     });
 

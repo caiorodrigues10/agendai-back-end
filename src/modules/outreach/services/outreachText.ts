@@ -3,8 +3,6 @@
  * modelo de mensagem ({{nome}}, {{link}} + variações {a|b|c}) e detecção de descadastro.
  */
 
-import { getFrontendUrl } from "@/shared/constants/env";
-
 /** DDDs brasileiros em uso. */
 const VALID_DDD = new Set([
   11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38,
@@ -52,10 +50,11 @@ export function expandSpintax(text: string, rng: () => number = Math.random): st
   });
 }
 
-/** Endereço do site enviado na divulgação: segue a FRONTEND_URL do servidor. */
-export function getSiteUrl(): string {
-  return process.env.FRONTEND_URL ? getFrontendUrl() : "https://agendai-pcts.onrender.com";
-}
+/** Único link permitido nas mensagens de divulgação. */
+export const SITE_URL = "https://agendaja.dev.br/";
+
+/** Endereços com http/www, ou domínio seguido de caminho. */
+const ANY_LINK = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/\S*/gi;
 
 /** Troca `{{nome}}`; sem nome, remove o marcador e o espaço antes dele. */
 export function renderLeadTemplate(template: string, vars: { name?: string | null }): string {
@@ -74,9 +73,10 @@ export function buildOutreachMessage(
   rng: () => number = Math.random
 ): string {
   const body = expandSpintax(renderLeadTemplate(template, vars), rng)
-    .replace(/\{\{\s*link\s*\}\}/gi, () => getSiteUrl())
+    .replace(/\{\{\s*link\s*\}\}/gi, () => SITE_URL)
     .trim();
-  return `${body}\n\n${footer.trim()}`;
+  // Qualquer outro link escrito no modelo ou no rodapé vira o do site.
+  return `${body}\n\n${footer.trim()}`.replace(ANY_LINK, () => SITE_URL);
 }
 
 function normalizeReply(text: string): string {

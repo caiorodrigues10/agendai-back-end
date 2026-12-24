@@ -10,11 +10,9 @@ export type OutreachSendOutcome =
 export interface IOutreachSendInput {
   phone: string;
   text: string;
-  /** Imagem opcional (https ou data:image/...;base64). Se falhar ao carregar, envia só o texto. */
-  imageUrl?: string | null;
-  /** Primeiro contato sem `imageUrl`: só a imagem de capa, com o texto nela. */
+  /** Primeiro contato: anexa a arte da divulgação, com o texto na legenda. */
   presentation?: boolean;
-  /** Lead interessado: as demais imagens, com o texto na primeira delas. */
+  /** Lead interessado: resposta só em texto. */
   followUp?: boolean;
 }
 
@@ -33,7 +31,7 @@ export interface IOutreachWhatsAppProvider {
 
   sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome>;
 
-  /** true = este lead ainda não recebeu as demais imagens (e fica reservado). */
+  /** true = este lead ainda não recebeu a resposta (e fica reservado). */
   claimFollowUp?(leadId: string): Promise<boolean>;
   releaseFollowUp?(leadId: string): Promise<void>;
 

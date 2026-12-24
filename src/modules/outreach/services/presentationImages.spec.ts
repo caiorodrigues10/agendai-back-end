@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { loadPresentationImages } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
+import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
 
-describe("imagens de apresentação", () => {
-  it("estão no projeto", async () => {
-    expect(await loadPresentationImages()).toHaveLength(4);
+describe("imagem de apresentação", () => {
+  it("está no projeto e é um PNG", async () => {
+    expect((await loadPresentationImage())?.startsWith("iVBOR")).toBe(true);
   });
 });
