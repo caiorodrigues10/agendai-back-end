@@ -20,6 +20,7 @@ import {
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getOutreachConfig } from "@/modules/outreach/services/outreachConfig";
+import { getOutreachSettings } from "@/modules/outreach/services/outreachSettings";
 import type {
   IOutreachInstanceStatus,
   IProvisionOutreachInstanceResult,
@@ -268,10 +269,11 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
     if (input.presentation) {
       // Sem a imagem não envia: a divulgação sai sempre com ela.
-      const image = await loadPresentationImage();
+      const custom = (await getOutreachSettings()).firstImage?.split(",")[1];
+      const image = custom ?? (await loadPresentationImage());
       const ok =
         image !== null &&
-        (await sendWhatsAppMedia(input.phone, image, input.text, { instanceName }, "image/png"));
+        (await sendWhatsAppMedia(input.phone, image, input.text, { instanceName }, custom ? "image/jpeg" : "image/png"));
       return ok
         ? { ok: true, providerId: null }
         : { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
@@ -284,6 +286,15 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       errorCode: result.errorCode ?? "SEND_FAILED",
       error: result.error ?? "Falha ao enviar",
     };
+  }
+
+  async sendExtraImages(phone: string): Promise<void> {
+    const instanceName = requireInstanceName();
+    for (const image of (await getOutreachSettings()).extraImages) {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const ok = await sendWhatsAppMedia(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
+      if (!ok) logger.warn({}, "Falha ao enviar foto extra");
+    }
   }
 
   async claimFollowUp(leadId: string): Promise<boolean> {

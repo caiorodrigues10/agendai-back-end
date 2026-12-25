@@ -24,6 +24,7 @@ import {
   startOfLocalDay,
   type OutreachConfig,
 } from "../services/outreachConfig";
+import { getOutreachSettings } from "../services/outreachSettings";
 import { buildOutreachMessage } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:tick");
@@ -127,7 +128,7 @@ export class ProcessOutreachTickUseCase {
       return later(10_000 + jitter(10_000), "número sem WhatsApp");
     }
 
-    const text = buildOutreachMessage(campaign.message, { name: next.lead.name });
+    const text = buildOutreachMessage((await getOutreachSettings()).firstMessage || campaign.message, { name: next.lead.name });
     const outcome = await this.whatsapp.sendMessage({
       phone: next.lead.phone,
       text,

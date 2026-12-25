@@ -31,6 +31,9 @@ export interface IOutreachWhatsAppProvider {
 
   sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome>;
 
+  /** Fotos extras para quem demonstrou interesse. */
+  sendExtraImages?(phone: string): Promise<void>;
+
   /** true = este lead ainda não recebeu a resposta (e fica reservado). */
   claimFollowUp?(leadId: string): Promise<boolean>;
   releaseFollowUp?(leadId: string): Promise<void>;

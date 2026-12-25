@@ -115,6 +115,8 @@ export interface IStartCampaignDTO {
 }
 
 export interface IOutreachOverview {
+  workerAlive: boolean;
+  paused: boolean;
   instance: IOutreachInstanceStatus;
   limits: {
     dailyLimit: number;

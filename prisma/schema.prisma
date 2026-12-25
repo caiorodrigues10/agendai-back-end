@@ -6339,6 +6339,15 @@ model ImportCreatedEntity {
 
 /// Configuração global de WhatsApp (kill switches da plataforma).
 /// Tabela singleton (sem tenant): controla envio/processamento global.
+model OutreachSetting {
+  id        String   @id @default("global") @db.VarChar(32)
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@map("outreach_settings")
+}
+
+/// Kill switches globais de WhatsApp.
 model PlatformWhatsAppSetting {
   id                      String   @id @default("global") @db.VarChar(32)
   aiGloballyEnabled       Boolean  @default(true)

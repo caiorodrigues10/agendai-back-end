@@ -3,6 +3,7 @@ import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
  * Worker BullMQ da divulgação. Fica sempre ligado (os jobs são atrasados de
  * propósito) e processa um envio por vez, em toda a plataforma.
  */
+import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
@@ -17,6 +18,7 @@ import { shouldRunWorkers } from "@/shared/config/processRole";
 const logger = getModuleLogger("queue:outreach");
 
 let _worker: Worker<OutreachJobData> | null = null;
+let _beat: NodeJS.Timeout | null = null;
 
 function createWorker(): Worker<OutreachJobData> {
   const worker = new Worker<OutreachJobData>(
@@ -67,6 +69,9 @@ export async function startOutreachWorker(): Promise<void> {
   if (process.env.VITEST) return;
   if (!_worker) {
     _worker = createWorker();
+    const beat = () => { if (_worker?.isRunning()) void beatOutreachWorker(); };
+    beat();
+    _beat = setInterval(beat, 30_000);
     logger.info("Outreach worker started");
   }
 }
@@ -77,6 +82,7 @@ export async function ensureOutreachWorker(): Promise<void> {
 }
 
 export async function stopOutreachWorker(): Promise<void> {
+  if (_beat) clearInterval(_beat);
   if (_worker) {
     await _worker.close();
     _worker = null;

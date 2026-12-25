@@ -16,7 +16,8 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
-import { SITE_URL, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
+import { getOutreachSettings } from "../services/outreachSettings";
+import { SITE_URL, buildOutreachMessage, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:inbound");
 
@@ -66,8 +67,11 @@ export class HandleOutreachInboundUseCase {
   private async sendFollowUp(leadId: string, phone: string): Promise<void> {
     try {
       if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
-      const outcome = await this.whatsapp.sendMessage({ phone, text: followUpMessage(), followUp: true });
+      const custom = (await getOutreachSettings()).followUpMessage;
+      const text = custom ? buildOutreachMessage(custom, {}) : followUpMessage();
+      const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
+      else await this.whatsapp.sendExtraImages?.(phone);
     } catch (err) {
       logger.warn({ err }, "Falha ao responder o lead interessado");
     }

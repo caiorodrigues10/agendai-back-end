@@ -6,6 +6,7 @@ import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInter
 import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
 import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
+import { getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
 import { OutreachController } from "./controllers/OutreachController";
 import {
   outreachCampaignBodySchema,
@@ -46,6 +47,17 @@ export async function outreachRoutes(app: FastifyInstance) {
   );
   app.get("/admin/outreach/instance/qr", { preHandler: manage }, controller.instanceQr.bind(controller));
   app.post("/admin/outreach/instance/logout", { preHandler: manage }, controller.instanceLogout.bind(controller));
+
+  // Mensagens e fotos do bot
+  app.get("/admin/outreach/settings", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await getOutreachSettings() })
+  );
+  app.put(
+    "/admin/outreach/settings",
+    { bodyLimit: 10_000_000, preHandler: [...manage, validateSchema(outreachSettingsSchema, "body")] },
+    async (req, reply) =>
+      reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body)) })
+  );
 
   // Leads
   app.get(

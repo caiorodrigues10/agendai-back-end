@@ -3,6 +3,7 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
+import { isOutreachWorkerAlive } from "../services/outreachSettings";
 import { getOutreachConfig, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
@@ -25,7 +26,11 @@ export class GetOutreachOverviewUseCase {
       this.campaigns.countRunning(),
     ]);
 
+    const [workerAlive, paused] = await Promise.all([isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused()]);
+
     return {
+      workerAlive,
+      paused,
       instance,
       limits: {
         dailyLimit: cfg.dailyLimit,
