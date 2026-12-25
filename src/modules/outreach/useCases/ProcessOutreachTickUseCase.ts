@@ -53,6 +53,11 @@ const jitter = (maxMs: number): number => Math.floor(Math.random() * maxMs);
 
 type NextRecipient = IOutreachRecipientWithLead | "MORE" | null;
 
+async function firstMessageFor(campaignMessage: string): Promise<string> {
+  const s = await getOutreachSettings();
+  return s.overrideCampaigns && s.firstMessage ? s.firstMessage : campaignMessage;
+}
+
 @injectable()
 export class ProcessOutreachTickUseCase {
   constructor(
@@ -128,7 +133,7 @@ export class ProcessOutreachTickUseCase {
       return later(10_000 + jitter(10_000), "número sem WhatsApp");
     }
 
-    const text = buildOutreachMessage((await getOutreachSettings()).firstMessage || campaign.message, { name: next.lead.name });
+    const text = buildOutreachMessage(await firstMessageFor(campaign.message), { name: next.lead.name });
     const outcome = await this.whatsapp.sendMessage({
       phone: next.lead.phone,
       text,

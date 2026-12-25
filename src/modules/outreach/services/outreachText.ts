@@ -138,9 +138,13 @@ const INTEREST =
   /\b(sim|quero|queria|interesse|interessado|interessada|claro|bora|manda|mande|envia|envie|pode (mandar|enviar|mostrar|sim)|como funciona|me mostra|preco|valor|quanto custa|conhecer|saber mais|gostei|link)\b/;
 
 /** A resposta mostra interesse? Na dúvida (ou com "não"), fica para atendimento humano. */
-export function isInterestText(text: string): boolean {
+export function isInterestText(text: string, words = ""): boolean {
   const normalized = normalizeReply(text);
-  return !/\bnao\b/.test(normalized) && INTEREST.test(normalized);
+  if (/\bnao\b/.test(normalized)) return false;
+  // Lista do painel (separada por vírgula); vazia = palavras padrão.
+  const custom = words.split(",").map(normalizeReply).filter(Boolean);
+  if (!custom.length) return INTEREST.test(normalized);
+  return custom.some((word) => ` ${normalized} `.includes(` ${word} `));
 }
 
 /**

@@ -20,7 +20,7 @@ import {
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getOutreachConfig } from "@/modules/outreach/services/outreachConfig";
-import { getOutreachSettings } from "@/modules/outreach/services/outreachSettings";
+import { getOutreachSettings, recordPhotoFailure } from "@/modules/outreach/services/outreachSettings";
 import type {
   IOutreachInstanceStatus,
   IProvisionOutreachInstanceResult,
@@ -230,6 +230,20 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     return res.ok;
   }
 
+  /** A Evolution está mesmo entregando as respostas para esta API? null = não deu para saber. */
+  async isWebhookOk(): Promise<boolean | null> {
+    try {
+      const expected = webhookConfig();
+      if (!expected) return false;
+      const res = await evolutionCall(`/webhook/find/${encodeURIComponent(requireInstanceName())}`, {}, 5_000);
+      if (!res.ok) return null;
+      const found = res.json as { enabled?: boolean; url?: string; events?: string[] } | null;
+      return Boolean(found?.enabled && found.url === expected.url && found.events?.includes("MESSAGES_UPSERT"));
+    } catch {
+      return null;
+    }
+  }
+
   async fetchQr(): Promise<string | null> {
     const instanceName = requireInstanceName();
     const res = await evolutionCall(`/instance/connect/${encodeURIComponent(instanceName)}`, {}, 25_000);
@@ -293,7 +307,10 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     for (const image of (await getOutreachSettings()).extraImages) {
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const ok = await sendWhatsAppMedia(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
-      if (!ok) logger.warn({}, "Falha ao enviar foto extra");
+      if (!ok) {
+        logger.warn({}, "Falha ao enviar foto extra");
+        await recordPhotoFailure();
+      }
     }
   }
 

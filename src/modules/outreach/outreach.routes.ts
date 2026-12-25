@@ -7,6 +7,7 @@ import { requireInternalPermission } from "@/shared/infra/http/middlewares/requi
 import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
 import { getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
+import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
 import { OutreachController } from "./controllers/OutreachController";
 import {
   outreachCampaignBodySchema,
@@ -51,6 +52,9 @@ export async function outreachRoutes(app: FastifyInstance) {
   // Mensagens e fotos do bot
   app.get("/admin/outreach/settings", { preHandler: read }, async (_req, reply) =>
     reply.send({ success: true, data: await getOutreachSettings() })
+  );
+  app.get("/admin/outreach/settings/default-image", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: { image: await loadPresentationImage() } })
   );
   app.put(
     "/admin/outreach/settings",

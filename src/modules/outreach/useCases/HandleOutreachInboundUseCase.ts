@@ -16,7 +16,7 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
-import { getOutreachSettings } from "../services/outreachSettings";
+import { getOutreachSettings, recordInbound } from "../services/outreachSettings";
 import { SITE_URL, buildOutreachMessage, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:inbound");
@@ -39,6 +39,7 @@ export class HandleOutreachInboundUseCase {
       return { action: "ignored", reason: "instância não é a de divulgação" };
     }
 
+    await recordInbound();
     const optOut = isOptOutText(message.text);
     const lead = await this.leads.findByAnyPhone(phoneVariants(message.phone));
 
@@ -60,7 +61,7 @@ export class HandleOutreachInboundUseCase {
       await this.leads.markReplied(lead.id);
     }
     const contacted = lead.status === "SENT" || lead.status === "REPLIED";
-    if (contacted && isInterestText(message.text)) await this.sendFollowUp(lead.id, lead.phone);
+    if (contacted && isInterestText(message.text, (await getOutreachSettings()).interestWords)) await this.sendFollowUp(lead.id, lead.phone);
     return { action: "replied" };
   }
 

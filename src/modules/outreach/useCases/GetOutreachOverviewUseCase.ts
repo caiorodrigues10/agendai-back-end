@@ -3,7 +3,7 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
-import { isOutreachWorkerAlive } from "../services/outreachSettings";
+import { getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
 import { getOutreachConfig, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
@@ -28,7 +28,16 @@ export class GetOutreachOverviewUseCase {
 
     const [workerAlive, paused] = await Promise.all([isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused()]);
 
+    const [webhookOk, signals, settings] = await Promise.all([
+      this.whatsapp.isWebhookOk?.() ?? null,
+      getOutreachSignals(),
+      getOutreachSettings(),
+    ]);
+
     return {
+      ...signals,
+      webhookOk,
+      overrideMessage: settings.overrideCampaigns && Boolean(settings.firstMessage),
       workerAlive,
       paused,
       instance,

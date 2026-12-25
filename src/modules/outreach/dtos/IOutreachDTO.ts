@@ -116,6 +116,10 @@ export interface IStartCampaignDTO {
 
 export interface IOutreachOverview {
   workerAlive: boolean;
+  webhookOk: boolean | null;
+  overrideMessage: boolean;
+  photoFailures: number;
+  lastInboundAt: string | null;
   paused: boolean;
   instance: IOutreachInstanceStatus;
   limits: {

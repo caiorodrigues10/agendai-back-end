@@ -23,6 +23,7 @@ export interface IOutreachSendInput {
 export interface IOutreachWhatsAppProvider {
   getInstanceStatus(): Promise<IOutreachInstanceStatus>;
   provisionInstance(opts?: { phoneNumber?: string }): Promise<IProvisionOutreachInstanceResult>;
+  isWebhookOk?(): Promise<boolean | null>;
   fetchQr(): Promise<string | null>;
   logout(): Promise<void>;
 
