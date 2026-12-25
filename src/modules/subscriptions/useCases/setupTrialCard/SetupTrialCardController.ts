@@ -13,7 +13,8 @@ export class SetupTrialCardController {
 			(request.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
 			request.ip
 
-		const execution = await executeIdempotent(request, `trial-card:${request.user!.barbershopId ?? request.user!.id}`, () =>
+		const targetShopId = request.user!.role === 'MASTER_ADMIN' ? body.barbershopId : request.user!.barbershopId
+		const execution = await executeIdempotent(request, `trial-card:${targetShopId ?? request.user!.id}`, () =>
 			useCase.execute(
 				{
 					...body,

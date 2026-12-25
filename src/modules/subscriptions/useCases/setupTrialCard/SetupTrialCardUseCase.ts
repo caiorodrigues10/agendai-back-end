@@ -10,6 +10,7 @@ import { buildSubscriptionResponse } from "../../utils/subscriptionMapper";
 import type { AsaasCreditCardInput } from "../../schemas/subscriptionSchemas";
 
 export interface ISetupTrialCardDTO {
+  barbershopId?: string;
   planId: string;
   payerEmail: string;
   payerFirstName?: string;
@@ -41,7 +42,10 @@ export class SetupTrialCardUseCase {
       throw new AppError("Usuário sem salão vinculado", 400);
     }
 
-    const barbershopId = requestingUser.barbershopId!;
+    const barbershopId = requestingUser.role === "MASTER_ADMIN"
+      ? data.barbershopId
+      : requestingUser.barbershopId;
+    if (!barbershopId) throw new AppError("barbershopId é obrigatório", 400);
     const barbershop = await setupTrialCardRepository.findBarbershop(barbershopId);
     if (!barbershop) throw new AppError("Salão não encontrado", 404);
     if (barbershop.adminPlanGrant && !barbershop.adminPlanGrant.revokedAt) {

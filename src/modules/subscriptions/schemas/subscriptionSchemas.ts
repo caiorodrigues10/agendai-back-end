@@ -76,6 +76,7 @@ export const subscribeSchema = z
   });
 
 export const setupTrialCardSchema = z.object({
+  barbershopId: z.string().uuid().optional(),
   planId: z.string().uuid("planId inválido"),
   payerEmail: z.string().email("E-mail inválido"),
   payerFirstName: z.string().optional(),

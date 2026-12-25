@@ -72,4 +72,12 @@ describe('SetupTrialCardUseCase access cache', () => {
       asaasService.tokenizeCreditCard.mock.invocationCallOrder[0],
     );
   });
+
+  it('exige salão explícito do administrador antes de chamar o provedor de pagamento', async () => {
+    const asaasService = { ensureCustomer: vi.fn() };
+    const useCase = new SetupTrialCardUseCase(asaasService as never);
+    await expect(useCase.execute({} as never, { id: 'admin-1', role: 'MASTER_ADMIN' }))
+      .rejects.toThrow('barbershopId é obrigatório');
+    expect(asaasService.ensureCustomer).not.toHaveBeenCalled();
+  });
 });
