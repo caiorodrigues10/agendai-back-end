@@ -7,6 +7,11 @@ import { CheckCpfController, validateCheckCpf } from "@/modules/auth/useCases/ch
 import { RegisterGoogleController, validateRegisterWithGoogle } from "@/modules/auth/useCases/registerGoogle/RegisterGoogleController";
 import { VerifyEmailController } from "@/modules/auth/controllers/VerifyEmailController";
 import { GoogleLoginController, validateGoogleLogin } from "@/modules/auth/useCases/googleLogin/GoogleLoginController";
+import {
+  PhoneLoginController,
+  validatePhoneSendCode,
+  validatePhoneVerify,
+} from "@/modules/auth/useCases/phoneLogin/PhoneLoginController";
 import { LogoutController } from "@/modules/auth/useCases/logout/LogoutController";
 import { SwitchAccountController, validateSwitchAccount } from "@/modules/auth/useCases/switchAccount/SwitchAccountController";
 import { ForgotPasswordController, validateForgotPassword } from "@/modules/auth/useCases/forgotPassword/ForgotPasswordController";
@@ -64,6 +69,16 @@ export async function authRoutes(app: FastifyInstance) {
     config: { rateLimit: { max: 5, timeWindow: "5 minutes" } },
   }, (req, reply) => verifyEmail.handle(req, reply));
   app.post("/auth/google", { ...authRateLimit, preHandler: [validateGoogleLogin] }, googleLogin.handle.bind(googleLogin));
+
+  const phoneLogin = new PhoneLoginController();
+  app.post("/auth/phone/send-code", {
+    config: { rateLimit: { max: 5, timeWindow: "1 hour" } },
+    preHandler: [validatePhoneSendCode, verifyRecaptcha],
+  }, phoneLogin.sendCode.bind(phoneLogin));
+  app.post("/auth/phone/verify", {
+    config: { rateLimit: { max: 15, timeWindow: "1 hour" } },
+    preHandler: [validatePhoneVerify],
+  }, phoneLogin.verify.bind(phoneLogin));
 
   app.post("/auth/forgot-password", {
     config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
