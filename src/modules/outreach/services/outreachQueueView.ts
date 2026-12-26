@@ -6,6 +6,8 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
 import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
+import { outreachQueue } from "@/shared/infra/queue/outreachQueue";
+import { getModuleLogger } from "@/shared/utils/logger";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -20,6 +22,25 @@ export const testSendSchema = z.object({
 export async function recordNextRun(campaignId: string, delayMs: number, reason: string): Promise<void> {
   const value = JSON.stringify({ at: Date.now() + delayMs, reason });
   await getRedisConnection().set(nextKey(campaignId), value, "PX", delayMs + 3_600_000).catch(() => undefined);
+}
+
+export async function reconcileSendWindow(): Promise<void> {
+  const now = new Date();
+  const cfg = getOutreachConfig();
+  const open = isInsideSendWindow(now, cfg);
+  const next = open ? now : nextSendWindowStart(now, cfg);
+  const logger = getModuleLogger("queue:outreach");
+  for (const job of await outreachQueue.getDelayed()) {
+    const id = job.data.campaignId;
+    const raw = await getRedisConnection().get(nextKey(id));
+    if (!raw) continue;
+    const { reason, at } = JSON.parse(raw);
+    if (reason !== "fora da janela de envio" || at <= next.getTime() + 600_000) continue;
+    const delay = Math.max(5000, next.getTime() - Date.now());
+    await job.changeDelay(delay);
+    await recordNextRun(id, delay, open ? "reavaliando horário" : reason);
+    logger.info("Horário de divulgação antecipado após mudança de janela");
+  }
 }
 
 export async function getQueueView() {

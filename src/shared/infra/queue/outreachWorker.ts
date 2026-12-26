@@ -4,7 +4,7 @@ import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
  * propósito) e processa um envio por vez, em toda a plataforma.
  */
 import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
-import { recordNextRun } from "@/modules/outreach/services/outreachQueueView";
+import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
@@ -75,6 +75,7 @@ export async function startOutreachWorker(): Promise<void> {
     beat();
     _beat = setInterval(beat, 30_000);
     logger.info("Outreach worker started");
+    void reconcileSendWindow().catch((err) => logger.warn({ err }, "Falha ao revisar janela de divulgação"));
   }
 }
 
