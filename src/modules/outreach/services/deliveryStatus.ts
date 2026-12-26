@@ -2,11 +2,35 @@ import { prisma } from "@/libs/prismaClient";
 
 const DELIVERED = new Set(["DELIVERY_ACK", "READ", "PLAYED"]);
 
-/** Marca a entrega quando a Evolution avisa que a mensagem chegou ao contato. */
-export async function markDelivered(providerId: string, status: string): Promise<void> {
-  if (!DELIVERED.has(status)) return;
-  await prisma.outreachCampaignRecipient.updateMany({
-    where: { providerId, deliveredAt: null },
-    data: { deliveredAt: new Date() },
+/**
+ * Aplica a confirmação da Evolution. Um envio que ficou sem confirmação volta
+ * para enviado quando ela chega atrasada. Devolve a campanha recuperada.
+ */
+export async function applyConfirmation(providerId: string, status: string): Promise<string | null> {
+  const delivered = DELIVERED.has(status);
+  if (!delivered && status !== "SERVER_ACK") return null;
+
+  const late = await prisma.outreachCampaignRecipient.findFirst({
+    where: { providerId, status: "FAILED", error: { startsWith: "SEM_CONFIRMACAO" } },
+    select: { id: true, campaignId: true, leadId: true, attemptedAt: true },
   });
+  if (late) {
+    const sentAt = late.attemptedAt ?? new Date();
+    await prisma.$transaction([
+      prisma.outreachCampaignRecipient.update({
+        where: { id: late.id },
+        data: { status: "SENT", sentAt, error: null },
+      }),
+      prisma.outreachLead.updateMany({ where: { id: late.leadId }, data: { lastContactedAt: sentAt } }),
+      prisma.outreachLead.updateMany({ where: { id: late.leadId, status: "NEW" }, data: { status: "SENT" } }),
+    ]);
+  }
+
+  if (delivered) {
+    await prisma.outreachCampaignRecipient.updateMany({
+      where: { providerId, status: "SENT", deliveredAt: null },
+      data: { deliveredAt: new Date() },
+    });
+  }
+  return late?.campaignId ?? null;
 }

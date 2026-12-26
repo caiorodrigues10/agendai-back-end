@@ -185,7 +185,7 @@ export class ProcessOutreachTickUseCase {
       return later(15 * MINUTE_MS, `falha transitória (${outcome.errorCode})`);
     }
 
-    await this.campaigns.markRecipientFailed(next.id, `${outcome.errorCode}: ${outcome.error}`);
+    await this.campaigns.markRecipientFailed(next.id, `${outcome.errorCode}: ${outcome.error}`, outcome.providerId);
     await this.campaigns.refreshCounts(campaignId);
 
     if (await this.breakerTripped(campaignId, cfg)) {
@@ -206,7 +206,7 @@ export class ProcessOutreachTickUseCase {
     recipientId: string
   ): Promise<{ map: Map<string, boolean> | null; unresolved: boolean }> {
     const first = await this.whatsapp.checkNumbers([phone]);
-    if (!first || first.has(phone)) return { map: first, unresolved: false };
+    if (first?.has(phone)) return { map: first, unresolved: false };
 
     // A number that was just checked may still be missing from Evolution's
     // local cache. Give Baileys a short window to create the JID before the
@@ -214,7 +214,7 @@ export class ProcessOutreachTickUseCase {
     logger.warn({ campaignId, recipientId }, "Número ainda não confirmado pela Evolution, repetindo consulta");
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     const second = await this.whatsapp.checkNumbers([phone]);
-    if (!second || second.has(phone)) return { map: second, unresolved: false };
+    if (second?.has(phone)) return { map: second, unresolved: false };
 
     await this.campaigns.releaseRecipient(recipientId, "Evolution ainda não confirmou o destinatário");
     await this.whatsapp.releaseSendSlot();

@@ -325,7 +325,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     if (delivery === "CONFIRMED") return outcome;
     return delivery === "REJECTED"
       ? { ok: false, errorCode: "WHATSAPP_REJECTED", error: "O WhatsApp recusou a mensagem" }
-      : { ok: false, errorCode: "SEM_CONFIRMACAO", error: "Sem confirmação do WhatsApp; confira no celular antes de reenviar" };
+      : { ok: false, errorCode: "SEM_CONFIRMACAO", providerId: outcome.providerId, error: "Sem confirmação do WhatsApp; confira no celular antes de reenviar" };
   }
 
   /** Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */

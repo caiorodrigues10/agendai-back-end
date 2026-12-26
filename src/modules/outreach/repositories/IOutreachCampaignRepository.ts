@@ -57,7 +57,7 @@ export interface IOutreachCampaignRepository {
     sentAt: Date;
     leadWasNew: boolean;
   }): Promise<void>;
-  markRecipientFailed(recipientId: string, error: string): Promise<void>;
+  markRecipientFailed(recipientId: string, error: string, providerId?: string): Promise<void>;
   /** Atualiza para FAILED quando a Evolution rejeita uma mensagem já aceita. */
   markRecipientFailedByProviderId(providerId: string, error: string): Promise<string | null>;
   /** SENDING → PENDING (falha transitória: tenta de novo depois). */

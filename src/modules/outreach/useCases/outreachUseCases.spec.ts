@@ -42,7 +42,7 @@ function makeProvider(overrides: Partial<IOutreachWhatsAppProvider> = {}): IOutr
     }),
     fetchQr: async () => null,
     logout: async () => undefined,
-    checkNumbers: async () => null,
+    checkNumbers: async (phones: string[]) => new Map(phones.map((phone) => [phone, true])),
     sendMessage: async (input): Promise<OutreachSendOutcome> => {
       sent.push({ phone: input.phone, text: input.text });
       return { ok: true, providerId: "msg-1" };

@@ -5,7 +5,7 @@ import type {
 
 export type OutreachSendOutcome =
   | { ok: true; providerId: string | null }
-  | { ok: false; errorCode: string; error: string };
+  | { ok: false; errorCode: string; error: string; providerId?: string };
 
 export interface IOutreachSendInput {
   phone: string;

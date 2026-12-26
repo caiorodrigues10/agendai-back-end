@@ -252,10 +252,10 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
     });
   }
 
-  async markRecipientFailed(recipientId: string, error: string): Promise<void> {
+  async markRecipientFailed(recipientId: string, error: string, providerId?: string): Promise<void> {
     await prisma.outreachCampaignRecipient.update({
       where: { id: recipientId },
-      data: { status: "FAILED", error: error.slice(0, 500) },
+      data: { status: "FAILED", error: error.slice(0, 500), providerId },
     });
   }
 
