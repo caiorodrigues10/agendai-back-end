@@ -49,21 +49,29 @@ export class ClientPortalRepository {
     });
   }
 
-  async incrementOtpAttempts(challengeId: string, attempts: number) {
-    return prisma.clientOtpChallenge.update({
-      where: { id: challengeId },
-      data: { attempts },
+  /** Reserva uma tentativa num único UPDATE: requisições simultâneas não passam do teto. */
+  async claimOtpAttempt(challengeId: string, maxAttempts: number) {
+    const { count } = await prisma.clientOtpChallenge.updateMany({
+      where: { id: challengeId, status: "PENDING", attempts: { lt: maxAttempts } },
+      data: { attempts: { increment: 1 } },
     });
+    return count === 1;
   }
 
+  /** Só um pedido consegue consumir o código. */
   async markOtpVerified(challengeId: string, identityId: string) {
-    return prisma.clientOtpChallenge.update({
-      where: { id: challengeId },
-      data: {
-        status: "VERIFIED",
-        verifiedAt: new Date(),
-        identityId,
-      },
+    const { count } = await prisma.clientOtpChallenge.updateMany({
+      where: { id: challengeId, status: "PENDING" },
+      data: { status: "VERIFIED", verifiedAt: new Date(), identityId },
+    });
+    return count === 1;
+  }
+
+  /** Um código novo anula os anteriores, para não somar tentativas. */
+  async invalidatePendingOtps(normalizedPhone: string) {
+    await prisma.clientOtpChallenge.updateMany({
+      where: { normalizedPhone, status: "PENDING" },
+      data: { status: "FAILED" },
     });
   }
 

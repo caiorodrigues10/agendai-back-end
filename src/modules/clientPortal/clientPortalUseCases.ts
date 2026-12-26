@@ -46,6 +46,7 @@ export class ClientPortalRepositoryInstance {
     const codeHash = await hash(code, BCRYPT_ROUNDS);
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60_000);
 
+    await this.repo.invalidatePendingOtps(normalized);
     await this.repo.createOtpChallenge({
       phone,
       normalizedPhone: normalized,
@@ -66,7 +67,8 @@ export class ClientPortalRepositoryInstance {
       throw new AppError("Código expirado ou não encontrado", 400);
     }
 
-    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+    const claimed = await this.repo.claimOtpAttempt(challenge.id, OTP_MAX_ATTEMPTS);
+    if (!claimed) {
       await this.repo.markOtpFailed(challenge.id);
       throw new AppError("Máximo de tentativas excedido", 429);
     }
@@ -74,7 +76,6 @@ export class ClientPortalRepositoryInstance {
     const valid = await compare(code, challenge.codeHash);
     if (!valid) {
       const attempts = challenge.attempts + 1;
-      await this.repo.incrementOtpAttempts(challenge.id, attempts);
       if (attempts >= OTP_MAX_ATTEMPTS) {
         await this.repo.markOtpFailed(challenge.id);
       }
@@ -89,7 +90,9 @@ export class ClientPortalRepositoryInstance {
       throw new AppError("Erro interno: challenge sem identity", 500);
     }
 
-    await this.repo.markOtpVerified(challenge.id, identityId);
+    if (!(await this.repo.markOtpVerified(challenge.id, identityId))) {
+      throw new AppError("Código expirado ou não encontrado", 400);
+    }
     await this.repo.markPhoneVerified(identityId);
 
     const session = await this.createSession(identityId, phone);

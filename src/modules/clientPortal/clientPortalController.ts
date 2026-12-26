@@ -16,6 +16,7 @@ import {
 import { ClientPortalRepositoryInstance } from "./clientPortalUseCases";
 import { AppError } from "@/shared/errors/AppError";
 import { deliverClientOtp } from "./clientOtpDelivery";
+import { assertOtpSendAllowed } from "./otpSendLimiter";
 
 export class ClientPortalController {
   private useCases = new ClientPortalRepositoryInstance();
@@ -24,6 +25,7 @@ export class ClientPortalController {
   async requestOtp(request: FastifyRequest, reply: FastifyReply) {
     const body = requestOtpSchema.parse(request.body);
     const ip = request.ip;
+    await assertOtpSendAllowed(body.phone, body.barbershopId);
     const result = await this.useCases.requestOtp(body.phone, body.name ?? "Cliente", ip);
     await deliverClientOtp(body.phone, result.code, body.barbershopId);
 
