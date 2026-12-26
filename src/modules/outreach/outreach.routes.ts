@@ -8,6 +8,7 @@ import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
 import { getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
 import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
+import { getQueueView, retryRecipient, sendTest, testSendSchema } from "./services/outreachQueueView";
 import { OutreachController } from "./controllers/OutreachController";
 import {
   outreachCampaignBodySchema,
@@ -61,6 +62,27 @@ export async function outreachRoutes(app: FastifyInstance) {
     { bodyLimit: 10_000_000, preHandler: [...manage, validateSchema(outreachSettingsSchema, "body")] },
     async (req, reply) =>
       reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body)) })
+  );
+
+  // Fila, falhas e teste
+  app.get("/admin/outreach/queue", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await getQueueView() })
+  );
+  app.post(
+    "/admin/outreach/recipients/:id/retry",
+    { preHandler: [...manage, validateSchema(outreachIdParamsSchema, "params")] },
+    async (req, reply) => {
+      await retryRecipient((req.params as { id: string }).id);
+      return reply.send({ success: true, data: null });
+    }
+  );
+  app.post(
+    "/admin/outreach/test",
+    { preHandler: [...manage, validateSchema(testSendSchema, "body")] },
+    async (req, reply) => {
+      await sendTest(testSendSchema.parse(req.body));
+      return reply.send({ success: true, data: null });
+    }
   );
 
   // Leads

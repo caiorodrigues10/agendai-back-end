@@ -1,0 +1,104 @@
+import { z } from "zod";
+import { container } from "tsyringe";
+import { AppError } from "@/shared/errors/AppError";
+import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
+import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
+import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
+import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
+import { getOutreachSettings } from "./outreachSettings";
+import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
+
+const db = async () => (await import("@/libs/prismaClient")).prisma;
+const nextKey = (id: string) => `outreach:next:${id}`;
+
+export const testSendSchema = z.object({
+  phone: z.string().max(30),
+  kind: z.enum(["first", "followUp"]),
+  message: z.string().trim().min(1).max(1_000),
+});
+
+export async function recordNextRun(campaignId: string, delayMs: number, reason: string): Promise<void> {
+  const value = JSON.stringify({ at: Date.now() + delayMs, reason });
+  await getRedisConnection().set(nextKey(campaignId), value, "PX", delayMs + 3_600_000).catch(() => undefined);
+}
+
+export async function getQueueView() {
+  const prisma = await db();
+  const cfg = getOutreachConfig();
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { status: "RUNNING" }, select: { id: true, name: true } });
+  const include = { lead: { select: { name: true, phone: true } } };
+
+  const failed = await prisma.outreachCampaignRecipient.findMany({
+    where: { status: "FAILED", campaign: { status: { in: ["RUNNING", "PAUSED"] } } },
+    orderBy: { attemptedAt: "desc" },
+    take: 20,
+    include,
+  });
+  const failures = failed.map((r) => ({ id: r.id, name: r.lead.name, phone: r.lead.phone, error: r.error }));
+  if (!campaign) return { campaign: null, nextAt: null, reason: null, pending: 0, upcoming: [], failures };
+
+  const where = { campaignId: campaign.id, status: "PENDING" as const };
+  const [rows, pending, sentToday, raw] = await Promise.all([
+    prisma.outreachCampaignRecipient.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 10, include }),
+    prisma.outreachCampaignRecipient.count({ where }),
+    container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg)),
+    getRedisConnection().get(nextKey(campaign.id)).catch(() => null),
+  ]);
+  const next = raw ? (JSON.parse(raw) as { at: number; reason: string }) : null;
+
+  // Previsão: intervalo médio, respeitando horário, dias e limite diário.
+  let time = new Date(Math.max(Date.now(), next?.at ?? 0));
+  let day = startOfLocalDay(new Date(), cfg).getTime();
+  let count = sentToday;
+  const upcoming = rows.map((r) => {
+    if (!isInsideSendWindow(time, cfg)) time = nextSendWindowStart(time, cfg);
+    if (startOfLocalDay(time, cfg).getTime() !== day) {
+      day = startOfLocalDay(time, cfg).getTime();
+      count = 0;
+    }
+    if (count >= cfg.dailyLimit) {
+      time = nextSendWindowStart(time, cfg);
+      day = startOfLocalDay(time, cfg).getTime();
+      count = 0;
+    }
+    const item = { id: r.id, name: r.lead.name, phone: r.lead.phone, eta: time.toISOString() };
+    count += 1;
+    time = new Date(time.getTime() + (cfg.minDelayMs + cfg.maxDelayMs) / 2);
+    return item;
+  });
+
+  return {
+    campaign,
+    nextAt: next ? new Date(next.at).toISOString() : null,
+    reason: next?.reason ?? null,
+    pending,
+    upcoming,
+    failures,
+  };
+}
+
+/** Devolve um contato que falhou para a fila. O filtro por FAILED impede devolver duas vezes. */
+export async function retryRecipient(id: string): Promise<void> {
+  const prisma = await db();
+  const where = { id, status: "FAILED" as const, campaign: { status: { in: ["RUNNING" as const, "PAUSED" as const] } } };
+  const found = await prisma.outreachCampaignRecipient.findFirst({ where, select: { campaignId: true } });
+  if (!found) throw new AppError("Este contato não pode mais ser reenviado", 409);
+  await prisma.outreachCampaignRecipient.updateMany({ where, data: { status: "PENDING", error: null } });
+  await container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").refreshCounts(found.campaignId);
+}
+
+/** Envio de teste para um número seu: não entra em campanha nem no limite diário. */
+export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<void> {
+  const phone = normalizeLeadPhone(input.phone);
+  if (!phone) throw new AppError("Número inválido. Use DDD + número.", 400);
+  const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
+  if (await whatsapp.isOutboundPaused()) throw new AppError("Os envios estão pausados na plataforma", 409);
+  const free = await getRedisConnection().set("outreach:test-lock", "1", "EX", 15, "NX");
+  if (!free) throw new AppError("Espere alguns segundos antes de outro teste", 429);
+
+  const first = input.kind === "first";
+  const text = buildOutreachMessage(input.message, { name: "Teste" });
+  const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first });
+  if (!outcome.ok) throw new AppError(`Falha no envio: ${outcome.error}`, 502);
+  if (!first && (await getOutreachSettings()).extraImages.length) await whatsapp.sendExtraImages?.(phone);
+}

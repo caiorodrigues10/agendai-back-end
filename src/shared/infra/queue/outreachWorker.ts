@@ -4,6 +4,7 @@ import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
  * propósito) e processa um envio por vez, em toda a plataforma.
  */
 import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
+import { recordNextRun } from "@/modules/outreach/services/outreachQueueView";
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
@@ -39,6 +40,7 @@ function createWorker(): Worker<OutreachJobData> {
           if (result.action === "reschedule") {
             // Mantém o MESMO job vivo: nenhum outro relógio pode ser criado
             // para a campanha enquanto ele existir.
+            await recordNextRun(job.data.campaignId, result.delayMs, result.reason);
             await job.moveToDelayed(Date.now() + result.delayMs, token);
             throw new DelayedError();
           }
