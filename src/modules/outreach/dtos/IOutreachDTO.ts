@@ -58,6 +58,7 @@ export interface IOutreachRecipient {
   providerId: string | null;
   attemptedAt: Date | null;
   sentAt: Date | null;
+  deliveredAt?: Date | null;
   createdAt: Date;
 }
 

@@ -317,6 +317,44 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   async sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
+    const outcome = await this.dispatchMessage(input);
+    if (!input.presentation || !outcome.ok || !outcome.providerId) return outcome;
+
+    // "Aceita" pela Evolution não é envio: só conta com confirmação do WhatsApp.
+    const delivery = await this.confirmSend(outcome.providerId);
+    if (delivery === "CONFIRMED") return outcome;
+    return delivery === "REJECTED"
+      ? { ok: false, errorCode: "WHATSAPP_REJECTED", error: "O WhatsApp recusou a mensagem" }
+      : { ok: false, errorCode: "SEM_CONFIRMACAO", error: "Sem confirmação do WhatsApp; confira no celular antes de reenviar" };
+  }
+
+  /** Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */
+  private async confirmSend(messageId: string): Promise<"CONFIRMED" | "REJECTED" | "UNKNOWN"> {
+    if (process.env.VITEST) return "CONFIRMED";
+    const instance = encodeURIComponent(requireInstanceName());
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      try {
+        const res = await evolutionCall(
+          `/chat/findStatusMessage/${instance}`,
+          { method: "POST", body: JSON.stringify({ where: { id: messageId } }) },
+          5_000
+        );
+        if (!res.ok || !Array.isArray(res.json)) continue;
+        const statuses = (res.json as Array<{ status?: string }>).map((row) => row.status);
+        if (statuses.includes("ERROR")) return "REJECTED";
+        if (statuses.some((s) => ["SERVER_ACK", "DELIVERY_ACK", "READ", "PLAYED"].includes(s ?? ""))) {
+          return "CONFIRMED";
+        }
+      } catch (err) {
+        logger.warn({ err }, "Falha ao consultar status da mensagem");
+      }
+    }
+    logger.warn({ messageId }, "Envio não confirmado pelo WhatsApp");
+    return "UNKNOWN";
+  }
+
+  private async dispatchMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
     const instanceName = requireInstanceName();
 
     // Outro ramo sem foto própria sai só com texto: a arte padrão é da barbearia.

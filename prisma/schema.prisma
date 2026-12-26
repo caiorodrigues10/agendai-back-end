@@ -6443,6 +6443,7 @@ model OutreachCampaignRecipient {
   providerId String?                 @db.VarChar(160)
   attemptedAt DateTime?
   sentAt     DateTime?
+  deliveredAt DateTime?
   createdAt  DateTime                @default(now())
 
   campaign OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)

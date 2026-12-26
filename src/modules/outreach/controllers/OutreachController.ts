@@ -32,6 +32,7 @@ import { PauseCampaignUseCase } from "../useCases/PauseCampaignUseCase";
 import { PreviewMessageUseCase } from "../useCases/PreviewMessageUseCase";
 import { ResumeCampaignUseCase } from "../useCases/ResumeCampaignUseCase";
 import { StartCampaignUseCase } from "../useCases/StartCampaignUseCase";
+import { markDelivered } from "../services/deliveryStatus";
 
 const logger = getModuleLogger("outreach:controller");
 
@@ -175,6 +176,7 @@ export class OutreachController {
           logger.warn({ campaignId, providerId }, "Evolution recusou envio automático");
         }
       } else {
+        await markDelivered(providerId, updateStatus);
         logger.info({ providerId, status: updateStatus }, "Evolution atualizou status do envio automático");
       }
       return reply.send({ success: true, data: { processed: true, status: updateStatus } });
