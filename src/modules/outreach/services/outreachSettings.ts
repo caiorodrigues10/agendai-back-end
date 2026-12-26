@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
@@ -7,24 +9,38 @@ export const outreachSettingsSchema = z.object({
   firstMessage: z.string().trim().max(1_000),
   followUpMessage: z.string().trim().max(1_000),
   firstImage: image.nullable(),
-  extraImages: z.array(image).max(5),
+  extraImages: z.array(image).max(6),
   overrideCampaigns: z.boolean().default(false),
   interestWords: z.string().trim().max(500).default(""),
 });
 export type OutreachSettings = z.infer<typeof outreachSettingsSchema>;
 
 const EMPTY: OutreachSettings = { firstMessage: "", followUpMessage: "", firstImage: null, extraImages: [], overrideCampaigns: false, interestWords: "" };
+/** Artes da 2ª resposta usadas enquanto nada foi salvo no painel. */
+export async function loadDefaultExtraImages(): Promise<string[]> {
+  const images = await Promise.all(
+    [1, 2, 3, 4, 5, 6].map((n) =>
+      readFile(path.join(process.cwd(), "assets", "divulgacao", `interesse-${n}.jpg`), "base64")
+        .then((base64) => `data:image/jpeg;base64,${base64}`)
+        .catch(() => null)
+    )
+  );
+  return images.filter((i): i is string => i !== null);
+}
+
 const HEARTBEAT = "outreach:worker:heartbeat";
 
 export async function getOutreachSettings(): Promise<OutreachSettings> {
   if (process.env.VITEST) return EMPTY;
   const row = await (await db()).outreachSetting.findUnique({ where: { id: "global" } });
-  const data = row?.data as Partial<OutreachSettings> | undefined;
-  return { ...EMPTY, ...data, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
+  const data = row?.data as (Partial<OutreachSettings> & { extrasSet?: boolean }) | undefined;
+  // Depois de salvar no painel, vale o que foi salvo, mesmo sem nenhuma foto.
+  const extraImages = data?.extrasSet || data?.extraImages?.length ? (data.extraImages ?? []) : await loadDefaultExtraImages();
+  return { ...EMPTY, ...data, extraImages, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
 }
 
 export async function saveOutreachSettings(data: OutreachSettings): Promise<OutreachSettings> {
-  await (await db()).outreachSetting.upsert({ where: { id: "global" }, create: { id: "global", data }, update: { data } });
+  await (await db()).outreachSetting.upsert({ where: { id: "global" }, create: { id: "global", data: { ...data, extrasSet: true } }, update: { data: { ...data, extrasSet: true } } });
   return data;
 }
 
