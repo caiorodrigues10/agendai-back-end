@@ -254,6 +254,14 @@ export class MockOutreachCampaignRepository implements IOutreachCampaignReposito
     }
   }
 
+  async markRecipientFailedByProviderId(providerId: string, error: string) {
+    const recipient = this.recipients.find((item) => item.providerId === providerId && item.status === "SENT");
+    if (!recipient) return null;
+    recipient.status = "FAILED";
+    recipient.error = error;
+    return recipient.campaignId;
+  }
+
   async releaseRecipient(recipientId: string, error: string) {
     const recipient = this.recipients.find((item) => item.id === recipientId);
     if (recipient?.status === "SENDING") {

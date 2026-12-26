@@ -16,6 +16,7 @@ import { CreateCampaignUseCase } from "../useCases/CreateCampaignUseCase";
 import { GetCampaignUseCase } from "../useCases/GetCampaignUseCase";
 import { GetOutreachOverviewUseCase } from "../useCases/GetOutreachOverviewUseCase";
 import { HandleOutreachInboundUseCase } from "../useCases/HandleOutreachInboundUseCase";
+import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { ImportLeadsUseCase } from "../useCases/ImportLeadsUseCase";
 import { ListCampaignsUseCase } from "../useCases/ListCampaignsUseCase";
 import { ListLeadsUseCase } from "../useCases/ListLeadsUseCase";
@@ -155,6 +156,28 @@ export class OutreachController {
     }
     if (!verifyWebhookSecret(provided, expected)) {
       throw new AppError("Webhook inválido", 401);
+    }
+
+    const raw = (request.body ?? {}) as Record<string, unknown>;
+    const updateData = (raw.data && typeof raw.data === "object" ? raw.data : raw) as Record<string, unknown>;
+    const eventName = String(raw.event ?? raw.eventType ?? "").toLowerCase();
+    const updateStatus = String(updateData.status ?? "").toUpperCase();
+    const providerId = String(updateData.keyId ?? updateData.messageId ?? "").trim();
+    if (eventName === "messages.update" && updateData.fromMe === true && providerId) {
+      const repository = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
+      if (updateStatus === "ERROR") {
+        const campaignId = await repository.markRecipientFailedByProviderId(
+          providerId,
+          "Evolution recusou a mensagem depois do envio: status ERROR"
+        );
+        if (campaignId) {
+          await repository.refreshCounts(campaignId);
+          logger.warn({ campaignId, providerId }, "Evolution recusou envio automático");
+        }
+      } else {
+        logger.info({ providerId, status: updateStatus }, "Evolution atualizou status do envio automático");
+      }
+      return reply.send({ success: true, data: { processed: true, status: updateStatus } });
     }
 
     const event = parseEvolutionWebhook(request.body);
