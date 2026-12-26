@@ -131,23 +131,9 @@ export class ClientPortalRepositoryInstance {
   }
 
   async refreshSession(refreshToken: string) {
-    const digest = tokenDigest(refreshToken);
-    let session = await prisma.clientSession.findFirst({
-      where: { refreshTokenHash: digest, revokedAt: null },
+    const session = await prisma.clientSession.findFirst({
+      where: { refreshTokenHash: tokenDigest(refreshToken), revokedAt: null },
     });
-
-    if (!session) {
-      const legacy = await prisma.clientSession.findMany({
-        where: { revokedAt: null, refreshTokenHash: { startsWith: "$2" } },
-      });
-      for (const row of legacy) {
-        const valid = await compare(refreshToken, row.refreshTokenHash);
-        if (valid) {
-          session = row;
-          break;
-        }
-      }
-    }
 
     if (!session) {
       throw new AppError("Refresh token inválido", 401);

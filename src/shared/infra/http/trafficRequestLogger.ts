@@ -19,6 +19,14 @@ interface RequestLogMetadata {
   raw?: { url?: string; socket?: { remotePort?: number } };
 }
 
+const SENSITIVE_QUERY_RE =
+  /([?&](?:token|access_token|accessToken|refresh_token|refreshToken)=)[^&#]*/gi;
+
+/** O WebSocket autentica por query string: o valor nunca pode ir para o log. */
+export function redactUrl(url: string | undefined): string | undefined {
+  return url?.replace(SENSITIVE_QUERY_RE, "$1[REDACTED]");
+}
+
 function isBeaconUrl(url: string | undefined): boolean {
   if (!url) return false;
   return url === TRAFFIC_BEACON_PATH || url.startsWith(`${TRAFFIC_BEACON_PATH}?`);
@@ -38,7 +46,7 @@ export function trafficRequestSerializer(
 
   return {
     method: request.method,
-    url: request.url,
+    url: redactUrl(request.url),
     version:
       request.headers && typeof request.headers === "object"
         ? (request.headers as Record<string, unknown>)["accept-version"]

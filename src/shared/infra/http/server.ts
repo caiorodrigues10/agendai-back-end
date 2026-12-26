@@ -5,6 +5,7 @@ import { env } from "@/config/env";
 import "@/shared/container";
 import authConfig from "@/config/auth";
 import { assertWebhookConfig } from "@/config/webhooks";
+import { assertDbRole } from "@/shared/infra/database/assertDbRole";
 import type { FastifyInstance } from "fastify";
 import { getTasks as listCronTasks } from "node-cron";
 import { prisma } from "@/libs/prismaClient";
@@ -240,6 +241,7 @@ async function start() {
   process.on("SIGTERM", onSignal);
   serverLogger.info({ role }, 'Starting with process role');
   warnMissingWhatsAppAiConfig(serverLogger);
+  await assertDbRole(prisma, serverLogger);
 
   if (shouldRunWorkers(role)) {
     // Sem isto, o que o robô muda no processo worker não chega à tela aberta.

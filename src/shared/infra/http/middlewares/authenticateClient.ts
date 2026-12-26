@@ -1,5 +1,4 @@
 import { FastifyRequest, FastifyReply } from "fastify";
-import { compare } from "bcryptjs";
 import { AppError } from "@/shared/errors/AppError";
 import { prisma } from "@/libs/prismaClient";
 import { tokenDigest } from "@/shared/utils/tokenDigest";
@@ -28,27 +27,9 @@ export async function authenticateClient(
     throw new AppError("Token mal formatado", 401);
   }
 
-  const digest = tokenDigest(token);
-  let matchedSession = await prisma.clientSession.findFirst({
-    where: { accessTokenHash: digest, revokedAt: null },
+  const matchedSession = await prisma.clientSession.findFirst({
+    where: { accessTokenHash: tokenDigest(token), revokedAt: null },
   });
-
-  if (!matchedSession) {
-    const legacy = await prisma.clientSession.findMany({
-      where: { revokedAt: null, accessTokenHash: { startsWith: "$2" } },
-    });
-    for (const session of legacy) {
-      const valid = await compare(token, session.accessTokenHash);
-      if (valid) {
-        await prisma.clientSession.update({
-          where: { id: session.id },
-          data: { accessTokenHash: digest },
-        });
-        matchedSession = { ...session, accessTokenHash: digest };
-        break;
-      }
-    }
-  }
 
   if (!matchedSession) {
     throw new AppError("Token inválido ou sessão expirada", 401);

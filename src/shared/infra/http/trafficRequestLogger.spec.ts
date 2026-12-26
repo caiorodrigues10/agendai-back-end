@@ -1,5 +1,5 @@
 /// <reference types="vitest/globals" />
-import { trafficRequestSerializer } from "./trafficRequestLogger";
+import { redactUrl, trafficRequestSerializer } from "./trafficRequestLogger";
 
 describe("redação do log de requisição do beacon", () => {
   it("não expõe URL, host, IP ou porta do beacon", () => {
@@ -35,5 +35,20 @@ describe("redação do log de requisição do beacon", () => {
       remoteAddress: "203.0.113.10",
       remotePort: 43123,
     });
+  });
+});
+
+describe("redação de tokens na query string", () => {
+  it("oculta o token do WebSocket e preserva os demais parâmetros", () => {
+    const serialized = trafficRequestSerializer({
+      method: "GET",
+      url: "/api/ws?barbershopId=abc&token=header.payload.sig",
+    });
+
+    expect(serialized.url).toBe("/api/ws?barbershopId=abc&token=[REDACTED]");
+  });
+
+  it("não altera URL sem parâmetro sensível", () => {
+    expect(redactUrl("/api/services?page=2")).toBe("/api/services?page=2");
   });
 });
