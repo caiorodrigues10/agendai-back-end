@@ -12,14 +12,25 @@ export class ResumeCampaignUseCase {
   ) {}
 
   async execute(campaignId: string): Promise<IOutreachCampaignDetail> {
-    const resumed = await this.campaigns.resume(campaignId);
+    const campaign = await this.campaigns.findById(campaignId);
+    if (!campaign) throw new AppError("Campanha não encontrada", 404);
+    const resumed =
+      campaign.status === "CANCELED"
+        ? await this.campaigns.resumeCanceled(campaignId)
+        : await this.campaigns.resume(campaignId);
     if (!resumed) {
-      throw new AppError("Só é possível retomar campanhas pausadas", 409, undefined, "OUTREACH_NOT_PAUSED");
+      throw new AppError(
+        "Só é possível continuar campanhas pausadas ou canceladas",
+        409,
+        undefined,
+        "OUTREACH_NOT_PAUSED"
+      );
     }
-    await enqueueOutreachCampaign(campaignId, 5_000);
+    await this.campaigns.refreshCounts(campaignId);
 
     const detail = await this.campaigns.findDetailById(campaignId);
     if (!detail) throw new AppError("Campanha não encontrada", 404);
+    if (detail.status === "RUNNING") await enqueueOutreachCampaign(campaignId, 5_000);
     return detail;
   }
 }

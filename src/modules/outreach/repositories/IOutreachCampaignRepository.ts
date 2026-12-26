@@ -33,6 +33,8 @@ export interface IOutreachCampaignRepository {
   pause(campaignId: string, reason: string): Promise<boolean>;
   /** PAUSED → RUNNING. */
   resume(campaignId: string): Promise<boolean>;
+  /** CANCELED → RUNNING (ou DRAFT se nunca iniciada); restaura só os pendentes pulados pelo cancelamento. */
+  resumeCanceled(campaignId: string): Promise<boolean>;
   /** RUNNING → COMPLETED. */
   complete(campaignId: string): Promise<boolean>;
   /** DRAFT/RUNNING/PAUSED → CANCELED e pendentes → SKIPPED, numa transação. */

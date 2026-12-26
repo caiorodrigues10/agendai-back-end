@@ -133,8 +133,30 @@ export class MockOutreachCampaignRepository implements IOutreachCampaignReposito
     return this.transition(campaignId, ["PAUSED"], { status: "RUNNING", pauseReason: null });
   }
 
+  async resumeCanceled(campaignId: string) {
+    const campaign = this.campaigns.find((item) => item.id === campaignId);
+    if (!campaign || campaign.status !== "CANCELED") return false;
+    campaign.status = campaign.startedAt ? "RUNNING" : "DRAFT";
+    campaign.finishedAt = null;
+    campaign.pauseReason = null;
+    for (const recipient of this.recipients) {
+      if (
+        recipient.campaignId === campaignId &&
+        recipient.status === "SKIPPED" &&
+        recipient.error === "Campanha cancelada"
+      ) {
+        recipient.status = "PENDING";
+        recipient.error = null;
+      }
+    }
+    return true;
+  }
+
   async complete(campaignId: string) {
-    return this.transition(campaignId, ["RUNNING"], { status: "COMPLETED", finishedAt: new Date() });
+    return this.transition(campaignId, ["RUNNING"], {
+      status: "COMPLETED",
+      finishedAt: new Date(),
+    });
   }
 
   async cancel(campaignId: string) {
@@ -154,7 +176,8 @@ export class MockOutreachCampaignRepository implements IOutreachCampaignReposito
 
   async addRecipients(campaignId: string, leadIds: string[]) {
     for (const leadId of leadIds) {
-      if (this.recipients.some((item) => item.campaignId === campaignId && item.leadId === leadId)) continue;
+      if (this.recipients.some((item) => item.campaignId === campaignId && item.leadId === leadId))
+        continue;
       this.recipients.push({
         id: randomUUID(),
         campaignId,
@@ -240,8 +263,9 @@ export class MockOutreachCampaignRepository implements IOutreachCampaignReposito
   }
 
   async countSentSince(since: Date) {
-    return this.recipients.filter((item) => item.status === "SENT" && item.sentAt && item.sentAt >= since)
-      .length;
+    return this.recipients.filter(
+      (item) => item.status === "SENT" && item.sentAt && item.sentAt >= since
+    ).length;
   }
 
   async findRecentAttemptStatuses(campaignId: string, take: number) {

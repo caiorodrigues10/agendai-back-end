@@ -12,7 +12,13 @@ import type {
   IOutreachCampaignRepository,
 } from "../../repositories/IOutreachCampaignRepository";
 
-const LEAD_SELECT = { id: true, phone: true, name: true, status: true, lastContactedAt: true } as const;
+const LEAD_SELECT = {
+  id: true,
+  phone: true,
+  name: true,
+  status: true,
+  lastContactedAt: true,
+} as const;
 
 export class OutreachCampaignRepository implements IOutreachCampaignRepository {
   async create(data: ICreateCampaignData): Promise<IOutreachCampaign> {
@@ -31,7 +37,10 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
       where: { campaignId: id },
       _count: { _all: true },
     });
-    return { ...campaign, progress: Object.fromEntries(grouped.map((row) => [row.status, row._count._all])) };
+    return {
+      ...campaign,
+      progress: Object.fromEntries(grouped.map((row) => [row.status, row._count._all])),
+    };
   }
 
   async list(page: number, limit: number): Promise<IPaginated<IOutreachCampaign>> {
@@ -92,6 +101,30 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
       data: { status: "RUNNING", pauseReason: null },
     });
     return result.count === 1;
+  }
+
+  async resumeCanceled(campaignId: string): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const campaign = await tx.outreachCampaign.findUnique({
+        where: { id: campaignId },
+        select: { status: true, startedAt: true },
+      });
+      if (campaign?.status !== "CANCELED") return false;
+      const result = await tx.outreachCampaign.updateMany({
+        where: { id: campaignId, status: "CANCELED" },
+        data: {
+          status: campaign.startedAt ? "RUNNING" : "DRAFT",
+          finishedAt: null,
+          pauseReason: null,
+        },
+      });
+      if (result.count !== 1) return false;
+      await tx.outreachCampaignRecipient.updateMany({
+        where: { campaignId, status: "SKIPPED", error: "Campanha cancelada" },
+        data: { status: "PENDING", error: null },
+      });
+      return true;
+    });
   }
 
   async complete(campaignId: string): Promise<boolean> {
@@ -206,7 +239,10 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
     });
   }
 
-  async findRecentAttemptStatuses(campaignId: string, take: number): Promise<OutreachRecipientStatus[]> {
+  async findRecentAttemptStatuses(
+    campaignId: string,
+    take: number
+  ): Promise<OutreachRecipientStatus[]> {
     const rows = await prisma.outreachCampaignRecipient.findMany({
       where: { campaignId, attemptedAt: { not: null } },
       orderBy: { attemptedAt: "desc" },
@@ -222,11 +258,15 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
       where: { campaignId },
       _count: { _all: true },
     });
-    const count = (status: string) => grouped.find((row) => row.status === status)?._count._all ?? 0;
+    const count = (status: string) =>
+      grouped.find((row) => row.status === status)?._count._all ?? 0;
     await prisma.outreachCampaign.update({
       where: { id: campaignId },
       data: {
-        recipientCount: grouped.reduce((sum: number, row: { _count: { _all: number } }) => sum + row._count._all, 0),
+        recipientCount: grouped.reduce(
+          (sum: number, row: { _count: { _all: number } }) => sum + row._count._all,
+          0
+        ),
         sentCount: count("SENT"),
         failedCount: count("FAILED"),
         skippedCount: count("SKIPPED"),
