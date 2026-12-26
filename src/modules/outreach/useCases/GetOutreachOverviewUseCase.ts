@@ -31,7 +31,7 @@ export class GetOutreachOverviewUseCase {
     ]);
 
     const [webhookOk, signals, settings] = await Promise.all([
-      this.whatsapp.isWebhookOk?.() ?? null,
+      instance.state === "open" ? (this.whatsapp.isWebhookOk?.() ?? null) : null,
       getOutreachSignals(),
       getOutreachSettings(activeCategory),
     ]);

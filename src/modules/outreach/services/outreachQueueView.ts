@@ -48,6 +48,11 @@ export async function reconcileSendWindow(): Promise<void> {
     where: { status: "RUNNING" },
     select: { id: true, category: true, sentCount: true, recipientCount: true },
   });
+  if (campaigns.length) {
+    const provider = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
+    const { state } = await provider.getInstanceStatus();
+    logger.info({ state }, "Conexão de divulgação ao iniciar a fila");
+  }
   for (const { id, category, sentCount, recipientCount } of campaigns) {
     const job = await outreachQueue.getJob(outreachJobId(id));
     const raw = await getRedisConnection().get(nextKey(id));

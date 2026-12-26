@@ -10,7 +10,6 @@ import path from "node:path";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import {
-  extractConnectionState,
   extractPairingCode,
   extractQrBase64,
   isEvolutionServerConfigured,
@@ -139,7 +138,10 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
           webhookUrl: url,
         };
       }
-      return { configured: true, instanceName, state: extractConnectionState(res.json), webhookUrl: url };
+      const body = res.json as { instance?: { state?: unknown }; state?: unknown } | null;
+      const value = String(body?.instance?.state ?? body?.state ?? "").toLowerCase();
+      const state = value === "open" || value === "connecting" || value === "close" ? value : "unreachable";
+      return { configured: true, instanceName, state, webhookUrl: url };
     } catch (err) {
       logger.warn({ err }, "Evolution inacessível ao consultar instância de divulgação");
       return { configured: true, instanceName, state: "unreachable", webhookUrl: url };
@@ -162,14 +164,16 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     }
 
     const phoneNumber = opts.phoneNumber?.replace(/\D/g, "") || undefined;
+    const current = await this.getInstanceStatus();
+    if (current.state === "unreachable") {
+      throw new AppError("Evolution indisponível. Aguarde e verifique a conexão novamente.", 503);
+    }
+    if (current.state === "open") {
+      if (phoneNumber) throw new AppError("O WhatsApp já está conectado. Desconecte antes de trocar o número.", 409);
+      const webhookRegistered = await this.applyWebhook(instanceName);
+      return { instanceName, state: "open", qrBase64: null, pairingCode: null, webhookRegistered };
+    }
     if (opts.replacePending && phoneNumber) {
-      const current = await this.getInstanceStatus();
-      if (current.state === "open") {
-        throw new AppError("O WhatsApp já está conectado. Desconecte antes de trocar o número.", 409);
-      }
-      if (current.state === "unreachable") {
-        throw new AppError("Não foi possível consultar o WhatsApp agora. Tente novamente.", 503);
-      }
       const removed = await evolutionCall(
         `/instance/delete/${encodeURIComponent(instanceName)}`,
         { method: "DELETE" },
@@ -216,6 +220,9 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     const webhookRegistered = await this.applyWebhook(instanceName);
 
     const status = await this.getInstanceStatus();
+    if (status.state === "unreachable") {
+      throw new AppError("Não foi possível confirmar o estado do WhatsApp. Verifique a conexão novamente.", 503);
+    }
     if (status.state === "open") {
       return { instanceName, state: "open", qrBase64: null, pairingCode: null, webhookRegistered };
     }

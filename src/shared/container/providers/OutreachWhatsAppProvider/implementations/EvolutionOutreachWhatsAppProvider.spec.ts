@@ -21,6 +21,17 @@ afterEach(() => {
   }
 });
 
+it("não recria a instância quando o Evolution retorna um estado desconhecido", async () => {
+  process.env.EVOLUTION_API_URL = "https://evolution.example";
+  process.env.EVOLUTION_API_KEY = "test-key";
+  process.env.EVOLUTION_OUTREACH_INSTANCE_NAME = "outreach-test";
+  const request = vi.fn(async () => new Response(JSON.stringify({ instance: {} })));
+  vi.stubGlobal("fetch", request);
+  const provider = new EvolutionOutreachWhatsAppProvider();
+  await expect(provider.provisionInstance()).rejects.toThrow("Evolution indisponível");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 it("reinicia só a conexão pendente antes de pedir código para o número corrigido", async () => {
   process.env.EVOLUTION_API_URL = "https://evolution.example";
   process.env.EVOLUTION_API_KEY = "test-key";
