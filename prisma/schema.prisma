@@ -6390,6 +6390,7 @@ enum OutreachRecipientStatus {
 }
 
 model OutreachLead {
+  category        String             @default("global") @db.VarChar(32)
   id              String             @id @default(uuid()) @db.Uuid
   phone           String             @unique @db.VarChar(20)
   name            String?            @db.VarChar(160)
@@ -6409,6 +6410,7 @@ model OutreachLead {
 }
 
 model OutreachCampaign {
+  category       String                 @default("global") @db.VarChar(32)
   id             String                 @id @default(uuid()) @db.Uuid
   name           String                 @db.VarChar(160)
   message        String                 @db.Text
