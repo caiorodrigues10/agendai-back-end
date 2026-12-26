@@ -39,6 +39,7 @@ const TRANSIENT_ERRORS = new Set([
   "OUTBOUND_PAUSED",
   "CHANNEL_NOT_CONFIGURED",
   "EVOLUTION_UNAVAILABLE",
+  "EVOLUTION_UNCONFIRMED",
 ]);
 
 const done = (reason: string): OutreachTickResult => ({ action: "done", reason });
@@ -128,7 +129,11 @@ export class ProcessOutreachTickUseCase {
     }
 
     // Número sem WhatsApp: pula sem gastar envio.
-    const existence = await this.whatsapp.checkNumbers([next.lead.phone]);
+    const recipientCheck = await this.checkRecipientNumber(next.lead.phone, campaignId, next.id);
+    const existence = recipientCheck.map;
+    if (recipientCheck.unresolved) {
+      return later(15_000, "destinatário aguardando confirmação da Evolution");
+    }
     logger.info(
       { campaignId, recipientId: next.id, leadId: next.lead.id, exists: existence?.get(next.lead.phone) ?? null },
       "Destinatário automático validado"
@@ -193,6 +198,28 @@ export class ProcessOutreachTickUseCase {
     }
 
     return later(randomDelayMs(cfg), "próximo envio após falha");
+  }
+
+  private async checkRecipientNumber(
+    phone: string,
+    campaignId: string,
+    recipientId: string
+  ): Promise<{ map: Map<string, boolean> | null; unresolved: boolean }> {
+    const first = await this.whatsapp.checkNumbers([phone]);
+    if (!first || first.has(phone)) return { map: first, unresolved: false };
+
+    // A number that was just checked may still be missing from Evolution's
+    // local cache. Give Baileys a short window to create the JID before the
+    // campaign sends an image and the API returns an ambiguous 2xx response.
+    logger.warn({ campaignId, recipientId }, "Número ainda não confirmado pela Evolution, repetindo consulta");
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const second = await this.whatsapp.checkNumbers([phone]);
+    if (!second || second.has(phone)) return { map: second, unresolved: false };
+
+    await this.campaigns.releaseRecipient(recipientId, "Evolution ainda não confirmou o destinatário");
+    await this.whatsapp.releaseSendSlot();
+    logger.warn({ campaignId, recipientId }, "Destinatário não confirmado pela Evolution");
+    return { map: second, unresolved: true };
   }
 
   /** Várias falhas seguidas = sinal de problema na linha. */
