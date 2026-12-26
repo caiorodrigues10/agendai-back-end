@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { AppError } from "@/shared/errors/AppError";
+import { defaultProfile } from "./outreachProfiles";
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
@@ -46,7 +47,10 @@ export async function getOutreachSettings(id = "global"): Promise<OutreachSettin
   const data = row?.data as (Partial<OutreachSettings> & { extrasSet?: boolean }) | undefined;
   // Depois de salvar no painel, vale o que foi salvo, mesmo sem nenhuma foto.
   const extraImages = data?.extrasSet || data?.extraImages?.length ? (data.extraImages ?? []) : id === "global" ? await loadDefaultExtraImages() : [];
-  return { ...EMPTY, ...data, extraImages, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
+  const profile = defaultProfile(id);
+  const merged = { ...EMPTY, ...data, extraImages, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
+  if (!profile) return merged;
+  return { ...merged, firstMessage: merged.firstMessage || profile.firstMessage, followUpMessage: merged.followUpMessage || profile.followUpMessage, overrideCampaigns: true };
 }
 
 export async function saveOutreachSettings(data: OutreachSettings, id = "global"): Promise<OutreachSettings> {

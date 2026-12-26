@@ -281,9 +281,10 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   async sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
     const instanceName = requireInstanceName();
 
-    if (input.presentation) {
+    // Outro ramo sem foto própria sai só com texto: a arte padrão é da barbearia.
+    const custom = input.presentation ? (await getOutreachSettings(input.category)).firstImage?.split(",")[1] : undefined;
+    if (input.presentation && (custom || (input.category ?? "global") === "global")) {
       // Sem a imagem não envia: a divulgação sai sempre com ela.
-      const custom = (await getOutreachSettings(input.category)).firstImage?.split(",")[1];
       const image = custom ?? (await loadPresentationImage());
       const ok =
         image !== null &&
