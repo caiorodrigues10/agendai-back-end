@@ -14,6 +14,7 @@ import {
   extractQrBase64,
   isEvolutionServerConfigured,
   sendWhatsAppMedia,
+  sendWhatsAppMediaDetailed,
   sendWhatsAppMessageDetailed,
 } from "@/shared/services/evolutionApiService";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
@@ -318,20 +319,37 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     if (input.presentation && (custom || (input.category ?? "global") === "global")) {
       // Sem a imagem não envia: a divulgação sai sempre com ela.
       const image = custom ?? (await loadPresentationImage());
-      const ok =
-        image !== null &&
-        (await sendWhatsAppMedia(input.phone, image, input.text, { instanceName }, custom ? "image/jpeg" : "image/png"));
-      return ok
-        ? { ok: true, providerId: null }
-        : { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao enviar imagem" };
+      if (image === null) {
+        return { ok: false, errorCode: "MEDIA_SEND_FAILED", error: "Falha ao carregar imagem" };
+      }
+      const result = await sendWhatsAppMediaDetailed(
+        input.phone,
+        image,
+        input.text,
+        { instanceName },
+        custom ? "image/jpeg" : "image/png"
+      );
+      if (result.ok && result.providerId) return { ok: true, providerId: result.providerId };
+      if (!result.ok) {
+        return {
+          ok: false,
+          errorCode: result.errorCode ?? "MEDIA_SEND_FAILED",
+          error: result.error ?? "Falha ao enviar imagem",
+        };
+      }
+      return {
+        ok: false,
+        errorCode: "EVOLUTION_UNCONFIRMED",
+        error: "Evolution não confirmou o envio da mídia",
+      };
     }
 
     const result = await sendWhatsAppMessageDetailed(input.phone, input.text, { instanceName });
-    if (result.ok) return { ok: true, providerId: result.providerId ?? null };
+    if (result.ok && result.providerId) return { ok: true, providerId: result.providerId };
     return {
       ok: false,
-      errorCode: result.errorCode ?? "SEND_FAILED",
-      error: result.error ?? "Falha ao enviar",
+      errorCode: result.ok ? "EVOLUTION_UNCONFIRMED" : result.errorCode ?? "SEND_FAILED",
+      error: result.ok ? "Evolution não confirmou o envio" : result.error ?? "Falha ao enviar",
     };
   }
 

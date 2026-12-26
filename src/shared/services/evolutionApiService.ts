@@ -214,6 +214,16 @@ export async function sendWhatsAppMedia(
   options: string | SendWhatsAppOptions | undefined = undefined,
   mimeType = "image/png",
 ): Promise<boolean> {
+  return (await sendWhatsAppMediaDetailed(phone, imageBase64, caption, options, mimeType)).ok;
+}
+
+export async function sendWhatsAppMediaDetailed(
+  phone: string,
+  imageBase64: string,
+  caption: string,
+  options: string | SendWhatsAppOptions | undefined = undefined,
+  mimeType = "image/png",
+): Promise<WhatsAppSendResult> {
   const opts: SendWhatsAppOptions =
     typeof options === "string" || options === null || options === undefined
       ? options === null || options === undefined
@@ -225,7 +235,7 @@ export async function sendWhatsAppMedia(
   const finalPhone = normalizeWhatsAppPhone(phone);
   if (!finalPhone || !imageBase64.trim()) {
     log?.warn({ phone }, "WhatsApp media: telefone ou imagem inválidos");
-    return false;
+    return { ok: false, errorCode: "INVALID_DESTINATION", error: "Telefone ou imagem inválidos" };
   }
 
   const baseUrl = evolutionBaseUrl();
@@ -237,14 +247,14 @@ export async function sendWhatsAppMedia(
       { phone: finalPhone },
       "Mídia WhatsApp não enviada: sem URL/chave ou sem instância do salão"
     );
-    return false;
+    return { ok: false, errorCode: "CHANNEL_NOT_CONFIGURED", error: "Evolution ou instância não configurada" };
   }
 
   try {
     const platformSettings = await getPlatformWhatsAppSettings();
-    if (platformSettings.outboundPaused) return false;
+    if (platformSettings.outboundPaused) return { ok: false, errorCode: "OUTBOUND_PAUSED", error: "Envios de WhatsApp pausados globalmente" };
   } catch {
-    return false;
+    return { ok: false, errorCode: "OUTBOUND_PAUSED", error: "Envios de WhatsApp pausados (falha de config)" };
   }
 
   const url = `${baseUrl}/message/sendMedia/${encodeURIComponent(instanceName)}`;
@@ -273,14 +283,20 @@ export async function sendWhatsAppMedia(
         { status: res.status },
         "Falha ao enviar mídia via Evolution API"
       );
-      return false;
+      return { ok: false, httpStatus: res.status, errorCode: `EVOLUTION_HTTP_${res.status}`, error: "Evolution API rejeitou a mídia" };
     }
 
-    log?.info({}, "Mídia enviada via Evolution API");
-    return true;
+    const body = typeof res.json === "function" ? await res.json().catch(() => null) : null;
+    const providerId = extractMessageId(body);
+    if (!providerId) {
+      log?.warn({ status: res.status }, "Evolution respondeu sem confirmar o ID da mídia");
+      return { ok: false, httpStatus: res.status, errorCode: "EVOLUTION_UNCONFIRMED", error: "Evolution não confirmou o envio da mídia" };
+    }
+    log?.info({ providerId }, "Mídia aceita pela Evolution API");
+    return { ok: true, providerId, providerStatus: "accepted", httpStatus: res.status };
   } catch (err) {
     log?.warn({ err }, "Erro ao enviar mídia via Evolution API");
-    return false;
+    return { ok: false, errorCode: "EVOLUTION_UNAVAILABLE", error: "Evolution API indisponível" };
   }
 }
 
