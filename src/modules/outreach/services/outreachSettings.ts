@@ -6,6 +6,7 @@ import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
 const image = z.string().startsWith("data:image/jpeg;base64,").max(1_400_000);
 export const outreachSettingsSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
   firstMessage: z.string().trim().max(1_000),
   followUpMessage: z.string().trim().max(1_000),
   firstImage: image.nullable(),
@@ -30,17 +31,25 @@ export async function loadDefaultExtraImages(): Promise<string[]> {
 
 const HEARTBEAT = "outreach:worker:heartbeat";
 
-export async function getOutreachSettings(): Promise<OutreachSettings> {
+export const categoryIdSchema = z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/).default("global");
+
+/** "global" é a categoria Barbearia, a única que o bot envia por enquanto. */
+export async function listOutreachCategories(): Promise<{ id: string; name: string }[]> {
+  const rows = await (await db()).outreachSetting.findMany({ where: { id: { startsWith: "cat-" } }, select: { id: true, data: true }, orderBy: { id: "asc" } });
+  return [{ id: "global", name: "Barbearia" }, ...rows.map((r) => ({ id: r.id, name: (r.data as { name?: string }).name ?? r.id }))];
+}
+
+export async function getOutreachSettings(id = "global"): Promise<OutreachSettings> {
   if (process.env.VITEST) return EMPTY;
-  const row = await (await db()).outreachSetting.findUnique({ where: { id: "global" } });
+  const row = await (await db()).outreachSetting.findUnique({ where: { id } });
   const data = row?.data as (Partial<OutreachSettings> & { extrasSet?: boolean }) | undefined;
   // Depois de salvar no painel, vale o que foi salvo, mesmo sem nenhuma foto.
-  const extraImages = data?.extrasSet || data?.extraImages?.length ? (data.extraImages ?? []) : await loadDefaultExtraImages();
+  const extraImages = data?.extrasSet || data?.extraImages?.length ? (data.extraImages ?? []) : id === "global" ? await loadDefaultExtraImages() : [];
   return { ...EMPTY, ...data, extraImages, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
 }
 
-export async function saveOutreachSettings(data: OutreachSettings): Promise<OutreachSettings> {
-  await (await db()).outreachSetting.upsert({ where: { id: "global" }, create: { id: "global", data: { ...data, extrasSet: true } }, update: { data: { ...data, extrasSet: true } } });
+export async function saveOutreachSettings(data: OutreachSettings, id = "global"): Promise<OutreachSettings> {
+  await (await db()).outreachSetting.upsert({ where: { id }, create: { id, data: { ...data, extrasSet: true } }, update: { data: { ...data, extrasSet: true } } });
   return data;
 }
 

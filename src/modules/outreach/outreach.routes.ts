@@ -6,7 +6,7 @@ import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInter
 import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
 import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
-import { getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
+import { categoryIdSchema, listOutreachCategories, getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
 import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
 import { getQueueView, retryRecipient, sendTest, testSendSchema } from "./services/outreachQueueView";
 import { OutreachController } from "./controllers/OutreachController";
@@ -51,8 +51,12 @@ export async function outreachRoutes(app: FastifyInstance) {
   app.post("/admin/outreach/instance/logout", { preHandler: manage }, controller.instanceLogout.bind(controller));
 
   // Mensagens e fotos do bot
-  app.get("/admin/outreach/settings", { preHandler: read }, async (_req, reply) =>
-    reply.send({ success: true, data: await getOutreachSettings() })
+  const category = (req: { query: unknown }) => categoryIdSchema.parse((req.query as { category?: string }).category);
+  app.get("/admin/outreach/categories", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await listOutreachCategories() })
+  );
+  app.get("/admin/outreach/settings", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await getOutreachSettings(category(req)) })
   );
   app.get("/admin/outreach/settings/default-image", { preHandler: read }, async (_req, reply) =>
     reply.send({ success: true, data: { image: await loadPresentationImage() } })
@@ -61,7 +65,7 @@ export async function outreachRoutes(app: FastifyInstance) {
     "/admin/outreach/settings",
     { bodyLimit: 10_000_000, preHandler: [...manage, validateSchema(outreachSettingsSchema, "body")] },
     async (req, reply) =>
-      reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body)) })
+      reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body), category(req)) })
   );
 
   // Fila, falhas e teste
