@@ -37,6 +37,7 @@ function createWorker(): Worker<OutreachJobData> {
             result = { action: "reschedule", delayMs: 5 * 60_000, reason: "erro inesperado" };
           }
 
+          logger.info({ result }, "Resultado do ciclo de divulgação");
           if (result.action === "reschedule") {
             // Mantém o MESMO job vivo: nenhum outro relógio pode ser criado
             // para a campanha enquanto ele existir.

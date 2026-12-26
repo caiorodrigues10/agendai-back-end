@@ -6,7 +6,7 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
 import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
-import { outreachQueue } from "@/shared/infra/queue/outreachQueue";
+import { outreachQueue, outreachJobId } from "@/shared/infra/queue/outreachQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
@@ -40,6 +40,30 @@ export async function reconcileSendWindow(): Promise<void> {
     await job.changeDelay(delay);
     await recordNextRun(id, delay, open ? "reavaliando horário" : reason);
     logger.info("Horário de divulgação antecipado após mudança de janela");
+  }
+  const prisma = await db();
+  const active = await getActiveCategory();
+  const campaigns = await prisma.outreachCampaign.findMany({
+    where: { status: "RUNNING" },
+    select: { id: true, category: true, sentCount: true, recipientCount: true },
+  });
+  for (const { id, category, sentCount, recipientCount } of campaigns) {
+    const job = await outreachQueue.getJob(outreachJobId(id));
+    const raw = await getRedisConnection().get(nextKey(id));
+    const sentToday = await prisma.outreachCampaignRecipient.count({
+      where: { campaignId: id, status: "SENT", sentAt: { gte: startOfLocalDay(now, cfg) } },
+    });
+    logger.info(
+      {
+        state: (await job?.getState()) ?? "missing",
+        activeCategory: (category ?? "global") === active,
+        sentToday,
+        sentCount,
+        recipientCount,
+        next: raw ? JSON.parse(raw) : null,
+      },
+      "Situação da campanha de divulgação"
+    );
   }
 }
 
