@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { outreachProvisionBodySchema } from "../schemas/outreachSchemas";
 import { parseEvolutionWebhook, verifyWebhookSecret } from "@/shared/services/evolutionWebhook";
 import type {
   ICreateCampaignDTO,
@@ -54,8 +55,8 @@ export class OutreachController {
   }
 
   async instanceProvision(request: FastifyRequest, reply: FastifyReply) {
-    const body = (request.body ?? {}) as { phoneNumber?: string };
-    const data = await container.resolve(ProvisionOutreachInstanceUseCase).execute(body.phoneNumber);
+    const body = outreachProvisionBodySchema.parse(request.body ?? {});
+    const data = await container.resolve(ProvisionOutreachInstanceUseCase).execute(body.phoneNumber, body.replacePending);
     return reply.send({ success: true, data });
   }
 

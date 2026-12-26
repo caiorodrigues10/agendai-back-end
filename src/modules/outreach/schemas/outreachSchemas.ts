@@ -17,6 +17,7 @@ export const outreachProvisionBodySchema = z
       .trim()
       .regex(/^\+?\d[\d\s().-]{9,20}$/, "Telefone inválido")
       .optional(),
+    replacePending: z.boolean().optional(),
   })
   .strict()
   .default({});

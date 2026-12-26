@@ -25,8 +25,8 @@ export class ProvisionOutreachInstanceUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  execute(phoneNumber?: string): Promise<IProvisionOutreachInstanceResult> {
-    return this.whatsapp.provisionInstance(phoneNumber ? { phoneNumber } : {});
+  execute(phoneNumber?: string, replacePending = false): Promise<IProvisionOutreachInstanceResult> {
+    return this.whatsapp.provisionInstance(phoneNumber ? { phoneNumber, replacePending } : {});
   }
 }
 

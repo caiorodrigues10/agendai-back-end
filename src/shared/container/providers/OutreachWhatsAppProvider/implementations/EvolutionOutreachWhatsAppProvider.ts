@@ -147,7 +147,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   async provisionInstance(
-    opts: { phoneNumber?: string } = {}
+    opts: { phoneNumber?: string; replacePending?: boolean } = {}
   ): Promise<IProvisionOutreachInstanceResult> {
     const instanceName = requireInstanceName();
     const platformName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
@@ -162,6 +162,23 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     }
 
     const phoneNumber = opts.phoneNumber?.replace(/\D/g, "") || undefined;
+    if (opts.replacePending && phoneNumber) {
+      const current = await this.getInstanceStatus();
+      if (current.state === "open") {
+        throw new AppError("O WhatsApp já está conectado. Desconecte antes de trocar o número.", 409);
+      }
+      if (current.state === "unreachable") {
+        throw new AppError("Não foi possível consultar o WhatsApp agora. Tente novamente.", 503);
+      }
+      const removed = await evolutionCall(
+        `/instance/delete/${encodeURIComponent(instanceName)}`,
+        { method: "DELETE" },
+        25_000
+      );
+      if (!removed.ok && removed.status !== 404) {
+        throw new AppError("Não foi possível reiniciar a conexão anterior. Tente novamente.", 502);
+      }
+    }
     const createBody: Record<string, unknown> = {
       instanceName,
       qrcode: !phoneNumber,
@@ -178,13 +195,21 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     const webhook = webhookConfig();
     if (webhook) createBody.webhook = webhook;
 
-    const created = await evolutionCall(
+    let created = await evolutionCall(
       "/instance/create",
       { method: "POST", body: JSON.stringify(createBody) },
       25_000
     );
+    if (opts.replacePending && phoneNumber && (created.status === 403 || created.status === 409)) {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      created = await evolutionCall(
+        "/instance/create",
+        { method: "POST", body: JSON.stringify(createBody) },
+        25_000
+      );
+    }
     // 403/409: a instância já existe — segue para reconectar e registrar o webhook.
-    if (!created.ok && created.status !== 403 && created.status !== 409) {
+    if (!created.ok && (opts.replacePending || (created.status !== 403 && created.status !== 409))) {
       throw new AppError("Não foi possível criar a instância de divulgação", 502);
     }
 
