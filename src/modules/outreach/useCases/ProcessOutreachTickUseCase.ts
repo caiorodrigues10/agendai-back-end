@@ -129,6 +129,10 @@ export class ProcessOutreachTickUseCase {
 
     // Número sem WhatsApp: pula sem gastar envio.
     const existence = await this.whatsapp.checkNumbers([next.lead.phone]);
+    logger.info(
+      { campaignId, recipientId: next.id, leadId: next.lead.id, exists: existence?.get(next.lead.phone) ?? null },
+      "Destinatário automático validado"
+    );
     if (existence?.get(next.lead.phone) === false) {
       await this.campaigns.markRecipientInvalidNumber(next.id, next.lead.id);
       await this.campaigns.refreshCounts(campaignId);
@@ -143,6 +147,18 @@ export class ProcessOutreachTickUseCase {
       presentation: true,
       category,
     });
+
+    logger.info(
+      {
+        campaignId,
+        recipientId: next.id,
+        leadId: next.lead.id,
+        ok: outcome.ok,
+        providerId: outcome.ok ? outcome.providerId : undefined,
+        errorCode: outcome.ok ? undefined : outcome.errorCode,
+      },
+      "Resultado do envio automático"
+    );
 
     if (outcome.ok) {
       await this.campaigns.markRecipientSent({

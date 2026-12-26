@@ -77,7 +77,7 @@ function webhookConfig(): Record<string, unknown> | null {
     byEvents: false,
     base64: false,
     headers: { "x-webhook-secret": secret },
-    events: ["MESSAGES_UPSERT"],
+    events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE"],
   };
 }
 
@@ -271,7 +271,12 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       const res = await evolutionCall(`/webhook/find/${encodeURIComponent(requireInstanceName())}`, {}, 5_000);
       if (!res.ok) return null;
       const found = res.json as { enabled?: boolean; url?: string; events?: string[] } | null;
-      return Boolean(found?.enabled && found.url === expected.url && found.events?.includes("MESSAGES_UPSERT"));
+      return Boolean(
+        found?.enabled &&
+          found.url === expected.url &&
+          found.events?.includes("MESSAGES_UPSERT") &&
+          found.events?.includes("MESSAGES_UPDATE")
+      );
     } catch {
       return null;
     }
