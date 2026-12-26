@@ -24,7 +24,7 @@ import {
   startOfLocalDay,
   type OutreachConfig,
 } from "../services/outreachConfig";
-import { getOutreachSettings } from "../services/outreachSettings";
+import { getActiveCategory, getOutreachSettings } from "../services/outreachSettings";
 import { buildOutreachMessage } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:tick");
@@ -53,9 +53,9 @@ const jitter = (maxMs: number): number => Math.floor(Math.random() * maxMs);
 
 type NextRecipient = IOutreachRecipientWithLead | "MORE" | null;
 
-async function firstMessageFor(campaignMessage: string): Promise<string> {
-  const s = await getOutreachSettings();
-  return s.overrideCampaigns && s.firstMessage ? s.firstMessage : campaignMessage;
+async function firstMessageFor(campaignMessage: string, category: string): Promise<string> {
+  const s = await getOutreachSettings(category);
+  return s.firstMessage ? s.firstMessage : campaignMessage;
 }
 
 @injectable()
@@ -102,6 +102,9 @@ export class ProcessOutreachTickUseCase {
       return later(10 * MINUTE_MS, `instância ${instance.state}`);
     }
 
+    const category = campaign.category ?? "global";
+    if (category !== (await getActiveCategory())) return later(MINUTE_MS, "categoria parada");
+
     const wait = await this.whatsapp.acquireSendSlot(cfg.minDelayMs);
     if (wait > 0) return later(wait + 1_000 + jitter(5_000), "intervalo mínimo entre envios");
 
@@ -115,7 +118,7 @@ export class ProcessOutreachTickUseCase {
       await this.campaigns.refreshCounts(campaignId);
       // Modo contínuo: a campanha fica ligada e puxa os contatos cadastrados depois do início.
       if (this.leads && process.env.OUTREACH_CONTINUOUS?.trim() !== "false") {
-        const ids = await this.leads.findEligibleIds({ limit: 5_000 });
+        const ids = await this.leads.findEligibleIds({ limit: 5_000, category: campaign.category ?? "global" });
         if (ids.length > 0) await this.campaigns.addRecipients(campaignId, ids);
         const added = await this.campaigns.findNextPendingRecipient(campaignId);
         return later(added ? 1_000 : 10 * MINUTE_MS, added ? "novos contatos" : "aguardando novos contatos");
@@ -133,11 +136,12 @@ export class ProcessOutreachTickUseCase {
       return later(10_000 + jitter(10_000), "número sem WhatsApp");
     }
 
-    const text = buildOutreachMessage(await firstMessageFor(campaign.message), { name: next.lead.name });
+    const text = buildOutreachMessage(await firstMessageFor(campaign.message, category), { name: next.lead.name });
     const outcome = await this.whatsapp.sendMessage({
       phone: next.lead.phone,
       text,
       presentation: true,
+      category,
     });
 
     if (outcome.ok) {

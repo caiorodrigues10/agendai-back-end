@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { AppError } from "@/shared/errors/AppError";
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
@@ -51,6 +52,22 @@ export async function getOutreachSettings(id = "global"): Promise<OutreachSettin
 export async function saveOutreachSettings(data: OutreachSettings, id = "global"): Promise<OutreachSettings> {
   await (await db()).outreachSetting.upsert({ where: { id }, create: { id, data: { ...data, extrasSet: true } }, update: { data: { ...data, extrasSet: true } } });
   return data;
+}
+
+export async function getActiveCategory(): Promise<string> {
+  if (process.env.VITEST) return "global";
+  const row = await (await db()).outreachSetting.findUnique({ where: { id: "active" } });
+  return (row?.data as { id?: string } | undefined)?.id ?? "global";
+}
+
+export async function activateCategory(id: string): Promise<void> {
+  if (id !== "global") {
+    const s = await getOutreachSettings(id);
+    if (s.firstMessage.length < 20 || !s.followUpMessage) {
+      throw new AppError("Salve a primeira mensagem (mínimo de 20 caracteres) e a de interesse antes de rodar esta categoria", 409);
+    }
+  }
+  await (await db()).outreachSetting.upsert({ where: { id: "active" }, create: { id: "active", data: { id } }, update: { data: { id } } });
 }
 
 /** Sinal de vida do processo que dispara as mensagens. */

@@ -5,7 +5,7 @@ import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
-import { getOutreachSettings } from "./outreachSettings";
+import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -25,7 +25,7 @@ export async function recordNextRun(campaignId: string, delayMs: number, reason:
 export async function getQueueView() {
   const prisma = await db();
   const cfg = getOutreachConfig();
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { status: "RUNNING" }, select: { id: true, name: true } });
+  const campaign = await prisma.outreachCampaign.findFirst({ where: { status: "RUNNING", category: await getActiveCategory() }, select: { id: true, name: true } });
   const include = { lead: { select: { name: true, phone: true } } };
 
   const failed = await prisma.outreachCampaignRecipient.findMany({
@@ -97,8 +97,9 @@ export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<v
   if (!free) throw new AppError("Espere alguns segundos antes de outro teste", 429);
 
   const first = input.kind === "first";
+  const category = await getActiveCategory();
   const text = buildOutreachMessage(input.message, { name: "Teste" });
-  const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first });
+  const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first, category });
   if (!outcome.ok) throw new AppError(`Falha no envio: ${outcome.error}`, 502);
-  if (!first && (await getOutreachSettings()).extraImages.length) await whatsapp.sendExtraImages?.(phone);
+  if (!first && (await getOutreachSettings(category)).extraImages.length) await whatsapp.sendExtraImages?.(phone, category);
 }

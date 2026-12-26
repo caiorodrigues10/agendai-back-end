@@ -14,6 +14,7 @@ export interface IOutreachSendInput {
   presentation?: boolean;
   /** Lead interessado: resposta só em texto. */
   followUp?: boolean;
+  category?: string;
 }
 
 /**
@@ -33,7 +34,7 @@ export interface IOutreachWhatsAppProvider {
   sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome>;
 
   /** Fotos extras para quem demonstrou interesse. */
-  sendExtraImages?(phone: string): Promise<void>;
+  sendExtraImages?(phone: string, category?: string): Promise<void>;
 
   /** true = este lead ainda não recebeu a resposta (e fica reservado). */
   claimFollowUp?(leadId: string): Promise<boolean>;

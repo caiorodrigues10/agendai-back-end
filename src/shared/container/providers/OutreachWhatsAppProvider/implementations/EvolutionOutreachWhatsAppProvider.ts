@@ -283,7 +283,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
     if (input.presentation) {
       // Sem a imagem não envia: a divulgação sai sempre com ela.
-      const custom = (await getOutreachSettings()).firstImage?.split(",")[1];
+      const custom = (await getOutreachSettings(input.category)).firstImage?.split(",")[1];
       const image = custom ?? (await loadPresentationImage());
       const ok =
         image !== null &&
@@ -302,9 +302,9 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     };
   }
 
-  async sendExtraImages(phone: string): Promise<void> {
+  async sendExtraImages(phone: string, category?: string): Promise<void> {
     const instanceName = requireInstanceName();
-    for (const image of (await getOutreachSettings()).extraImages) {
+    for (const image of (await getOutreachSettings(category)).extraImages) {
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const ok = await sendWhatsAppMedia(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
       if (!ok) {

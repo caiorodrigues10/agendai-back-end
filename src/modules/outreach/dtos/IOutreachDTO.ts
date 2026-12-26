@@ -8,6 +8,7 @@ export type OutreachCampaignStatus = "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED
 export type OutreachRecipientStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" | "SKIPPED";
 
 export interface IOutreachLead {
+  category?: string;
   id: string;
   phone: string;
   name: string | null;
@@ -22,6 +23,7 @@ export interface IOutreachLead {
 }
 
 export interface IOutreachCampaign {
+  category?: string;
   id: string;
   name: string;
   message: string;
@@ -77,6 +79,7 @@ export interface IImportLeadRow {
 }
 
 export interface IImportLeadsInput {
+  category?: string;
   leads?: IImportLeadRow[];
   text?: string;
   source?: string;

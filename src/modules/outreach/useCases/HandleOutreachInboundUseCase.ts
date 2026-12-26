@@ -61,18 +61,18 @@ export class HandleOutreachInboundUseCase {
       await this.leads.markReplied(lead.id);
     }
     const contacted = lead.status === "SENT" || lead.status === "REPLIED";
-    if (contacted && isInterestText(message.text, (await getOutreachSettings()).interestWords)) await this.sendFollowUp(lead.id, lead.phone);
+    if (contacted && isInterestText(message.text, "")) await this.sendFollowUp(lead.id, lead.phone, lead.category ?? "global");
     return { action: "replied" };
   }
 
-  private async sendFollowUp(leadId: string, phone: string): Promise<void> {
+  private async sendFollowUp(leadId: string, phone: string, category: string): Promise<void> {
     try {
       if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
-      const custom = (await getOutreachSettings()).followUpMessage;
+      const custom = (await getOutreachSettings(category)).followUpMessage;
       const text = custom ? buildOutreachMessage(custom, {}) : followUpMessage();
-      const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true });
+      const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true, category });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
-      else await this.whatsapp.sendExtraImages?.(phone);
+      else await this.whatsapp.sendExtraImages?.(phone, category);
     } catch (err) {
       logger.warn({ err }, "Falha ao responder o lead interessado");
     }

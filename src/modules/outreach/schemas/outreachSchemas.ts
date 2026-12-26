@@ -24,6 +24,7 @@ export const outreachProvisionBodySchema = z
 export const outreachImportLeadsBodySchema = z
   .object({
     source: z.string().trim().max(120).optional(),
+    category: z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/).optional(),
     leads: z
       .array(
         z.object({

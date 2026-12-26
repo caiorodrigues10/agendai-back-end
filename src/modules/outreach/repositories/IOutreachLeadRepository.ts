@@ -6,6 +6,7 @@ import type {
 } from "../dtos/IOutreachDTO";
 
 export interface INewOutreachLead {
+  category?: string;
   phone: string;
   name: string | null;
   source: string | null;
@@ -29,7 +30,7 @@ export interface IOutreachLeadRepository {
   list(query: IListLeadsQuery): Promise<IPaginated<IOutreachLead>>;
 
   /** IDs de leads NEW elegíveis para uma campanha (opcionalmente restritos a `leadIds`). */
-  findEligibleIds(params: { leadIds?: string[]; limit: number }): Promise<string[]>;
+  findEligibleIds(params: { leadIds?: string[]; limit: number; category?: string }): Promise<string[]>;
 
   countByStatus(): Promise<Partial<Record<OutreachLeadStatus, number>>>;
 

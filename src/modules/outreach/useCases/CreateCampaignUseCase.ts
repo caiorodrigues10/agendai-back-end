@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import { getActiveCategory } from "../services/outreachSettings";
 import type { ICreateCampaignDTO, IOutreachCampaign } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 
@@ -15,6 +16,7 @@ export class CreateCampaignUseCase {
       message: dto.message,
       imageUrl: dto.imageUrl ?? null,
       createdById,
+      category: await getActiveCategory(),
     });
   }
 }

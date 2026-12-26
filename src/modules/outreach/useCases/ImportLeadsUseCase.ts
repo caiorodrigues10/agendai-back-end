@@ -1,6 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import type { IImportLeadsInput, IImportLeadsResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
+import { getActiveCategory } from "../services/outreachSettings";
 import { normalizeLeadPhone, parseLeadLines } from "../services/outreachText";
 
 const CHUNK = 500;
@@ -27,6 +28,7 @@ export class ImportLeadsUseCase {
     }
 
     const phones = Array.from(byPhone.keys());
+    const category = input.category ?? (await getActiveCategory());
     let imported = 0;
     let alreadyExisted = 0;
     let optedOutIgnored = 0;
@@ -45,6 +47,7 @@ export class ImportLeadsUseCase {
         .filter((phone) => !existingPhones.has(phone))
         .map((phone) => ({
           phone,
+          category,
           name: byPhone.get(phone)!.name,
           source: input.source ?? null,
         }));

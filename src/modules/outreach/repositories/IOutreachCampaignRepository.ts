@@ -8,6 +8,7 @@ import type {
 } from "../dtos/IOutreachDTO";
 
 export interface ICreateCampaignData {
+  category?: string;
   name: string;
   message: string;
   imageUrl: string | null;

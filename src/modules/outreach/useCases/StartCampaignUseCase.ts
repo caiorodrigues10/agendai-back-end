@@ -50,6 +50,7 @@ export class StartCampaignUseCase {
     const leadIds = await this.leads.findEligibleIds({
       ...(dto.leadIds ? { leadIds: dto.leadIds } : {}),
       limit: dto.limit ?? MAX_RECIPIENTS,
+      category: campaign.category ?? "global",
     });
     if (leadIds.length === 0) {
       throw new AppError(

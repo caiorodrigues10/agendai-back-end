@@ -68,9 +68,9 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
     return { data, meta: { page: query.page, limit: query.limit, total } };
   }
 
-  async findEligibleIds(params: { leadIds?: string[]; limit: number }): Promise<string[]> {
+  async findEligibleIds(params: { leadIds?: string[]; limit: number; category?: string }): Promise<string[]> {
     const rows = await prisma.outreachLead.findMany({
-      where: { status: "NEW", ...(params.leadIds ? { id: { in: params.leadIds } } : {}) },
+      where: { status: "NEW", category: params.category ?? "global", ...(params.leadIds ? { id: { in: params.leadIds } } : {}) },
       orderBy: { createdAt: "asc" },
       take: params.limit,
       select: { id: true },
