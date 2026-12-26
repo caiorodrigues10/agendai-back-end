@@ -23,6 +23,10 @@ export interface IOutreachLead {
 }
 
 export interface IOutreachCampaign {
+  sentToday?: number;
+  pendingCount?: number;
+  sendingCount?: number;
+  lastSentAt?: Date | null;
   category?: string;
   id: string;
   name: string;
@@ -107,6 +111,7 @@ export interface IListRecipientsQuery {
 }
 
 export interface ICreateCampaignDTO {
+  category?: string;
   name: string;
   message: string;
   imageUrl?: string | null;
@@ -118,6 +123,9 @@ export interface IStartCampaignDTO {
 }
 
 export interface IOutreachOverview {
+  activeCategory: string;
+  nextWindowAt: Date | null;
+  utcOffsetHours: number;
   workerAlive: boolean;
   webhookOk: boolean | null;
   overrideMessage: boolean;

@@ -6,6 +6,24 @@ import { CancelCampaignUseCase } from "./CancelCampaignUseCase";
 import { ResumeCampaignUseCase } from "./ResumeCampaignUseCase";
 
 describe("continuar campanha cancelada", () => {
+  it("mantém os destinatários cancelados enquanto outra categoria está ativa", async () => {
+    const leads = new MockOutreachLeadRepository();
+    const campaigns = new MockOutreachCampaignRepository(leads);
+    const campaign = await campaigns.create({
+      name: "Pet shop",
+      category: "cat-petshop",
+      message: "Mensagem de teste da campanha",
+      imageUrl: null,
+      createdById: "admin-1",
+    });
+    await campaigns.addRecipients(campaign.id, [leads.seed({ phone: "5511911112222" }).id]);
+    await campaigns.start(campaign.id, 1);
+    await new CancelCampaignUseCase(campaigns).execute(campaign.id);
+    await expect(new ResumeCampaignUseCase(campaigns).execute(campaign.id)).rejects.toThrow("Ative a categoria");
+    expect(campaign.status).toBe("CANCELED");
+    expect(campaigns.recipients[0]?.status).toBe("SKIPPED");
+  });
+
   it("restaura só quem foi pulado pelo cancelamento", async () => {
     const leads = new MockOutreachLeadRepository();
     const campaigns = new MockOutreachCampaignRepository(leads);

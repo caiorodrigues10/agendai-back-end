@@ -1,4 +1,5 @@
 import { prisma } from "@/libs/prismaClient";
+import { getOutreachConfig, startOfLocalDay } from "../../services/outreachConfig";
 import type {
   IListRecipientsQuery,
   IOutreachCampaign,
@@ -46,13 +47,47 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
   async list(page: number, limit: number): Promise<IPaginated<IOutreachCampaign>> {
     const [data, total] = await Promise.all([
       prisma.outreachCampaign.findMany({
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),
       prisma.outreachCampaign.count(),
     ]);
-    return { data, meta: { page, limit, total } };
+    const meta = { page, limit, total };
+    if (!data.length) return { data, meta };
+    const campaignId = { in: data.map((c) => c.id) };
+    const since = startOfLocalDay(new Date(), getOutreachConfig());
+    const [totals, today] = await Promise.all([
+      prisma.outreachCampaignRecipient.groupBy({
+        by: ["campaignId", "status"],
+        where: { campaignId },
+        _count: { _all: true },
+        _max: { sentAt: true },
+      }),
+      prisma.outreachCampaignRecipient.groupBy({
+        by: ["campaignId"],
+        where: { campaignId, status: "SENT", sentAt: { gte: since } },
+        _count: { _all: true },
+      }),
+    ]);
+    return {
+      meta,
+      data: data.map((campaign) => {
+        const rows = totals.filter((r) => r.campaignId === campaign.id);
+        const count = (status: OutreachRecipientStatus) => rows.find((r) => r.status === status)?._count._all ?? 0;
+        return {
+          ...campaign,
+          recipientCount: rows.reduce((sum, r) => sum + r._count._all, 0),
+          sentCount: count("SENT"),
+          pendingCount: count("PENDING"),
+          sendingCount: count("SENDING"),
+          failedCount: count("FAILED"),
+          skippedCount: count("SKIPPED"),
+          sentToday: today.find((r) => r.campaignId === campaign.id)?._count._all ?? 0,
+          lastSentAt: rows.find((r) => r.status === "SENT")?._max.sentAt ?? null,
+        };
+      }),
+    };
   }
 
   async listRecipients(

@@ -14,6 +14,7 @@ const db = async () => (await import("@/libs/prismaClient")).prisma;
 const nextKey = (id: string) => `outreach:next:${id}`;
 
 export const testSendSchema = z.object({
+  category: z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/).optional(),
   phone: z.string().max(30),
   kind: z.enum(["first", "followUp"]),
   message: z.string().trim().min(1).max(1_000),
@@ -70,7 +71,11 @@ export async function reconcileSendWindow(): Promise<void> {
 export async function getQueueView() {
   const prisma = await db();
   const cfg = getOutreachConfig();
-  const campaign = await prisma.outreachCampaign.findFirst({ where: { status: "RUNNING", category: await getActiveCategory() }, select: { id: true, name: true } });
+  const campaign = await prisma.outreachCampaign.findFirst({
+    where: { status: "RUNNING", category: await getActiveCategory() },
+    orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+    select: { id: true, name: true, category: true },
+  });
   const include = { lead: { select: { name: true, phone: true } } };
 
   const failed = await prisma.outreachCampaignRecipient.findMany({
@@ -142,7 +147,7 @@ export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<v
   if (!free) throw new AppError("Espere alguns segundos antes de outro teste", 429);
 
   const first = input.kind === "first";
-  const category = await getActiveCategory();
+  const category = input.category ?? (await getActiveCategory());
   const text = buildOutreachMessage(input.message, { name: "Teste" });
   const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first, category });
   if (!outcome.ok) throw new AppError(`Falha no envio: ${outcome.error}`, 502);

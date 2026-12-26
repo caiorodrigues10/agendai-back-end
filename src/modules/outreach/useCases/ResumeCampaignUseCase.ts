@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
+import { requireActiveCategory } from "../services/outreachSettings";
 import { enqueueOutreachCampaign } from "@/shared/infra/queue/outreachQueue";
 import type { IOutreachCampaignDetail } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
@@ -14,6 +15,9 @@ export class ResumeCampaignUseCase {
   async execute(campaignId: string): Promise<IOutreachCampaignDetail> {
     const campaign = await this.campaigns.findById(campaignId);
     if (!campaign) throw new AppError("Campanha não encontrada", 404);
+    if (campaign.status === "PAUSED" || (campaign.status === "CANCELED" && campaign.startedAt)) {
+      await requireActiveCategory(campaign.category ?? "global");
+    }
     const resumed =
       campaign.status === "CANCELED"
         ? await this.campaigns.resumeCanceled(campaignId)

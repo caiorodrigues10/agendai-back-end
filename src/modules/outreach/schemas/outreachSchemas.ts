@@ -50,6 +50,7 @@ export const outreachListLeadsQuerySchema = outreachPaginationQuerySchema.extend
 
 export const outreachCampaignBodySchema = z
   .object({
+    category: z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/).optional(),
     name: z.string().trim().min(3).max(160),
     /** Aceita {{nome}} e variações {olá|oi|e aí}. O rodapé de descadastro é anexado sozinho. */
     message: z.string().trim().min(20).max(1_000),

@@ -35,10 +35,30 @@ const HEARTBEAT = "outreach:worker:heartbeat";
 
 export const categoryIdSchema = z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/).default("global");
 
-/** "global" é a categoria Barbearia, a única que o bot envia por enquanto. */
-export async function listOutreachCategories(): Promise<{ id: string; name: string }[]> {
-  const rows = await (await db()).outreachSetting.findMany({ where: { id: { startsWith: "cat-" } }, select: { id: true, data: true }, orderBy: { id: "asc" } });
-  return [{ id: "global", name: "Barbearia" }, ...rows.map((r) => ({ id: r.id, name: (r.data as { name?: string }).name ?? r.id }))];
+export async function listOutreachCategories() {
+  const prisma = await db();
+  const [active, rows, leads, campaigns] = await Promise.all([
+    getActiveCategory(),
+    // Extrair só o nome evita carregar todas as fotos em cada atualização.
+    prisma.$queryRaw<{ id: string; name: string | null }[]>`
+      SELECT id, data->>'name' AS name FROM outreach_settings WHERE id LIKE 'cat-%' ORDER BY id
+    `,
+    prisma.outreachLead.groupBy({ by: ["category"], where: { status: "NEW" }, _count: { _all: true } }),
+    prisma.outreachCampaign.findMany({
+      where: { status: { in: ["RUNNING", "PAUSED"] } },
+      select: { category: true, status: true },
+    }),
+  ]);
+  const names = new Map(rows.map((row) => [row.id, row.name ?? row.id]));
+  const ids = new Set(["global", active, ...names.keys(), ...leads.map((l) => l.category), ...campaigns.map((c) => c.category)]);
+  return Array.from(ids, (id) => ({
+    id,
+    name: id === "global" ? "Barbearia" : names.get(id) ?? id,
+    active: id === active,
+    newCount: leads.find((l) => l.category === id)?._count._all ?? 0,
+    running: campaigns.some((c) => c.category === id && c.status === "RUNNING"),
+    paused: campaigns.some((c) => c.category === id && c.status === "PAUSED"),
+  }));
 }
 
 export async function getOutreachSettings(id = "global"): Promise<OutreachSettings> {
@@ -62,6 +82,14 @@ export async function getActiveCategory(): Promise<string> {
   if (process.env.VITEST) return "global";
   const row = await (await db()).outreachSetting.findUnique({ where: { id: "active" } });
   return (row?.data as { id?: string } | undefined)?.id ?? "global";
+}
+
+export async function requireActiveCategory(expected?: string): Promise<string> {
+  const active = await getActiveCategory();
+  if (expected && active !== expected) {
+    throw new AppError("Ative a categoria da campanha antes de iniciar o envio.", 409, undefined, "OUTREACH_CATEGORY_INACTIVE");
+  }
+  return active;
 }
 
 export async function activateCategory(id: string): Promise<void> {

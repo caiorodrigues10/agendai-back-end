@@ -3,8 +3,8 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
-import { getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
-import { getOutreachConfig, startOfLocalDay } from "../services/outreachConfig";
+import { getActiveCategory, getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
+import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
 export class GetOutreachOverviewUseCase {
@@ -26,15 +26,21 @@ export class GetOutreachOverviewUseCase {
       this.campaigns.countRunning(),
     ]);
 
-    const [workerAlive, paused] = await Promise.all([isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused()]);
+    const [workerAlive, paused, activeCategory] = await Promise.all([
+      isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused(), getActiveCategory(),
+    ]);
 
     const [webhookOk, signals, settings] = await Promise.all([
       this.whatsapp.isWebhookOk?.() ?? null,
       getOutreachSignals(),
-      getOutreachSettings(),
+      getOutreachSettings(activeCategory),
     ]);
 
+    const now = new Date();
     return {
+      activeCategory,
+      utcOffsetHours: cfg.utcOffsetHours,
+      nextWindowAt: isInsideSendWindow(now, cfg) && sentToday < cfg.dailyLimit ? null : nextSendWindowStart(now, cfg),
       ...signals,
       webhookOk,
       overrideMessage: settings.overrideCampaigns && Boolean(settings.firstMessage),

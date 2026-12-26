@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
+import { requireActiveCategory } from "../services/outreachSettings";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { enqueueOutreachCampaign } from "@/shared/infra/queue/outreachQueue";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
@@ -29,6 +30,7 @@ export class StartCampaignUseCase {
       throw new AppError("Só é possível iniciar campanhas em rascunho", 409, undefined, "OUTREACH_NOT_DRAFT");
     }
 
+    await requireActiveCategory(campaign.category ?? "global");
     const instance = await this.whatsapp.getInstanceStatus();
     if (!instance.configured) {
       throw new AppError(

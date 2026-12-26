@@ -6,7 +6,7 @@ import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInter
 import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
 import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
-import { activateCategory, getActiveCategory, categoryIdSchema, listOutreachCategories, getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
+import { activateCategory, categoryIdSchema, listOutreachCategories, getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
 import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
 import { getQueueView, retryRecipient, sendTest, testSendSchema } from "./services/outreachQueueView";
 import { OutreachController } from "./controllers/OutreachController";
@@ -53,8 +53,7 @@ export async function outreachRoutes(app: FastifyInstance) {
   // Mensagens e fotos do bot
   const category = (req: { query: unknown }) => categoryIdSchema.parse((req.query as { category?: string }).category);
   app.get("/admin/outreach/categories", { preHandler: read }, async (_req, reply) => {
-    const [list, active] = await Promise.all([listOutreachCategories(), getActiveCategory()]);
-    return reply.send({ success: true, data: list.map((c) => ({ ...c, active: c.id === active })) });
+    return reply.send({ success: true, data: await listOutreachCategories() });
   });
   app.post("/admin/outreach/categories/:category/activate", { preHandler: manage }, async (req, reply) => {
     await activateCategory(categoryIdSchema.parse((req.params as { category: string }).category));
