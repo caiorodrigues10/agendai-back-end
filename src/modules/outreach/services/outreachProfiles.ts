@@ -29,7 +29,7 @@ export function defaultProfile(id: string): { firstMessage: string; followUpMess
   if (!segment) return null;
   const [audience, services] = segment;
   return {
-    firstMessage: `{Olá|Oi} {{nome}}! Aqui é do AgendaJá, um sistema para ${audience}.\n\n📅 Seu cliente agenda ${services} pelo link, 24h, sem baixar app\n💬 Lembretes pelo WhatsApp\n📊 Agenda e financeiro num só lugar\n\nQuer conhecer? Responda "quero".`,
-    followUpMessage: `Que bom! 😊 Com o AgendaJá você organiza ${services} num só lugar. O primeiro mês é grátis, depois é só R$ 15 por mês:\n{{link}}`,
+    firstMessage: `{Olá|Oi} {{nome}}! Aqui é do AgendaJá, um sistema para ${audience}.\n\n🎁 *1º mês totalmente GRÁTIS*, depois só *R$ 15 por mês*\n\n💬 *WhatsApp automático:* confirmação e lembrete para o seu cliente\n📅 Agendamento de ${services} pelo link, 24h, sem baixar app\n💰 Financeiro e controle da equipe\n👥 Cadastro de clientes, fidelidade e promoções\n🛍️ Página do seu negócio e venda de produtos\n\nQuer conhecer? Responda "quero".`,
+    followUpMessage: `Que bom! 😊 O maior destaque é o *WhatsApp trabalhando por você*:\n✅ Confirma o horário assim que o cliente agenda\n⏰ Envia o lembrete sozinho, para reduzir faltas\n🔁 Ajuda a chamar de volta quem sumiu\n\nE ainda: agendamento online de ${services}, financeiro, equipe, clientes, fidelidade, promoções, produtos e a página do seu negócio.\n\n🎁 *1º mês totalmente GRÁTIS*, depois só *R$ 15 por mês*:\n{{link}}`,
   };
 }
