@@ -48,6 +48,9 @@ export interface IOutreachWhatsAppProvider {
 
   getDeliveryStatus?(providerId: string, category?: string): Promise<OutreachDelivery>;
 
+  /** Mensagens do período guardadas na Evolution. `null` = consulta indisponível. */
+  findMessages?(from: Date, to: Date, category?: string): Promise<{ records: unknown[]; truncated: boolean } | null>;
+
   /** Pausa global de envios da plataforma (kill switch do painel). */
   isOutboundPaused(): Promise<boolean>;
 

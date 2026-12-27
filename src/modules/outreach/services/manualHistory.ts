@@ -34,13 +34,13 @@ export async function saveManualStatus(providerId: string, status: string, reaso
   else logger.info(info, "Entrega atualizada");
 }
 
-export async function getManualHistory(channel?: string) {
+export async function getManualHistory(channel?: string, limit = 50) {
   const prisma = await db();
   const scope = await sendScope(channel ?? "global");
   const rows = await prisma.outreachManualSend.findMany({
     where: categoryWhere(scope),
     orderBy: { createdAt: "desc" },
-    take: 50,
+    take: limit,
   });
   // Se o aviso da Evolution não chegou, pergunta de novo pelos envios recentes.
   const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");

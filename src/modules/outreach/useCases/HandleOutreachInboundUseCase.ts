@@ -69,7 +69,11 @@ export class HandleOutreachInboundUseCase {
 
   private async sendFollowUp(leadId: string, phone: string, category: string, receivedOn: string): Promise<void> {
     try {
-      if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
+      if (await this.whatsapp.isOutboundPaused()) {
+        await recordAttempt({ kind: "followUp", category, phone, error: "Não enviada: os envios estão pausados na plataforma" });
+        return;
+      }
+      if (!(await this.whatsapp.claimFollowUp?.(leadId))) return;
       const custom = (await getOutreachSettings(category)).followUpMessage;
       const text = custom ? buildOutreachMessage(custom, {}) : followUpMessage();
       // Responde pelo mesmo número em que a pessoa escreveu.

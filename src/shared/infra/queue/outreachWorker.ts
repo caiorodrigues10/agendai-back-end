@@ -5,6 +5,8 @@ import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
  */
 import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
 import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
+import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
+import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
 import { OUTREACH_QUEUE_NAME, type OutreachJobData } from "./outreachContract";
@@ -20,6 +22,7 @@ const logger = getModuleLogger("queue:outreach");
 
 let _worker: Worker<OutreachJobData> | null = null;
 let _beat: NodeJS.Timeout | null = null;
+let _recovery: NodeJS.Timeout | null = null;
 
 /** Quantos números enviam ao mesmo tempo (OUTREACH_WORKER_CONCURRENCY, padrão 6). */
 function outreachConcurrency(): number {
@@ -82,9 +85,18 @@ export async function startOutreachWorker(): Promise<void> {
   if (process.env.VITEST) return;
   if (!_worker) {
     _worker = createWorker();
-    const beat = () => { if (_worker?.isRunning()) void beatOutreachWorker(); };
+    const beat = () => {
+      if (!_worker?.isRunning()) return;
+      void beatOutreachWorker();
+      void markAlive();
+    };
+    // Lê a última batida antes da primeira nova.
+    await reportDowntime().catch(() => undefined);
     beat();
     _beat = setInterval(beat, 30_000);
+    const recover = () => void recoverLostReplies().catch((err) => reportError(classify(err, "webhook"), err));
+    recover();
+    _recovery = setInterval(recover, 5 * 60_000);
     logger.info("Outreach worker started");
     void reconcileSendWindow().catch((err) => logger.warn({ err }, "Falha ao revisar janela de divulgação"));
   }
@@ -97,6 +109,7 @@ export async function ensureOutreachWorker(): Promise<void> {
 
 export async function stopOutreachWorker(): Promise<void> {
   if (_beat) clearInterval(_beat);
+  if (_recovery) clearInterval(_recovery);
   if (_worker) {
     await _worker.close();
     _worker = null;

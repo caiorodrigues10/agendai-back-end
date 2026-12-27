@@ -1,11 +1,11 @@
-/** Histórico de conexão de cada número (últimos 30 eventos), guardado em outreach_settings. */
+/** Histórico de conexão de cada número (últimos 500 eventos), guardado em outreach_settings. */
 import { getModuleLogger } from "@/shared/utils/logger";
 import { getOutreachConfig } from "./outreachConfig";
 import { isOutreachInstance } from "./outreachNumbers";
 
 const logger = getModuleLogger("outreach:connection");
 const db = async () => (await import("@/libs/prismaClient")).prisma;
-const KEEP = 30;
+const KEEP = 500;
 
 export interface ConnectionEvent { state: "open" | "close"; at: string; reason: string | null }
 
@@ -30,8 +30,8 @@ export async function recordConnection(channel: string | undefined, state: strin
   else logger.warn(info, "Número de divulgação desconectado");
 }
 
-export async function getConnectionLog(channel?: string): Promise<ConnectionEvent[]> {
-  return (await load(channel)).reverse();
+export async function getConnectionLog(channel?: string, limit = 50): Promise<ConnectionEvent[]> {
+  return (await load(channel)).reverse().slice(0, limit);
 }
 
 export async function handleConnectionEvent(instanceName: string, data: Record<string, unknown>): Promise<boolean> {

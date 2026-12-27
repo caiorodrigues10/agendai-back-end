@@ -120,7 +120,7 @@ async function evolutionCall(path: string, init: RequestInit = {}, timeoutMs = 1
     const result = await rawEvolutionCall(path, init, timeoutMs);
     // Instância ainda não criada (404 no estado) e "já existe" na criação são esperados.
     const expected = (result.status === 404 && route !== "/message") || (route === "/instance/create" && [403, 409].includes(result.status));
-    if (!result.ok && !expected) await reportError("evolution", `${route} respondeu ${result.status}: ${JSON.stringify(result.json).slice(0, 200)}`);
+    if (!result.ok && !expected) await reportError("evolution", `${route} respondeu ${result.status}: ${JSON.stringify(result.json).slice(0, 800)}`);
     return result;
   } catch (err) {
     await reportError("evolution", `${route} sem resposta: ${err instanceof Error ? err.message : String(err)}`);
@@ -369,6 +369,26 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     if (found.has("DELIVERY_ACK")) return "DELIVERED";
     if (found.has("ERROR")) return "ERROR";
     return found.has("SERVER_ACK") ? "SENT" : "PENDING";
+  }
+
+  async findMessages(from: Date, to: Date, category?: string) {
+    const instance = encodeURIComponent(await requireInstanceName(category));
+    const records: unknown[] = [];
+    for (let page = 1; page <= 20; page++) {
+      const res = await evolutionCall(`/chat/findMessages/${instance}`, {
+        method: "POST",
+        body: JSON.stringify({
+          where: { messageTimestamp: { gte: from.toISOString(), lte: to.toISOString() } },
+          page,
+          offset: 100,
+        }),
+      });
+      const found = (res.json as { messages?: { records?: unknown[]; pages?: number } } | null)?.messages;
+      if (!res.ok || !Array.isArray(found?.records)) return null;
+      records.push(...found.records);
+      if (page >= (found.pages ?? 1)) return { records, truncated: false };
+    }
+    return { records, truncated: true };
   }
 
   /** Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */

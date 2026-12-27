@@ -1,4 +1,4 @@
-/** Grava no histórico o que não é envio direto: teste, resposta de interesse e foto extra. */
+/** Grava no histórico o que não é envio direto: teste, resposta de interesse, foto extra e resposta recuperada. */
 import { getModuleLogger } from "@/shared/utils/logger";
 import { maskPhone, safeText } from "./outreachLog";
 import { reportError } from "./errorLog";
@@ -6,17 +6,19 @@ import { reportError } from "./errorLog";
 const logger = getModuleLogger("outreach:attempt");
 
 export interface Attempt {
-  kind: "test" | "followUp" | "photo";
+  kind: "test" | "followUp" | "photo" | "recovered";
   category: string;
   phone: string;
   providerId?: string | null;
   error?: string | null;
+  /** Só para resposta recuperada: o que a pessoa fez. */
+  status?: "REPLY" | "OPTOUT";
 }
 
-export async function recordAttempt({ kind, category, phone, providerId, error }: Attempt): Promise<void> {
+export async function recordAttempt({ kind, category, phone, providerId, error, status }: Attempt): Promise<void> {
   const info = { kind, category, phone: maskPhone(phone), providerId: providerId ?? undefined };
   if (error) logger.warn({ ...info, reason: safeText(error) }, "Envio da divulgação falhou");
-  else logger.info(info, "Envio da divulgação aceito");
+  else logger.info(info, status ? "Resposta recuperada registrada" : "Envio da divulgação aceito");
   if (process.env.VITEST) return;
   try {
     const { prisma } = await import("@/libs/prismaClient");
@@ -24,7 +26,7 @@ export async function recordAttempt({ kind, category, phone, providerId, error }
       data: {
         kind, category, phone: phone.slice(0, 20),
         providerId: providerId ?? null,
-        status: error ? "ERROR" : "PENDING",
+        status: status ?? (error ? "ERROR" : "PENDING"),
         error: error ? safeText(error) : null,
       },
     });

@@ -36,6 +36,7 @@ import { hasOwnNumber, listOwnNumbers } from "../services/outreachNumbers";
 import { applyConfirmation, logCampaignDelivery } from "../services/deliveryStatus";
 import { saveManualStatus } from "../services/manualHistory";
 import { handleConnectionEvent } from "../services/connectionLog";
+import { markInboundSeen } from "../services/inboundRecovery";
 import { webhookReason } from "../services/outreachLog";
 
 const logger = getModuleLogger("outreach:controller");
@@ -226,6 +227,7 @@ export class OutreachController {
       phone: event.phone,
       text: event.text,
     });
+    await markInboundSeen(event.messageId);
     return reply.send({ success: true, data });
   }
 }

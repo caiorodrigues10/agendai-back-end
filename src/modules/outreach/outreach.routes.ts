@@ -56,6 +56,9 @@ export async function outreachRoutes(app: FastifyInstance) {
   const read = [...base, requireInternalPermission(INTERNAL_PERMISSIONS.WHATSAPP_READ)];
   const manage = [...base, requireInternalPermission(INTERNAL_PERMISSIONS.WHATSAPP_MANAGE)];
 
+  const limit = (req: { query: unknown }) =>
+    z.object({ limit: z.coerce.number().int().min(1).max(5_000).default(50) }).parse(req.query).limit;
+
   // Webhook da Evolution — sem usuário, autenticado por segredo.
   app.post("/webhooks/evolution/outreach", controller.handleEvolutionWebhook.bind(controller));
 
@@ -140,18 +143,18 @@ export async function outreachRoutes(app: FastifyInstance) {
   });
 
   app.get("/admin/outreach/send/history", { preHandler: read }, async (req, reply) =>
-    reply.send({ success: true, data: await getManualHistory(await channelOf(req)) })
+    reply.send({ success: true, data: await getManualHistory(await channelOf(req), limit(req)) })
   );
   app.get("/admin/outreach/numbers", { preHandler: read }, async (_req, reply) =>
     reply.send({ success: true, data: await getNumbersSummary() })
   );
 
   app.get("/admin/outreach/connection-log", { preHandler: read }, async (req, reply) =>
-    reply.send({ success: true, data: await getConnectionLog(await channelOf(req)) })
+    reply.send({ success: true, data: await getConnectionLog(await channelOf(req), limit(req)) })
   );
 
-  app.get("/admin/outreach/errors", { preHandler: read }, async (_req, reply) =>
-    reply.send({ success: true, data: await listErrors() })
+  app.get("/admin/outreach/errors", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await listErrors(limit(req)) })
   );
 
   // Leads
