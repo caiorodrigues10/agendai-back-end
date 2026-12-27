@@ -29,6 +29,7 @@ import type {
 import type {
   IOutreachSendInput,
   IOutreachWhatsAppProvider,
+  OutreachDelivery,
   OutreachSendOutcome,
 } from "../IOutreachWhatsAppProvider";
 
@@ -322,7 +323,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
   async sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
     const outcome = await this.dispatchMessage(input);
-    if (!input.presentation || !outcome.ok || !outcome.providerId) return outcome;
+    if (input.noWait || !input.presentation || !outcome.ok || !outcome.providerId) return outcome;
 
     // "Aceita" pela Evolution não é envio: só conta com confirmação do WhatsApp.
     const delivery = await this.confirmSend(outcome.providerId, input.instanceName ?? (await requireInstanceName(input.category)));
@@ -330,6 +331,22 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     return delivery === "REJECTED"
       ? { ok: false, errorCode: "WHATSAPP_REJECTED", error: "O WhatsApp recusou a mensagem" }
       : { ok: false, errorCode: "SEM_CONFIRMACAO", providerId: outcome.providerId, error: "Sem confirmação do WhatsApp; confira no celular antes de reenviar" };
+  }
+
+  /** Onde a mensagem está agora. Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */
+  async getDeliveryStatus(providerId: string, category?: string): Promise<OutreachDelivery> {
+    const instance = encodeURIComponent(await requireInstanceName(category));
+    const res = await evolutionCall(
+      `/chat/findStatusMessage/${instance}`,
+      { method: "POST", body: JSON.stringify({ where: { id: providerId } }) },
+      5_000
+    );
+    if (!res.ok || !Array.isArray(res.json)) return "PENDING";
+    const found = new Set((res.json as Array<{ status?: string }>).map((row) => row.status));
+    if (found.has("READ") || found.has("PLAYED")) return "READ";
+    if (found.has("DELIVERY_ACK")) return "DELIVERED";
+    if (found.has("ERROR")) return "ERROR";
+    return found.has("SERVER_ACK") ? "SENT" : "PENDING";
   }
 
   /** Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */

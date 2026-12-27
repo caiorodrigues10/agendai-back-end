@@ -147,7 +147,7 @@ export async function retryRecipient(id: string): Promise<void> {
 }
 
 /** Envio de teste para um número seu: não entra em campanha nem no limite diário. */
-export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<void> {
+export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<{ providerId: string | null }> {
   const phone = normalizeLeadPhone(input.phone);
   if (!phone) throw new AppError("Número inválido. Use DDD + número.", 400);
   const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
@@ -157,8 +157,9 @@ export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<v
 
   const first = input.kind === "first";
   const category = input.category ?? (await getActiveCategory());
-  const text = buildOutreachMessage(input.message, { name: "Teste" });
-  const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first, category });
+  const text = buildOutreachMessage(input.message, { name: "" });
+  const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first, noWait: true, category });
   if (!outcome.ok) throw new AppError(`Falha no envio: ${outcome.error}`, 502);
   if (!first && (await getOutreachSettings(category)).extraImages.length) await whatsapp.sendExtraImages?.(phone, category);
+  return { providerId: outcome.providerId };
 }

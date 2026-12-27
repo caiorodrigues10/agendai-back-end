@@ -17,7 +17,11 @@ export interface IOutreachSendInput {
   category?: string;
   /** Força a instância (responder pelo mesmo número que recebeu). */
   instanceName?: string;
+  /** Não espera a confirmação; quem chamou acompanha com getDeliveryStatus. */
+  noWait?: boolean;
 }
+
+export type OutreachDelivery = "PENDING" | "SENT" | "DELIVERED" | "READ" | "ERROR";
 
 /**
  * Porta para o WhatsApp da divulgação (instância Evolution DEDICADA).
@@ -41,6 +45,8 @@ export interface IOutreachWhatsAppProvider {
   /** true = este lead ainda não recebeu a resposta (e fica reservado). */
   claimFollowUp?(leadId: string): Promise<boolean>;
   releaseFollowUp?(leadId: string): Promise<void>;
+
+  getDeliveryStatus?(providerId: string, category?: string): Promise<OutreachDelivery>;
 
   /** Pausa global de envios da plataforma (kill switch do painel). */
   isOutboundPaused(): Promise<boolean>;

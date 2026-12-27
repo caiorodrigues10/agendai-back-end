@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { manualSendSchema, sendManual } from "./services/manualSend";
+import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
 import { authorize } from "@/shared/infra/http/middlewares/authorize";
@@ -105,10 +108,22 @@ export async function outreachRoutes(app: FastifyInstance) {
     "/admin/outreach/test",
     { preHandler: [...manage, validateSchema(testSendSchema, "body")] },
     async (req, reply) => {
-      await sendTest(testSendSchema.parse(req.body));
-      return reply.send({ success: true, data: null });
+      return reply.send({ success: true, data: await sendTest(testSendSchema.parse(req.body)) });
     }
   );
+
+  // Envio direto e acompanhamento da entrega
+  app.post(
+    "/admin/outreach/send",
+    { preHandler: [...manage, validateSchema(manualSendSchema, "body")] },
+    async (req, reply) => reply.send({ success: true, data: await sendManual(manualSendSchema.parse(req.body)) })
+  );
+  app.get("/admin/outreach/delivery", { preHandler: read }, async (req, reply) => {
+    const { id } = z.object({ id: z.string().min(1).max(160) }).parse(req.query);
+    const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
+    const status = (await whatsapp.getDeliveryStatus?.(id, category(req))) ?? "PENDING";
+    return reply.send({ success: true, data: { status } });
+  });
 
   // Leads
   app.get(
