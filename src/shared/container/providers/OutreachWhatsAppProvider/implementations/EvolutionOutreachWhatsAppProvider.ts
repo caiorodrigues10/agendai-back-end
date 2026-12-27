@@ -13,7 +13,6 @@ import {
   extractPairingCode,
   extractQrBase64,
   isEvolutionServerConfigured,
-  sendWhatsAppMedia,
   sendWhatsAppMediaDetailed,
   sendWhatsAppMessageDetailed,
 } from "@/shared/services/evolutionApiService";
@@ -22,6 +21,8 @@ import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getOutreachConfig } from "@/modules/outreach/services/outreachConfig";
 import { getOutreachSettings, recordPhotoFailure } from "@/modules/outreach/services/outreachSettings";
 import { hasOwnNumber, instanceNameFor } from "@/modules/outreach/services/outreachNumbers";
+import { recordAttempt } from "@/modules/outreach/services/attemptLog";
+import { reportError } from "@/modules/outreach/services/errorLog";
 import type {
   IOutreachInstanceStatus,
   IProvisionOutreachInstanceResult,
@@ -86,7 +87,7 @@ function webhookConfig(): Record<string, unknown> | null {
   };
 }
 
-async function evolutionCall(
+async function rawEvolutionCall(
   path: string,
   init: RequestInit = {},
   timeoutMs = 15_000
@@ -110,6 +111,21 @@ async function evolutionCall(
     }
   }
   return { ok: res.ok, status: res.status, json };
+}
+
+/** Toda falha da Evolution aparece no painel. */
+async function evolutionCall(path: string, init: RequestInit = {}, timeoutMs = 15_000) {
+  const route = path.split("/").slice(0, 3).join("/");
+  try {
+    const result = await rawEvolutionCall(path, init, timeoutMs);
+    // Instância ainda não criada (404 no estado) e "já existe" na criação são esperados.
+    const expected = (result.status === 404 && route !== "/message") || (route === "/instance/create" && [403, 409].includes(result.status));
+    if (!result.ok && !expected) await reportError("evolution", `${route} respondeu ${result.status}: ${JSON.stringify(result.json).slice(0, 200)}`);
+    return result;
+  } catch (err) {
+    await reportError("evolution", `${route} sem resposta: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  }
 }
 
 const withDetail = (error: string, detail?: string) => (detail ? `${error}: ${detail}` : error);
@@ -428,11 +444,14 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
   async sendExtraImages(phone: string, category?: string, via?: string): Promise<void> {
     const instanceName = via ?? (await requireInstanceName(category));
-    for (const image of (await getOutreachSettings(category)).extraImages) {
+    for (const [index, image] of (await getOutreachSettings(category)).extraImages.entries()) {
       await new Promise((resolve) => setTimeout(resolve, 1_500));
-      const ok = await sendWhatsAppMedia(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
-      if (!ok) {
-        logger.warn({}, "Falha ao enviar foto extra");
+      const result = await sendWhatsAppMediaDetailed(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
+      if (!result.ok) {
+        await recordAttempt({
+          kind: "photo", category: category ?? "global", phone,
+          error: `Foto ${index + 1}: ${withDetail(result.error ?? "falha ao enviar", result.detail)}`,
+        });
         await recordPhotoFailure();
       }
     }

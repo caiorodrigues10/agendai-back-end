@@ -17,6 +17,7 @@ import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOu
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
 import { hasOwnNumber, isOutreachInstance } from "../services/outreachNumbers";
+import { recordAttempt } from "../services/attemptLog";
 import { getOutreachSettings, recordInbound } from "../services/outreachSettings";
 import { SITE_URL, buildOutreachMessage, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
@@ -74,11 +75,17 @@ export class HandleOutreachInboundUseCase {
       // Responde pelo mesmo número em que a pessoa escreveu.
       const via = receivedOn !== getOutreachConfig().instanceName || (await hasOwnNumber(category)) ? receivedOn : undefined;
       const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true, category, ...(via ? { instanceName: via } : {}) });
+      await recordAttempt({
+        kind: "followUp", category, phone,
+        providerId: outcome.ok ? outcome.providerId : null,
+        error: outcome.ok ? null : outcome.error,
+      });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
       else if (via) await this.whatsapp.sendExtraImages?.(phone, category, via);
       else await this.whatsapp.sendExtraImages?.(phone, category);
     } catch (err) {
       logger.warn({ err }, "Falha ao responder o lead interessado");
+      await recordAttempt({ kind: "followUp", category, phone, error: err instanceof Error ? err.message : String(err) });
     }
   }
 }

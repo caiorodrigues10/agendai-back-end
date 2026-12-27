@@ -40,7 +40,7 @@ export async function getManualHistory(channel?: string) {
   const rows = await prisma.outreachManualSend.findMany({
     where: categoryWhere(scope),
     orderBy: { createdAt: "desc" },
-    take: 20,
+    take: 50,
   });
   // Se o aviso da Evolution não chegou, pergunta de novo pelos envios recentes.
   const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
@@ -54,5 +54,5 @@ export async function getManualHistory(channel?: string) {
     await saveManualStatus(row.providerId!, status);
     row.status = status;
   }));
-  return rows.map(({ id, category, phone, name, status, error, createdAt }) => ({ id, category, phone, name, status, error, createdAt }));
+  return rows.map(({ id, kind, category, phone, name, status, error, createdAt }) => ({ id, kind, category, phone, name, status, error, createdAt }));
 }

@@ -10,6 +10,7 @@ import { outreachQueue, outreachJobId } from "@/shared/infra/queue/outreachQueue
 import { getModuleLogger } from "@/shared/utils/logger";
 import { listOwnNumbers, sendScope } from "./outreachNumbers";
 import { categoryWhere } from "./outreachScope";
+import { recordAttempt } from "./attemptLog";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -163,6 +164,11 @@ export async function sendTest(input: z.infer<typeof testSendSchema>): Promise<{
   const category = input.category ?? (await getActiveCategory());
   const text = buildOutreachMessage(input.message, { name: "" });
   const outcome = await whatsapp.sendMessage({ phone, text, presentation: first, followUp: !first, noWait: true, category });
+  await recordAttempt({
+    kind: "test", category, phone,
+    providerId: outcome.ok ? outcome.providerId : null,
+    error: outcome.ok ? null : outcome.error,
+  });
   if (!outcome.ok) throw new AppError(`Falha no envio: ${outcome.error}`, 502);
   if (!first && (await getOutreachSettings(category)).extraImages.length) await whatsapp.sendExtraImages?.(phone, category);
   return { providerId: outcome.providerId };

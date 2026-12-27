@@ -30,7 +30,7 @@ export async function getNumbersSummary() {
       prisma.outreachCampaignRecipient.count({
         where: { status: "FAILED", campaign: { status: { in: ["RUNNING", "PAUSED"] }, ...categoryWhere(scope) } },
       }),
-      prisma.outreachManualSend.count({ where: { status: "ERROR", createdAt: { gte: today }, ...categoryWhere(scope) } }),
+      prisma.outreachManualSend.count({ where: { kind: { not: "test" }, status: "ERROR", createdAt: { gte: today }, ...categoryWhere(scope) } }),
       prisma.outreachCampaign.findMany({ where: open, select: { status: true, pauseReason: true } }),
     ]);
     // Reserva para quando o aviso da Evolution não chega.

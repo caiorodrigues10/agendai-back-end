@@ -153,7 +153,7 @@ export async function apiRoutes(app: FastifyInstance) {
 	await supportRoutes(app)
 	await npsRoutes(app)
 	await ownerBotRoutes(app)
-	await outreachRoutes(app)
+	await app.register(outreachRoutes)
 	await addonCatalogRoutes(app)
 	await referenceImagesRoutes(app)
 }

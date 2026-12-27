@@ -6464,6 +6464,8 @@ model OutreachManualSend {
   providerId String?  @db.VarChar(160)
   status     String   @default("PENDING") @db.VarChar(12)
   error      String?  @db.Text
+  /// send | test | followUp | photo. Só "send" conta no limite diário.
+  kind       String   @default("send") @db.VarChar(10)
   createdAt  DateTime @default(now())
 
   @@index([createdAt])

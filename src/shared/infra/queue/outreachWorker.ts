@@ -12,6 +12,7 @@ import { container } from "tsyringe";
 import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessOutreachTickUseCase";
 import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { classify, reportError } from "@/modules/outreach/services/errorLog";
 import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
 import { shouldRunWorkers } from "@/shared/config/processRole";
 
@@ -39,6 +40,7 @@ function createWorker(): Worker<OutreachJobData> {
           } catch (err) {
             // Erro inesperado não pode matar o relógio da campanha: tenta de novo em 5 min.
             logger.error({ err, campaignId: job.data.campaignId }, "Erro no tick de divulgação");
+            await reportError(classify(err, "fila"), err);
             result = { action: "reschedule", delayMs: 5 * 60_000, reason: "erro inesperado" };
           }
 
@@ -66,9 +68,11 @@ function createWorker(): Worker<OutreachJobData> {
   destravarWorker(worker);
   worker.on("failed", (job, err) => {
     logger.error({ err, jobId: job?.id }, "Outreach job failed");
+    void reportError(classify(err, "fila"), err);
   });
   worker.on("error", (err) => {
     logger.error({ err }, "Outreach worker error");
+    void reportError(classify(err, "fila"), err);
   });
 
   return worker;

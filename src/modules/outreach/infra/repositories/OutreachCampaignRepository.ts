@@ -296,7 +296,7 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
         },
       }),
       prisma.outreachManualSend.count({
-        where: { status: { not: "ERROR" }, createdAt: { gte: since }, ...categoryWhere(scope) },
+        where: { kind: "send", status: { not: "ERROR" }, createdAt: { gte: since }, ...categoryWhere(scope) },
       }),
     ]);
     return fromCampaigns + manual;

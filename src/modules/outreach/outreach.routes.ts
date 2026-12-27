@@ -3,6 +3,7 @@ import { manualSendSchema, sendManual } from "./services/manualSend";
 import { getManualHistory, saveManualStatus } from "./services/manualHistory";
 import { getNumbersSummary } from "./services/numbersSummary";
 import { getConnectionLog } from "./services/connectionLog";
+import { classify, listErrors, reportError } from "./services/errorLog";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
@@ -41,6 +42,15 @@ import {
  */
 export async function outreachRoutes(app: FastifyInstance) {
   const controller = new OutreachController();
+
+  // Falhas do servidor e do webhook vão para o painel. Erros de preenchimento (4xx) ficam de fora.
+  app.addHook("onError", async (request, _reply, error) => {
+    const webhook = request.url.includes("/webhooks/");
+    const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (!webhook && status < 500) return;
+    const route = request.url.split("?")[0];
+    await reportError(classify(error, webhook ? "webhook" : "servidor"), `${route}: ${error.message}`);
+  });
 
   const base = [authenticate, authorize(["MASTER_ADMIN"]), verifyInternalAdmin, setRlsContext];
   const read = [...base, requireInternalPermission(INTERNAL_PERMISSIONS.WHATSAPP_READ)];
@@ -138,6 +148,10 @@ export async function outreachRoutes(app: FastifyInstance) {
 
   app.get("/admin/outreach/connection-log", { preHandler: read }, async (req, reply) =>
     reply.send({ success: true, data: await getConnectionLog(await channelOf(req)) })
+  );
+
+  app.get("/admin/outreach/errors", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await listErrors() })
   );
 
   // Leads

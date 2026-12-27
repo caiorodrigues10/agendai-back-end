@@ -1,0 +1,34 @@
+/** Grava no histórico o que não é envio direto: teste, resposta de interesse e foto extra. */
+import { getModuleLogger } from "@/shared/utils/logger";
+import { maskPhone, safeText } from "./outreachLog";
+import { reportError } from "./errorLog";
+
+const logger = getModuleLogger("outreach:attempt");
+
+export interface Attempt {
+  kind: "test" | "followUp" | "photo";
+  category: string;
+  phone: string;
+  providerId?: string | null;
+  error?: string | null;
+}
+
+export async function recordAttempt({ kind, category, phone, providerId, error }: Attempt): Promise<void> {
+  const info = { kind, category, phone: maskPhone(phone), providerId: providerId ?? undefined };
+  if (error) logger.warn({ ...info, reason: safeText(error) }, "Envio da divulgação falhou");
+  else logger.info(info, "Envio da divulgação aceito");
+  if (process.env.VITEST) return;
+  try {
+    const { prisma } = await import("@/libs/prismaClient");
+    await prisma.outreachManualSend.create({
+      data: {
+        kind, category, phone: phone.slice(0, 20),
+        providerId: providerId ?? null,
+        status: error ? "ERROR" : "PENDING",
+        error: error ? safeText(error) : null,
+      },
+    });
+  } catch (err) {
+    await reportError("banco", err);
+  }
+}
