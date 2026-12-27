@@ -1,4 +1,7 @@
 import { prisma } from "@/libs/prismaClient";
+import { getModuleLogger } from "@/shared/utils/logger";
+
+const logger = getModuleLogger("outreach:delivery");
 
 const DELIVERED = new Set(["DELIVERY_ACK", "READ", "PLAYED"]);
 
@@ -33,4 +36,16 @@ export async function applyConfirmation(providerId: string, status: string): Pro
     });
   }
   return late?.campaignId ?? null;
+}
+
+/** Registra no log a mudança de entrega de uma mensagem de campanha. */
+export async function logCampaignDelivery(providerId: string, status: string, reason?: string): Promise<void> {
+  const found = await prisma.outreachCampaignRecipient.findFirst({
+    where: { providerId },
+    select: { id: true, campaignId: true },
+  });
+  if (!found) return;
+  const info = { origin: "campanha", campaignId: found.campaignId, recipientId: found.id, providerId, status, ...(reason ? { reason } : {}) };
+  if (status === "ERROR") logger.warn(info, "Entrega falhou");
+  else logger.info(info, "Entrega atualizada");
 }

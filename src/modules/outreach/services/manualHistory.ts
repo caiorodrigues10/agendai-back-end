@@ -3,8 +3,10 @@ import { container } from "tsyringe";
 import type { IOutreachWhatsAppProvider, OutreachDelivery } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { sendScope } from "./outreachNumbers";
 import { categoryWhere } from "./outreachScope";
+import { getModuleLogger } from "@/shared/utils/logger";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
+const logger = getModuleLogger("outreach:delivery");
 
 const FROM_EVOLUTION: Record<string, OutreachDelivery> = {
   SERVER_ACK: "SENT", SENT: "SENT", DELIVERY_ACK: "DELIVERED", DELIVERED: "DELIVERED",
@@ -18,13 +20,18 @@ const PREVIOUS: Record<string, string[]> = {
   ERROR: ["PENDING", "SENT"],
 };
 
-export async function saveManualStatus(providerId: string, status: string): Promise<void> {
+export async function saveManualStatus(providerId: string, status: string, reason?: string): Promise<void> {
   const next = FROM_EVOLUTION[status];
   if (!next) return;
-  await (await db()).outreachManualSend.updateMany({
+  const error = next === "ERROR" ? reason ?? "O WhatsApp recusou a mensagem (a Evolution não informou o motivo)" : undefined;
+  const changed = await (await db()).outreachManualSend.updateMany({
     where: { providerId, status: { in: PREVIOUS[next] } },
-    data: { status: next },
+    data: { status: next, ...(error ? { error } : {}) },
   });
+  if (!changed?.count) return;
+  const info = { origin: "envio direto", providerId, status: next, ...(error ? { reason: error } : {}) };
+  if (next === "ERROR") logger.warn(info, "Entrega falhou");
+  else logger.info(info, "Entrega atualizada");
 }
 
 export async function getManualHistory(channel?: string) {

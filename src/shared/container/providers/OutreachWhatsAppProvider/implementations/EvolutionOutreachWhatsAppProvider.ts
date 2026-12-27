@@ -82,7 +82,7 @@ function webhookConfig(): Record<string, unknown> | null {
     byEvents: false,
     base64: false,
     headers: { "x-webhook-secret": secret },
-    events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE"],
+    events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
   };
 }
 
@@ -111,6 +111,8 @@ async function evolutionCall(
   }
   return { ok: res.ok, status: res.status, json };
 }
+
+const withDetail = (error: string, detail?: string) => (detail ? `${error}: ${detail}` : error);
 
 const followUpKey = (leadId: string) => `outreach:follow-up:${leadId}`;
 
@@ -273,15 +275,19 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     try {
       const expected = webhookConfig();
       if (!expected) return false;
-      const res = await evolutionCall(`/webhook/find/${encodeURIComponent(await requireInstanceName(category))}`, {}, 5_000);
+      const instanceName = await requireInstanceName(category);
+      const res = await evolutionCall(`/webhook/find/${encodeURIComponent(instanceName)}`, {}, 5_000);
       if (!res.ok) return null;
       const found = res.json as { enabled?: boolean; url?: string; events?: string[] } | null;
-      return Boolean(
+      const ok = Boolean(
         found?.enabled &&
           found.url === expected.url &&
           found.events?.includes("MESSAGES_UPSERT") &&
           found.events?.includes("MESSAGES_UPDATE")
       );
+      // Números já conectados ganham o aviso de conexão sem precisar reconectar.
+      if (ok && !found?.events?.includes("CONNECTION_UPDATE")) await this.applyWebhook(instanceName);
+      return ok;
     } catch {
       return null;
     }
@@ -363,7 +369,10 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
         );
         if (!res.ok || !Array.isArray(res.json)) continue;
         const statuses = (res.json as Array<{ status?: string }>).map((row) => row.status);
-        if (statuses.includes("ERROR")) return "REJECTED";
+        if (statuses.includes("ERROR")) {
+          logger.warn({ messageId, instanceName }, "Envio recusado pelo WhatsApp");
+          return "REJECTED";
+        }
         if (statuses.some((s) => ["SERVER_ACK", "DELIVERY_ACK", "READ", "PLAYED"].includes(s ?? ""))) {
           return "CONFIRMED";
         }
@@ -371,7 +380,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
         logger.warn({ err }, "Falha ao consultar status da mensagem");
       }
     }
-    logger.warn({ messageId }, "Envio não confirmado pelo WhatsApp");
+    logger.warn({ messageId, instanceName }, "Envio não confirmado pelo WhatsApp");
     return "UNKNOWN";
   }
 
@@ -398,7 +407,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
         return {
           ok: false,
           errorCode: result.errorCode ?? "MEDIA_SEND_FAILED",
-          error: result.error ?? "Falha ao enviar imagem",
+          error: withDetail(result.error ?? "Falha ao enviar imagem", result.detail),
         };
       }
       return {
@@ -413,7 +422,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     return {
       ok: false,
       errorCode: result.ok ? "EVOLUTION_UNCONFIRMED" : result.errorCode ?? "SEND_FAILED",
-      error: result.ok ? "Evolution não confirmou o envio" : result.error ?? "Falha ao enviar",
+      error: result.ok ? "Evolution não confirmou o envio" : withDetail(result.error ?? "Falha ao enviar", result.detail),
     };
   }
 

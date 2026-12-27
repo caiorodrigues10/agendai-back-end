@@ -5,6 +5,7 @@ import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampa
 import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
 import { listOwnNumbers, sendScope } from "./outreachNumbers";
 import { categoryWhere } from "./outreachScope";
+import { recordConnection } from "./connectionLog";
 import { getActiveCategory } from "./outreachSettings";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -32,6 +33,8 @@ export async function getNumbersSummary() {
       prisma.outreachManualSend.count({ where: { status: "ERROR", createdAt: { gte: today }, ...categoryWhere(scope) } }),
       prisma.outreachCampaign.findMany({ where: open, select: { status: true, pauseReason: true } }),
     ]);
+    // Reserva para quando o aviso da Evolution não chega.
+    await recordConnection(channel, instance.state).catch(() => undefined);
     return {
       channel: channel ?? "",
       state: instance.state,

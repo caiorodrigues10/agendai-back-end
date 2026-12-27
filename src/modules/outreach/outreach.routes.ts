@@ -2,6 +2,7 @@ import { z } from "zod";
 import { manualSendSchema, sendManual } from "./services/manualSend";
 import { getManualHistory, saveManualStatus } from "./services/manualHistory";
 import { getNumbersSummary } from "./services/numbersSummary";
+import { getConnectionLog } from "./services/connectionLog";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
@@ -133,6 +134,10 @@ export async function outreachRoutes(app: FastifyInstance) {
   );
   app.get("/admin/outreach/numbers", { preHandler: read }, async (_req, reply) =>
     reply.send({ success: true, data: await getNumbersSummary() })
+  );
+
+  app.get("/admin/outreach/connection-log", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await getConnectionLog(await channelOf(req)) })
   );
 
   // Leads

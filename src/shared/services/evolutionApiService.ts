@@ -75,6 +75,25 @@ export interface WhatsAppSendResult {
   httpStatus?: number;
   errorCode?: string;
   error?: string;
+  /** Motivo devolvido pela Evolution, sem telefone. */
+  detail?: string;
+}
+
+async function rejectionDetail(res: Response): Promise<string | undefined> {
+  try {
+    const text = await res.text();
+    let reason: unknown = text;
+    try {
+      const body = JSON.parse(text) as { response?: { message?: unknown }; message?: unknown; error?: unknown };
+      reason = body.response?.message ?? body.message ?? body.error ?? text;
+    } catch {
+      // corpo que não é JSON vai como texto
+    }
+    const value = typeof reason === "string" ? reason : JSON.stringify(reason);
+    return value.replace(/\d{8,}/g, (n) => `•••${n.slice(-4)}`).slice(0, 300) || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function resolveInstanceName(opts: SendWhatsAppOptions): string | undefined {
@@ -177,7 +196,7 @@ export async function sendWhatsAppMessageDetailed(
         ok: false,
         httpStatus: res.status,
         errorCode: `EVOLUTION_HTTP_${res.status}`,
-        error: "Evolution API rejeitou a mensagem",
+        error: "Evolution API rejeitou a mensagem", detail: await rejectionDetail(res),
       };
     }
 
@@ -283,7 +302,7 @@ export async function sendWhatsAppMediaDetailed(
         { status: res.status },
         "Falha ao enviar mídia via Evolution API"
       );
-      return { ok: false, httpStatus: res.status, errorCode: `EVOLUTION_HTTP_${res.status}`, error: "Evolution API rejeitou a mídia" };
+      return { ok: false, httpStatus: res.status, errorCode: `EVOLUTION_HTTP_${res.status}`, error: "Evolution API rejeitou a mídia", detail: await rejectionDetail(res) };
     }
 
     const body = typeof res.json === "function" ? await res.json().catch(() => null) : null;

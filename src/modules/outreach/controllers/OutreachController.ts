@@ -33,8 +33,10 @@ import { PreviewMessageUseCase } from "../useCases/PreviewMessageUseCase";
 import { ResumeCampaignUseCase } from "../useCases/ResumeCampaignUseCase";
 import { StartCampaignUseCase } from "../useCases/StartCampaignUseCase";
 import { hasOwnNumber, listOwnNumbers } from "../services/outreachNumbers";
-import { applyConfirmation } from "../services/deliveryStatus";
+import { applyConfirmation, logCampaignDelivery } from "../services/deliveryStatus";
 import { saveManualStatus } from "../services/manualHistory";
+import { handleConnectionEvent } from "../services/connectionLog";
+import { webhookReason } from "../services/outreachLog";
 
 const logger = getModuleLogger("outreach:controller");
 
@@ -183,13 +185,20 @@ export class OutreachController {
     const eventName = String(raw.event ?? raw.eventType ?? "").toLowerCase();
     const updateStatus = String(updateData.status ?? "").toUpperCase();
     const providerId = String(updateData.keyId ?? updateData.messageId ?? "").trim();
+    if (eventName === "connection.update") {
+      const instanceName = String(raw.instance ?? updateData.instance ?? "");
+      const processed = await handleConnectionEvent(instanceName, updateData);
+      return reply.send({ success: true, data: { processed } });
+    }
     if (eventName === "messages.update" && updateData.fromMe === true && providerId) {
       const repository = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
-      await saveManualStatus(providerId, updateStatus);
+      const reason = webhookReason(updateData);
+      await saveManualStatus(providerId, updateStatus, reason);
+      await logCampaignDelivery(providerId, updateStatus, reason);
       if (updateStatus === "ERROR") {
         const campaignId = await repository.markRecipientFailedByProviderId(
           providerId,
-          "Evolution recusou a mensagem depois do envio: status ERROR"
+          `Evolution recusou a mensagem depois do envio: ${reason ?? "sem motivo informado"}`
         );
         if (campaignId) {
           await repository.refreshCounts(campaignId);
@@ -198,7 +207,6 @@ export class OutreachController {
       } else {
         const recovered = await applyConfirmation(providerId, updateStatus);
         if (recovered) await repository.refreshCounts(recovered);
-        logger.info({ providerId, status: updateStatus }, "Evolution atualizou status do envio automático");
       }
       return reply.send({ success: true, data: { processed: true, status: updateStatus } });
     }

@@ -8,7 +8,7 @@ import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLoca
 import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
 import { outreachQueue, outreachJobId } from "@/shared/infra/queue/outreachQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { sendScope } from "./outreachNumbers";
+import { listOwnNumbers, sendScope } from "./outreachNumbers";
 import { categoryWhere } from "./outreachScope";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
@@ -43,6 +43,10 @@ export async function reconcileSendWindow(): Promise<void> {
     await job.changeDelay(delay);
     await recordNextRun(id, delay, open ? "reavaliando horário" : reason);
     logger.info("Horário de divulgação antecipado após mudança de janela");
+  }
+  const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
+  for (const channel of [undefined, ...(await listOwnNumbers())]) {
+    await whatsapp.isWebhookOk?.(channel)?.catch(() => null);
   }
   const prisma = await db();
   const active = await getActiveCategory();

@@ -8,12 +8,15 @@ import { AppError } from "@/shared/errors/AppError";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
-import { sendScope } from "./outreachNumbers";
+import { instanceNameFor, sendScope } from "./outreachNumbers";
+import { getModuleLogger } from "@/shared/utils/logger";
+import { maskPhone, safeText } from "./outreachLog";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { buildOutreachMessage, normalizeLeadPhone, phoneVariants } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 const DAY_MS = 86_400_000;
+const logger = getModuleLogger("outreach:manual");
 
 export const manualSendSchema = z.object({
   category: z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/),
@@ -24,6 +27,19 @@ export const manualSendSchema = z.object({
 });
 
 export async function sendManual(input: z.infer<typeof manualSendSchema>): Promise<{ providerId: string }> {
+  const context = { category: input.category, instance: await instanceNameFor(input.category), phone: maskPhone(input.phone) };
+  logger.info(context, "Envio direto solicitado");
+  try {
+    const result = await dispatchManual(input);
+    logger.info({ ...context, providerId: result.providerId }, "Envio direto aceito pela Evolution");
+    return result;
+  } catch (err) {
+    logger.warn({ ...context, reason: safeText(err instanceof Error ? err.message : String(err)) }, "Envio direto não realizado");
+    throw err;
+  }
+}
+
+async function dispatchManual(input: z.infer<typeof manualSendSchema>): Promise<{ providerId: string }> {
   const phone = normalizeLeadPhone(input.phone);
   if (!phone) throw new AppError("Número inválido. Use DDD + número.", 400);
   const { category, name } = input;

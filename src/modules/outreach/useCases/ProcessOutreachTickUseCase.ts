@@ -27,6 +27,7 @@ import {
 import { getActiveCategory, getOutreachSettings } from "../services/outreachSettings";
 import { hasOwnNumber, sendScope } from "../services/outreachNumbers";
 import { buildOutreachMessage } from "../services/outreachText";
+import { safeText } from "../services/outreachLog";
 
 const logger = getModuleLogger("outreach:tick");
 
@@ -184,6 +185,7 @@ export class ProcessOutreachTickUseCase {
         ok: outcome.ok,
         providerId: outcome.ok ? outcome.providerId : undefined,
         errorCode: outcome.ok ? undefined : outcome.errorCode,
+        error: outcome.ok ? undefined : safeText(outcome.error),
       },
       "Resultado do envio automático"
     );
