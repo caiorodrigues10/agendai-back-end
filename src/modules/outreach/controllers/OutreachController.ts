@@ -32,6 +32,7 @@ import { PauseCampaignUseCase } from "../useCases/PauseCampaignUseCase";
 import { PreviewMessageUseCase } from "../useCases/PreviewMessageUseCase";
 import { ResumeCampaignUseCase } from "../useCases/ResumeCampaignUseCase";
 import { StartCampaignUseCase } from "../useCases/StartCampaignUseCase";
+import { hasOwnNumber, listOwnNumbers } from "../services/outreachNumbers";
 import { applyConfirmation } from "../services/deliveryStatus";
 
 const logger = getModuleLogger("outreach:controller");
@@ -43,32 +44,46 @@ function bearerToken(header: string | undefined): string | undefined {
   return header?.match(/^Bearer\s+(.+)$/i)?.[1];
 }
 
+/** Aba de número próprio. Recusa categoria sem número para nunca mexer no principal por engano. */
+export async function channelOf(request: FastifyRequest): Promise<string | undefined> {
+  const value = (request.query as { channel?: string } | undefined)?.channel;
+  if (!value) return undefined;
+  if (!(await hasOwnNumber(value))) throw new AppError("Esta categoria não tem número próprio", 404);
+  return value;
+}
+
+/** Sem aba: o principal lista só o que não tem número próprio. */
+async function scopeOf(request: FastifyRequest) {
+  const channel = await channelOf(request);
+  return channel ? { category: channel } : { excludeCategories: await listOwnNumbers() };
+}
+
 /** Traduz HTTP ↔ UseCase. Sem regra de negócio e sem acesso a banco. */
 export class OutreachController {
   // ─── Visão geral e instância ───────────────────────────────────────────────
-  async overview(_request: FastifyRequest, reply: FastifyReply) {
-    const data = await container.resolve(GetOutreachOverviewUseCase).execute();
+  async overview(request: FastifyRequest, reply: FastifyReply) {
+    const data = await container.resolve(GetOutreachOverviewUseCase).execute(await channelOf(request));
     return reply.send({ success: true, data });
   }
 
-  async instanceStatus(_request: FastifyRequest, reply: FastifyReply) {
-    const data = await container.resolve(GetOutreachInstanceStatusUseCase).execute();
+  async instanceStatus(request: FastifyRequest, reply: FastifyReply) {
+    const data = await container.resolve(GetOutreachInstanceStatusUseCase).execute(await channelOf(request));
     return reply.send({ success: true, data });
   }
 
   async instanceProvision(request: FastifyRequest, reply: FastifyReply) {
     const body = outreachProvisionBodySchema.parse(request.body ?? {});
-    const data = await container.resolve(ProvisionOutreachInstanceUseCase).execute(body.phoneNumber, body.replacePending);
+    const data = await container.resolve(ProvisionOutreachInstanceUseCase).execute(body.phoneNumber, body.replacePending, await channelOf(request));
     return reply.send({ success: true, data });
   }
 
-  async instanceQr(_request: FastifyRequest, reply: FastifyReply) {
-    const data = await container.resolve(FetchOutreachQrUseCase).execute();
+  async instanceQr(request: FastifyRequest, reply: FastifyReply) {
+    const data = await container.resolve(FetchOutreachQrUseCase).execute(await channelOf(request));
     return reply.send({ success: true, data });
   }
 
-  async instanceLogout(_request: FastifyRequest, reply: FastifyReply) {
-    const data = await container.resolve(LogoutOutreachInstanceUseCase).execute();
+  async instanceLogout(request: FastifyRequest, reply: FastifyReply) {
+    const data = await container.resolve(LogoutOutreachInstanceUseCase).execute(await channelOf(request));
     return reply.send({ success: true, data });
   }
 
@@ -79,7 +94,10 @@ export class OutreachController {
   }
 
   async listLeads(request: FastifyRequest, reply: FastifyReply) {
-    const result = await container.resolve(ListLeadsUseCase).execute(request.query as IListLeadsQuery);
+    const result = await container.resolve(ListLeadsUseCase).execute(
+      request.query as IListLeadsQuery,
+      (await channelOf(request)) ? await scopeOf(request) : undefined
+    );
     return reply.send({ success: true, data: result.data, meta: result.meta });
   }
 
@@ -104,7 +122,7 @@ export class OutreachController {
 
   async listCampaigns(request: FastifyRequest, reply: FastifyReply) {
     const query = request.query as { page: number; limit: number };
-    const result = await container.resolve(ListCampaignsUseCase).execute(query.page, query.limit);
+    const result = await container.resolve(ListCampaignsUseCase).execute(query.page, query.limit, await scopeOf(request));
     return reply.send({ success: true, data: result.data, meta: result.meta });
   }
 

@@ -1,3 +1,4 @@
+import type { OutreachScope } from "../services/outreachNumbers";
 import type {
   IListRecipientsQuery,
   IOutreachCampaign,
@@ -19,7 +20,7 @@ export interface IOutreachCampaignRepository {
   create(data: ICreateCampaignData): Promise<IOutreachCampaign>;
   findById(id: string): Promise<IOutreachCampaign | null>;
   findDetailById(id: string): Promise<IOutreachCampaignDetail | null>;
-  list(page: number, limit: number): Promise<IPaginated<IOutreachCampaign>>;
+  list(page: number, limit: number, scope?: OutreachScope): Promise<IPaginated<IOutreachCampaign>>;
   listRecipients(
     campaignId: string,
     query: IListRecipientsQuery
@@ -64,7 +65,7 @@ export interface IOutreachCampaignRepository {
   releaseRecipient(recipientId: string, error: string): Promise<void>;
 
   // ─── Métricas ───
-  countSentSince(since: Date): Promise<number>;
+  countSentSince(since: Date, scope?: OutreachScope): Promise<number>;
   /** Status dos últimos N destinatários tentados da campanha (mais recente primeiro). */
   findRecentAttemptStatuses(campaignId: string, take: number): Promise<OutreachRecipientStatus[]>;
   /** Recalcula sentCount/failedCount/skippedCount a partir dos destinatários. */

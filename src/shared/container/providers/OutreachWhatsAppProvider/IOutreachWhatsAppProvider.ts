@@ -15,6 +15,8 @@ export interface IOutreachSendInput {
   /** Lead interessado: resposta só em texto. */
   followUp?: boolean;
   category?: string;
+  /** Força a instância (responder pelo mesmo número que recebeu). */
+  instanceName?: string;
 }
 
 /**
@@ -22,19 +24,19 @@ export interface IOutreachSendInput {
  * O domínio só conhece este contrato; a Evolution fica na implementação.
  */
 export interface IOutreachWhatsAppProvider {
-  getInstanceStatus(): Promise<IOutreachInstanceStatus>;
-  provisionInstance(opts?: { phoneNumber?: string; replacePending?: boolean }): Promise<IProvisionOutreachInstanceResult>;
-  isWebhookOk?(): Promise<boolean | null>;
-  fetchQr(): Promise<string | null>;
-  logout(): Promise<void>;
+  getInstanceStatus(category?: string): Promise<IOutreachInstanceStatus>;
+  provisionInstance(opts?: { phoneNumber?: string; replacePending?: boolean; category?: string }): Promise<IProvisionOutreachInstanceResult>;
+  isWebhookOk?(category?: string): Promise<boolean | null>;
+  fetchQr(category?: string): Promise<string | null>;
+  logout(category?: string): Promise<void>;
 
   /** Quais números têm WhatsApp. `null` = checagem indisponível (o envio segue). */
-  checkNumbers(numbers: string[]): Promise<Map<string, boolean> | null>;
+  checkNumbers(numbers: string[], category?: string): Promise<Map<string, boolean> | null>;
 
   sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome>;
 
   /** Fotos extras para quem demonstrou interesse. */
-  sendExtraImages?(phone: string, category?: string): Promise<void>;
+  sendExtraImages?(phone: string, category?: string, instanceName?: string): Promise<void>;
 
   /** true = este lead ainda não recebeu a resposta (e fica reservado). */
   claimFollowUp?(leadId: string): Promise<boolean>;
@@ -44,6 +46,6 @@ export interface IOutreachWhatsAppProvider {
   isOutboundPaused(): Promise<boolean>;
 
   /** Reserva o direito de enviar agora. 0 = liberado; senão, ms que faltam. */
-  acquireSendSlot(minDelayMs: number): Promise<number>;
-  releaseSendSlot(): Promise<void>;
+  acquireSendSlot(minDelayMs: number, category?: string): Promise<number>;
+  releaseSendSlot(category?: string): Promise<void>;
 }

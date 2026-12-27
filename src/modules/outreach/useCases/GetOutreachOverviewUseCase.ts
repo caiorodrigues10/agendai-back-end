@@ -4,6 +4,7 @@ import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getActiveCategory, getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
+import { sendScope } from "../services/outreachNumbers";
 import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
@@ -17,21 +18,21 @@ export class GetOutreachOverviewUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  async execute(): Promise<IOutreachOverview> {
+  async execute(channel?: string): Promise<IOutreachOverview> {
     const cfg = getOutreachConfig();
     const [instance, leads, sentToday, runningCampaigns] = await Promise.all([
-      this.whatsapp.getInstanceStatus(),
-      this.leads.countByStatus(),
-      this.campaigns.countSentSince(startOfLocalDay(new Date(), cfg)),
+      this.whatsapp.getInstanceStatus(channel),
+      this.leads.countByStatus(channel ? { category: channel } : undefined),
+      sendScope(channel ?? "global").then((scope) => this.campaigns.countSentSince(startOfLocalDay(new Date(), cfg), scope)),
       this.campaigns.countRunning(),
     ]);
 
     const [workerAlive, paused, activeCategory] = await Promise.all([
-      isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused(), getActiveCategory(),
+      isOutreachWorkerAlive(), this.whatsapp.isOutboundPaused(), channel ?? getActiveCategory(),
     ]);
 
     const [webhookOk, signals, settings] = await Promise.all([
-      instance.state === "open" ? (this.whatsapp.isWebhookOk?.() ?? null) : null,
+      instance.state === "open" ? (this.whatsapp.isWebhookOk?.(channel) ?? null) : null,
       getOutreachSignals(),
       getOutreachSettings(activeCategory),
     ]);

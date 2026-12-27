@@ -1,3 +1,5 @@
+import { categoryWhere } from "../../services/outreachScope";
+import type { OutreachScope } from "../../services/outreachNumbers";
 import { prisma } from "@/libs/prismaClient";
 import { getOutreachConfig, startOfLocalDay } from "../../services/outreachConfig";
 import type {
@@ -44,14 +46,16 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
     };
   }
 
-  async list(page: number, limit: number): Promise<IPaginated<IOutreachCampaign>> {
+  async list(page: number, limit: number, scope?: OutreachScope): Promise<IPaginated<IOutreachCampaign>> {
+    const where = categoryWhere(scope);
     const [data, total] = await Promise.all([
       prisma.outreachCampaign.findMany({
+        where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),
-      prisma.outreachCampaign.count(),
+      prisma.outreachCampaign.count({ where }),
     ]);
     const meta = { page, limit, total };
     if (!data.length) return { data, meta };
@@ -281,9 +285,13 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
 
   // ─── Métricas ──────────────────────────────────────────────────────────────
 
-  async countSentSince(since: Date): Promise<number> {
+  async countSentSince(since: Date, scope?: OutreachScope): Promise<number> {
     return prisma.outreachCampaignRecipient.count({
-      where: { status: "SENT", sentAt: { gte: since } },
+      where: {
+        status: "SENT",
+        sentAt: { gte: since },
+        ...(scope ? { campaign: categoryWhere(scope) } : {}),
+      },
     });
   }
 

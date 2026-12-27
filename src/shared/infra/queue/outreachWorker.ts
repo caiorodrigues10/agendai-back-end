@@ -52,7 +52,8 @@ function createWorker(): Worker<OutreachJobData> {
     {
       connection: getRedisConnection(),
       skipVersionCheck: true,
-      concurrency: 1,
+      // 2 das 4 vagas globais, para não atrasar os outros workers; o tick garante um envio por vez em cada número.
+      concurrency: 2,
       lockDuration: 60_000,
     }
   );

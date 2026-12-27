@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { AppError } from "@/shared/errors/AppError";
 import { defaultProfile } from "./outreachProfiles";
+import { hasOwnNumber, listOwnNumbers, NUMBER_PREFIX } from "./outreachNumbers";
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 
@@ -37,7 +38,8 @@ export const categoryIdSchema = z.string().regex(/^(global|cat-[a-z0-9]{1,20})$/
 
 export async function listOutreachCategories() {
   const prisma = await db();
-  const [active, rows, leads, campaigns] = await Promise.all([
+  const [own, active, rows, leads, campaigns] = await Promise.all([
+    listOwnNumbers(),
     getActiveCategory(),
     // Extrair só o nome evita carregar todas as fotos em cada atualização.
     prisma.$queryRaw<{ id: string; name: string | null }[]>`
@@ -50,11 +52,12 @@ export async function listOutreachCategories() {
     }),
   ]);
   const names = new Map(rows.map((row) => [row.id, row.name ?? row.id]));
-  const ids = new Set(["global", active, ...names.keys(), ...leads.map((l) => l.category), ...campaigns.map((c) => c.category)]);
+  const ids = new Set(["global", active, ...names.keys(), ...own, ...leads.map((l) => l.category), ...campaigns.map((c) => c.category)]);
   return Array.from(ids, (id) => ({
     id,
     name: id === "global" ? "Barbearia" : names.get(id) ?? id,
     active: id === active,
+    ownNumber: own.includes(id),
     newCount: leads.find((l) => l.category === id)?._count._all ?? 0,
     running: campaigns.some((c) => c.category === id && c.status === "RUNNING"),
     paused: campaigns.some((c) => c.category === id && c.status === "PAUSED"),
@@ -86,6 +89,8 @@ export async function getActiveCategory(): Promise<string> {
 
 export async function requireActiveCategory(expected?: string): Promise<string> {
   const active = await getActiveCategory();
+  // Com número próprio a categoria não depende da categoria ativa do número principal.
+  if (await hasOwnNumber(expected)) return active;
   if (expected && active !== expected) {
     throw new AppError("Ative a categoria da campanha antes de iniciar o envio.", 409, undefined, "OUTREACH_CATEGORY_INACTIVE");
   }
@@ -93,6 +98,7 @@ export async function requireActiveCategory(expected?: string): Promise<string> 
 }
 
 export async function activateCategory(id: string): Promise<void> {
+  if (await hasOwnNumber(id)) throw new AppError("Esta categoria tem número próprio e já envia por ele", 409);
   if (id !== "global") {
     const s = await getOutreachSettings(id);
     if (s.firstMessage.length < 20 || !s.followUpMessage) {
@@ -100,6 +106,26 @@ export async function activateCategory(id: string): Promise<void> {
     }
   }
   await (await db()).outreachSetting.upsert({ where: { id: "active" }, create: { id: "active", data: { id } }, update: { data: { id } } });
+}
+
+export async function enableOwnNumber(category: string): Promise<void> {
+  if (category === "global") throw new AppError("A Barbearia usa o número principal", 409);
+  if ((await getActiveCategory()) === category) {
+    throw new AppError("Esta categoria está ativa no número principal. Ative outra antes de dar um número próprio a ela.", 409);
+  }
+  const s = await getOutreachSettings(category);
+  if (s.firstMessage.length < 20 || !s.followUpMessage) throw new AppError("Salve as mensagens desta categoria antes", 409);
+  const id = `${NUMBER_PREFIX}${category}`;
+  await (await db()).outreachSetting.upsert({ where: { id }, create: { id, data: {} }, update: {} });
+}
+
+export async function disableOwnNumber(category: string): Promise<void> {
+  await (await db()).outreachSetting.deleteMany({ where: { id: `${NUMBER_PREFIX}${category}` } });
+}
+
+export async function assertNoRunningCampaign(category: string): Promise<void> {
+  const running = await (await db()).outreachCampaign.count({ where: { category, status: "RUNNING" } });
+  if (running) throw new AppError("Pause a campanha desta categoria antes de remover o número", 409);
 }
 
 /** Sinal de vida do processo que dispara as mensagens. */

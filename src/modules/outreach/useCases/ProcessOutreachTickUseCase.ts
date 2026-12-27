@@ -25,6 +25,7 @@ import {
   type OutreachConfig,
 } from "../services/outreachConfig";
 import { getActiveCategory, getOutreachSettings } from "../services/outreachSettings";
+import { hasOwnNumber, sendScope } from "../services/outreachNumbers";
 import { buildOutreachMessage } from "../services/outreachText";
 
 const logger = getModuleLogger("outreach:tick");
@@ -51,6 +52,9 @@ const later = (delayMs: number, reason: string): OutreachTickResult => ({
 });
 
 const jitter = (maxMs: number): number => Math.floor(Math.random() * maxMs);
+
+/** Um envio por vez em cada número; números diferentes enviam em paralelo. */
+const busyChannels = new Set<string>();
 
 type NextRecipient = IOutreachRecipientWithLead | "MORE" | null;
 
@@ -86,40 +90,59 @@ export class ProcessOutreachTickUseCase {
       return later(15 * MINUTE_MS, "envios pausados globalmente");
     }
 
+    const category = campaign.category ?? "global";
+    const own = await hasOwnNumber(category);
+    const channel = own ? category : "main";
+    if (busyChannels.has(channel)) return later(5_000 + jitter(2_000), "número ocupado com outro envio");
+    busyChannels.add(channel);
+    try {
+      return await this.sendNext(campaign, category, own, cfg, now);
+    } finally {
+      busyChannels.delete(channel);
+    }
+  }
+
+  private async sendNext(
+    campaign: { id: string; message: string },
+    category: string,
+    own: boolean,
+    cfg: OutreachConfig,
+    now: Date
+  ): Promise<OutreachTickResult> {
+    const campaignId = campaign.id;
     if (!isInsideSendWindow(now, cfg)) {
       const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
       return later(wait + jitter(10 * MINUTE_MS), "fora da janela de envio");
     }
 
-    const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg));
+    const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg), await sendScope(category));
     if (sentToday >= cfg.dailyLimit) {
       const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
       return later(wait + jitter(10 * MINUTE_MS), "cota diária atingida");
     }
 
-    const instance = await this.whatsapp.getInstanceStatus();
+    const instance = await this.whatsapp.getInstanceStatus(own ? category : undefined);
     if (instance.state !== "open") {
       logger.warn({ campaignId, state: instance.state }, "Instância de divulgação não está conectada");
       return later(10 * MINUTE_MS, `instância ${instance.state}`);
     }
 
-    const category = campaign.category ?? "global";
-    if (category !== (await getActiveCategory())) return later(MINUTE_MS, "categoria parada");
+    if (!own && category !== (await getActiveCategory())) return later(MINUTE_MS, "categoria parada");
 
-    const wait = await this.whatsapp.acquireSendSlot(cfg.minDelayMs);
+    const wait = await this.whatsapp.acquireSendSlot(cfg.minDelayMs, category);
     if (wait > 0) return later(wait + 1_000 + jitter(5_000), "intervalo mínimo entre envios");
 
     const next = await this.claimNextRecipient(campaignId, cfg, now);
     if (next === "MORE") {
-      await this.whatsapp.releaseSendSlot();
+      await this.whatsapp.releaseSendSlot(category);
       return later(1_000, "mais destinatários a avaliar");
     }
     if (!next) {
-      await this.whatsapp.releaseSendSlot();
+      await this.whatsapp.releaseSendSlot(category);
       await this.campaigns.refreshCounts(campaignId);
       // Modo contínuo: a campanha fica ligada e puxa os contatos cadastrados depois do início.
       if (this.leads && process.env.OUTREACH_CONTINUOUS?.trim() !== "false") {
-        const ids = await this.leads.findEligibleIds({ limit: 5_000, category: campaign.category ?? "global" });
+        const ids = await this.leads.findEligibleIds({ limit: 5_000, category });
         if (ids.length > 0) await this.campaigns.addRecipients(campaignId, ids);
         const added = await this.campaigns.findNextPendingRecipient(campaignId);
         return later(added ? 1_000 : 10 * MINUTE_MS, added ? "novos contatos" : "aguardando novos contatos");
@@ -129,7 +152,7 @@ export class ProcessOutreachTickUseCase {
     }
 
     // Número sem WhatsApp: pula sem gastar envio.
-    const recipientCheck = await this.checkRecipientNumber(next.lead.phone, campaignId, next.id);
+    const recipientCheck = await this.checkRecipientNumber(next.lead.phone, campaignId, next.id, category);
     const existence = recipientCheck.map;
     if (recipientCheck.unresolved) {
       return later(15_000, "destinatário aguardando confirmação da Evolution");
@@ -141,7 +164,7 @@ export class ProcessOutreachTickUseCase {
     if (existence?.get(next.lead.phone) === false) {
       await this.campaigns.markRecipientInvalidNumber(next.id, next.lead.id);
       await this.campaigns.refreshCounts(campaignId);
-      await this.whatsapp.releaseSendSlot();
+      await this.whatsapp.releaseSendSlot(category);
       return later(10_000 + jitter(10_000), "número sem WhatsApp");
     }
 
@@ -180,7 +203,7 @@ export class ProcessOutreachTickUseCase {
     // Falha transitória: devolve para a fila e tenta daqui a pouco.
     if (TRANSIENT_ERRORS.has(outcome.errorCode) || /^EVOLUTION_HTTP_5\d\d$/.test(outcome.errorCode)) {
       await this.campaigns.releaseRecipient(next.id, outcome.error);
-      await this.whatsapp.releaseSendSlot();
+      await this.whatsapp.releaseSendSlot(category);
       logger.warn({ campaignId, errorCode: outcome.errorCode }, "Falha transitória no envio de divulgação");
       return later(15 * MINUTE_MS, `falha transitória (${outcome.errorCode})`);
     }
@@ -203,9 +226,10 @@ export class ProcessOutreachTickUseCase {
   private async checkRecipientNumber(
     phone: string,
     campaignId: string,
-    recipientId: string
+    recipientId: string,
+    category: string
   ): Promise<{ map: Map<string, boolean> | null; unresolved: boolean }> {
-    const first = await this.whatsapp.checkNumbers([phone]);
+    const first = await this.whatsapp.checkNumbers([phone], category);
     if (first?.has(phone)) return { map: first, unresolved: false };
 
     // A number that was just checked may still be missing from Evolution's
@@ -213,11 +237,11 @@ export class ProcessOutreachTickUseCase {
     // campaign sends an image and the API returns an ambiguous 2xx response.
     logger.warn({ campaignId, recipientId }, "Número ainda não confirmado pela Evolution, repetindo consulta");
     await new Promise((resolve) => setTimeout(resolve, 2_000));
-    const second = await this.whatsapp.checkNumbers([phone]);
+    const second = await this.whatsapp.checkNumbers([phone], category);
     if (second?.has(phone)) return { map: second, unresolved: false };
 
     await this.campaigns.releaseRecipient(recipientId, "Evolution ainda não confirmou o destinatário");
-    await this.whatsapp.releaseSendSlot();
+    await this.whatsapp.releaseSendSlot(category);
     logger.warn({ campaignId, recipientId }, "Destinatário não confirmado pela Evolution");
     return { map: second, unresolved: true };
   }

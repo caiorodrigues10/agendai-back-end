@@ -3,7 +3,7 @@ import { listOutreachCategories } from "./outreachSettings";
 
 vi.mock("@/libs/prismaClient", () => ({
   prisma: {
-    outreachSetting: { findUnique: async () => ({ data: { id: "cat-petshop" } }) },
+    outreachSetting: { findUnique: async () => ({ data: { id: "cat-petshop" } }), findMany: async () => [] },
     $queryRaw: async () => [],
     outreachLead: { groupBy: async () => [{ category: "global", _count: { _all: 19 } }] },
     outreachCampaign: { findMany: async () => [{ category: "global", status: "RUNNING" }] },

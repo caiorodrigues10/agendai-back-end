@@ -16,6 +16,7 @@ import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/Out
 import type { IOutreachInboundMessage, OutreachInboundResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getOutreachConfig } from "../services/outreachConfig";
+import { hasOwnNumber, isOutreachInstance } from "../services/outreachNumbers";
 import { getOutreachSettings, recordInbound } from "../services/outreachSettings";
 import { SITE_URL, buildOutreachMessage, isInterestText, isOptOutText, phoneVariants } from "../services/outreachText";
 
@@ -35,7 +36,7 @@ export class HandleOutreachInboundUseCase {
 
   async execute(message: IOutreachInboundMessage): Promise<OutreachInboundResult> {
     const cfg = getOutreachConfig();
-    if (!cfg.instanceName || message.instanceName !== cfg.instanceName) {
+    if (!cfg.instanceName || !(await isOutreachInstance(message.instanceName))) {
       return { action: "ignored", reason: "instância não é a de divulgação" };
     }
 
@@ -61,17 +62,20 @@ export class HandleOutreachInboundUseCase {
       await this.leads.markReplied(lead.id);
     }
     const contacted = lead.status === "SENT" || lead.status === "REPLIED";
-    if (contacted && isInterestText(message.text, "")) await this.sendFollowUp(lead.id, lead.phone, lead.category ?? "global");
+    if (contacted && isInterestText(message.text, "")) await this.sendFollowUp(lead.id, lead.phone, lead.category ?? "global", message.instanceName);
     return { action: "replied" };
   }
 
-  private async sendFollowUp(leadId: string, phone: string, category: string): Promise<void> {
+  private async sendFollowUp(leadId: string, phone: string, category: string, receivedOn: string): Promise<void> {
     try {
       if ((await this.whatsapp.isOutboundPaused()) || !(await this.whatsapp.claimFollowUp?.(leadId))) return;
       const custom = (await getOutreachSettings(category)).followUpMessage;
       const text = custom ? buildOutreachMessage(custom, {}) : followUpMessage();
-      const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true, category });
+      // Responde pelo mesmo número em que a pessoa escreveu.
+      const via = receivedOn !== getOutreachConfig().instanceName || (await hasOwnNumber(category)) ? receivedOn : undefined;
+      const outcome = await this.whatsapp.sendMessage({ phone, text, followUp: true, category, ...(via ? { instanceName: via } : {}) });
       if (!outcome.ok) await this.whatsapp.releaseFollowUp?.(leadId);
+      else if (via) await this.whatsapp.sendExtraImages?.(phone, category, via);
       else await this.whatsapp.sendExtraImages?.(phone, category);
     } catch (err) {
       logger.warn({ err }, "Falha ao responder o lead interessado");

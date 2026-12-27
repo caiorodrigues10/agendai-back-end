@@ -12,8 +12,8 @@ export class GetOutreachInstanceStatusUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  execute(): Promise<IOutreachInstanceStatus> {
-    return this.whatsapp.getInstanceStatus();
+  execute(category?: string): Promise<IOutreachInstanceStatus> {
+    return this.whatsapp.getInstanceStatus(category);
   }
 }
 
@@ -25,8 +25,11 @@ export class ProvisionOutreachInstanceUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  execute(phoneNumber?: string, replacePending = false): Promise<IProvisionOutreachInstanceResult> {
-    return this.whatsapp.provisionInstance(phoneNumber ? { phoneNumber, replacePending } : {});
+  execute(phoneNumber?: string, replacePending = false, category?: string): Promise<IProvisionOutreachInstanceResult> {
+    return this.whatsapp.provisionInstance({
+      ...(phoneNumber ? { phoneNumber, replacePending } : {}),
+      ...(category ? { category } : {}),
+    });
   }
 }
 
@@ -37,8 +40,8 @@ export class FetchOutreachQrUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  async execute(): Promise<{ qrBase64: string | null }> {
-    return { qrBase64: await this.whatsapp.fetchQr() };
+  async execute(category?: string): Promise<{ qrBase64: string | null }> {
+    return { qrBase64: await this.whatsapp.fetchQr(category) };
   }
 }
 
@@ -49,8 +52,8 @@ export class LogoutOutreachInstanceUseCase {
     private whatsapp: IOutreachWhatsAppProvider
   ) {}
 
-  async execute(): Promise<{ loggedOut: true }> {
-    await this.whatsapp.logout();
+  async execute(category?: string): Promise<{ loggedOut: true }> {
+    await this.whatsapp.logout(category);
     return { loggedOut: true };
   }
 }

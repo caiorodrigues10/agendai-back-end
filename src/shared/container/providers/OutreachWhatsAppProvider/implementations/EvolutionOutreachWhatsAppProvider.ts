@@ -21,6 +21,7 @@ import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppS
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { getOutreachConfig } from "@/modules/outreach/services/outreachConfig";
 import { getOutreachSettings, recordPhotoFailure } from "@/modules/outreach/services/outreachSettings";
+import { hasOwnNumber, instanceNameFor } from "@/modules/outreach/services/outreachNumbers";
 import type {
   IOutreachInstanceStatus,
   IProvisionOutreachInstanceResult,
@@ -33,6 +34,9 @@ import type {
 
 const logger = getModuleLogger("outreach:provider");
 const SEND_SLOT_KEY = "outreach:send-slot";
+/** Cada número tem seu próprio intervalo entre envios. */
+const slotKey = async (category?: string) =>
+  (await hasOwnNumber(category)) ? `${SEND_SLOT_KEY}:${category}` : SEND_SLOT_KEY;
 
 function baseUrl(): string {
   const url = process.env.EVOLUTION_API_URL?.trim()?.replace(/\/+$/, "");
@@ -46,8 +50,8 @@ function apiKey(): string {
   return key;
 }
 
-function requireInstanceName(): string {
-  const name = getOutreachConfig().instanceName;
+async function requireInstanceName(category?: string): Promise<string> {
+  const name = await instanceNameFor(category);
   if (!name) {
     throw new AppError(
       "Instância de divulgação não configurada (EVOLUTION_OUTREACH_INSTANCE_NAME)",
@@ -122,8 +126,8 @@ export async function loadPresentationImage(): Promise<string | null> {
 export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvider {
   // ─── Instância ─────────────────────────────────────────────────────────────
 
-  async getInstanceStatus(): Promise<IOutreachInstanceStatus> {
-    const instanceName = getOutreachConfig().instanceName;
+  async getInstanceStatus(category?: string): Promise<IOutreachInstanceStatus> {
+    const instanceName = await instanceNameFor(category);
     const url = webhookUrl();
     if (!instanceName || !isEvolutionServerConfigured()) {
       return { configured: false, instanceName, state: "unreachable", webhookUrl: url };
@@ -150,9 +154,9 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   async provisionInstance(
-    opts: { phoneNumber?: string; replacePending?: boolean } = {}
+    opts: { phoneNumber?: string; replacePending?: boolean; category?: string } = {}
   ): Promise<IProvisionOutreachInstanceResult> {
-    const instanceName = requireInstanceName();
+    const instanceName = await requireInstanceName(opts.category);
     const platformName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
     const aiName = process.env.EVOLUTION_AI_INSTANCE_NAME?.trim();
     if (instanceName === platformName || instanceName === aiName) {
@@ -165,7 +169,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     }
 
     const phoneNumber = opts.phoneNumber?.replace(/\D/g, "") || undefined;
-    const current = await this.getInstanceStatus();
+    const current = await this.getInstanceStatus(opts.category);
     if (current.state === "unreachable") {
       throw new AppError("Evolution indisponível. Aguarde e verifique a conexão novamente.", 503);
     }
@@ -220,7 +224,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
     const webhookRegistered = await this.applyWebhook(instanceName);
 
-    const status = await this.getInstanceStatus();
+    const status = await this.getInstanceStatus(opts.category);
     if (status.state === "unreachable") {
       throw new AppError("Não foi possível confirmar o estado do WhatsApp. Verifique a conexão novamente.", 503);
     }
@@ -264,11 +268,11 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   /** A Evolution está mesmo entregando as respostas para esta API? null = não deu para saber. */
-  async isWebhookOk(): Promise<boolean | null> {
+  async isWebhookOk(category?: string): Promise<boolean | null> {
     try {
       const expected = webhookConfig();
       if (!expected) return false;
-      const res = await evolutionCall(`/webhook/find/${encodeURIComponent(requireInstanceName())}`, {}, 5_000);
+      const res = await evolutionCall(`/webhook/find/${encodeURIComponent(await requireInstanceName(category))}`, {}, 5_000);
       if (!res.ok) return null;
       const found = res.json as { enabled?: boolean; url?: string; events?: string[] } | null;
       return Boolean(
@@ -282,23 +286,23 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     }
   }
 
-  async fetchQr(): Promise<string | null> {
-    const instanceName = requireInstanceName();
+  async fetchQr(category?: string): Promise<string | null> {
+    const instanceName = await requireInstanceName(category);
     const res = await evolutionCall(`/instance/connect/${encodeURIComponent(instanceName)}`, {}, 25_000);
     return res.ok ? extractQrBase64(res.json) : null;
   }
 
-  async logout(): Promise<void> {
-    const instanceName = requireInstanceName();
+  async logout(category?: string): Promise<void> {
+    const instanceName = await requireInstanceName(category);
     await evolutionCall(`/instance/logout/${encodeURIComponent(instanceName)}`, { method: "DELETE" });
   }
 
   // ─── Envio ─────────────────────────────────────────────────────────────────
 
-  async checkNumbers(numbers: string[]): Promise<Map<string, boolean> | null> {
+  async checkNumbers(numbers: string[], category?: string): Promise<Map<string, boolean> | null> {
     if (numbers.length === 0) return new Map();
     try {
-      const instanceName = requireInstanceName();
+      const instanceName = await requireInstanceName(category);
       const res = await evolutionCall(`/chat/whatsappNumbers/${encodeURIComponent(instanceName)}`, {
         method: "POST",
         body: JSON.stringify({ numbers }),
@@ -321,7 +325,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     if (!input.presentation || !outcome.ok || !outcome.providerId) return outcome;
 
     // "Aceita" pela Evolution não é envio: só conta com confirmação do WhatsApp.
-    const delivery = await this.confirmSend(outcome.providerId);
+    const delivery = await this.confirmSend(outcome.providerId, input.instanceName ?? (await requireInstanceName(input.category)));
     if (delivery === "CONFIRMED") return outcome;
     return delivery === "REJECTED"
       ? { ok: false, errorCode: "WHATSAPP_REJECTED", error: "O WhatsApp recusou a mensagem" }
@@ -329,9 +333,9 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   /** Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */
-  private async confirmSend(messageId: string): Promise<"CONFIRMED" | "REJECTED" | "UNKNOWN"> {
+  private async confirmSend(messageId: string, instanceName: string): Promise<"CONFIRMED" | "REJECTED" | "UNKNOWN"> {
     if (process.env.VITEST) return "CONFIRMED";
-    const instance = encodeURIComponent(requireInstanceName());
+    const instance = encodeURIComponent(instanceName);
     for (let attempt = 0; attempt < 10; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 3_000));
       try {
@@ -355,7 +359,7 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
   }
 
   private async dispatchMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
-    const instanceName = requireInstanceName();
+    const instanceName = input.instanceName ?? (await requireInstanceName(input.category));
 
     // Outro ramo sem foto própria sai só com texto: a arte padrão é da barbearia.
     const custom = input.presentation ? (await getOutreachSettings(input.category)).firstImage?.split(",")[1] : undefined;
@@ -396,8 +400,8 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     };
   }
 
-  async sendExtraImages(phone: string, category?: string): Promise<void> {
-    const instanceName = requireInstanceName();
+  async sendExtraImages(phone: string, category?: string, via?: string): Promise<void> {
+    const instanceName = via ?? (await requireInstanceName(category));
     for (const image of (await getOutreachSettings(category)).extraImages) {
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const ok = await sendWhatsAppMedia(phone, image.split(",")[1] ?? "", "", { instanceName }, "image/jpeg");
@@ -430,13 +434,14 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
   // ─── Espaçamento global entre envios (vale entre campanhas) ───────────────
 
-  async acquireSendSlot(minDelayMs: number): Promise<number> {
+  async acquireSendSlot(minDelayMs: number, category?: string): Promise<number> {
     if (process.env.VITEST) return 0;
     try {
       const redis = getRedisConnection();
-      const ok = await redis.set(SEND_SLOT_KEY, "1", "PX", minDelayMs, "NX");
+      const key = await slotKey(category);
+      const ok = await redis.set(key, "1", "PX", minDelayMs, "NX");
       if (ok) return 0;
-      const ttl = await redis.pttl(SEND_SLOT_KEY);
+      const ttl = await redis.pttl(key);
       return ttl > 0 ? ttl : 1_000;
     } catch (err) {
       logger.warn({ err }, "Redis indisponível no espaçamento de envios — seguindo");
@@ -444,10 +449,10 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     }
   }
 
-  async releaseSendSlot(): Promise<void> {
+  async releaseSendSlot(category?: string): Promise<void> {
     if (process.env.VITEST) return;
     try {
-      await getRedisConnection().del(SEND_SLOT_KEY);
+      await getRedisConnection().del(await slotKey(category));
     } catch {
       // o slot expira sozinho
     }

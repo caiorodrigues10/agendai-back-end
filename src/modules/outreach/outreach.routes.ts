@@ -6,10 +6,14 @@ import { verifyInternalAdmin } from "@/shared/infra/http/middlewares/verifyInter
 import { requireInternalPermission } from "@/shared/infra/http/middlewares/requireInternalPermission";
 import { validateSchema } from "@/shared/infra/http/middlewares/validateSchema";
 import { INTERNAL_PERMISSIONS } from "@/modules/admin/internalPermissions";
-import { activateCategory, categoryIdSchema, listOutreachCategories, getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
+import { assertNoRunningCampaign, disableOwnNumber, enableOwnNumber, activateCategory, categoryIdSchema, listOutreachCategories, getOutreachSettings, outreachSettingsSchema, saveOutreachSettings } from "./services/outreachSettings";
+import { hasOwnNumber } from "./services/outreachNumbers";
+import { container } from "tsyringe";
+import { AppError } from "@/shared/errors/AppError";
+import { LogoutOutreachInstanceUseCase } from "./useCases/OutreachInstanceUseCases";
 import { loadPresentationImage } from "@/shared/container/providers/OutreachWhatsAppProvider/implementations/EvolutionOutreachWhatsAppProvider";
 import { getQueueView, retryRecipient, sendTest, testSendSchema } from "./services/outreachQueueView";
-import { OutreachController } from "./controllers/OutreachController";
+import { channelOf, OutreachController } from "./controllers/OutreachController";
 import {
   outreachCampaignBodySchema,
   outreachIdParamsSchema,
@@ -59,6 +63,19 @@ export async function outreachRoutes(app: FastifyInstance) {
     await activateCategory(categoryIdSchema.parse((req.params as { category: string }).category));
     return reply.send({ success: true, data: null });
   });
+  // Número próprio por categoria
+  app.post("/admin/outreach/numbers/:category", { preHandler: manage }, async (req, reply) => {
+    await enableOwnNumber(categoryIdSchema.parse((req.params as { category: string }).category));
+    return reply.send({ success: true, data: null });
+  });
+  app.delete("/admin/outreach/numbers/:category", { preHandler: manage }, async (req, reply) => {
+    const id = categoryIdSchema.parse((req.params as { category: string }).category);
+    if (!(await hasOwnNumber(id))) throw new AppError("Esta categoria não tem número próprio", 404);
+    await assertNoRunningCampaign(id);
+    await container.resolve(LogoutOutreachInstanceUseCase).execute(id);
+    await disableOwnNumber(id);
+    return reply.send({ success: true, data: null });
+  });
   app.get("/admin/outreach/settings", { preHandler: read }, async (req, reply) =>
     reply.send({ success: true, data: await getOutreachSettings(category(req)) })
   );
@@ -73,8 +90,8 @@ export async function outreachRoutes(app: FastifyInstance) {
   );
 
   // Fila, falhas e teste
-  app.get("/admin/outreach/queue", { preHandler: read }, async (_req, reply) =>
-    reply.send({ success: true, data: await getQueueView() })
+  app.get("/admin/outreach/queue", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await getQueueView(await channelOf(req)) })
   );
   app.post(
     "/admin/outreach/recipients/:id/retry",

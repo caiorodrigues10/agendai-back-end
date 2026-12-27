@@ -8,6 +8,8 @@ import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLoca
 import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
 import { outreachQueue, outreachJobId } from "@/shared/infra/queue/outreachQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { sendScope } from "./outreachNumbers";
+import { categoryWhere } from "./outreachScope";
 import { buildOutreachMessage, normalizeLeadPhone } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -73,18 +75,20 @@ export async function reconcileSendWindow(): Promise<void> {
   }
 }
 
-export async function getQueueView() {
+export async function getQueueView(channel?: string) {
   const prisma = await db();
   const cfg = getOutreachConfig();
+  const category = channel ?? (await getActiveCategory());
+  const scope = await sendScope(category);
   const campaign = await prisma.outreachCampaign.findFirst({
-    where: { status: "RUNNING", category: await getActiveCategory() },
+    where: { status: "RUNNING", category },
     orderBy: [{ startedAt: "desc" }, { id: "desc" }],
     select: { id: true, name: true, category: true },
   });
   const include = { lead: { select: { name: true, phone: true } } };
 
   const failed = await prisma.outreachCampaignRecipient.findMany({
-    where: { status: "FAILED", campaign: { status: { in: ["RUNNING", "PAUSED"] } } },
+    where: { status: "FAILED", campaign: { status: { in: ["RUNNING", "PAUSED"] }, ...categoryWhere(scope) } },
     orderBy: { attemptedAt: "desc" },
     take: 20,
     include,
@@ -96,7 +100,7 @@ export async function getQueueView() {
   const [rows, pending, sentToday, raw] = await Promise.all([
     prisma.outreachCampaignRecipient.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 10, include }),
     prisma.outreachCampaignRecipient.count({ where }),
-    container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg)),
+    container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), scope),
     getRedisConnection().get(nextKey(campaign.id)).catch(() => null),
   ]);
   const next = raw ? (JSON.parse(raw) as { at: number; reason: string }) : null;

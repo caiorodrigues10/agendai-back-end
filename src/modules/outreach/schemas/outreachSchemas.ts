@@ -7,6 +7,8 @@ export const outreachIdParamsSchema = z.object({ id: uuid }).strict();
 export const outreachPaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  /** Aba de um número próprio. */
+  channel: z.string().regex(/^cat-[a-z0-9]{1,20}$/).optional(),
 });
 
 export const outreachProvisionBodySchema = z

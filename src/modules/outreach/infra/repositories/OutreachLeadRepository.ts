@@ -1,3 +1,5 @@
+import { categoryWhere } from "../../services/outreachScope";
+import type { OutreachScope } from "../../services/outreachNumbers";
 import { Prisma } from "@/libs/prismaClient";
 import { prisma } from "@/libs/prismaClient";
 import type {
@@ -43,9 +45,10 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
     });
   }
 
-  async list(query: IListLeadsQuery): Promise<IPaginated<IOutreachLead>> {
+  async list(query: IListLeadsQuery, scope?: OutreachScope): Promise<IPaginated<IOutreachLead>> {
     const digits = query.search?.replace(/\D/g, "");
     const where: Prisma.OutreachLeadWhereInput = {
+      ...categoryWhere(scope),
       ...(query.status ? { status: query.status } : {}),
       ...(query.search
         ? {
@@ -78,8 +81,8 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
     return rows.map((row) => row.id);
   }
 
-  async countByStatus(): Promise<Partial<Record<OutreachLeadStatus, number>>> {
-    const grouped = await prisma.outreachLead.groupBy({ by: ["status"], _count: { _all: true } });
+  async countByStatus(scope?: OutreachScope): Promise<Partial<Record<OutreachLeadStatus, number>>> {
+    const grouped = await prisma.outreachLead.groupBy({ by: ["status"], where: categoryWhere(scope), _count: { _all: true } });
     return Object.fromEntries(grouped.map((row) => [row.status, row._count._all]));
   }
 
