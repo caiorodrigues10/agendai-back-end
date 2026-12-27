@@ -11,6 +11,7 @@ import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
 import { instanceNameFor, sendScope } from "./outreachNumbers";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { maskPhone, safeText } from "./outreachLog";
+import { reportError } from "./errorLog";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { buildOutreachMessage, normalizeLeadPhone, phoneVariants } from "./outreachText";
 
@@ -72,7 +73,7 @@ async function dispatchManual(input: z.infer<typeof manualSendSchema>): Promise<
     .countSentSince(startOfLocalDay(new Date(), cfg), await sendScope(category));
   if (used > cfg.dailyLimit) {
     await prisma.outreachManualSend.delete({ where: { id: row.id } });
-    await redis.del(`outreach:manual-lock:${phone}`);
+    await redis.del(`outreach:manual-lock:${phone}`).catch(() => undefined);
     throw new AppError("Limite de hoje atingido neste número (campanhas e envios diretos somam)", 429);
   }
 
@@ -90,27 +91,32 @@ async function dispatchManual(input: z.infer<typeof manualSendSchema>): Promise<
     // Sem confirmação pode ter saído: continua contando no limite.
     const unconfirmed = outcome.ok || outcome.errorCode === "EVOLUTION_UNCONFIRMED";
     await prisma.outreachManualSend.update({ where: { id: row.id }, data: { status: unconfirmed ? "PENDING" : "ERROR", error } });
-    await redis.del(`outreach:manual-lock:${phone}`);
+    await redis.del(`outreach:manual-lock:${phone}`).catch(() => undefined);
     throw new AppError(`Não foi enviada: ${error}`, 502);
   }
-  await prisma.outreachManualSend.update({ where: { id: row.id }, data: { providerId: outcome.providerId } });
+  try {
+    await prisma.outreachManualSend.update({ where: { id: row.id }, data: { providerId: outcome.providerId } });
 
-  const now = new Date();
-  if (!lead) {
-    await prisma.outreachLead.create({
-      data: { phone, category, name: name || null, source: "envio manual", status: "SENT", lastContactedAt: now },
-    });
-  } else {
-    const fresh = lead.status === "NEW" || lead.status === "INVALID";
-    await prisma.outreachLead.update({
-      where: { id: lead.id },
-      data: { category, lastContactedAt: now, ...(name ? { name } : {}), ...(fresh ? { status: "SENT" as const } : {}) },
-    });
-    // Evita que uma campanha mande de novo para quem acabou de receber.
-    await prisma.outreachCampaignRecipient.updateMany({
-      where: { leadId: lead.id, status: "PENDING" },
-      data: { status: "SKIPPED", error: "Recebeu por envio manual" },
-    });
+    const now = new Date();
+    if (!lead) {
+      await prisma.outreachLead.create({
+        data: { phone, category, name: name || null, source: "envio manual", status: "SENT", lastContactedAt: now },
+      });
+    } else {
+      const fresh = lead.status === "NEW" || lead.status === "INVALID";
+      await prisma.outreachLead.update({
+        where: { id: lead.id },
+        data: { category, lastContactedAt: now, ...(name ? { name } : {}), ...(fresh ? { status: "SENT" as const } : {}) },
+      });
+      // Evita que uma campanha mande de novo para quem acabou de receber.
+      await prisma.outreachCampaignRecipient.updateMany({
+        where: { leadId: lead.id, status: "PENDING" },
+        data: { status: "SKIPPED", error: "Recebeu por envio manual" },
+      });
+    }
+  } catch (err) {
+    // Se isso virasse erro na tela, a pessoa reenviaria e chegaria duas vezes.
+    await reportError("banco", `Mensagem enviada, mas não foi possível atualizar o cadastro: ${err instanceof Error ? err.message : String(err)}`);
   }
   return { providerId: outcome.providerId };
 }

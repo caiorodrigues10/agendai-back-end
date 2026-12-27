@@ -6,6 +6,8 @@ import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
 import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
 import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
+import { guardDeliveryRisk } from "@/modules/outreach/services/riskGuard";
+import { releaseStuckSends } from "@/modules/outreach/services/stuckSends";
 import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
 import { DelayedError, Job, Worker } from "bullmq";
 import { getRedisConnection } from "./redisConnection";
@@ -94,9 +96,18 @@ export async function startOutreachWorker(): Promise<void> {
     await reportDowntime().catch(() => undefined);
     beat();
     _beat = setInterval(beat, 30_000);
-    const recover = () => void recoverLostReplies().catch((err) => reportError(classify(err, "webhook"), err));
-    recover();
-    _recovery = setInterval(recover, 5 * 60_000);
+    let busy = false;
+    const maintain = async () => {
+      if (busy) return;
+      busy = true;
+      // Um passo com falha não impede os outros.
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk]) {
+        await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
+      }
+      busy = false;
+    };
+    void maintain();
+    _recovery = setInterval(() => void maintain(), 5 * 60_000);
     logger.info("Outreach worker started");
     void reconcileSendWindow().catch((err) => logger.warn({ err }, "Falha ao revisar janela de divulgação"));
   }

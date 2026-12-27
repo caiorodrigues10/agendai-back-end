@@ -40,7 +40,8 @@ export async function handleConnectionEvent(instanceName: string, data: Record<s
   const state = String(data.state ?? "").toLowerCase();
   const code = Number(data.statusReason);
   const reason = state === "close" && code
-    ? code === 401 ? "sessão encerrada no celular (código 401)" : `código ${code}`
+    ? code === 401 ? "sessão encerrada no celular (código 401)" : code === 403 ? "o WhatsApp bloqueou esta sessão (código 403); o número pode ter sido banido"
+    : `código ${code}`
     : null;
   await recordConnection(instanceName === base ? undefined : instanceName.slice(base.length + 1), state, reason);
   return true;

@@ -41,7 +41,6 @@ const TRANSIENT_ERRORS = new Set([
   "OUTBOUND_PAUSED",
   "CHANNEL_NOT_CONFIGURED",
   "EVOLUTION_UNAVAILABLE",
-  "EVOLUTION_UNCONFIRMED",
 ]);
 
 const done = (reason: string): OutreachTickResult => ({ action: "done", reason });
@@ -51,6 +50,18 @@ const later = (delayMs: number, reason: string): OutreachTickResult => ({
   delayMs: Math.max(5_000, Math.floor(delayMs)),
   reason,
 });
+
+async function persist(write: () => Promise<unknown>, attempts = 3): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await write();
+      return;
+    } catch (err) {
+      if (attempt >= attempts) throw err;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1_000));
+    }
+  }
+}
 
 const jitter = (maxMs: number): number => Math.floor(Math.random() * maxMs);
 
@@ -191,13 +202,14 @@ export class ProcessOutreachTickUseCase {
     );
 
     if (outcome.ok) {
-      await this.campaigns.markRecipientSent({
+      // A mensagem já saiu: insiste em gravar antes de desistir.
+      await persist(() => this.campaigns.markRecipientSent({
         recipientId: next.id,
         leadId: next.lead.id,
         providerId: outcome.providerId,
         sentAt: now,
         leadWasNew: next.lead.status === "NEW",
-      });
+      }));
       await this.campaigns.refreshCounts(campaignId);
       return later(randomDelayMs(cfg), "próximo envio");
     }
@@ -210,7 +222,9 @@ export class ProcessOutreachTickUseCase {
       return later(15 * MINUTE_MS, `falha transitória (${outcome.errorCode})`);
     }
 
-    await this.campaigns.markRecipientFailed(next.id, `${outcome.errorCode}: ${outcome.error}`, outcome.providerId);
+    // Aceita sem confirmação pode ter saído: não volta para a fila, para não chegar duas vezes.
+    const code = outcome.errorCode === "EVOLUTION_UNCONFIRMED" ? "SEM_CONFIRMACAO" : outcome.errorCode;
+    await this.campaigns.markRecipientFailed(next.id, `${code}: ${outcome.error}`, outcome.providerId);
     await this.campaigns.refreshCounts(campaignId);
 
     if (await this.breakerTripped(campaignId, cfg)) {

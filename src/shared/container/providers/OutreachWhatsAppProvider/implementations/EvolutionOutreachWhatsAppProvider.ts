@@ -130,6 +130,13 @@ async function evolutionCall(path: string, init: RequestInit = {}, timeoutMs = 1
 
 const withDetail = (error: string, detail?: string) => (detail ? `${error}: ${detail}` : error);
 
+/** O formato muda entre versões da Evolution: lista paginada ou lista simples. */
+function messagePage(json: unknown): { records: unknown[]; pages?: number } | null {
+  if (Array.isArray(json)) return { records: json };
+  const page = (json as { messages?: { records?: unknown; pages?: number } } | null)?.messages;
+  return page && Array.isArray(page.records) ? { records: page.records, pages: page.pages } : null;
+}
+
 const followUpKey = (leadId: string) => `outreach:follow-up:${leadId}`;
 
 /** Arte da divulgação: vai anexada ao WhatsApp, nunca como link. */
@@ -371,6 +378,16 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
     return found.has("SERVER_ACK") ? "SENT" : "PENDING";
   }
 
+  async hasStoredMessage(providerId: string, category?: string): Promise<boolean | null> {
+    const instance = encodeURIComponent(await requireInstanceName(category));
+    const res = await evolutionCall(`/chat/findMessages/${instance}`, {
+      method: "POST",
+      body: JSON.stringify({ where: { key: { id: providerId } } }),
+    });
+    const records = messagePage(res.json)?.records;
+    return res.ok && records ? records.length > 0 : null;
+  }
+
   async findMessages(from: Date, to: Date, category?: string) {
     const instance = encodeURIComponent(await requireInstanceName(category));
     const records: unknown[] = [];
@@ -383,8 +400,8 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
           offset: 100,
         }),
       });
-      const found = (res.json as { messages?: { records?: unknown[]; pages?: number } } | null)?.messages;
-      if (!res.ok || !Array.isArray(found?.records)) return null;
+      const found = messagePage(res.json);
+      if (!res.ok || !found) return null;
       records.push(...found.records);
       if (page >= (found.pages ?? 1)) return { records, truncated: false };
     }
@@ -509,8 +526,8 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
       const ttl = await redis.pttl(key);
       return ttl > 0 ? ttl : 1_000;
     } catch (err) {
-      logger.warn({ err }, "Redis indisponível no espaçamento de envios — seguindo");
-      return 0;
+      logger.warn({ err }, "Redis indisponível no espaçamento de envios — segurando");
+      return 60_000;
     }
   }
 

@@ -106,7 +106,7 @@ function resolveInstanceName(opts: SendWhatsAppOptions): string | undefined {
 
 function extractMessageId(payload: unknown): string | undefined {
   const root = asRecord(payload);
-  const key = asRecord(root?.key);
+  const key = asRecord(root?.key) ?? asRecord(asRecord(root?.data)?.key) ?? asRecord(asRecord(root?.message)?.key);
   const candidate = key?.id ?? root?.id ?? root?.messageId;
   return typeof candidate === "string" && candidate.trim()
     ? candidate.trim().slice(0, 160)

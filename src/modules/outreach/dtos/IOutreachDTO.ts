@@ -177,6 +177,8 @@ export type OutreachInboundResult =
   | { action: "ignored"; reason: string };
 
 export interface IOutreachInboundMessage {
+  /** Resposta recuperada tarde: registra, mas não responde sozinho. */
+  noFollowUp?: boolean;
   instanceName: string;
   phone: string;
   text: string;

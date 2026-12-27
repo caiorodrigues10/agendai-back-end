@@ -11,7 +11,10 @@ const redis = vi.hoisted(() => ({
   del: async (k: string) => void store.delete(k),
 }));
 const execute = vi.hoisted(() => vi.fn(async (_m: { text: string }) => ({ action: "replied" })));
+const lastSentId = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("./recentSends", () => ({ lastSentId }));
 const provider = vi.hoisted(() => ({
+  hasStoredMessage: vi.fn(async () => false),
   getInstanceStatus: async () => ({ state: "open" }),
   findMessages: vi.fn(),
 }));
@@ -22,6 +25,7 @@ vi.mock("tsyringe", async (original) => ({
 }));
 vi.mock("../useCases/HandleOutreachInboundUseCase", () => ({ HandleOutreachInboundUseCase: class {} }));
 
+import { listHealth } from "./health";
 import { recoverLostReplies } from "./inboundRecovery";
 
 const record = (id: string, phone: string, text: string, at: number) => ({
@@ -51,5 +55,22 @@ describe("respostas perdidas", () => {
     expect(await recoverLostReplies()).toBe(2);
     expect(execute.mock.calls.map(([m]) => m.text)).toEqual(["quero", "SAIR"]);
     expect(await recoverLostReplies()).toBe(0);
+  });
+
+  it("volta dias atrás sem responder sozinho quem já esperou demais", async () => {
+    const now = Date.now();
+    store.set("outreach:recovery-cursor:divulgacao", String(now - 3 * 86_400_000));
+    const at = Math.floor((now - 2 * 86_400_000) / 1000);
+    provider.findMessages.mockReset();
+    provider.findMessages.mockResolvedValue({ truncated: false, records: [record("9", "5511933333333", "quero", at)] });
+    expect(await recoverLostReplies(now)).toBe(1);
+    expect(provider.findMessages.mock.calls.length).toBeGreaterThan(1);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ noFollowUp: true }));
+  });
+
+  it("avisa quando a Evolution não guarda as mensagens", async () => {
+    lastSentId.mockResolvedValueOnce("enviado-1");
+    await recoverLostReplies();
+    expect((await listHealth())[0]?.message).toContain("não está guardando");
   });
 });

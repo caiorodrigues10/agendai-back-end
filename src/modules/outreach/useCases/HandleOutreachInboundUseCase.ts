@@ -63,7 +63,7 @@ export class HandleOutreachInboundUseCase {
       await this.leads.markReplied(lead.id);
     }
     const contacted = lead.status === "SENT" || lead.status === "REPLIED";
-    if (contacted && isInterestText(message.text, "")) await this.sendFollowUp(lead.id, lead.phone, lead.category ?? "global", message.instanceName);
+    if (!message.noFollowUp && contacted && isInterestText(message.text, "")) await this.sendFollowUp(lead.id, lead.phone, lead.category ?? "global", message.instanceName);
     return { action: "replied" };
   }
 

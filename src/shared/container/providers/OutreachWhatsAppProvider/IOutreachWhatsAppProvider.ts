@@ -51,6 +51,9 @@ export interface IOutreachWhatsAppProvider {
   /** Mensagens do período guardadas na Evolution. `null` = consulta indisponível. */
   findMessages?(from: Date, to: Date, category?: string): Promise<{ records: unknown[]; truncated: boolean } | null>;
 
+  /** A Evolution guardou esta mensagem? `null` = não deu para consultar. */
+  hasStoredMessage?(providerId: string, category?: string): Promise<boolean | null>;
+
   /** Pausa global de envios da plataforma (kill switch do painel). */
   isOutboundPaused(): Promise<boolean>;
 

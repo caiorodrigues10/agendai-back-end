@@ -17,7 +17,7 @@ export interface Attempt {
 
 export async function recordAttempt({ kind, category, phone, providerId, error, status }: Attempt): Promise<void> {
   const info = { kind, category, phone: maskPhone(phone), providerId: providerId ?? undefined };
-  if (error) logger.warn({ ...info, reason: safeText(error) }, "Envio da divulgação falhou");
+  if (error && !status) logger.warn({ ...info, reason: safeText(error) }, "Envio da divulgação falhou");
   else logger.info(info, status ? "Resposta recuperada registrada" : "Envio da divulgação aceito");
   if (process.env.VITEST) return;
   try {

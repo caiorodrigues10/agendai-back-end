@@ -4,6 +4,7 @@ import { getManualHistory, saveManualStatus } from "./services/manualHistory";
 import { getNumbersSummary } from "./services/numbersSummary";
 import { getConnectionLog } from "./services/connectionLog";
 import { classify, listErrors, reportError } from "./services/errorLog";
+import { listHealth } from "./services/health";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
@@ -155,6 +156,10 @@ export async function outreachRoutes(app: FastifyInstance) {
 
   app.get("/admin/outreach/errors", { preHandler: read }, async (req, reply) =>
     reply.send({ success: true, data: await listErrors(limit(req)) })
+  );
+
+  app.get("/admin/outreach/health", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await listHealth() })
   );
 
   // Leads
