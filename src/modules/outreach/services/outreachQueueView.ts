@@ -1,3 +1,4 @@
+import { getCategoryLimit } from "./categoryLimit";
 import { z } from "zod";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
@@ -114,19 +115,26 @@ export async function getQueueView(channel?: string) {
   let time = new Date(Math.max(Date.now(), next?.at ?? 0));
   let day = startOfLocalDay(new Date(), cfg).getTime();
   let count = sentToday;
-  const upcoming = rows.map((r) => {
+  const categoryLimit = await getCategoryLimit(category);
+  let categoryCount = categoryLimit === null ? 0
+    : await container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), { category });
+  // Com limite zero a categoria não envia: não há previsão.
+  const upcoming = (categoryLimit === 0 ? [] : rows).map((r) => {
     if (!isInsideSendWindow(time, cfg)) time = nextSendWindowStart(time, cfg);
     if (startOfLocalDay(time, cfg).getTime() !== day) {
       day = startOfLocalDay(time, cfg).getTime();
       count = 0;
+      categoryCount = 0;
     }
-    if (count >= cfg.dailyLimit) {
+    if (count >= cfg.dailyLimit || (categoryLimit !== null && categoryCount >= categoryLimit)) {
       time = nextSendWindowStart(time, cfg);
       day = startOfLocalDay(time, cfg).getTime();
       count = 0;
+      categoryCount = 0;
     }
     const item = { id: r.id, name: r.lead.name, phone: r.lead.phone, eta: time.toISOString() };
     count += 1;
+    categoryCount += 1;
     time = new Date(time.getTime() + (cfg.minDelayMs + cfg.maxDelayMs) / 2);
     return item;
   });

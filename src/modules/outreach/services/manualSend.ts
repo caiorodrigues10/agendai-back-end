@@ -2,6 +2,7 @@
  * Envio direto para um número, fora de campanha. Diferente do teste, o contato é
  * salvo: assim o "quero" e o "SAIR" dele funcionam como nos envios automáticos.
  */
+import { getCategoryLimit } from "./categoryLimit";
 import { z } from "zod";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
@@ -68,13 +69,19 @@ async function dispatchManual(input: z.infer<typeof manualSendSchema>): Promise<
   }
   // Reserva a vaga antes de enviar; o limite diário soma campanhas e envios diretos.
   const row = await prisma.outreachManualSend.create({ data: { category, phone, name: name || null } });
-  const used = await container
-    .resolve<IOutreachCampaignRepository>("OutreachCampaignRepository")
-    .countSentSince(startOfLocalDay(new Date(), cfg), await sendScope(category));
-  if (used > cfg.dailyLimit) {
+  const campaigns = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
+  const since = startOfLocalDay(new Date(), cfg);
+  const release = async (message: string): Promise<never> => {
     await prisma.outreachManualSend.delete({ where: { id: row.id } });
     await redis.del(`outreach:manual-lock:${phone}`).catch(() => undefined);
-    throw new AppError("Limite de hoje atingido neste número (campanhas e envios diretos somam)", 429);
+    throw new AppError(message, 429);
+  };
+  if ((await campaigns.countSentSince(since, await sendScope(category))) > cfg.dailyLimit) {
+    await release("Limite de hoje atingido neste número (campanhas e envios diretos somam)");
+  }
+  const categoryLimit = await getCategoryLimit(category);
+  if (categoryLimit !== null && (await campaigns.countSentSince(since, { category })) > categoryLimit) {
+    await release("Limite de hoje desta categoria atingido");
   }
 
   const outcome = await whatsapp

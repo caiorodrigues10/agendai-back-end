@@ -10,6 +10,7 @@
  *   - pausa a campanha sozinha após N falhas seguidas (disjuntor);
  *   - respeita a pausa global de envios da plataforma.
  */
+import { getCategoryLimit } from "../services/categoryLimit";
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
@@ -131,6 +132,12 @@ export class ProcessOutreachTickUseCase {
     if (sentToday >= cfg.dailyLimit) {
       const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
       return later(wait + jitter(10 * MINUTE_MS), "cota diária atingida");
+    }
+
+    const categoryLimit = await getCategoryLimit(category);
+    if (categoryLimit !== null && (await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category })) >= categoryLimit) {
+      // Volta a conferir em pouco tempo, para um aumento de limite valer no mesmo dia.
+      return later(15 * MINUTE_MS, "limite diário da categoria atingido");
     }
 
     const instance = await this.whatsapp.getInstanceStatus(own ? category : undefined);

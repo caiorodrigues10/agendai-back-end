@@ -1,3 +1,6 @@
+import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
+import { getOutreachConfig, startOfLocalDay } from "./services/outreachConfig";
+import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
 import { z } from "zod";
 import { manualSendSchema, sendManual } from "./services/manualSend";
 import { getManualHistory, saveManualStatus } from "./services/manualHistory";
@@ -108,6 +111,23 @@ export async function outreachRoutes(app: FastifyInstance) {
     async (req, reply) =>
       reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body), category(req)) })
   );
+
+  // Limite diário por categoria
+  const limitView = async (id: string) => {
+    const cfg = getOutreachConfig();
+    const sentToday = await container
+      .resolve<IOutreachCampaignRepository>("OutreachCampaignRepository")
+      .countSentSince(startOfLocalDay(new Date(), cfg), { category: id });
+    return { limit: await getCategoryLimit(id), sentToday, numberLimit: cfg.dailyLimit };
+  };
+  app.get("/admin/outreach/category-limit", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await limitView(category(req)) })
+  );
+  app.put("/admin/outreach/category-limit", { preHandler: manage }, async (req, reply) => {
+    const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000).nullable() }).parse(req.body);
+    await saveCategoryLimit(category(req), daily);
+    return reply.send({ success: true, data: await limitView(category(req)) });
+  });
 
   // Fila, falhas e teste
   app.get("/admin/outreach/queue", { preHandler: read }, async (req, reply) =>
