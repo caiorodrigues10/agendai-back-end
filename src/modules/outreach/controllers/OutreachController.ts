@@ -34,6 +34,7 @@ import { ResumeCampaignUseCase } from "../useCases/ResumeCampaignUseCase";
 import { StartCampaignUseCase } from "../useCases/StartCampaignUseCase";
 import { hasOwnNumber, listOwnNumbers } from "../services/outreachNumbers";
 import { applyConfirmation } from "../services/deliveryStatus";
+import { saveManualStatus } from "../services/manualHistory";
 
 const logger = getModuleLogger("outreach:controller");
 
@@ -184,6 +185,7 @@ export class OutreachController {
     const providerId = String(updateData.keyId ?? updateData.messageId ?? "").trim();
     if (eventName === "messages.update" && updateData.fromMe === true && providerId) {
       const repository = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
+      await saveManualStatus(providerId, updateStatus);
       if (updateStatus === "ERROR") {
         const campaignId = await repository.markRecipientFailedByProviderId(
           providerId,

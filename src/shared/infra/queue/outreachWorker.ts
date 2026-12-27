@@ -1,7 +1,7 @@
 import { destravarWorker } from "@/shared/infra/queue/destravarWorker";
 /**
  * Worker BullMQ da divulgação. Fica sempre ligado (os jobs são atrasados de
- * propósito) e processa um envio por vez, em toda a plataforma.
+ * propósito) e processa um envio por vez em cada número.
  */
 import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings";
 import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
@@ -12,8 +12,7 @@ import { container } from "tsyringe";
 import { ProcessOutreachTickUseCase } from "@/modules/outreach/useCases/ProcessOutreachTickUseCase";
 import type { OutreachTickResult } from "@/modules/outreach/dtos/IOutreachDTO";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { jobCorrelationId } from "@/shared/utils/correlationContext";
-import { runWorkerJob } from "./workerConcurrency";
+import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlationContext";
 import { shouldRunWorkers } from "@/shared/config/processRole";
 
 const logger = getModuleLogger("queue:outreach");
@@ -21,11 +20,17 @@ const logger = getModuleLogger("queue:outreach");
 let _worker: Worker<OutreachJobData> | null = null;
 let _beat: NodeJS.Timeout | null = null;
 
+/** Quantos números enviam ao mesmo tempo (OUTREACH_WORKER_CONCURRENCY, padrão 6). */
+function outreachConcurrency(): number {
+  const value = Number(process.env.OUTREACH_WORKER_CONCURRENCY || 6);
+  return Number.isInteger(value) && value > 0 ? Math.min(value, 20) : 6;
+}
+
 function createWorker(): Worker<OutreachJobData> {
   const worker = new Worker<OutreachJobData>(
     OUTREACH_QUEUE_NAME,
     (job: Job<OutreachJobData>, token?: string) =>
-      runWorkerJob(
+      runWithCorrelationId(
         jobCorrelationId(OUTREACH_QUEUE_NAME, job.id, job.data.correlationId),
         async () => {
           let result: OutreachTickResult;
@@ -52,8 +57,8 @@ function createWorker(): Worker<OutreachJobData> {
     {
       connection: getRedisConnection(),
       skipVersionCheck: true,
-      // 2 das 4 vagas globais, para não atrasar os outros workers; o tick garante um envio por vez em cada número.
-      concurrency: 2,
+      // Vagas próprias (fora das globais), para não atrasar lembretes; o tick garante um envio por vez em cada número.
+      concurrency: outreachConcurrency(),
       lockDuration: 60_000,
     }
   );

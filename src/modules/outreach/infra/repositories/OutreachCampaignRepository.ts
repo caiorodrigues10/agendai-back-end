@@ -286,13 +286,20 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
   // ─── Métricas ──────────────────────────────────────────────────────────────
 
   async countSentSince(since: Date, scope?: OutreachScope): Promise<number> {
-    return prisma.outreachCampaignRecipient.count({
-      where: {
-        status: "SENT",
-        sentAt: { gte: since },
-        ...(scope ? { campaign: categoryWhere(scope) } : {}),
-      },
-    });
+    // O limite diário é um só: campanhas + envios diretos do mesmo número.
+    const [fromCampaigns, manual] = await Promise.all([
+      prisma.outreachCampaignRecipient.count({
+        where: {
+          status: "SENT",
+          sentAt: { gte: since },
+          ...(scope ? { campaign: categoryWhere(scope) } : {}),
+        },
+      }),
+      prisma.outreachManualSend.count({
+        where: { status: { not: "ERROR" }, createdAt: { gte: since }, ...categoryWhere(scope) },
+      }),
+    ]);
+    return fromCampaigns + manual;
   }
 
   async findRecentAttemptStatuses(

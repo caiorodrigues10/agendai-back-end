@@ -8,7 +8,8 @@ import { AppError } from "@/shared/errors/AppError";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
-import { hasOwnNumber } from "./outreachNumbers";
+import { sendScope } from "./outreachNumbers";
+import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { buildOutreachMessage, normalizeLeadPhone, phoneVariants } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -48,25 +49,35 @@ export async function sendManual(input: z.infer<typeof manualSendSchema>): Promi
   if (!(await redis.set(`outreach:manual-lock:${phone}`, "1", "EX", 30, "NX"))) {
     throw new AppError("Acabamos de enviar para esse número. Espere alguns segundos.", 429);
   }
-  // Teto próprio por número, para o envio manual não virar disparo em massa.
-  const day = startOfLocalDay(new Date(), cfg).toISOString().slice(0, 10);
-  const counter = `outreach:manual:${(await hasOwnNumber(category)) ? category : "main"}:${day}`;
-  const used = await redis.incr(counter);
-  await redis.expire(counter, 2 * 86_400);
-  if (used > cfg.dailyLimit) throw new AppError("Limite de envios manuais de hoje atingido neste número", 429);
-
-  const outcome = await whatsapp.sendMessage({
-    phone,
-    text: buildOutreachMessage(input.message, { name }),
-    presentation: true,
-    noWait: true,
-    category,
-  });
-  if (!outcome.ok || !outcome.providerId) {
+  // Reserva a vaga antes de enviar; o limite diário soma campanhas e envios diretos.
+  const row = await prisma.outreachManualSend.create({ data: { category, phone, name: name || null } });
+  const used = await container
+    .resolve<IOutreachCampaignRepository>("OutreachCampaignRepository")
+    .countSentSince(startOfLocalDay(new Date(), cfg), await sendScope(category));
+  if (used > cfg.dailyLimit) {
+    await prisma.outreachManualSend.delete({ where: { id: row.id } });
     await redis.del(`outreach:manual-lock:${phone}`);
-    await redis.decr(counter);
-    throw new AppError(`Não foi enviada: ${outcome.ok ? "sem confirmação da Evolution" : outcome.error}`, 502);
+    throw new AppError("Limite de hoje atingido neste número (campanhas e envios diretos somam)", 429);
   }
+
+  const outcome = await whatsapp
+    .sendMessage({
+      phone,
+      text: buildOutreachMessage(input.message, { name }),
+      presentation: true,
+      noWait: true,
+      category,
+    })
+    .catch((err: unknown) => ({ ok: false as const, errorCode: "SEND_FAILED", error: err instanceof Error ? err.message : "Falha ao enviar" }));
+  if (!outcome.ok || !outcome.providerId) {
+    const error = outcome.ok ? "sem confirmação da Evolution" : outcome.error;
+    // Sem confirmação pode ter saído: continua contando no limite.
+    const unconfirmed = outcome.ok || outcome.errorCode === "EVOLUTION_UNCONFIRMED";
+    await prisma.outreachManualSend.update({ where: { id: row.id }, data: { status: unconfirmed ? "PENDING" : "ERROR", error } });
+    await redis.del(`outreach:manual-lock:${phone}`);
+    throw new AppError(`Não foi enviada: ${error}`, 502);
+  }
+  await prisma.outreachManualSend.update({ where: { id: row.id }, data: { providerId: outcome.providerId } });
 
   const now = new Date();
   if (!lead) {

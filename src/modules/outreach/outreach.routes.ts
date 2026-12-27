@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { manualSendSchema, sendManual } from "./services/manualSend";
+import { getManualHistory, saveManualStatus } from "./services/manualHistory";
+import { getNumbersSummary } from "./services/numbersSummary";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import { FastifyInstance } from "fastify";
 import { authenticate } from "@/shared/infra/http/middlewares/authenticate";
@@ -122,8 +124,16 @@ export async function outreachRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string().min(1).max(160) }).parse(req.query);
     const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
     const status = (await whatsapp.getDeliveryStatus?.(id, category(req))) ?? "PENDING";
+    await saveManualStatus(id, status);
     return reply.send({ success: true, data: { status } });
   });
+
+  app.get("/admin/outreach/send/history", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await getManualHistory(await channelOf(req)) })
+  );
+  app.get("/admin/outreach/numbers", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await getNumbersSummary() })
+  );
 
   // Leads
   app.get(

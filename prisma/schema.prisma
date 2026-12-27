@@ -6455,6 +6455,22 @@ model OutreachCampaignRecipient {
   @@map("outreach_campaign_recipients")
 }
 
+/// Envio direto (fora de campanha): histórico e parte do limite diário.
+model OutreachManualSend {
+  id         String   @id @default(uuid()) @db.Uuid
+  category   String   @db.VarChar(32)
+  phone      String   @db.VarChar(20)
+  name       String?  @db.VarChar(160)
+  providerId String?  @db.VarChar(160)
+  status     String   @default("PENDING") @db.VarChar(12)
+  error      String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([providerId])
+  @@map("outreach_manual_sends")
+}
+
 // ============================================================
 // Notas fiscais de serviço (NFS-e) — módulo /api/invoices
 // (distinto de `Invoice`, que é cobrança de assinatura)
