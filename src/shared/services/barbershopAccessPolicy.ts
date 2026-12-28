@@ -5,6 +5,7 @@ import {
   SUBSCRIPTION_STATUS_CONFIG,
 } from "@/shared/constants/subscriptionMessages";
 import { findActiveCpfBlock } from "@/shared/services/blockedEntityService";
+import { isReusedTrialNumber } from "@/shared/services/trialNumberReuse";
 import {
   shouldBlockOwnerCpfsOnDeniedAccess,
   subscriptionGrantsAccess,
@@ -302,6 +303,15 @@ export async function evaluateBarbershopAccess(input: {
   if (requirements.includes("SUBSCRIPTION")) {
     const subscription = evaluateSubscriptionAccess(snapshot, now);
     if (!subscription.allowed) return subscription;
+    // Só os robôs passam por aqui: conta nova não renova o teste do mesmo número.
+    if (await isReusedTrialNumber(input.barbershopId, now)) {
+      return denied(
+        "SUBSCRIPTION_REQUIRED",
+        402,
+        "Este número já usou o teste grátis.",
+        "Este número já usou o teste grátis. Assine um plano para usar o assistente por aqui."
+      );
+    }
   }
 
   if (requirements.includes("DASHBOARD")) {

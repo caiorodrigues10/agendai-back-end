@@ -1,6 +1,7 @@
 import { notifyLateAppointmentsRepository } from "@/modules/appointments/infra/persistence/notifyLateAppointmentsRepository";
 
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { hasOwnerBotAccess } from "@/modules/whatsappOwnerBot/ownerBotSubscription";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
 import {
   getOwnerBotPreferences,
@@ -202,6 +203,8 @@ async function loadShopContext(
   const shop =
     await notifyLateAppointmentsRepository.findBarbershopForLoadShopContext(barbershopId);
   if (!shop) return null;
+  // Plano vencido não manda aviso de atraso.
+  if (!(await hasOwnerBotAccess(barbershopId).catch(() => true))) return null;
 
   const timezone = shop.timezone || DEFAULT_SHOP_TIMEZONE;
 

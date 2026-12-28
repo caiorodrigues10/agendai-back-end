@@ -3,6 +3,7 @@ import { buildLocationBlock } from "../services/locationBlock";
 import { getClientChangePolicy } from "../services/clientChangePolicy";
 import { buildManageLinkBlock, withStaffName } from "../services/manageLinkBlock";
 import { inject, injectable } from "tsyringe";
+import { hasOwnerBotAccess } from "@/modules/whatsappOwnerBot/ownerBotSubscription";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import type { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
@@ -191,8 +192,18 @@ export class SendAppointmentRemindersUseCase {
       Awaited<ReturnType<GetQueueWaitEstimateUseCase["execute"]>>
     >();
 
+    const access = new Map<string, boolean>();
+
     for (const appt of appointments) {
       try {
+        // Plano vencido não manda lembrete. Falha na consulta não segura o envio.
+        let allowed = access.get(appt.barbershopId);
+        if (allowed === undefined) {
+          allowed = await hasOwnerBotAccess(appt.barbershopId).catch(() => true);
+          access.set(appt.barbershopId, allowed);
+        }
+        if (!allowed) continue;
+
         let estimate = estimates.get(appt.barbershopId);
         if (!estimate) {
           estimate = await this.getQueueWaitEstimate.execute(appt.barbershopId);

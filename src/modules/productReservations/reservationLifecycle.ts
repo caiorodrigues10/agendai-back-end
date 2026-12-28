@@ -1,5 +1,6 @@
 import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { hasOwnerBotAccess } from "@/modules/whatsappOwnerBot/ownerBotSubscription";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { OwnerBotRepository } from "@/modules/whatsappOwnerBot/ownerBotRepository";
@@ -96,6 +97,7 @@ export async function processReservationDeadlines(now = new Date()) {
       expired += 1;
       publishRealtime(row.barbershopId, "reservations:changed");
       if (!row.barbershop.active || now.getTime() - row.expiresAt.getTime() > EXPIRY_NOTICE_MS) return;
+      if (!(await hasOwnerBotAccess(row.barbershopId).catch(() => true))) return;
       await notifyClientReservation("expired", notice(row));
       await notifyShopExpired(row);
     });
@@ -121,6 +123,7 @@ export async function processReservationDeadlines(now = new Date()) {
         data: { reminderSentAt: now },
       });
       if (!count) return;
+      if (!(await hasOwnerBotAccess(row.barbershopId).catch(() => true))) return;
       reminded += 1;
       await notifyClientReservation("reminder", notice(row));
     });

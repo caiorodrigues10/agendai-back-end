@@ -20,6 +20,8 @@ vi.mock("@/libs/prismaClient", () => ({
 vi.mock("@/shared/infra/queue", () => ({ enqueueWhatsApp: mocks.enqueueWhatsApp }));
 vi.mock("@/modules/financial/ledger/shopTime", () => ({ getShopTimezone: mocks.getShopTimezone }));
 
+const planAccess = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("@/modules/whatsappOwnerBot/ownerBotSubscription", () => ({ hasOwnerBotAccess: planAccess }));
 import { runLateAppointmentAlerts } from "./NotifyLateAppointmentsUseCase";
 
 const SP = "America/Sao_Paulo";
@@ -78,6 +80,14 @@ describe("runLateAppointmentAlerts", () => {
     expect(staffCall[0].phone).toBe("11811112222"); // queueAlertPhone tem prioridade
     expect(staffCall[0].deduplicationKey).toBe("late1:appt-1:staff");
     expect(staffCall[0].message).toContain("Ana");
+  });
+
+  it("plano vencido → nada é enviado", async () => {
+    planAccess.mockResolvedValueOnce(false);
+    mocks.appointmentFindMany.mockResolvedValue([apptOf()]);
+    const report = await runLateAppointmentAlerts(new Date("2026-10-05T22:16:00.000Z"));
+    expect(report.sent).toBe(0);
+    expect(mocks.enqueueWhatsApp).not.toHaveBeenCalled();
   });
 
   it("não atrasado → nada é enviado", async () => {
