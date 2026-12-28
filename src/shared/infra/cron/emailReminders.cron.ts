@@ -9,6 +9,8 @@
 import cron from "node-cron";
 import { prisma } from "@/libs/prismaClient";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
+import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { getFrontendUrl } from '@/shared/constants/env';
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
@@ -34,7 +36,37 @@ function todayInSaoPaulo(offsetDays = 0): string {
 
 // ─── Trial ending ──────────────────────────────────────────────
 
-async function runTrialEndingReminders(ctx?: CronLockContext): Promise<number> {
+/** O mesmo aviso do e-mail, no número principal do salão, pelo número da plataforma. */
+async function sendTrialEndingWhatsApp(
+  subscriptionId: string,
+  shop: { id: string; whatsapp: string | null },
+  daysLeft: number
+): Promise<void> {
+  const phone = shop.whatsapp?.trim();
+  const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
+  if (!phone || !instanceName) return;
+
+  const site = getFrontendUrl().replace(/\/+$/, "");
+  try {
+    await enqueueWhatsApp({
+      phone,
+      message:
+        `⏳ Seu período grátis termina em ${daysLeft} dias.\n\n` +
+        `Para continuar usando a agenda e o robô do WhatsApp, mantenha um plano ativo:\n${site}/app/subscription`,
+      instanceName,
+      platform: true,
+      notificationType: "SUBSCRIPTION_TRIAL_ENDING",
+      barbershopId: shop.id,
+      sourceType: "SUBSCRIPTION",
+      sourceId: subscriptionId,
+      deduplicationKey: `trial-ending-wa:${subscriptionId}:${daysLeft}`,
+    });
+  } catch (err) {
+    logger.error({ err, subscriptionId }, "Failed to queue trial-ending WhatsApp");
+  }
+}
+
+export async function runTrialEndingReminders(ctx?: CronLockContext): Promise<number> {
   const now = new Date();
   const endDateMin = new Date(now);
   endDateMin.setDate(endDateMin.getDate() + TRIAL_WARNING_DAYS);
@@ -54,7 +86,7 @@ async function runTrialEndingReminders(ctx?: CronLockContext): Promise<number> {
     },
     include: {
       plan: { select: { id: true, name: true, price: true } },
-      barbershop: { select: { id: true } },
+      barbershop: { select: { id: true, whatsapp: true } },
     },
   });
 
@@ -67,12 +99,15 @@ async function runTrialEndingReminders(ctx?: CronLockContext): Promise<number> {
     const barbershop = sub.barbershop;
     if (!barbershop) continue;
 
-    const owner = await getOwnerContactForBarbershop(barbershop.id);
-    if (!owner) continue;
-
     const daysLeft = Math.ceil(
       (sub.endDate!.getTime() - now.getTime()) / 86_400_000
     );
+
+    // WhatsApp e e-mail são independentes: a falha de um não segura o outro.
+    await sendTrialEndingWhatsApp(sub.id, barbershop, daysLeft);
+
+    const owner = await getOwnerContactForBarbershop(barbershop.id);
+    if (!owner) continue;
 
     try {
       await enqueueEmail({
