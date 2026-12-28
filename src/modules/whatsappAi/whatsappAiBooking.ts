@@ -27,6 +27,10 @@ import { advanceManage, type ManageAction, type ManagedAppointment } from "./wha
 import { listPublicStaffRepository } from "@/modules/barbershops/infra/persistence/listPublicStaffRepository";
 import { PublicAppointmentManagementUseCase } from "@/modules/appointments/useCases/publicManagement/PublicAppointmentManagementUseCase";
 import { createPublicAppointmentToken } from "@/modules/appointments/services/publicAppointmentToken";
+import {
+  getClientChangePolicy,
+  type ClientChangePolicy,
+} from "@/modules/appointments/services/clientChangePolicy";
 import { getShopToday } from "@/modules/products/utils/productExpiration";
 import { aiPhoneCandidates } from "./whatsappAiPhone";
 
@@ -101,6 +105,8 @@ export type BookingService = MenuService & { durationMinutes?: number };
 export type BookingImage = { messageId: string; remoteJid?: string; instanceName?: string };
 
 export type BookingGateway = {
+  /** Ausente = o cliente pode cancelar e remarcar. */
+  changePolicy?(barbershopId: string): Promise<ClientChangePolicy>;
   /** Se o salão/segmento aceita foto de referência. */
   acceptsPhoto?(barbershopId: string): Promise<boolean>;
   uploadPhoto?(
@@ -317,6 +323,7 @@ export const prismaBookingGateway: BookingGateway = {
       customerName: row.customerName,
     }));
   },
+  changePolicy: getClientChangePolicy,
   async cancel(barbershopId, appointmentId) {
     await requestContext.run({ barbershopId }, async () => {
       const session = await managementSession(barbershopId, appointmentId);

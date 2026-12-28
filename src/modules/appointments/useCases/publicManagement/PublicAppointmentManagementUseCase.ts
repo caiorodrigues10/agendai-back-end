@@ -111,8 +111,14 @@ export class PublicAppointmentManagementUseCase {
       appointment.barbershopId
     );
     const shopTimezone = await getShopTimezone(appointment.barbershopId);
+    if (!policy.allowPublicCancellation)
+      throw new AppError(
+        "O cancelamento pelo cliente está desativado neste estabelecimento",
+        409,
+        undefined,
+        "APPOINTMENT_CHANGE_DEADLINE"
+      );
     if (
-      !policy.allowPublicCancellation ||
       appointmentInstant(
         appointment.date.toISOString().slice(0, 10),
         appointment.time,
@@ -216,8 +222,14 @@ export class PublicAppointmentManagementUseCase {
       appointment.barbershopId
     );
     const shopTimezone = await getShopTimezone(appointment.barbershopId);
+    if (!policy.allowPublicReschedule)
+      throw new AppError(
+        "A remarcação pelo cliente está desativada neste estabelecimento",
+        409,
+        undefined,
+        "APPOINTMENT_CHANGE_DEADLINE"
+      );
     if (
-      !policy.allowPublicReschedule ||
       appointmentInstant(
         appointment.date.toISOString().slice(0, 10),
         appointment.time,

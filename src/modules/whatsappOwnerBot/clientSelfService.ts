@@ -162,6 +162,20 @@ export async function replyToClient(
     // Número sem nenhum horário (ou desconhecido) não recebe resposta.
     if (!items.length) return null;
 
+    // Salão que bloqueou a mudança não recebe o pedido nem manda o link.
+    const action = wanted === "reschedule" ? "reschedule" : "cancel";
+    const allowed: Item[] = [];
+    for (const item of items) {
+      const policy = await gateway.changePolicy?.(item.barbershopId);
+      if (policy?.[action] !== false) allowed.push(item);
+    }
+    if (!allowed.length) {
+      const names = [...new Set(items.map((item) => item.salonName))].join(", ");
+      const what = action === "cancel" ? "O cancelamento" : "A remarcação";
+      return `${what} por aqui não está disponível. Fale direto com ${names}, por favor.`;
+    }
+    items.splice(0, items.length, ...allowed);
+
     if (wanted === "reschedule") {
       const blocks = await Promise.all(
         items.map(async (item) => `${describe(item)}\n${await (deps.link ?? manageLink)(item)}`)

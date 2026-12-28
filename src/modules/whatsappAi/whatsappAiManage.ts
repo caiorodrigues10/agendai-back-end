@@ -82,6 +82,7 @@ export async function startManage(
   gateway: BookingGateway
 ): Promise<BookingReply | null> {
   if (!gateway.listAppointments) return null;
+  const policy = (await gateway.changePolicy?.(salon.id)) ?? { cancel: true, reschedule: true };
   let appointments: ManagedAppointment[];
   try {
     appointments = await gateway.listAppointments(salon.id, phone, salon.timezone);
@@ -97,8 +98,19 @@ export async function startManage(
     };
   }
   if (action === "list") {
+    const options = [policy.reschedule && "*remarcar*", policy.cancel && "*cancelar*"]
+      .filter(Boolean)
+      .join(" ou ");
+    const change = options ? `Para mudar, envie ${options}. ` : "";
     return {
-      reply: `Seus horários:\n\n${listOf(appointments)}\n\nPara mudar, envie *remarcar* ou *cancelar*. Para marcar outro, envie *agendar*.`,
+      reply: `Seus horários:\n\n${listOf(appointments)}\n\n${change}Para marcar outro, envie *agendar*.`,
+      booking: null,
+    };
+  }
+  if (!policy[action]) {
+    const what = action === "cancel" ? "O cancelamento" : "A remarcação";
+    return {
+      reply: `${what} por aqui não está disponível no ${salon.name}. Se precisar, envie *atendente*.`,
       booking: null,
     };
   }

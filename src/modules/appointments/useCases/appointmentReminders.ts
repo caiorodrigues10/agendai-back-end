@@ -1,5 +1,6 @@
 import { reminderKey } from "../services/reminderSchedule";
 import { buildLocationBlock } from "../services/locationBlock";
+import { getClientChangePolicy } from "../services/clientChangePolicy";
 import { buildManageLinkBlock, withStaffName } from "../services/manageLinkBlock";
 import { inject, injectable } from "tsyringe";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
@@ -236,7 +237,7 @@ export class SendAppointmentRemindersUseCase {
 
         // Só atendimento presencial leva o endereço do salão.
         const location = (appt.modality ?? "IN_PERSON") === "IN_PERSON" ? shop.location : "";
-        const extras = location + buildManageLinkBlock(appt);
+        const extras = location + buildManageLinkBlock(appt, await getClientChangePolicy(appt.barbershopId));
         const result = await enqueueWhatsApp({
           phone: appt.whatsapp,
           message: eve

@@ -10,6 +10,7 @@ import { serviceCommands } from "./serviceCommands";
 import { marketingCommands } from "./marketingCommands";
 import { operationCommands } from "./operationCommands";
 import { accountCommands } from "./accountCommands";
+import { clientPolicyCommands } from "./clientPolicyCommands";
 import { closeDayCommands } from "./closeDayCommands";
 import { howToCommands } from "./howToCommands";
 import { helpCommands } from "./helpCommands";
@@ -37,6 +38,7 @@ export const OWNER_BOT_COMMANDS: OwnerBotCommand[] = [
   ...serviceCommands,
   ...marketingCommands,
   ...operationCommands,
+  ...clientPolicyCommands,
   ...accountCommands,
   ...helpCommands,
 ];

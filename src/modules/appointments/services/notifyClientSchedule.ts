@@ -15,6 +15,7 @@ import {
 } from "./notifyClientCancellation";
 import { clientNoticeKey } from "./clientNotice";
 import { buildLocationBlock } from "./locationBlock";
+import { getClientChangePolicy } from "./clientChangePolicy";
 import { buildManageLinkBlock, withStaffName } from "./manageLinkBlock";
 
 const logger = getModuleLogger("appointments:notify-client-schedule");
@@ -119,7 +120,10 @@ async function deliver(appointmentId: string): Promise<void> {
       shopName: shop.name,
       serviceName: appointment.service?.name ?? "",
       staffName: appointment.staff?.name,
-      manageLink: buildManageLinkBlock({ ...appointment, id: appointmentId }),
+      manageLink: buildManageLinkBlock(
+        { ...appointment, id: appointmentId },
+        await getClientChangePolicy(appointment.barbershopId)
+      ),
       dateTimeFormatted: formatAppointmentDateTime(appointment.date, appointment.time),
       // Atendimento remoto não leva o endereço do salão.
       ...((appointment.modality ?? "IN_PERSON") === "IN_PERSON"

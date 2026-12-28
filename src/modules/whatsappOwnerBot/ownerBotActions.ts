@@ -72,6 +72,11 @@ import { ProductReservationUseCases } from "@/modules/productReservations/produc
 import { ListServicePackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { ListClientPackagesUseCase } from "@/modules/packages/useCases/packageUseCases";
 import { VoucherUseCases } from "@/modules/vouchers/voucherUseCases";
+import {
+  getClientChangePolicy,
+  setClientChangePolicy,
+  type ClientChangePolicy,
+} from "@/modules/appointments/services/clientChangePolicy";
 import { SetShopStatusUseCase } from "@/modules/barbershops/useCases/shopStatus/SetShopStatusUseCase";
 import { UpdateScheduleUseCase } from "@/modules/barbershops/useCases/updateSchedule/UpdateScheduleUseCase";
 import { GetScheduleUseCase } from "@/modules/barbershops/useCases/getSchedule/GetScheduleUseCase";
@@ -719,6 +724,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   deleteClient(clientId: string, actor: OwnerBotActor): Promise<void>;
 
   // ─── Operação ───────────────────────────────────────────────────────────────
+  clientChangePolicy(barbershopId: string): Promise<ClientChangePolicy>;
+  setClientChangePolicy(barbershopId: string, patch: Partial<ClientChangePolicy>): Promise<void>;
   shopStatus(barbershopId: string): Promise<{
     manualStatus?: string | null;
     openingMode?: string | null;
@@ -1499,6 +1506,9 @@ export function createOwnerBotActions(): OwnerBotActions {
     },
 
     // ─── Operação ──────────────────────────────────────────────────────────────
+    clientChangePolicy: getClientChangePolicy,
+    setClientChangePolicy,
+
     async shopStatus(barbershopId) {
       const useCase = container.resolve(SetShopStatusUseCase);
       return (await useCase.getStatus(barbershopId)) as never;
