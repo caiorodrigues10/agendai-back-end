@@ -958,3 +958,21 @@ describe("pausa manual e mensagens não entendidas", () => {
     expect(notifyHandoff).toHaveBeenCalledWith(SHOP_ID, CLIENT_PHONE, "conv-1", "misunderstood");
   });
 });
+
+describe("cancelamento e remarcação bloqueados pelo salão", () => {
+  it("não promete que um atendente vai fazer o que foi bloqueado", async () => {
+    const service = new WhatsAppAiService({
+      booking: { changePolicy: async () => ({ cancel: false, reschedule: true }) } as never,
+      info: makeInfo(),
+    } as never);
+    const build = (intent: string) =>
+      (
+        service as unknown as {
+          buildReply(i: string, c: unknown, p: string, t: string): Promise<string>;
+        }
+      ).buildReply(intent, { id: "s1", name: "Studio", timezone: "America/Sao_Paulo" }, "55", "x");
+
+    expect(await build("cancel")).toContain("não está disponível");
+    expect(await build("reschedule")).toContain("remarca para você");
+  });
+});

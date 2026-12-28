@@ -699,6 +699,14 @@ export class WhatsAppAiService {
   ): Promise<string> {
     const now = this.now();
     try {
+      // Salão que bloqueou a ação não promete que um atendente vai fazê-la.
+      if (intent === "cancel" || intent === "reschedule") {
+        const policy = await this.booking?.changePolicy?.(context.id);
+        if (policy?.[intent] === false) {
+          const what = intent === "cancel" ? "O cancelamento" : "A remarcação";
+          return `${what} por aqui não está disponível no ${context.name}. Para falar com a equipe, envie *atendente*.`;
+        }
+      }
       switch (intent) {
         case "cancel":
           return cancelHandoffReply(
