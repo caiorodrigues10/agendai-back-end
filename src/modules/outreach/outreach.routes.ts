@@ -1,6 +1,6 @@
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
 import { loadOutreachConfig, saveNumberLimit, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
-import { promoteOutreachCampaignJob } from "@/shared/infra/queue/outreachQueue";
+import { wakeBlockedCampaigns } from "./services/wakeCampaigns";
 import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
 import { z } from "zod";
@@ -128,15 +128,10 @@ export async function outreachRoutes(app: FastifyInstance) {
   app.put("/admin/outreach/category-limit", { preHandler: manage }, async (req, reply) => {
     const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000).nullable() }).parse(req.body);
     await saveCategoryLimit(category(req), daily);
+    await wakeBlockedCampaigns();
     return reply.send({ success: true, data: await limitView(category(req)) });
   });
 
-  // Faz as campanhas em espera reavaliarem as regras novas.
-  const wakeCampaigns = async () => {
-    const { prisma } = await import("@/libs/prismaClient");
-    const running = await prisma.outreachCampaign.findMany({ where: { status: "RUNNING" }, select: { id: true } });
-    await Promise.all(running.map((c) => promoteOutreachCampaignJob(c.id)));
-  };
   const scheduleSchema = z
     .object({
       windowStartHour: z.number().int().min(0).max(23),
@@ -160,20 +155,20 @@ export async function outreachRoutes(app: FastifyInstance) {
   app.put("/admin/outreach/schedule", { preHandler: manage }, async (req, reply) => {
     const id = scheduleOf(req);
     await saveSchedule(scheduleSchema.parse(req.body), id);
-    await wakeCampaigns();
+    await wakeBlockedCampaigns();
     return reply.send({ success: true, data: await scheduleView(id) });
   });
   app.delete("/admin/outreach/schedule", { preHandler: manage }, async (req, reply) => {
     const id = scheduleOf(req);
     if (id) await removeSchedule(id);
-    await wakeCampaigns();
+    await wakeBlockedCampaigns();
     return reply.send({ success: true, data: await scheduleView(id) });
   });
 
   app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {
     const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000) }).parse(req.body);
     await saveNumberLimit(daily);
-    await wakeCampaigns();
+    await wakeBlockedCampaigns();
     return reply.send({ success: true, data: await limitView(category(req)) });
   });
 

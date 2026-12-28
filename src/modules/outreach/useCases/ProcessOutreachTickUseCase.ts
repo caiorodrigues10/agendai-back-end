@@ -47,6 +47,10 @@ const TRANSIENT_ERRORS = new Set([
 
 const done = (reason: string): OutreachTickResult => ({ action: "done", reason });
 
+/** Espera até a próxima janela, com uma folga aleatória para não começar em ponto. */
+const untilNextWindow = (now: Date, cfg: OutreachConfig) =>
+  nextSendWindowStart(now, cfg).getTime() - now.getTime() + jitter(10 * MINUTE_MS);
+
 const later = (delayMs: number, reason: string): OutreachTickResult => ({
   action: "reschedule",
   delayMs: Math.max(5_000, Math.floor(delayMs)),
@@ -124,19 +128,18 @@ export class ProcessOutreachTickUseCase {
   ): Promise<OutreachTickResult> {
     const campaignId = campaign.id;
     if (!isInsideSendWindow(now, cfg)) {
-      const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
-      return later(wait + jitter(10 * MINUTE_MS), "fora da janela de envio");
+      return later(untilNextWindow(now, cfg), "fora da janela de envio");
     }
 
     const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg), await sendScope(category));
     if (sentToday >= cfg.dailyLimit) {
-      return later(15 * MINUTE_MS, "cota diária atingida");
+      // Recomeça na próxima janela; mudar o horário ou o limite acorda antes.
+      return later(untilNextWindow(now, cfg), "cota diária atingida");
     }
 
     const categoryLimit = await getCategoryLimit(category);
     if (categoryLimit !== null && (await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category })) >= categoryLimit) {
-      // Volta a conferir em pouco tempo, para um aumento de limite valer no mesmo dia.
-      return later(15 * MINUTE_MS, "limite diário da categoria atingido");
+      return later(untilNextWindow(now, cfg), "limite diário da categoria atingido");
     }
 
     const instance = await this.whatsapp.getInstanceStatus(own ? category : undefined);
