@@ -1,5 +1,5 @@
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
-import { loadOutreachConfig, saveNumberLimit, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
+import { loadOutreachConfig, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
 import { wakeBlockedCampaigns } from "./services/wakeCampaigns";
 import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
@@ -116,11 +116,11 @@ export async function outreachRoutes(app: FastifyInstance) {
 
   // Limite diário por categoria
   const limitView = async (id: string) => {
-    const cfg = await loadOutreachConfig();
+    const cfg = await loadOutreachConfig(id);
     const sentToday = await container
       .resolve<IOutreachCampaignRepository>("OutreachCampaignRepository")
       .countSentSince(startOfLocalDay(new Date(), cfg), { category: id });
-    return { limit: await getCategoryLimit(id), sentToday, numberLimit: cfg.dailyLimit };
+    return { limit: await getCategoryLimit(id), sentToday, effectiveLimit: cfg.dailyLimit };
   };
   app.get("/admin/outreach/category-limit", { preHandler: read }, async (req, reply) =>
     reply.send({ success: true, data: await limitView(category(req)) })
@@ -163,13 +163,6 @@ export async function outreachRoutes(app: FastifyInstance) {
     if (id) await removeSchedule(id);
     await wakeBlockedCampaigns();
     return reply.send({ success: true, data: await scheduleView(id) });
-  });
-
-  app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {
-    const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000) }).parse(req.body);
-    await saveNumberLimit(daily);
-    await wakeBlockedCampaigns();
-    return reply.send({ success: true, data: await limitView(category(req)) });
   });
 
   // Fila, falhas e teste

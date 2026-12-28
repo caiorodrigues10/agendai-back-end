@@ -5,7 +5,6 @@ import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getActiveCategory, getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
-import { sendScope } from "../services/outreachNumbers";
 import { isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
@@ -24,7 +23,7 @@ export class GetOutreachOverviewUseCase {
     const [instance, leads, sentToday, runningCampaigns] = await Promise.all([
       this.whatsapp.getInstanceStatus(channel),
       this.leads.countByStatus(channel ? { category: channel } : undefined),
-      sendScope(channel ?? "global").then((scope) => this.campaigns.countSentSince(startOfLocalDay(new Date(), cfg), scope)),
+      (async () => this.campaigns.countSentSince(startOfLocalDay(new Date(), cfg), { category: channel ?? (await getActiveCategory()) }))(),
       this.campaigns.countRunning(),
     ]);
 

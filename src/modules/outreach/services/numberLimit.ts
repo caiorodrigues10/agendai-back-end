@@ -1,19 +1,8 @@
-/** Limite diário de cada número, definido no painel. Sem nada salvo, vale o padrão do ambiente. */
+/** Horário e limite de envio definidos no painel. */
+import { DEFAULT_CATEGORY_LIMIT, getCategoryLimit } from "./categoryLimit";
 import { getOutreachConfig, type OutreachConfig } from "./outreachConfig";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
-const ID = "number-limit";
-
-export async function getSavedNumberLimit(): Promise<number | null> {
-  if (process.env.VITEST) return null;
-  const row = await (await db()).outreachSetting.findUnique({ where: { id: ID } });
-  const value = (row?.data as { daily?: unknown } | undefined)?.daily;
-  return typeof value === "number" ? value : null;
-}
-
-export async function saveNumberLimit(daily: number): Promise<void> {
-  await (await db()).outreachSetting.upsert({ where: { id: ID }, create: { id: ID, data: { daily } }, update: { data: { daily } } });
-}
 
 export interface SendSchedule {
   windowStartHour: number;
@@ -44,8 +33,8 @@ export async function removeSchedule(category: string): Promise<void> {
 
 export async function loadOutreachConfig(category?: string): Promise<OutreachConfig> {
   const cfg = getOutreachConfig();
-  const limit = await getSavedNumberLimit();
+  const limit = category ? await getCategoryLimit(category) : null;
   const own = category ? await getSavedSchedule(category) : null;
   const general = own ? null : await getSavedSchedule();
-  return { ...cfg, ...(own ?? general), dailyLimit: limit ?? cfg.dailyLimit };
+  return { ...cfg, ...(own ?? general), dailyLimit: limit ?? DEFAULT_CATEGORY_LIMIT };
 }

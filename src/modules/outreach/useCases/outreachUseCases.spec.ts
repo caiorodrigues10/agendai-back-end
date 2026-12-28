@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as categoryLimits from "../services/categoryLimit";
 import "reflect-metadata";
 import { AppError } from "@/shared/errors/AppError";
 import type { IOutreachWhatsAppProvider, OutreachSendOutcome } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
@@ -59,7 +60,6 @@ let campaigns: MockOutreachCampaignRepository;
 
 beforeEach(() => {
   process.env.EVOLUTION_OUTREACH_INSTANCE_NAME = "divulgacao";
-  process.env.OUTREACH_DAILY_LIMIT = "30";
   process.env.OUTREACH_RECONTACT_DAYS = "30";
   process.env.OUTREACH_BREAKER_FAILURES = "3";
   leads = new MockOutreachLeadRepository();
@@ -203,7 +203,7 @@ describe("ProcessOutreachTickUseCase", () => {
   });
 
   it("para na cota diária", async () => {
-    process.env.OUTREACH_DAILY_LIMIT = "1";
+    vi.spyOn(categoryLimits, "getCategoryLimit").mockResolvedValue(1);
     const { campaign } = await runningCampaign(["5511911112222", "5511933334444"]);
     const provider = makeProvider();
     const useCase = new ProcessOutreachTickUseCase(campaigns, provider);
@@ -212,7 +212,8 @@ describe("ProcessOutreachTickUseCase", () => {
     const second = await useCase.execute(campaign.id, MONDAY_NOON);
 
     expect(provider.sent).toHaveLength(1);
-    expect(second).toMatchObject({ action: "reschedule", reason: "cota diária atingida" });
+    expect(second).toMatchObject({ action: "reschedule", reason: "limite diário da categoria atingido" });
+    vi.restoreAllMocks();
   });
 
   it("respeita a pausa global de envios", async () => {

@@ -1,8 +1,10 @@
-/** Limite de mensagens por dia de cada categoria. O limite do número continua valendo como teto. */
+/** Limite de mensagens por dia de cada categoria. Sem valor salvo, vale o padrão. */
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 const id = (category: string) => `limit:${category}`;
 
-/** null = sem limite próprio. */
+export const DEFAULT_CATEGORY_LIMIT = 20;
+
+/** null = nada salvo (usa o padrão). */
 export async function getCategoryLimit(category: string): Promise<number | null> {
   if (process.env.VITEST) return null;
   const row = await (await db()).outreachSetting.findUnique({ where: { id: id(category) } });

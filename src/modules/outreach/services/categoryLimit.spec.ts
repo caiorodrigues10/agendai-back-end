@@ -2,8 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { container } from "tsyringe";
 import { ProcessOutreachTickUseCase } from "../useCases/ProcessOutreachTickUseCase";
 import * as limits from "./categoryLimit";
+import { loadOutreachConfig } from "./numberLimit";
 
 describe("limite diário por categoria", () => {
+  it("usa 20 quando nada foi salvo e o valor da categoria quando há", async () => {
+    process.env.OUTREACH_DAILY_LIMIT = "5";
+    expect((await loadOutreachConfig("cat-spa")).dailyLimit).toBe(20);
+    const spy = vi.spyOn(limits, "getCategoryLimit").mockResolvedValue(78);
+    expect((await loadOutreachConfig("cat-spa")).dailyLimit).toBe(78);
+    spy.mockRestore();
+    delete process.env.OUTREACH_DAILY_LIMIT;
+  });
+
   it("segura a campanha quando a categoria atinge o limite", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-28T15:00:00Z") });
     process.env.EVOLUTION_OUTREACH_INSTANCE_NAME = "teste";

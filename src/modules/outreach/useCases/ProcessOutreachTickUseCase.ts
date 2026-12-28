@@ -2,7 +2,7 @@
  * Processa UM "tick" de uma campanha: tenta enviar UMA mensagem e diz ao worker
  * quando voltar. Proteções (todas para não derrubar o número):
  *   - só envia dentro da janela (dias/horas comerciais);
- *   - cota diária global (OUTREACH_DAILY_LIMIT);
+ *   - limite diário da categoria (definido no painel);
  *   - intervalo aleatório entre mensagens, inclusive entre campanhas;
  *   - só envia com a instância de divulgação conectada;
  *   - confere se o número tem WhatsApp antes de enviar;
@@ -11,7 +11,6 @@
  *   - respeita a pausa global de envios da plataforma.
  */
 import { loadOutreachConfig } from "../services/numberLimit";
-import { getCategoryLimit } from "../services/categoryLimit";
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
@@ -131,14 +130,8 @@ export class ProcessOutreachTickUseCase {
       return later(untilNextWindow(now, cfg), "fora da janela de envio");
     }
 
-    const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg), await sendScope(category));
-    if (sentToday >= cfg.dailyLimit) {
-      // Recomeça na próxima janela; mudar o horário ou o limite acorda antes.
-      return later(untilNextWindow(now, cfg), "cota diária atingida");
-    }
-
-    const categoryLimit = await getCategoryLimit(category);
-    if (categoryLimit !== null && (await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category })) >= categoryLimit) {
+    // Só o limite da categoria vale. Recomeça na próxima janela; mudar o limite acorda antes.
+    if ((await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category })) >= cfg.dailyLimit) {
       return later(untilNextWindow(now, cfg), "limite diário da categoria atingido");
     }
 

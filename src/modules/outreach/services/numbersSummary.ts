@@ -13,20 +13,21 @@ const db = async () => (await import("@/libs/prismaClient")).prisma;
 
 export async function getNumbersSummary() {
   const prisma = await db();
-  const cfg = await loadOutreachConfig();
+  const general = await loadOutreachConfig();
   const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
   const campaigns = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
   const [own, active] = await Promise.all([listOwnNumbers(), getActiveCategory()]);
-  const today = startOfLocalDay(new Date(), cfg);
+  const today = startOfLocalDay(new Date(), general);
 
   return Promise.all([undefined, ...own].map(async (channel) => {
     const scope = await sendScope(channel ?? "global");
     // No principal só a categoria ativa envia.
     const category = channel ?? active;
+    const { dailyLimit } = await loadOutreachConfig(category);
     const open = { category, status: { in: ["RUNNING" as const, "PAUSED" as const] } };
     const [instance, sentToday, pending, campaignFailures, manualFailures, live] = await Promise.all([
       whatsapp.getInstanceStatus(channel),
-      campaigns.countSentSince(today, scope),
+      campaigns.countSentSince(today, { category }),
       prisma.outreachCampaignRecipient.count({ where: { status: "PENDING", campaign: open } }),
       prisma.outreachCampaignRecipient.count({
         where: { status: "FAILED", campaign: { status: { in: ["RUNNING", "PAUSED"] }, ...categoryWhere(scope) } },
@@ -40,7 +41,7 @@ export async function getNumbersSummary() {
       channel: channel ?? "",
       state: instance.state,
       sentToday,
-      dailyLimit: cfg.dailyLimit,
+      dailyLimit,
       pending,
       failures: campaignFailures + manualFailures,
       running: live.some((c) => c.status === "RUNNING"),

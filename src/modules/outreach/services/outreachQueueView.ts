@@ -1,4 +1,3 @@
-import { getCategoryLimit } from "./categoryLimit";
 import { loadOutreachConfig } from "./numberLimit";
 import { z } from "zod";
 import { container } from "tsyringe";
@@ -109,7 +108,7 @@ export async function getQueueView(channel?: string) {
   const [rows, pending, sentToday, raw] = await Promise.all([
     prisma.outreachCampaignRecipient.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 10, include }),
     prisma.outreachCampaignRecipient.count({ where }),
-    container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), scope),
+    container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), { category }),
     getRedisConnection().get(nextKey(campaign.id)).catch(() => null),
   ]);
   const next = raw ? (JSON.parse(raw) as { at: number; reason: string }) : null;
@@ -118,26 +117,20 @@ export async function getQueueView(channel?: string) {
   let time = new Date(Math.max(Date.now(), next?.at ?? 0));
   let day = startOfLocalDay(new Date(), cfg).getTime();
   let count = sentToday;
-  const categoryLimit = await getCategoryLimit(category);
-  let categoryCount = categoryLimit === null ? 0
-    : await container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), { category });
   // Com limite zero a categoria não envia: não há previsão.
-  const upcoming = (categoryLimit === 0 ? [] : rows).map((r) => {
+  const upcoming = (cfg.dailyLimit === 0 ? [] : rows).map((r) => {
     if (!isInsideSendWindow(time, cfg)) time = nextSendWindowStart(time, cfg);
     if (startOfLocalDay(time, cfg).getTime() !== day) {
       day = startOfLocalDay(time, cfg).getTime();
       count = 0;
-      categoryCount = 0;
     }
-    if (count >= cfg.dailyLimit || (categoryLimit !== null && categoryCount >= categoryLimit)) {
+    if (count >= cfg.dailyLimit) {
       time = nextSendWindowStart(time, cfg);
       day = startOfLocalDay(time, cfg).getTime();
       count = 0;
-      categoryCount = 0;
     }
     const item = { id: r.id, name: r.lead.name, phone: r.lead.phone, eta: time.toISOString() };
     count += 1;
-    categoryCount += 1;
     time = new Date(time.getTime() + (cfg.minDelayMs + cfg.maxDelayMs) / 2);
     return item;
   });

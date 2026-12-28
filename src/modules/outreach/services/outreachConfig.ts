@@ -7,7 +7,6 @@
  *
  * Env:
  *   EVOLUTION_OUTREACH_INSTANCE_NAME — instância Evolution DEDICADA à divulgação
- *   OUTREACH_DAILY_LIMIT             — máx. de envios por dia (padrão 30)
  *   OUTREACH_MIN_DELAY_SECONDS       — intervalo mínimo entre mensagens (padrão 60)
  *   OUTREACH_MAX_DELAY_SECONDS       — intervalo máximo entre mensagens (padrão 180)
  *   OUTREACH_WINDOW_START_HOUR       — hora local que abre a janela (padrão 9)
@@ -19,6 +18,8 @@
  *   OUTREACH_WEBHOOK_URL             — URL pública do webhook de entrada (opcional;
  *                                      padrão PUBLIC_API_URL + /api/webhooks/evolution/outreach)
  */
+
+import { DEFAULT_CATEGORY_LIMIT } from "./categoryLimit";
 
 export interface OutreachConfig {
   instanceName: string | null;
@@ -61,7 +62,7 @@ export function getOutreachConfig(): OutreachConfig {
 
   return {
     instanceName: process.env.EVOLUTION_OUTREACH_INSTANCE_NAME?.trim() || null,
-    dailyLimit: intEnv("OUTREACH_DAILY_LIMIT", 30, 1, 1_000),
+    dailyLimit: DEFAULT_CATEGORY_LIMIT,
     minDelayMs: minSeconds * 1_000,
     maxDelayMs: maxSeconds * 1_000,
     windowStartHour: startHour,
