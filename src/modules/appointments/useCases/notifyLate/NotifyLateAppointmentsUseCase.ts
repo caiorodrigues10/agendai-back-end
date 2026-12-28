@@ -7,6 +7,7 @@ import {
   shouldSendOwnerAlert,
 } from "@/modules/whatsappOwnerBot/ownerBotPreferences";
 import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
+import { getClientChangePolicy } from "../../services/clientChangePolicy";
 import { buildManageUrl } from "../../services/manageLinkBlock";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { isOvernightHours } from "@/modules/barbershops/utils/shopOpenState";
@@ -111,7 +112,10 @@ export async function runLateAppointmentAlerts(now = new Date()): Promise<LateAl
         now.getTime() < ctx.closeAt.getTime() &&
         ctx.closeAt.getTime() - now.getTime() <= LATE_IMPATIENT_WINDOW_MINUTES * 60_000;
 
-      const manageUrl = level === 3 ? buildManageUrl(appt.id, appt.publicAccessVersion) : null;
+      const manageUrl =
+        level === 3 && (await getClientChangePolicy(appt.barbershopId)).reschedule
+          ? buildManageUrl(appt.id, appt.publicAccessVersion)
+          : null;
 
       const msgCtx = {
         customerName: appt.customerName,

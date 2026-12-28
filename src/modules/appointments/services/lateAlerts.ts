@@ -137,7 +137,9 @@ export function buildLateClientMessage(level: 1 | 2 | 3, ctx: LateMessageContext
     return (
       `Oi, ${ctx.customerName}. 😔\n\n` +
       `${shop ? `O *${shop}* acabou de fechar o expediente` : "O expediente acabou de fechar"} e seu horário das *${ctx.scheduledTime}* (${service}) ficou para trás.\n\n` +
-      `Remarque em um toque, sem precisar ligar:\n${ctx.manageUrl}\n\n` +
+      (ctx.manageUrl
+        ? `Remarque em um toque, sem precisar ligar:\n${ctx.manageUrl}\n\n`
+        : "Para combinar um novo horário, fale com a gente.\n\n") +
       `Te esperamos na próxima!`
     );
   }

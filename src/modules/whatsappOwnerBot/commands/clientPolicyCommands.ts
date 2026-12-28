@@ -11,6 +11,9 @@ const NOT_THIS = "^(?!.*\\b(alertas?|avisos?|lembretes?|notificac\\w*|mensage\\w
 const CHANGE =
   "(cancel(a|ar|em|amentos?)?|desmarc(a|ar|em|acao|acoes)?|remarc(a|ar|acao|acoes)?|remarquem?|reagend(a|ar|em|amentos?))\\b";
 
+const VERBS =
+  "desativ\\w*|desabilit\\w*|deslig\\w*|bloque\\w*|proib\\w*|ativ\\w*|habilit\\w*|liber\\w*|permit\\w*|liga|ligar";
+const BOTH = /\b(os dois|as duas|ambos|ambas)\b/;
 const OFF = /\b(nao|desativ\w*|desabilit\w*|deslig\w*|bloque\w*|proib\w*)\b/;
 const ON = /\b(ativ\w*|habilit\w*|liber\w*|permit\w*|liga|ligar)\b/;
 
@@ -24,10 +27,12 @@ export const clientPolicyCommands: OwnerBotCommand[] = [
     risk: "WRITE",
     triggers: [
       new RegExp(
-        `${NOT_THIS}.*\\b(desativ\\w*|desabilit\\w*|deslig\\w*|bloque\\w*|proib\\w*|ativ\\w*|habilit\\w*|liber\\w*|permit\\w*|liga|ligar)\\b.{0,45}\\b${CHANGE}.*`
+        `${NOT_THIS}.*\\b(${VERBS})\\b.{0,45}\\b${CHANGE}.*`
       ),
       new RegExp(`${NOT_THIS}.*\\bnao (deix\\w*|aceit\\w*)\\b.{0,30}\\b${CHANGE}.*`),
       new RegExp(`${NOT_THIS}.*\\bclientes? (nao )?(pode|podem|consegue|conseguem) (mais )?${CHANGE}.*`),
+      // "desativar os dois" vale para cancelar e remarcar.
+      new RegExp(`^(${VERBS}) (os dois|as duas|ambos|ambas)$`),
       /\b(regras?|politica) d[eo] (cancelamento|remarcacao)\b/,
     ],
     keywords: ["cancelamento", "remarcacao"],
@@ -52,8 +57,9 @@ export const clientPolicyCommands: OwnerBotCommand[] = [
         };
       }
 
-      const cancel = /\b(cancel|desmarc)/.test(text);
-      const reschedule = /\b(remarc|remarqu|reagend)/.test(text);
+      const both = BOTH.test(text);
+      const cancel = both || /\b(cancel|desmarc)/.test(text);
+      const reschedule = both || /\b(remarc|remarqu|reagend)/.test(text);
       const what = [cancel && "cancelar (desmarcar)", reschedule && "remarcar"]
         .filter(Boolean)
         .join(" e ");

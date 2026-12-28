@@ -176,12 +176,24 @@ function pricingReply(salon: AiSalonContext, matched: AiSalonService | null): st
   return `Aqui está a nossa tabela:\n\n${lines.map((line) => `💰 ${line}`).join("\n")}${extra}`;
 }
 
+/** Linha do menu com só o que o salão deixa o cliente mudar. */
+function changeLine(salon: AiSalonContext): string {
+  const allowed = [
+    salon.changes?.reschedule !== false && "remarcar",
+    salon.changes?.cancel !== false && "cancelar",
+  ].filter((item): item is string => Boolean(item));
+  if (!allowed.length) return "";
+  const title = allowed.join(" ou ");
+  const send = allowed.map((word) => `*${word}*`).join(" ou ");
+  return `🔁 ${title[0].toUpperCase()}${title.slice(1)} (envie ${send})\n`;
+}
+
 function greetingReply(salon: AiSalonContext): string {
-  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nÉ só perguntar!`;
+  return `Olá! 👋 Aqui é o ${salon.name}. Posso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n${changeLine(salon)}📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nÉ só perguntar!`;
 }
 
 function unknownReply(salon: AiSalonContext): string {
-  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n🔁 Remarcar ou cancelar (envie *remarcar* ou *cancelar*)\n📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nSe preferir, chame um atendente: responda "atendente".`;
+  return `Não entendi bem essa mensagem 😅\n\nPosso te ajudar com:\n\n📅 Agendar (envie *agendar*)\n${changeLine(salon)}📋 Ver *meus horários*\n💰 Preços e promoções\n🕐 Horário de funcionamento\n📍 Endereço\n🧾 Nota fiscal\n💳 Pix\n⏳ Fila (envie *entrar na fila*)\n⭐ Fidelidade\n🛍️ Produtos\n\nSe preferir, chame um atendente: responda "atendente".`;
 }
 
 export type BuildAiResponseInput = {

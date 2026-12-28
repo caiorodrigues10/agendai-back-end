@@ -27,6 +27,8 @@ export type AiSalonContext = {
   latitude: number | null;
   longitude: number | null;
   timezone: string;
+  /** Ausente = o cliente pode cancelar e remarcar. */
+  changes?: { cancel: boolean; reschedule: boolean };
   businessSegment: string;
   openingMode: string;
   manualStatus: string;

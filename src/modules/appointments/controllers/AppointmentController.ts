@@ -24,6 +24,7 @@ import {
   GetAvailableSlotsUseCase,
 } from "../useCases/appointmentUseCases";
 import { slotsQuerySchema, rescheduleSlotsQuerySchema } from "../schemas/appointmentSchemas";
+import { getClientChangePolicy } from "../services/clientChangePolicy";
 import { PublicAppointmentManagementUseCase } from "../useCases/publicManagement/PublicAppointmentManagementUseCase";
 import { createPublicAppointmentToken } from "../services/publicAppointmentToken";
 
@@ -213,7 +214,8 @@ export class AppointmentController {
     const result = await new PublicAppointmentManagementUseCase().exchange(token);
     // Número que mandou o link, para o celular voltar à conversa.
     const whatsappPhone = await resolveOwnerBotPhone();
-    reply.send({ success: true, data: { ...result, whatsappPhone } });
+    const changes = await getClientChangePolicy(result.appointment.barbershopId);
+    reply.send({ success: true, data: { ...result, whatsappPhone, changes } });
   }
 
   async publicManage(request: FastifyRequest, reply: FastifyReply): Promise<void> {

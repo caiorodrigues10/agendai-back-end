@@ -28,6 +28,9 @@ describe("regra de cancelar e remarcar pelo WhatsApp", () => {
     "ativar cancelamento",
     "liberar remarcação",
     "regras de cancelamento",
+    "desativar os dois",
+    "ativar os dois",
+    "bloquear ambos",
   ])("reconhece %s", (phrase) => {
     expect(matchOwnerBotCommand(phrase, OWNER_BOT_COMMANDS, "BARBERSHOP").best?.command.id).toBe(
       "op.client.changes"
@@ -52,6 +55,8 @@ describe("regra de cancelar e remarcar pelo WhatsApp", () => {
     ["desativar remarcação", { reschedule: false }],
     ["desativar cancelamento e remarcação", { cancel: false, reschedule: false }],
     ["ativar cancelamento", { cancel: true }],
+    ["desativar os dois", { cancel: false, reschedule: false }],
+    ["ativar os dois", { cancel: true, reschedule: true }],
   ])("grava só depois de confirmar: %s", async (phrase, patch) => {
     const asked = context(phrase, false);
     expect((await asked.run()).confirmation).toBeDefined();

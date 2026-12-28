@@ -761,8 +761,15 @@ export async function advanceBooking(
           };
         }
       }
+      const changes = (await gateway.changePolicy?.(booking.barbershopId)) ?? {
+        cancel: true,
+        reschedule: true,
+      };
+      const words = [changes.reschedule && "*remarcar*", changes.cancel && "*cancelar*"]
+        .filter(Boolean)
+        .join(" ou ");
       return {
-        reply: `Agendado! ✅\n\n${booking.name}, ${brDate(booking.date!)} às ${booking.time}${booking.staff ? ` com ${booking.staff.name}` : ""} no ${booking.salonName}.\n\nPara mudar depois, envie *remarcar* ou *cancelar*.`,
+        reply: `Agendado! ✅\n\n${booking.name}, ${brDate(booking.date!)} às ${booking.time}${booking.staff ? ` com ${booking.staff.name}` : ""} no ${booking.salonName}.${words ? `\n\nPara mudar depois, envie ${words}.` : ""}`,
         booking: null,
       };
     }

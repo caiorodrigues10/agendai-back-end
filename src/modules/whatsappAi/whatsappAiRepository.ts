@@ -406,6 +406,9 @@ export class WhatsAppAiRepository {
         openingMode: true,
         manualStatus: true,
         active: true,
+        appointmentPolicies: {
+          select: { allowPublicCancellation: true, allowPublicReschedule: true },
+        },
         schedules: {
           select: { dayOfWeek: true, isOpen: true, openTime: true, closeTime: true },
           orderBy: { dayOfWeek: "asc" },
@@ -433,6 +436,10 @@ export class WhatsAppAiRepository {
       businessSegment: shop.businessSegment,
       openingMode: shop.openingMode,
       manualStatus: shop.manualStatus,
+      changes: {
+        cancel: shop.appointmentPolicies?.allowPublicCancellation ?? true,
+        reschedule: shop.appointmentPolicies?.allowPublicReschedule ?? true,
+      },
       schedules: shop.schedules,
       services: shop.services,
     };
