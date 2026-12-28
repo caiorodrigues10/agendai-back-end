@@ -10,6 +10,7 @@
  *   - pausa a campanha sozinha após N falhas seguidas (disjuntor);
  *   - respeita a pausa global de envios da plataforma.
  */
+import { loadOutreachConfig } from "../services/numberLimit";
 import { getCategoryLimit } from "../services/categoryLimit";
 import { inject, injectable } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -18,7 +19,7 @@ import type { IOutreachRecipientWithLead, OutreachTickResult } from "../dtos/IOu
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import {
-  getOutreachConfig,
+  
   isInsideSendWindow,
   nextSendWindowStart,
   randomDelayMs,
@@ -88,7 +89,7 @@ export class ProcessOutreachTickUseCase {
   ) {}
 
   async execute(campaignId: string, now: Date = new Date()): Promise<OutreachTickResult> {
-    const cfg = getOutreachConfig();
+    const cfg = await loadOutreachConfig();
 
     const campaign = await this.campaigns.findById(campaignId);
     if (!campaign) return done("campanha inexistente");
@@ -130,8 +131,7 @@ export class ProcessOutreachTickUseCase {
 
     const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg), await sendScope(category));
     if (sentToday >= cfg.dailyLimit) {
-      const wait = nextSendWindowStart(now, cfg).getTime() - now.getTime();
-      return later(wait + jitter(10 * MINUTE_MS), "cota diária atingida");
+      return later(15 * MINUTE_MS, "cota diária atingida");
     }
 
     const categoryLimit = await getCategoryLimit(category);

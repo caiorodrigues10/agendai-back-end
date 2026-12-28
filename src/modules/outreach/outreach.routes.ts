@@ -1,5 +1,7 @@
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
-import { getOutreachConfig, startOfLocalDay } from "./services/outreachConfig";
+import { loadOutreachConfig, saveNumberLimit } from "./services/numberLimit";
+import { promoteOutreachCampaignJob } from "@/shared/infra/queue/outreachQueue";
+import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
 import { z } from "zod";
 import { manualSendSchema, sendManual } from "./services/manualSend";
@@ -114,7 +116,7 @@ export async function outreachRoutes(app: FastifyInstance) {
 
   // Limite diário por categoria
   const limitView = async (id: string) => {
-    const cfg = getOutreachConfig();
+    const cfg = await loadOutreachConfig();
     const sentToday = await container
       .resolve<IOutreachCampaignRepository>("OutreachCampaignRepository")
       .countSentSince(startOfLocalDay(new Date(), cfg), { category: id });
@@ -126,6 +128,15 @@ export async function outreachRoutes(app: FastifyInstance) {
   app.put("/admin/outreach/category-limit", { preHandler: manage }, async (req, reply) => {
     const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000).nullable() }).parse(req.body);
     await saveCategoryLimit(category(req), daily);
+    return reply.send({ success: true, data: await limitView(category(req)) });
+  });
+
+  app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {
+    const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000) }).parse(req.body);
+    await saveNumberLimit(daily);
+    const { prisma } = await import("@/libs/prismaClient");
+    const running = await prisma.outreachCampaign.findMany({ where: { status: "RUNNING" }, select: { id: true } });
+    await Promise.all(running.map((c) => promoteOutreachCampaignJob(c.id)));
     return reply.send({ success: true, data: await limitView(category(req)) });
   });
 

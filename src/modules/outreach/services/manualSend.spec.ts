@@ -38,12 +38,11 @@ describe("envio manual", () => {
     expect(whatsapp.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("respeita o limite diário somado com as campanhas", async () => {
+  it("não é barrado pelo limite diário", async () => {
     db.outreachLead.findFirst.mockResolvedValue(null);
-    whatsapp.countSentSince.mockResolvedValueOnce(31);
-    await expect(sendManual(input)).rejects.toThrow("Limite de hoje");
-    expect(whatsapp.sendMessage).not.toHaveBeenCalled();
-    expect(db.outreachManualSend.delete).toHaveBeenCalledWith({ where: { id: "s1" } });
+    whatsapp.countSentSince.mockResolvedValue(5_000);
+    expect(await sendManual(input)).toEqual({ providerId: "m1" });
+    expect(db.outreachManualSend.delete).not.toHaveBeenCalled();
   });
 
   it("guarda a falha no histórico", async () => {

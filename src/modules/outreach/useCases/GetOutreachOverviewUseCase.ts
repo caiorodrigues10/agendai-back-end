@@ -1,11 +1,12 @@
 import { inject, injectable } from "tsyringe";
+import { loadOutreachConfig } from "../services/numberLimit";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import type { IOutreachOverview } from "../dtos/IOutreachDTO";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
 import { getActiveCategory, getOutreachSettings, getOutreachSignals, isOutreachWorkerAlive } from "../services/outreachSettings";
 import { sendScope } from "../services/outreachNumbers";
-import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "../services/outreachConfig";
+import { isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "../services/outreachConfig";
 
 @injectable()
 export class GetOutreachOverviewUseCase {
@@ -19,7 +20,7 @@ export class GetOutreachOverviewUseCase {
   ) {}
 
   async execute(channel?: string): Promise<IOutreachOverview> {
-    const cfg = getOutreachConfig();
+    const cfg = await loadOutreachConfig();
     const [instance, leads, sentToday, runningCampaigns] = await Promise.all([
       this.whatsapp.getInstanceStatus(channel),
       this.leads.countByStatus(channel ? { category: channel } : undefined),

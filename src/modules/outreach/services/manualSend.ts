@@ -2,18 +2,16 @@
  * Envio direto para um número, fora de campanha. Diferente do teste, o contato é
  * salvo: assim o "quero" e o "SAIR" dele funcionam como nos envios automáticos.
  */
-import { getCategoryLimit } from "./categoryLimit";
 import { z } from "zod";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
-import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
-import { instanceNameFor, sendScope } from "./outreachNumbers";
+import { getOutreachConfig } from "./outreachConfig";
+import { instanceNameFor } from "./outreachNumbers";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { maskPhone, safeText } from "./outreachLog";
 import { reportError } from "./errorLog";
-import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
 import { buildOutreachMessage, normalizeLeadPhone, phoneVariants } from "./outreachText";
 
 const db = async () => (await import("@/libs/prismaClient")).prisma;
@@ -67,23 +65,8 @@ async function dispatchManual(input: z.infer<typeof manualSendSchema>): Promise<
   if (!(await redis.set(`outreach:manual-lock:${phone}`, "1", "EX", 30, "NX"))) {
     throw new AppError("Acabamos de enviar para esse número. Espere alguns segundos.", 429);
   }
-  // Reserva a vaga antes de enviar; o limite diário soma campanhas e envios diretos.
+  // Envio manual não tem limite diário; o registro ainda entra na contagem do dia.
   const row = await prisma.outreachManualSend.create({ data: { category, phone, name: name || null } });
-  const campaigns = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
-  const since = startOfLocalDay(new Date(), cfg);
-  const release = async (message: string): Promise<never> => {
-    await prisma.outreachManualSend.delete({ where: { id: row.id } });
-    await redis.del(`outreach:manual-lock:${phone}`).catch(() => undefined);
-    throw new AppError(message, 429);
-  };
-  if ((await campaigns.countSentSince(since, await sendScope(category))) > cfg.dailyLimit) {
-    await release("Limite de hoje atingido neste número (campanhas e envios diretos somam)");
-  }
-  const categoryLimit = await getCategoryLimit(category);
-  if (categoryLimit !== null && (await campaigns.countSentSince(since, { category })) > categoryLimit) {
-    await release("Limite de hoje desta categoria atingido");
-  }
-
   const outcome = await whatsapp
     .sendMessage({
       phone,

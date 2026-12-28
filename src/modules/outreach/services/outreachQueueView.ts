@@ -1,11 +1,12 @@
 import { getCategoryLimit } from "./categoryLimit";
+import { loadOutreachConfig } from "./numberLimit";
 import { z } from "zod";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
-import { getOutreachConfig, isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
+import { isInsideSendWindow, nextSendWindowStart, startOfLocalDay } from "./outreachConfig";
 import { getActiveCategory, getOutreachSettings } from "./outreachSettings";
 import { outreachQueue, outreachJobId } from "@/shared/infra/queue/outreachQueue";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -31,7 +32,7 @@ export async function recordNextRun(campaignId: string, delayMs: number, reason:
 
 export async function reconcileSendWindow(): Promise<void> {
   const now = new Date();
-  const cfg = getOutreachConfig();
+  const cfg = await loadOutreachConfig();
   const open = isInsideSendWindow(now, cfg);
   const next = open ? now : nextSendWindowStart(now, cfg);
   const logger = getModuleLogger("queue:outreach");
@@ -83,7 +84,7 @@ export async function reconcileSendWindow(): Promise<void> {
 
 export async function getQueueView(channel?: string) {
   const prisma = await db();
-  const cfg = getOutreachConfig();
+  const cfg = await loadOutreachConfig();
   const category = channel ?? (await getActiveCategory());
   const scope = await sendScope(category);
   const campaign = await prisma.outreachCampaign.findFirst({

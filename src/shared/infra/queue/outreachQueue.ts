@@ -88,3 +88,14 @@ export async function removeOutreachCampaignJob(campaignId: string): Promise<voi
     // job ativo não pode ser removido; o próprio tick encerra ao ver CANCELED
   }
 }
+
+/** Adianta o próximo envio de uma campanha que está esperando. */
+export async function promoteOutreachCampaignJob(campaignId: string): Promise<void> {
+  if (process.env.VITEST) return;
+  try {
+    const job = await getQueue().getJob(outreachJobId(campaignId));
+    if (job && (await job.getState()) === "delayed") await job.promote();
+  } catch {
+    // o job pode ter mudado de estado; ele segue no horário já marcado
+  }
+}

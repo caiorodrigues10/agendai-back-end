@@ -1,8 +1,9 @@
 /** Uma linha por número de divulgação, para ver de uma vez o que precisa de atenção. */
+import { loadOutreachConfig } from "./numberLimit";
 import { container } from "tsyringe";
 import type { IOutreachWhatsAppProvider } from "@/shared/container/providers/OutreachWhatsAppProvider/IOutreachWhatsAppProvider";
 import type { IOutreachCampaignRepository } from "../repositories/IOutreachCampaignRepository";
-import { getOutreachConfig, startOfLocalDay } from "./outreachConfig";
+import { startOfLocalDay } from "./outreachConfig";
 import { listOwnNumbers, sendScope } from "./outreachNumbers";
 import { categoryWhere } from "./outreachScope";
 import { recordConnection } from "./connectionLog";
@@ -12,7 +13,7 @@ const db = async () => (await import("@/libs/prismaClient")).prisma;
 
 export async function getNumbersSummary() {
   const prisma = await db();
-  const cfg = getOutreachConfig();
+  const cfg = await loadOutreachConfig();
   const whatsapp = container.resolve<IOutreachWhatsAppProvider>("OutreachWhatsAppProvider");
   const campaigns = container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository");
   const [own, active] = await Promise.all([listOwnNumbers(), getActiveCategory()]);
