@@ -5,13 +5,14 @@ const mocks = vi.hoisted(() => ({
   email: vi.fn(),
   whatsapp: vi.fn(),
   owner: vi.fn(),
+  shops: vi.fn(),
 }));
-vi.mock("@/libs/prismaClient", () => ({ prisma: { subscription: { findMany: mocks.findMany } } }));
+vi.mock("@/libs/prismaClient", () => ({ prisma: { subscription: { findMany: mocks.findMany }, barbershop: { findMany: mocks.shops } } }));
 vi.mock("@/shared/infra/queue/emailQueue", () => ({ enqueueEmail: mocks.email }));
 vi.mock("@/shared/infra/queue", () => ({ enqueueWhatsApp: mocks.whatsapp }));
 vi.mock("@/modules/email/services/ownerContact", () => ({ getOwnerContactForBarbershop: mocks.owner }));
 
-import { runTrialEndingReminders } from "./emailReminders.cron";
+import { runFreeTrialEndingReminders, runTrialEndingReminders } from "./emailReminders.cron";
 
 const subscription = {
   id: "sub-1",
@@ -50,5 +51,19 @@ describe("aviso de fim do teste no WhatsApp", () => {
     mocks.owner.mockResolvedValue(null);
     await runTrialEndingReminders();
     expect(mocks.whatsapp).toHaveBeenCalledTimes(1);
+  });
+
+  it("avisa o teste sem plano escolhido", async () => {
+    mocks.shops.mockResolvedValue([{ id: "s2", whatsapp: "11988887777", adminPlanGrant: null }]);
+    await runFreeTrialEndingReminders();
+    expect(mocks.whatsapp).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: "11988887777", deduplicationKey: "trial-ending-wa:s2:3" })
+    );
+  });
+
+  it("não avisa quem tem plano liberado pelo admin", async () => {
+    mocks.shops.mockResolvedValue([{ id: "s3", whatsapp: "11977776666", adminPlanGrant: { revokedAt: null } }]);
+    await runFreeTrialEndingReminders();
+    expect(mocks.whatsapp).not.toHaveBeenCalled();
   });
 });

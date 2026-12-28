@@ -10,6 +10,7 @@ import cron from "node-cron";
 import { prisma } from "@/libs/prismaClient";
 import { enqueueEmail } from "@/shared/infra/queue/emailQueue";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { TRIAL_DAYS } from "@/shared/constants/subscription";
 import { getFrontendUrl } from '@/shared/constants/env';
 import { getOwnerContactForBarbershop } from "@/modules/email/services/ownerContact";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -38,7 +39,7 @@ function todayInSaoPaulo(offsetDays = 0): string {
 
 /** O mesmo aviso do e-mail, no número principal do salão, pelo número da plataforma. */
 async function sendTrialEndingWhatsApp(
-  subscriptionId: string,
+  sourceId: string,
   shop: { id: string; whatsapp: string | null },
   daysLeft: number
 ): Promise<void> {
@@ -58,11 +59,11 @@ async function sendTrialEndingWhatsApp(
       notificationType: "SUBSCRIPTION_TRIAL_ENDING",
       barbershopId: shop.id,
       sourceType: "SUBSCRIPTION",
-      sourceId: subscriptionId,
-      deduplicationKey: `trial-ending-wa:${subscriptionId}:${daysLeft}`,
+      sourceId,
+      deduplicationKey: `trial-ending-wa:${sourceId}:${daysLeft}`,
     });
   } catch (err) {
-    logger.error({ err, subscriptionId }, "Failed to queue trial-ending WhatsApp");
+    logger.error({ err, sourceId }, "Failed to queue trial-ending WhatsApp");
   }
 }
 
@@ -104,7 +105,7 @@ export async function runTrialEndingReminders(ctx?: CronLockContext): Promise<nu
     );
 
     // WhatsApp e e-mail são independentes: a falha de um não segura o outro.
-    await sendTrialEndingWhatsApp(sub.id, barbershop, daysLeft);
+    await sendTrialEndingWhatsApp(sub.id, barbershop, TRIAL_WARNING_DAYS);
 
     const owner = await getOwnerContactForBarbershop(barbershop.id);
     if (!owner) continue;
@@ -129,6 +130,27 @@ export async function runTrialEndingReminders(ctx?: CronLockContext): Promise<nu
     logger.info({ sent }, "Trial-ending reminders queued");
   }
   return sent;
+}
+
+/** Teste grátis sem plano escolhido: conta os dias pela criação do salão. */
+export async function runFreeTrialEndingReminders(ctx?: CronLockContext): Promise<void> {
+  const from = new Date();
+  from.setDate(from.getDate() + TRIAL_WARNING_DAYS - TRIAL_DAYS);
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(from);
+  to.setHours(23, 59, 59, 999);
+
+  const shops = await prisma.barbershop.findMany({
+    where: { active: true, createdAt: { gte: from, lte: to }, subscriptions: { none: {} } },
+    select: { id: true, whatsapp: true, adminPlanGrant: { select: { revokedAt: true } } },
+  });
+
+  for (const shop of shops) {
+    if (ctx && !ctx.isLockHeld()) return;
+    // Plano liberado pelo admin não vence junto com o teste.
+    if (shop.adminPlanGrant && !shop.adminPlanGrant.revokedAt) continue;
+    await sendTrialEndingWhatsApp(shop.id, shop, TRIAL_WARNING_DAYS);
+  }
 }
 
 // ─── Daily digest ─────────────────────────────────────────────
@@ -228,6 +250,10 @@ export function scheduleEmailReminders(): void {
           { jobName: "email-reminders", scheduledKey },
           async (ctx) => {
             await runTrialEndingReminders(ctx);
+            // Uma falha aqui não pode impedir o resumo diário.
+            await runFreeTrialEndingReminders(ctx).catch((err) =>
+              logger.error({ err }, "Failed to run free-trial reminders")
+            );
             if (!ctx.isLockHeld()) {
               logger.warn("Lock de cron perdido — resumo diário não iniciado");
               return;
