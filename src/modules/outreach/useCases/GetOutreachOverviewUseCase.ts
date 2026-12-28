@@ -20,7 +20,7 @@ export class GetOutreachOverviewUseCase {
   ) {}
 
   async execute(channel?: string): Promise<IOutreachOverview> {
-    const cfg = await loadOutreachConfig();
+    const cfg = await loadOutreachConfig(channel ?? (await getActiveCategory()));
     const [instance, leads, sentToday, runningCampaigns] = await Promise.all([
       this.whatsapp.getInstanceStatus(channel),
       this.leads.countByStatus(channel ? { category: channel } : undefined),

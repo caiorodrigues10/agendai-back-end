@@ -89,12 +89,11 @@ export class ProcessOutreachTickUseCase {
   ) {}
 
   async execute(campaignId: string, now: Date = new Date()): Promise<OutreachTickResult> {
-    const cfg = await loadOutreachConfig();
-
     const campaign = await this.campaigns.findById(campaignId);
     if (!campaign) return done("campanha inexistente");
     if (campaign.status !== "RUNNING") return done(`campanha ${campaign.status}`);
 
+    const cfg = await loadOutreachConfig(campaign.category ?? "global");
     if (!cfg.instanceName) {
       await this.campaigns.pause(campaignId, "Instância de divulgação não configurada");
       return done("instância não configurada");

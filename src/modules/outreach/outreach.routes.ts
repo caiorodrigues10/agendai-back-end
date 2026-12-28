@@ -1,5 +1,5 @@
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
-import { loadOutreachConfig, saveNumberLimit, saveSchedule } from "./services/numberLimit";
+import { loadOutreachConfig, saveNumberLimit, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
 import { promoteOutreachCampaignJob } from "@/shared/infra/queue/outreachQueue";
 import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
@@ -144,10 +144,30 @@ export async function outreachRoutes(app: FastifyInstance) {
       sendDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
     })
     .refine((s) => s.windowEndHour > s.windowStartHour, { message: "O fim precisa ser depois do início" });
+  // Sem ?category é o horário geral.
+  const scheduleOf = (req: { query: unknown }) => {
+    const value = (req.query as { category?: string }).category;
+    return value ? categoryIdSchema.parse(value) : undefined;
+  };
+  const scheduleView = async (id?: string) => {
+    const cfg = await loadOutreachConfig(id);
+    const own = id ? Boolean(await getSavedSchedule(id)) : false;
+    return { own, windowStartHour: cfg.windowStartHour, windowEndHour: cfg.windowEndHour, sendDays: cfg.sendDays };
+  };
+  app.get("/admin/outreach/schedule", { preHandler: read }, async (req, reply) =>
+    reply.send({ success: true, data: await scheduleView(scheduleOf(req)) })
+  );
   app.put("/admin/outreach/schedule", { preHandler: manage }, async (req, reply) => {
-    await saveSchedule(scheduleSchema.parse(req.body));
+    const id = scheduleOf(req);
+    await saveSchedule(scheduleSchema.parse(req.body), id);
     await wakeCampaigns();
-    return reply.send({ success: true, data: null });
+    return reply.send({ success: true, data: await scheduleView(id) });
+  });
+  app.delete("/admin/outreach/schedule", { preHandler: manage }, async (req, reply) => {
+    const id = scheduleOf(req);
+    if (id) await removeSchedule(id);
+    await wakeCampaigns();
+    return reply.send({ success: true, data: await scheduleView(id) });
   });
 
   app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {

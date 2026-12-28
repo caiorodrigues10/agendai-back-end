@@ -33,14 +33,16 @@ export async function recordNextRun(campaignId: string, delayMs: number, reason:
 export async function reconcileSendWindow(): Promise<void> {
   const now = new Date();
   const cfg = await loadOutreachConfig();
-  const open = isInsideSendWindow(now, cfg);
-  const next = open ? now : nextSendWindowStart(now, cfg);
   const logger = getModuleLogger("queue:outreach");
   for (const job of await outreachQueue.getDelayed()) {
     const id = job.data.campaignId;
     const raw = await getRedisConnection().get(nextKey(id));
     if (!raw) continue;
     const { reason, at } = JSON.parse(raw);
+    const found = await (await db()).outreachCampaign.findUnique({ where: { id }, select: { category: true } });
+    const own = await loadOutreachConfig(found?.category ?? "global");
+    const open = isInsideSendWindow(now, own);
+    const next = open ? now : nextSendWindowStart(now, own);
     if (reason !== "fora da janela de envio" || at <= next.getTime() + 600_000) continue;
     const delay = Math.max(5000, next.getTime() - Date.now());
     await job.changeDelay(delay);
@@ -84,8 +86,8 @@ export async function reconcileSendWindow(): Promise<void> {
 
 export async function getQueueView(channel?: string) {
   const prisma = await db();
-  const cfg = await loadOutreachConfig();
   const category = channel ?? (await getActiveCategory());
+  const cfg = await loadOutreachConfig(category);
   const scope = await sendScope(category);
   const campaign = await prisma.outreachCampaign.findFirst({
     where: { status: "RUNNING", category },

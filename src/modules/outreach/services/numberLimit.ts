@@ -21,20 +21,31 @@ export interface SendSchedule {
   sendDays: number[];
 }
 
-/** Horário e dias de envio definidos no painel. */
-export async function getSavedSchedule(): Promise<SendSchedule | null> {
-  if (process.env.VITEST) return null;
-  const row = await (await db()).outreachSetting.findUnique({ where: { id: "schedule" } });
+// Sem categoria é o horário geral. A chave precisa caber em 32 caracteres.
+const scheduleId = (category?: string) => (category ? `sch:${category}` : "schedule");
+
+/** Horário e dias salvos no painel para a categoria (ou o geral). */
+export async function getSavedSchedule(category?: string): Promise<SendSchedule | null> {
+  if (process.env.VITEST && !process.env.OUTREACH_TEST_SETTINGS) return null;
+  const row = await (await db()).outreachSetting.findUnique({ where: { id: scheduleId(category) } });
   return (row?.data as unknown as SendSchedule | undefined) ?? null;
 }
 
-export async function saveSchedule(s: SendSchedule): Promise<void> {
+export async function saveSchedule(s: SendSchedule, category?: string): Promise<void> {
+  const id = scheduleId(category);
   const data = { windowStartHour: s.windowStartHour, windowEndHour: s.windowEndHour, sendDays: s.sendDays };
-  await (await db()).outreachSetting.upsert({ where: { id: "schedule" }, create: { id: "schedule", data }, update: { data } });
+  await (await db()).outreachSetting.upsert({ where: { id }, create: { id, data }, update: { data } });
 }
 
-export async function loadOutreachConfig(): Promise<OutreachConfig> {
+/** A categoria volta a usar o horário geral. */
+export async function removeSchedule(category: string): Promise<void> {
+  await (await db()).outreachSetting.deleteMany({ where: { id: scheduleId(category) } });
+}
+
+export async function loadOutreachConfig(category?: string): Promise<OutreachConfig> {
   const cfg = getOutreachConfig();
-  const [limit, schedule] = await Promise.all([getSavedNumberLimit(), getSavedSchedule()]);
-  return { ...cfg, ...schedule, dailyLimit: limit ?? cfg.dailyLimit };
+  const limit = await getSavedNumberLimit();
+  const own = category ? await getSavedSchedule(category) : null;
+  const general = own ? null : await getSavedSchedule();
+  return { ...cfg, ...(own ?? general), dailyLimit: limit ?? cfg.dailyLimit };
 }
