@@ -106,7 +106,7 @@ const UUID_NAMESPACES = {
 const DEMO_DISPLAY_NAMES: Record<string, string> = {
   barbearia: "Barbearia Navalha de Ouro",
   cilios: "Estúdio Cílios Aurora",
-  manicure: "Ateliê Unhas de Cereja",
+  manicure: "Studio Bella Nails",
   maquiagem: "Paetê Makeup Studio",
   spa: "Spa Sereno",
   petshop: "Patinhas Banho e Tosa",

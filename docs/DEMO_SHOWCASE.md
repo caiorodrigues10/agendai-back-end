@@ -118,7 +118,7 @@ Roteiros recomendados:
 |---|---|---|---|
 | `barbearia` | Barbearia Navalha de Ouro | demo+owner.barbearia@agendai.local | demo+staff.barbearia.0@agendai.local, demo+staff.barbearia.1@agendai.local |
 | `cilios` | Estúdio Cílios Aurora | demo+owner.cilios@agendai.local | demo+staff.cilios.0@agendai.local, demo+staff.cilios.1@agendai.local |
-| `manicure` | Ateliê Unhas de Cereja | demo+owner.manicure@agendai.local | demo+staff.manicure.0@agendai.local, demo+staff.manicure.1@agendai.local |
+| `manicure` | Studio Bella Nails | demo+owner.manicure@agendai.local | demo+staff.manicure.0@agendai.local, demo+staff.manicure.1@agendai.local |
 | `maquiagem` | Paetê Makeup Studio | demo+owner.maquiagem@agendai.local | demo+staff.maquiagem.0@agendai.local, demo+staff.maquiagem.1@agendai.local |
 | `spa` | Spa Sereno | demo+owner.spa@agendai.local | demo+staff.spa.0@agendai.local, demo+staff.spa.1@agendai.local |
 | `petshop` | Patinhas Banho e Tosa | demo+owner.petshop@agendai.local | demo+staff.petshop.0@agendai.local, demo+staff.petshop.1@agendai.local |
