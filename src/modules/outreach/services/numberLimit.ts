@@ -15,7 +15,26 @@ export async function saveNumberLimit(daily: number): Promise<void> {
   await (await db()).outreachSetting.upsert({ where: { id: ID }, create: { id: ID, data: { daily } }, update: { data: { daily } } });
 }
 
+export interface SendSchedule {
+  windowStartHour: number;
+  windowEndHour: number;
+  sendDays: number[];
+}
+
+/** Horário e dias de envio definidos no painel. */
+export async function getSavedSchedule(): Promise<SendSchedule | null> {
+  if (process.env.VITEST) return null;
+  const row = await (await db()).outreachSetting.findUnique({ where: { id: "schedule" } });
+  return (row?.data as unknown as SendSchedule | undefined) ?? null;
+}
+
+export async function saveSchedule(s: SendSchedule): Promise<void> {
+  const data = { windowStartHour: s.windowStartHour, windowEndHour: s.windowEndHour, sendDays: s.sendDays };
+  await (await db()).outreachSetting.upsert({ where: { id: "schedule" }, create: { id: "schedule", data }, update: { data } });
+}
+
 export async function loadOutreachConfig(): Promise<OutreachConfig> {
   const cfg = getOutreachConfig();
-  return { ...cfg, dailyLimit: (await getSavedNumberLimit()) ?? cfg.dailyLimit };
+  const [limit, schedule] = await Promise.all([getSavedNumberLimit(), getSavedSchedule()]);
+  return { ...cfg, ...schedule, dailyLimit: limit ?? cfg.dailyLimit };
 }

@@ -1,5 +1,5 @@
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
-import { loadOutreachConfig, saveNumberLimit } from "./services/numberLimit";
+import { loadOutreachConfig, saveNumberLimit, saveSchedule } from "./services/numberLimit";
 import { promoteOutreachCampaignJob } from "@/shared/infra/queue/outreachQueue";
 import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
@@ -131,12 +131,29 @@ export async function outreachRoutes(app: FastifyInstance) {
     return reply.send({ success: true, data: await limitView(category(req)) });
   });
 
-  app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {
-    const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000) }).parse(req.body);
-    await saveNumberLimit(daily);
+  // Faz as campanhas em espera reavaliarem as regras novas.
+  const wakeCampaigns = async () => {
     const { prisma } = await import("@/libs/prismaClient");
     const running = await prisma.outreachCampaign.findMany({ where: { status: "RUNNING" }, select: { id: true } });
     await Promise.all(running.map((c) => promoteOutreachCampaignJob(c.id)));
+  };
+  const scheduleSchema = z
+    .object({
+      windowStartHour: z.number().int().min(0).max(23),
+      windowEndHour: z.number().int().min(1).max(24),
+      sendDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    })
+    .refine((s) => s.windowEndHour > s.windowStartHour, { message: "O fim precisa ser depois do início" });
+  app.put("/admin/outreach/schedule", { preHandler: manage }, async (req, reply) => {
+    await saveSchedule(scheduleSchema.parse(req.body));
+    await wakeCampaigns();
+    return reply.send({ success: true, data: null });
+  });
+
+  app.put("/admin/outreach/number-limit", { preHandler: manage }, async (req, reply) => {
+    const { limit: daily } = z.object({ limit: z.number().int().min(0).max(1_000) }).parse(req.body);
+    await saveNumberLimit(daily);
+    await wakeCampaigns();
     return reply.send({ success: true, data: await limitView(category(req)) });
   });
 
