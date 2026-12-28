@@ -22,12 +22,14 @@ import {
   civilDateToUtcDate,
   civilDateWeekday,
   saoPauloCivilDate,
+  saoPauloCivilTime,
   startOfCivilMonth,
   timeToMinutes,
 } from "@/shared/utils/demoShowcaseHelpers";
 import {
   buildDemoProductsForMediaMatching,
   demoAgendaPresentation,
+  demoShowcaseDaySchedule,
   demoProductId,
   demoShowcaseProductCategoriesForScope,
   seedDemoShowcaseDensity,
@@ -498,7 +500,8 @@ function displayBusinessName(business: DemoShowcaseManifestBusiness): string {
  * anteriores deste seed — assim o re-seed atualiza sem abortar.
  */
 function acceptedDemoNames(name: string): string[] {
-  return [name, `[DEMO] ${name}`];
+  const previous = name === "Studio Bella Nails" ? ["Ateliê Unhas de Cereja"] : [];
+  return [name, ...previous].flatMap(value => [value, `[DEMO] ${value}`]);
 }
 
 /** Nome exibido do negócio (sem marcação de demo) — usado pelo CLI. */
@@ -994,7 +997,12 @@ async function upsertDemoBusiness(
     }
 
     for (let dayOfWeek = 0; dayOfWeek <= 6; dayOfWeek += 1) {
-      const presetDay = config.schedulePreset[dayOfWeek];
+      const presetDay = demoShowcaseDaySchedule({
+        business,
+        dayOfWeek,
+        today: saoPauloCivilDate(now),
+        nowMinutes: timeToMinutes(saoPauloCivilTime(now)),
+      });
       await tx.staffSchedule.upsert({
         where: {
           barbershopId_staffId_dayOfWeek: {
@@ -1018,6 +1026,21 @@ async function upsertDemoBusiness(
         },
       });
     }
+  }
+
+  // Horário de funcionamento do negócio (hoje inclui o momento atual).
+  for (let dayOfWeek = 0; dayOfWeek <= 6; dayOfWeek += 1) {
+    const day = demoShowcaseDaySchedule({
+      business,
+      dayOfWeek,
+      today: saoPauloCivilDate(now),
+      nowMinutes: timeToMinutes(saoPauloCivilTime(now)),
+    });
+    await tx.schedule.upsert({
+      where: { barbershopId_dayOfWeek: { barbershopId: shopId, dayOfWeek } },
+      create: { barbershopId: shopId, dayOfWeek, ...day },
+      update: day,
+    });
   }
 
   const serviceIds = services.map(service => service.id);
@@ -1478,7 +1501,7 @@ async function countBusinessData(client: AnyClient, business: DemoShowcaseManife
     appointmentsTomorrow: await client.appointment.count({
       where: { barbershopId: shopId, date: civilDateToUtcDate(tomorrow) },
     }),
-    todayIsOpen: config.schedulePreset[civilDateWeekday(today)]?.isOpen ?? true,
+    todayIsOpen: true,
     tomorrowIsOpen: config.schedulePreset[civilDateWeekday(tomorrow)]?.isOpen ?? true,
     reviewCount: await client.clientReview.count({ where: { barbershopId: shopId } }),
     ledgerCount: await client.cashMovement.count({ where: { barbershopId: shopId } }),
@@ -3020,36 +3043,18 @@ export async function verifyDemoShowcase(
       overlapFailures.push(`${counts.overlapCount} sobreposição(s) de agenda em ${business.id}`);
     }
 
-    // Agenda viva: manhã concluída, um checked-in, uma confirmação em ~4h;
-    // o próximo dia aberto recebe seis horários confirmados por profissional.
+    // Agenda viva: cada profissional com um atendimento em andamento; o
+    // próximo dia aberto recebe seis horários confirmados por profissional.
     const presentation = demoAgendaPresentation({ business, today, now });
     const liveRows = await client.appointment.findMany({
       where: { barbershopId: shopId, date: civilDateToUtcDate(presentation.liveDate) },
-      select: { status: true, time: true, staffId: true },
-      orderBy: { time: "asc" },
+      select: { status: true, staffId: true },
     });
-    const liveStatusCounts = liveRows.reduce<Record<string, number>>((result, row) => {
-      result[row.status] = (result[row.status] ?? 0) + 1;
-      return result;
-    }, {});
-    if (
-      liveRows.length !== 4 ||
-      liveStatusCounts.COMPLETED !== 2 ||
-      liveStatusCounts.CHECKED_IN !== 1 ||
-      liveStatusCounts.CONFIRMED !== 1
-    ) {
+    const inProgress = liveRows.filter(row => row.status === "CHECKED_IN");
+    if (inProgress.length !== 2 || new Set(inProgress.map(row => row.staffId)).size !== 2) {
       throw new Error(
-        `Agenda viva inválida para ${business.id} em ${presentation.liveDate}: ${JSON.stringify(liveStatusCounts)}`,
+        `Agenda viva inválida para ${business.id} em ${presentation.liveDate}: ${inProgress.length} em atendimento`,
       );
-    }
-    const confirmedRows = liveRows.filter(row => row.status === "CONFIRMED");
-    const checkedInRows = liveRows.filter(row => row.status === "CHECKED_IN");
-    if (
-      confirmedRows.length !== 1 ||
-      checkedInRows.length !== 1 ||
-      timeToMinutes(confirmedRows[0].time) - timeToMinutes(checkedInRows[0].time) !== 240
-    ) {
-      throw new Error(`Confirmação viva não está 4h após o checked-in para ${business.id}`);
     }
 
     const fullRows = await client.appointment.findMany({

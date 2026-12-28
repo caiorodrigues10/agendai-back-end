@@ -100,6 +100,13 @@ const FIRST_NAMES = [
   "Tiago", "Vinícius", "Wagner", "Alice", "Miguel", "Rita", "Sérgio", "Teresa",
 ] as const;
 
+const MALE_FIRST_NAMES = new Set<string>([
+  "Rafael", "Thiago", "Bruno", "Carlos", "Diego", "Eduardo", "Felipe", "Gustavo", "Henrique", "Igor",
+  "João", "Leonardo", "Marcos", "Nelson", "Otávio", "Pedro", "Ricardo", "Samuel", "Tiago", "Vinícius",
+  "Wagner", "Miguel", "Sérgio",
+]);
+const FEMALE_FIRST_NAMES = FIRST_NAMES.filter(name => !MALE_FIRST_NAMES.has(name));
+
 const LAST_NAMES = [
   "Silva", "Santos", "Oliveira", "Souza", "Lima", "Pereira", "Carvalho", "Ribeiro",
   "Almeida", "Costa", "Fernandes", "Gomes", "Martins", "Rocha", "Barbosa", "Alves",
@@ -355,7 +362,10 @@ export function buildDemoClients(
   const usedEmails = new Set<string>();
 
   for (let index = 0; index < clientCount; index += 1) {
-    const firstName = FIRST_NAMES[(index * 7 + business.id.length) % FIRST_NAMES.length];
+    // Manicure e pedicure atende só mulheres.
+    const firstNames: readonly string[] =
+      business.segmento === "NAIL_STUDIO" ? FEMALE_FIRST_NAMES : FIRST_NAMES;
+    const firstName = firstNames[(index * 7 + business.id.length) % firstNames.length];
     const lastName = LAST_NAMES[(index * 11 + business.id.charCodeAt(0)) % LAST_NAMES.length];
     const name = `${firstName} ${lastName}`;
     const key = `client:${business.id}:${index}`;
@@ -585,12 +595,35 @@ export interface DemoAgendaPresentation {
   fullDate: string;
   /** Minuto civil usado como referência do atendimento em andamento. */
   anchorMinutes: number;
+  /** Minuto civil do momento em que o seed roda. */
+  nowMinutes: number;
 }
 
 /**
- * Calcula o par de dias de apresentação. O dia vivo fica no próximo dia
- * aberto quando já não existe janela de 4–6 horas antes do fechamento.
+ * Horário do negócio em um dia da semana. No dia em que o seed roda, o
+ * expediente é alargado para incluir o momento atual (2h antes e 3h depois),
+ * para o negócio aparecer em funcionamento a qualquer hora.
  */
+export function demoShowcaseDaySchedule(input: {
+  business: DemoShowcaseManifestBusiness;
+  dayOfWeek: number;
+  today: string;
+  nowMinutes: number;
+}): { isOpen: boolean; openTime: string; closeTime: string } {
+  const preset = getSegmentConfig(input.business.segmento).schedulePreset[input.dayOfWeek];
+  if (input.dayOfWeek !== civilDateWeekday(input.today)) {
+    return { isOpen: preset.isOpen, openTime: preset.openTime, closeTime: preset.closeTime };
+  }
+  let open = Math.max(0, Math.floor((input.nowMinutes - 120) / 60) * 60);
+  let close = Math.min(1439, Math.ceil((input.nowMinutes + 180) / 60) * 60);
+  if (preset.isOpen) {
+    open = Math.min(open, timeToMinutes(preset.openTime));
+    close = Math.max(close, timeToMinutes(preset.closeTime));
+  }
+  return { isOpen: true, openTime: minutesToTime(open), closeTime: minutesToTime(close) };
+}
+
+/** O dia vivo é sempre hoje; o próximo dia aberto recebe a agenda cheia. */
 export function demoAgendaPresentation(input: {
   business: DemoShowcaseManifestBusiness;
   today: string;
@@ -603,31 +636,11 @@ export function demoAgendaPresentation(input: {
   const currentMinutes = timeToMinutes(
     input.nowCivilTime ?? saoPauloCivilTime(input.now ?? new Date()),
   );
-  const todayPreset = config.schedulePreset[civilDateWeekday(input.today)];
-  const openMinutes = timeToMinutes(todayPreset?.openTime ?? "09:00");
-  const closeMinutes = timeToMinutes(todayPreset?.closeTime ?? "19:00");
-
-  // Reserva cinco horas: uma hora de duração possível para o atendimento em
-  // andamento + quatro horas até a confirmação. Isso evita que a confirmação
-  // "dentro de 4h" seja descartada por ultrapassar o fechamento.
-  if (todayPreset?.isOpen && currentMinutes + 300 <= closeMinutes) {
-    const anchorMinutes = Math.max(openMinutes + 60, Math.floor(currentMinutes / 15) * 15);
-    return {
-      liveDate: input.today,
-      fullDate: findNextOpenCivilDate(addDaysToCivilDate(input.today, 1), isOpen),
-      anchorMinutes,
-    };
-  }
-
-  const liveDate = findNextOpenCivilDate(addDaysToCivilDate(input.today, 1), isOpen);
-  const livePreset = config.schedulePreset[civilDateWeekday(liveDate)];
-  const liveOpen = timeToMinutes(livePreset?.openTime ?? "09:00");
-  const liveClose = timeToMinutes(livePreset?.closeTime ?? "19:00");
-  const anchorMinutes = Math.min(liveClose - 300, liveOpen + 120);
   return {
-    liveDate,
-    fullDate: findNextOpenCivilDate(addDaysToCivilDate(liveDate, 1), isOpen),
-    anchorMinutes,
+    liveDate: input.today,
+    fullDate: findNextOpenCivilDate(addDaysToCivilDate(input.today, 1), isOpen),
+    anchorMinutes: Math.floor(currentMinutes / 15) * 15,
+    nowMinutes: currentMinutes,
   };
 }
 
@@ -812,9 +825,14 @@ export function planDemoAppointments(input: DemoAppointmentPlanInput): DemoAppoi
     now: input.now,
     nowCivilTime: input.nowCivilTime,
   });
-  const livePreset = config.schedulePreset[civilDateWeekday(presentation.liveDate)];
-  const liveOpen = timeToMinutes(livePreset?.openTime ?? "09:00");
-  const liveClose = timeToMinutes(livePreset?.closeTime ?? "19:00");
+  const liveSchedule = demoShowcaseDaySchedule({
+    business,
+    dayOfWeek: civilDateWeekday(today),
+    today,
+    nowMinutes: presentation.nowMinutes,
+  });
+  const liveOpen = timeToMinutes(liveSchedule.openTime);
+  const liveClose = timeToMinutes(liveSchedule.closeTime);
   const specialDates = new Set([presentation.liveDate, presentation.fullDate]);
   const regularPlans = plans.filter(plan => !specialDates.has(plan.civilDate));
   const livePlans: DemoAppointmentPlan[] = [];
@@ -826,108 +844,89 @@ export function planDemoAppointments(input: DemoAppointmentPlanInput): DemoAppoi
     `demo-showcase:agenda-full:${business.id}:${presentation.fullDate}`,
   );
 
-  const liveServices = [...services].sort(
-    (left, right) => left.avgTimeMinutes - right.avgTimeMinutes || left.price - right.price,
-  );
-  const liveClient = (offset: number) =>
-    Math.floor(liveRng() * Math.min(10, clientCount)) % clientCount;
-  const liveServiceFitting = (startMinutes: number) =>
-    liveServices.find(service => startMinutes + service.avgTimeMinutes <= liveClose) ??
-    liveServices[0];
+  const shortest = [...services].sort((a, b) => a.avgTimeMinutes - b.avgTimeMinutes)[0];
+  const shortServices = services.filter(service => service.avgTimeMinutes <= 120);
+  const livePool = shortServices.length > 0 ? shortServices : [shortest];
+  const liveClient = () => Math.floor(liveRng() * clientCount) % clientCount;
 
-  const liveSpecs: Array<{
+  type LiveSpec = {
     status: DemoAppointmentStatus;
-    staffIndex: number;
-    slot: number;
     minutes: number;
     service: DemoShowcaseDensityService;
-    clientIndex: number;
-  }> = [
-    {
-      status: "COMPLETED",
-      staffIndex: 0,
-      slot: 0,
-      minutes: liveOpen,
-      service: liveServiceFitting(liveOpen),
-      clientIndex: liveClient(0),
-    },
-    {
-      status: "COMPLETED",
-      staffIndex: 1,
-      slot: 0,
-      minutes: liveOpen + 90,
-      service: liveServiceFitting(liveOpen + 90),
-      clientIndex: liveClient(1),
-    },
-    {
-      status: "CHECKED_IN",
-      staffIndex: 0,
-      slot: 1,
-      minutes: presentation.anchorMinutes,
-      service: liveServiceFitting(presentation.anchorMinutes),
-      clientIndex: liveClient(2),
-    },
-    {
-      status: "CONFIRMED",
-      staffIndex: 1,
-      slot: 1,
-      minutes: presentation.anchorMinutes + 240,
-      service: liveServiceFitting(presentation.anchorMinutes + 240),
-      clientIndex: liveClient(3),
-    },
-  ];
+  };
 
-  for (const spec of liveSpecs) {
-    const endMinutes = spec.minutes + spec.service.avgTimeMinutes;
-    if (spec.minutes < liveOpen || endMinutes > liveClose) continue;
-    const endUtc = civilDateMinutesToUtc(presentation.liveDate, endMinutes);
-    const completedAt =
-      spec.status === "COMPLETED"
-        ? presentation.liveDate === today
-          ? new Date(Math.min(endUtc.getTime(), now.getTime() - 60_000))
-          : endUtc
-        : null;
-    livePlans.push({
-      civilDate: presentation.liveDate,
-      dayOffset:
-        Math.round(
-          (Date.parse(`${presentation.liveDate}T00:00:00Z`) -
-            Date.parse(`${today}T00:00:00Z`)) /
-            86_400_000,
-        ),
-      slot: spec.slot,
-      staffIndex: spec.staffIndex,
-      serviceIndex: services.findIndex(service => service.id === spec.service.id),
-      clientIndex: spec.clientIndex,
-      time: minutesToTime(spec.minutes),
-      status: spec.status,
-      source: pickWeighted(liveRng, [
-        ["APP", 0.62],
-        ["PUBLIC", 0.33],
-        ["WHATSAPP_OWNER_BOT", 0.05],
-      ]),
-      modality:
-        business.segmento === "LAW_FIRM"
-          ? pickWeighted(liveRng, [["VIDEO", 0.3], ["IN_PERSON", 0.65], ["PHONE", 0.05]] as const)
-          : "IN_PERSON",
-      finalPrice:
-        spec.status === "COMPLETED"
+  // Para cada profissional: alguns concluídos, um em atendimento AGORA e os
+  // próximos confirmados até o fim do expediente (no máximo 6 no dia).
+  for (let staffIndex = 0; staffIndex < 2; staffIndex += 1) {
+    let start = Math.max(liveOpen, presentation.anchorMinutes - 15 * staffIndex);
+    const elapsed = presentation.nowMinutes - start;
+    const running = livePool.filter(service => service.avgTimeMinutes > elapsed);
+    const current =
+      running.length > 0
+        ? pickOne(liveRng, running)
+        : [...services].sort((a, b) => b.avgTimeMinutes - a.avgTimeMinutes)[0];
+    start = Math.max(liveOpen, Math.min(start, liveClose - current.avgTimeMinutes));
+
+    const specs: LiveSpec[] = [{ status: "CHECKED_IN", minutes: start, service: current }];
+
+    let cursor = start;
+    while (specs.length < 4) {
+      const service = pickOne(liveRng, livePool);
+      const minutes = Math.floor((cursor - service.avgTimeMinutes) / 15) * 15;
+      if (minutes < liveOpen) break;
+      specs.unshift({ status: "COMPLETED", minutes, service });
+      cursor = minutes;
+    }
+
+    cursor = Math.ceil((start + current.avgTimeMinutes) / 15) * 15;
+    while (specs.length < 6) {
+      let service = pickOne(liveRng, livePool);
+      if (cursor + service.avgTimeMinutes > liveClose) service = shortest;
+      if (cursor + service.avgTimeMinutes > liveClose) break;
+      specs.push({ status: "CONFIRMED", minutes: cursor, service });
+      cursor = Math.ceil((cursor + service.avgTimeMinutes) / 15) * 15;
+    }
+
+    specs.forEach((spec, slot) => {
+      const completed = spec.status === "COMPLETED";
+      const endUtc = civilDateMinutesToUtc(today, spec.minutes + spec.service.avgTimeMinutes);
+      livePlans.push({
+        civilDate: today,
+        dayOffset: 0,
+        slot,
+        staffIndex,
+        serviceIndex: services.findIndex(service => service.id === spec.service.id),
+        clientIndex: liveClient(),
+        time: minutesToTime(spec.minutes),
+        status: spec.status,
+        source: pickWeighted(liveRng, [
+          ["APP", 0.62],
+          ["PUBLIC", 0.33],
+          ["WHATSAPP_OWNER_BOT", 0.05],
+        ]),
+        modality:
+          business.segmento === "LAW_FIRM"
+            ? pickWeighted(liveRng, [["VIDEO", 0.3], ["IN_PERSON", 0.65], ["PHONE", 0.05]] as const)
+            : "IN_PERSON",
+        finalPrice: completed
           ? Math.round(spec.service.price * (0.95 + liveRng() * 0.15) * 100) / 100
           : null,
-      paymentMethod:
-        spec.status === "COMPLETED"
+        paymentMethod: completed
           ? pickWeighted(liveRng, [
               ["pix", 0.46],
               ["credit_card", 0.34],
               ["cash", 0.2],
             ])
           : null,
-      completedAt,
-      createdAt: new Date(now.getTime() - randomInt(liveRng, 2, 36) * 3600_000),
-      canceledAt: null,
-      cancellationSource: null,
-      cancellationReason: null,
-      noShowMarkedAt: null,
+        completedAt: completed
+          ? new Date(Math.min(endUtc.getTime(), now.getTime() - 60_000))
+          : null,
+        createdAt: new Date(now.getTime() - randomInt(liveRng, 2, 36) * 3600_000),
+        canceledAt: null,
+        cancellationSource: null,
+        cancellationReason: null,
+        noShowMarkedAt: null,
+      });
     });
   }
 
@@ -1233,6 +1232,34 @@ export async function seedDemoShowcaseDensity(
   });
 
   // ── 3. Agenda (apaga e recria apenas linhas do fixture) ───────────────────
+  if (segment === "NAIL_STUDIO") {
+    // Linhas já gravadas (histórico, fiado, notas) ainda guardam o nome antigo.
+    for (const client of clients) {
+      const where = { barbershopId: shopId, clientId: client.id };
+      const data = { customerName: client.name };
+      await tx.appointment.updateMany({ where, data });
+      await tx.queueItem.updateMany({ where, data });
+      await tx.fiado.updateMany({ where, data });
+      await tx.appointmentWaitlistEntry.updateMany({ where, data });
+
+      const oldFirst = FIRST_NAMES[(client.index * 7 + business.id.length) % FIRST_NAMES.length];
+      if (!MALE_FIRST_NAMES.has(oldFirst)) continue;
+      const oldName = `${oldFirst} ${client.lastName}`;
+      await tx.productReservation.updateMany({
+        where: { barbershopId: shopId, customerName: oldName },
+        data,
+      });
+      await tx.nfeRecord.updateMany({
+        where: { barbershopId: shopId, recipientName: oldName },
+        data: { recipientName: client.name },
+      });
+      await tx.taxInvoice.updateMany({
+        where: { barbershopId: shopId, recipientName: oldName },
+        data: { recipientName: client.name },
+      });
+    }
+  }
+
   const allPlans = planDemoAppointments({
     business,
     today,

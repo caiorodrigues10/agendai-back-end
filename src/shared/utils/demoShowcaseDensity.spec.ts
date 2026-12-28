@@ -352,26 +352,25 @@ describe("demoShowcaseDensity — planDemoAppointments (invariantes)", () => {
       );
     });
 
-    it(`${business.id}: agenda viva com 4 slots e dia seguinte aberto com 12 confirmações`, () => {
+    it(`${business.id}: atendimento em andamento agora e dia seguinte com 12 confirmações`, () => {
       const presentation = demoAgendaPresentation({
         business,
         today: TODAY,
         now: fixedNow,
         nowCivilTime: "12:00",
       });
-      const livePlans = plans.filter(plan => plan.civilDate === presentation.liveDate);
+      const livePlans = plans.filter(plan => plan.civilDate === TODAY);
       const fullPlans = plans.filter(plan => plan.civilDate === presentation.fullDate);
+      const inProgress = livePlans.filter(plan => plan.status === "CHECKED_IN");
 
-      expect(livePlans).toHaveLength(4);
-      expect(livePlans.filter(plan => plan.status === "COMPLETED")).toHaveLength(2);
-      expect(livePlans.filter(plan => plan.status === "CHECKED_IN")).toHaveLength(1);
-      expect(livePlans.filter(plan => plan.status === "CONFIRMED")).toHaveLength(1);
-
-      const checkedIn = livePlans.find(plan => plan.status === "CHECKED_IN");
-      const confirmed = livePlans.find(plan => plan.status === "CONFIRMED");
-      expect(checkedIn).toBeDefined();
-      expect(confirmed).toBeDefined();
-      expect(timeToMinutes(confirmed!.time) - timeToMinutes(checkedIn!.time)).toBe(240);
+      expect(presentation.liveDate).toBe(TODAY);
+      expect(inProgress.map(plan => plan.staffIndex)).toEqual([0, 1]);
+      for (const plan of inProgress) {
+        const elapsed = 12 * 60 - timeToMinutes(plan.time);
+        expect(elapsed).toBeGreaterThanOrEqual(0);
+        expect(elapsed).toBeLessThan(120);
+      }
+      expect(livePlans.some(plan => plan.status === "CONFIRMED")).toBe(true);
 
       expect(fullPlans).toHaveLength(12);
       expect(fullPlans.every(plan => plan.status === "CONFIRMED")).toBe(true);
@@ -380,4 +379,49 @@ describe("demoShowcaseDensity — planDemoAppointments (invariantes)", () => {
       }
     });
   }
+});
+
+describe("demoShowcaseDensity — funcionamento agora", () => {
+  it("manicure só tem clientes mulheres", () => {
+    const male = /^(Rafael|Thiago|Bruno|Carlos|Diego|Eduardo|Felipe|Gustavo|Henrique|Igor|João|Leonardo|Marcos|Nelson|Otávio|Pedro|Ricardo|Samuel|Tiago|Vinícius|Wagner|Miguel|Sérgio) /;
+    const clients = buildDemoClients(businessFixture("manicure", "NAIL_STUDIO"));
+    expect(clients.filter(client => male.test(client.name))).toEqual([]);
+  });
+
+  it("há atendimento em andamento e sem sobreposição em qualquer horário", () => {
+    const business = businessFixture("barbearia", "BARBERSHOP");
+    const services = [30, 60, 90].map((avgTimeMinutes, index) => ({
+      id: `s${index}`,
+      name: `Serviço ${index}`,
+      price: 50,
+      avgTimeMinutes,
+      commissionPercent: 40,
+    })) as unknown as Parameters<typeof planDemoAppointments>[0]["services"];
+    for (let now = 0; now < 1439; now += 1) {
+      const nowCivilTime = `${String(Math.floor(now / 60)).padStart(2, "0")}:${String(now % 60).padStart(2, "0")}`;
+      const live = planDemoAppointments({
+        business,
+        today: "2026-12-27",
+        services,
+        clientCount: 20,
+        now: new Date("2026-12-27T15:00:00Z"),
+        nowCivilTime,
+      }).filter(plan => plan.civilDate === "2026-12-27");
+      for (const staffIndex of [0, 1]) {
+        const day = live.filter(plan => plan.staffIndex === staffIndex);
+        let previousEnd = 0;
+        let running = 0;
+        for (const plan of day) {
+          const start = timeToMinutes(plan.time);
+          const end = start + services[plan.serviceIndex].avgTimeMinutes;
+          expect(start).toBeGreaterThanOrEqual(previousEnd);
+          expect(end).toBeLessThanOrEqual(1439);
+          if (plan.status === "CHECKED_IN" && start <= now && now < end) running += 1;
+          previousEnd = end;
+        }
+        expect(running, nowCivilTime).toBe(1);
+        expect(day.length).toBeLessThanOrEqual(6);
+      }
+    }
+  });
 });
