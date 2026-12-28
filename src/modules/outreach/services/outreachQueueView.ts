@@ -132,7 +132,7 @@ export async function getQueueView(channel?: string) {
     }
     const item = { id: r.id, name: r.lead.name, phone: r.lead.phone, eta: time.toISOString() };
     count += 1;
-    time = new Date(time.getTime() + paceMs(cfg, time, count));
+    time = new Date(time.getTime() + paceMs(cfg));
     return item;
   });
 

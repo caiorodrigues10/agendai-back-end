@@ -1,14 +1,13 @@
 /**
- * Intervalo automático: divide o que resta do horário pelo que resta do limite.
- * É recalculado a cada envio e sempre que o horário ou o limite mudam.
+ * Intervalo automático: o horário inteiro do dia dividido pelo limite.
+ * Começar no meio do dia não apressa os envios; o que não couber não sai hoje.
  */
-import { startOfLocalDay, type OutreachConfig } from "./outreachConfig";
+import type { OutreachConfig } from "./outreachConfig";
 
 /** Piso de segurança contra bloqueio do número. */
 export const MIN_GAP_MS = 60_000;
 
-export function paceMs(cfg: OutreachConfig, from: Date, sentToday: number): number {
-  const end = startOfLocalDay(from, cfg).getTime() + cfg.windowEndHour * 3_600_000;
-  const remaining = Math.max(0, cfg.dailyLimit - sentToday);
-  return Math.max(MIN_GAP_MS, Math.floor((end - from.getTime()) / (remaining + 1)));
+export function paceMs(cfg: Pick<OutreachConfig, "windowStartHour" | "windowEndHour" | "dailyLimit">): number {
+  const windowMs = (cfg.windowEndHour - cfg.windowStartHour) * 3_600_000;
+  return Math.max(MIN_GAP_MS, Math.floor(windowMs / Math.max(1, cfg.dailyLimit)));
 }
