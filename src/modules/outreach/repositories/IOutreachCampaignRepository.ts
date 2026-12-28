@@ -66,6 +66,8 @@ export interface IOutreachCampaignRepository {
 
   // ─── Métricas ───
   countSentSince(since: Date, scope?: OutreachScope): Promise<number>;
+  /** Momento do último envio da categoria, para espaçar o próximo. */
+  findLastSentAt?(category: string): Promise<Date | null>;
   /** Status dos últimos N destinatários tentados da campanha (mais recente primeiro). */
   findRecentAttemptStatuses(campaignId: string, take: number): Promise<OutreachRecipientStatus[]>;
   /** Recalcula sentCount/failedCount/skippedCount a partir dos destinatários. */

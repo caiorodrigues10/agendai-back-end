@@ -7,8 +7,6 @@
  *
  * Env:
  *   EVOLUTION_OUTREACH_INSTANCE_NAME — instância Evolution DEDICADA à divulgação
- *   OUTREACH_MIN_DELAY_SECONDS       — intervalo mínimo entre mensagens (padrão 60)
- *   OUTREACH_MAX_DELAY_SECONDS       — intervalo máximo entre mensagens (padrão 180)
  *   OUTREACH_WINDOW_START_HOUR       — hora local que abre a janela (padrão 9)
  *   OUTREACH_WINDOW_END_HOUR         — hora local que fecha a janela (padrão 18)
  *   OUTREACH_SEND_DAYS               — dias da semana, 0=domingo (padrão 1,2,3,4,5)
@@ -55,16 +53,14 @@ function daysEnv(name: string, fallback: number[]): number[] {
 }
 
 export function getOutreachConfig(): OutreachConfig {
-  const minSeconds = intEnv("OUTREACH_MIN_DELAY_SECONDS", 60, 20, 3_600);
-  const maxSeconds = Math.max(minSeconds, intEnv("OUTREACH_MAX_DELAY_SECONDS", 180, 20, 7_200));
   const startHour = intEnv("OUTREACH_WINDOW_START_HOUR", 9, 0, 23);
   const endHour = Math.max(startHour + 1, intEnv("OUTREACH_WINDOW_END_HOUR", 18, 1, 24));
 
   return {
     instanceName: process.env.EVOLUTION_OUTREACH_INSTANCE_NAME?.trim() || null,
     dailyLimit: DEFAULT_CATEGORY_LIMIT,
-    minDelayMs: minSeconds * 1_000,
-    maxDelayMs: maxSeconds * 1_000,
+    minDelayMs: 60_000,
+    maxDelayMs: 60_000,
     windowStartHour: startHour,
     windowEndHour: endHour,
     sendDays: daysEnv("OUTREACH_SEND_DAYS", [1, 2, 3, 4, 5]),

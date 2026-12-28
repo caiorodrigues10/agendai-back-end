@@ -5,6 +5,7 @@ const reasons: Record<string, string> = {
   cota: "cota diária atingida",
   categoria: "limite diário da categoria atingido",
   intervalo: "próximo envio",
+  ocupado: "número ocupado com outro envio",
 };
 const queue = vi.hoisted(() => ({ enqueueOutreachCampaign: vi.fn(), promoteOutreachCampaignJob: vi.fn() }));
 vi.mock("@/shared/infra/queue/outreachQueue", () => queue);
@@ -17,7 +18,7 @@ vi.mock("@/libs/prismaClient", () => ({
 
 import { wakeBlockedCampaigns } from "./wakeCampaigns";
 
-it("acorda só quem parou por horário ou limite", async () => {
+it("reavalia quem espera por horário, limite ou intervalo", async () => {
   await wakeBlockedCampaigns();
-  expect(queue.promoteOutreachCampaignJob.mock.calls.map(([id]) => id).sort()).toEqual(["categoria", "cota", "horario"]);
+  expect(queue.promoteOutreachCampaignJob.mock.calls.map(([id]) => id).sort()).toEqual(["categoria", "cota", "horario", "intervalo"]);
 });

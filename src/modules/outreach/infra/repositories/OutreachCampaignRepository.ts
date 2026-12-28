@@ -285,6 +285,15 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
 
   // ─── Métricas ──────────────────────────────────────────────────────────────
 
+  async findLastSentAt(category: string): Promise<Date | null> {
+    const last = await prisma.outreachCampaignRecipient.findFirst({
+      where: { status: "SENT", sentAt: { not: null }, campaign: categoryWhere({ category }) },
+      orderBy: { sentAt: "desc" },
+      select: { sentAt: true },
+    });
+    return last?.sentAt ?? null;
+  }
+
   async countSentSince(since: Date, scope?: OutreachScope): Promise<number> {
     // O limite diário é um só: campanhas + envios diretos do mesmo número.
     const [fromCampaigns, manual] = await Promise.all([

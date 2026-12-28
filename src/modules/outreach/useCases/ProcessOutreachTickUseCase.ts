@@ -3,7 +3,7 @@
  * quando voltar. Proteções (todas para não derrubar o número):
  *   - só envia dentro da janela (dias/horas comerciais);
  *   - limite diário da categoria (definido no painel);
- *   - intervalo aleatório entre mensagens, inclusive entre campanhas;
+ *   - intervalo automático entre mensagens (horário restante / limite restante);
  *   - só envia com a instância de divulgação conectada;
  *   - confere se o número tem WhatsApp antes de enviar;
  *   - respeita descadastro (SAIR) e não recontacta quem recebeu há pouco;
@@ -21,12 +21,12 @@ import {
   
   isInsideSendWindow,
   nextSendWindowStart,
-  randomDelayMs,
   startOfLocalDay,
   type OutreachConfig,
 } from "../services/outreachConfig";
 import { getActiveCategory, getOutreachSettings } from "../services/outreachSettings";
 import { hasOwnNumber, sendScope } from "../services/outreachNumbers";
+import { paceMs } from "../services/pacing";
 import { buildOutreachMessage } from "../services/outreachText";
 import { safeText } from "../services/outreachLog";
 
@@ -131,8 +131,16 @@ export class ProcessOutreachTickUseCase {
     }
 
     // Só o limite da categoria vale. Recomeça na próxima janela; mudar o limite acorda antes.
-    if ((await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category })) >= cfg.dailyLimit) {
+    const sentToday = await this.campaigns.countSentSince(startOfLocalDay(now, cfg), { category });
+    if (sentToday >= cfg.dailyLimit) {
       return later(untilNextWindow(now, cfg), "limite diário da categoria atingido");
+    }
+
+    // Conferido a partir do último envio, para valer também o que acabou de ser salvo no painel.
+    const lastAt = await this.campaigns.findLastSentAt?.(category);
+    if (lastAt && lastAt >= startOfLocalDay(now, cfg)) {
+      const due = lastAt.getTime() + paceMs(cfg, lastAt, sentToday);
+      if (due > now.getTime()) return later(due - now.getTime(), "próximo envio");
     }
 
     const instance = await this.whatsapp.getInstanceStatus(own ? category : undefined);
@@ -213,7 +221,8 @@ export class ProcessOutreachTickUseCase {
         leadWasNew: next.lead.status === "NEW",
       }));
       await this.campaigns.refreshCounts(campaignId);
-      return later(randomDelayMs(cfg), "próximo envio");
+      const pace = paceMs(cfg, now, sentToday + 1);
+      return later(pace + jitter(Math.min(60_000, pace / 20)), "próximo envio");
     }
 
     // Falha transitória: devolve para a fila e tenta daqui a pouco.
@@ -238,7 +247,7 @@ export class ProcessOutreachTickUseCase {
       return done("disjuntor acionado");
     }
 
-    return later(randomDelayMs(cfg), "próximo envio após falha");
+    return later(paceMs(cfg, now, sentToday), "próximo envio após falha");
   }
 
   private async checkRecipientNumber(

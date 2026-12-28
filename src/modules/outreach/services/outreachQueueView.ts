@@ -1,4 +1,5 @@
 import { loadOutreachConfig } from "./numberLimit";
+import { paceMs } from "./pacing";
 import { z } from "zod";
 import { container } from "tsyringe";
 import { AppError } from "@/shared/errors/AppError";
@@ -131,7 +132,7 @@ export async function getQueueView(channel?: string) {
     }
     const item = { id: r.id, name: r.lead.name, phone: r.lead.phone, eta: time.toISOString() };
     count += 1;
-    time = new Date(time.getTime() + (cfg.minDelayMs + cfg.maxDelayMs) / 2);
+    time = new Date(time.getTime() + paceMs(cfg, time, count));
     return item;
   });
 

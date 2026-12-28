@@ -1,12 +1,12 @@
 /**
- * Depois de mudar horário ou limite, só as campanhas paradas por essas regras
- * são acordadas. Quem está no intervalo entre duas mensagens continua esperando,
- * para que salvar várias vezes não dispare envios em sequência.
+ * Depois de mudar horário ou limite, quem está esperando é reavaliado na hora.
+ * O ciclo confere o intervalo desde o último envio, então salvar várias vezes
+ * não dispara mensagens em sequência.
  */
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
 import { enqueueOutreachCampaign, promoteOutreachCampaignJob } from "@/shared/infra/queue/outreachQueue";
 
-export const BLOCKED_BY_RULES = ["fora da janela de envio", "cota diária atingida", "limite diário da categoria atingido"];
+export const BLOCKED_BY_RULES = ["fora da janela de envio", "cota diária atingida", "limite diário da categoria atingido", "próximo envio", "próximo envio após falha"];
 
 export async function wakeBlockedCampaigns(): Promise<void> {
   const { prisma } = await import("@/libs/prismaClient");
