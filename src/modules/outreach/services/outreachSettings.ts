@@ -13,13 +13,14 @@ export const outreachSettingsSchema = z.object({
   firstMessage: z.string().trim().max(1_000),
   followUpMessage: z.string().trim().max(1_000),
   firstImage: image.nullable(),
+  secondImage: image.nullable().default(null),
   extraImages: z.array(image).max(6),
   overrideCampaigns: z.boolean().default(false),
   interestWords: z.string().trim().max(500).default(""),
 });
 export type OutreachSettings = z.infer<typeof outreachSettingsSchema>;
 
-const EMPTY: OutreachSettings = { firstMessage: "", followUpMessage: "", firstImage: null, extraImages: [], overrideCampaigns: false, interestWords: "" };
+const EMPTY: OutreachSettings = { firstMessage: "", followUpMessage: "", firstImage: null, secondImage: null, extraImages: [], overrideCampaigns: false, interestWords: "" };
 /** Artes da 2ª resposta usadas enquanto nada foi salvo no painel. */
 export async function loadDefaultExtraImages(): Promise<string[]> {
   const images = await Promise.all(

@@ -352,14 +352,40 @@ export class EvolutionOutreachWhatsAppProvider implements IOutreachWhatsAppProvi
 
   async sendMessage(input: IOutreachSendInput): Promise<OutreachSendOutcome> {
     const outcome = await this.dispatchMessage(input);
-    if (input.noWait || !input.presentation || !outcome.ok || !outcome.providerId) return outcome;
+    if (!input.presentation || !outcome.ok || !outcome.providerId) return outcome;
+    if (input.noWait) {
+      await this.sendSecondImage(input);
+      return outcome;
+    }
 
     // "Aceita" pela Evolution não é envio: só conta com confirmação do WhatsApp.
     const delivery = await this.confirmSend(outcome.providerId, input.instanceName ?? (await requireInstanceName(input.category)));
-    if (delivery === "CONFIRMED") return outcome;
+    if (delivery === "CONFIRMED") {
+      await this.sendSecondImage(input);
+      return outcome;
+    }
     return delivery === "REJECTED"
       ? { ok: false, errorCode: "WHATSAPP_REJECTED", error: "O WhatsApp recusou a mensagem" }
       : { ok: false, errorCode: "SEM_CONFIRMACAO", providerId: outcome.providerId, error: "Sem confirmação do WhatsApp; confira no celular antes de reenviar" };
+  }
+
+  /** 2ª foto da primeira mensagem, em separado. Se falhar, não reenvia a primeira. */
+  private async sendSecondImage(input: IOutreachSendInput): Promise<void> {
+    try {
+      const image = (await getOutreachSettings(input.category)).secondImage?.split(",")[1];
+      if (!image) return;
+      const instanceName = input.instanceName ?? (await requireInstanceName(input.category));
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const result = await sendWhatsAppMediaDetailed(input.phone, image, "", { instanceName }, "image/jpeg");
+      if (result.ok) return;
+      await recordAttempt({
+        kind: "photo", category: input.category ?? "global", phone: input.phone,
+        error: `2ª foto da primeira mensagem: ${withDetail(result.error ?? "falha ao enviar", result.detail)}`,
+      });
+      await recordPhotoFailure();
+    } catch (err) {
+      logger.warn({ err }, "Falha ao enviar a 2ª foto da primeira mensagem");
+    }
   }
 
   /** Onde a mensagem está agora. Requer DATABASE_SAVE_MESSAGE_UPDATE=true na Evolution. */

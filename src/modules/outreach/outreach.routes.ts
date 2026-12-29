@@ -109,7 +109,7 @@ export async function outreachRoutes(app: FastifyInstance) {
   );
   app.put(
     "/admin/outreach/settings",
-    { bodyLimit: 10_000_000, preHandler: [...manage, validateSchema(outreachSettingsSchema, "body")] },
+    { bodyLimit: 12_000_000, preHandler: [...manage, validateSchema(outreachSettingsSchema, "body")] },
     async (req, reply) =>
       reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body), category(req)) })
   );
