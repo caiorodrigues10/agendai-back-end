@@ -4,7 +4,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { runContactRobot } from "./contact-robot";
+import { runContactRobotForever } from "./contact-robot";
 
 const port = Number(process.env.PORT || 10000);
 const token = process.env.CONTACT_ROBOT_TOKEN?.trim();
@@ -14,7 +14,7 @@ if (!token) {
 }
 
 let active = false;
-let lastResult: { finishedAt: string; exitCode: number } | null = null;
+let startedAt: string | null = null;
 
 function json(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -27,18 +27,15 @@ function isAuthorized(request: IncomingMessage): boolean {
   return timingSafeEqual(Buffer.from(received), Buffer.from(token));
 }
 
-async function startRun(): Promise<void> {
+function start(): void {
+  if (active) return;
   active = true;
-  try {
-    const exitCode = await runContactRobot();
-    lastResult = { finishedAt: new Date().toISOString(), exitCode };
-    if (exitCode !== 0) console.error("Rodada do robô terminou com falhas");
-  } catch (error) {
-    lastResult = { finishedAt: new Date().toISOString(), exitCode: 1 };
-    console.error("Rodada do robô falhou", error);
-  } finally {
-    active = false;
-  }
+  startedAt = new Date().toISOString();
+  runContactRobotForever()
+    .catch((error) => console.error("Robô parou", error))
+    .finally(() => {
+      active = false;
+    });
 }
 
 const server = createServer((request, response) => {
@@ -49,15 +46,13 @@ const server = createServer((request, response) => {
   }
 
   if (request.method === "GET" && url.pathname === "/status") {
-    return json(response, 200, { active, lastResult });
+    return json(response, 200, { active, startedAt });
   }
 
   if (request.method === "POST" && url.pathname === "/run") {
     if (!isAuthorized(request)) return json(response, 401, { message: "Não autorizado" });
-    if (active) return json(response, 409, { message: "Uma rodada já está em execução" });
-
-    void startRun();
-    return json(response, 202, { accepted: true, message: "Rodada do robô iniciada" });
+    start();
+    return json(response, 202, { accepted: true, message: "Robô em execução" });
   }
 
   return json(response, 404, { message: "Rota não encontrada" });
@@ -65,7 +60,16 @@ const server = createServer((request, response) => {
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Contact robot service listening on ${port}`);
+  start();
 });
+
+// O plano gratuito adormece sem acessos: o serviço chama o próprio endereço.
+const publicUrl = process.env.RENDER_EXTERNAL_URL;
+if (publicUrl) {
+  setInterval(() => {
+    fetch(`${publicUrl}/health`).catch((error) => console.error("Falha ao se manter acordado", error));
+  }, 10 * 60_000).unref();
+}
 
 function shutdown(): void {
   server.close(() => process.exit(0));

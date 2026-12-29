@@ -63,3 +63,31 @@ export async function runExternalRobot(budgetMs: number): Promise<string[]> {
   }
   return failures;
 }
+
+/**
+ * Modo contínuo: cada fonte roda no próprio ciclo, sem nunca sobrepor duas
+ * execuções dela. O ritmo de consulta continua sendo o de cada fonte.
+ */
+export async function runRobotForever(
+  pauseMs = 60_000,
+  keepGoing: () => boolean = () => true,
+  report: (message: string) => void = (message) => console.log(message)
+): Promise<void> {
+  const loop = async (name: string, step: () => Promise<void>) => {
+    while (keepGoing()) {
+      try {
+        await step();
+        const data = { at: Date.now() };
+        await (await table()).upsert({ where: { id: HEARTBEAT_ID }, create: { id: HEARTBEAT_ID, data }, update: { data } });
+      } catch (error) {
+        report(`${name}: ${(error as Error).message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
+  };
+  await Promise.all([
+    loop("Mapa", () => findContactsStep()),
+    loop("Receita", () => importReceitaStep()),
+    loop("Overture", () => importOvertureStep()),
+  ]);
+}
