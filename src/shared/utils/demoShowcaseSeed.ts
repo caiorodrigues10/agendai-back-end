@@ -391,6 +391,8 @@ export interface DemoShowcaseUploadResult {
   coverPublicId: string;
   coverWidth: number;
   coverHeight: number;
+  /** Foto de perfil da dona (só o estúdio de unhas). */
+  avatarUrl?: string;
 }
 
 export type DemoShowcasePrivateScreen =
@@ -1205,7 +1207,7 @@ function businessesIndexOf(business: DemoShowcaseManifestBusiness): number {
   return Math.max(0, ["barbearia", "cilios", "manicure", "maquiagem", "spa", "petshop", "fisioterapia", "nutricao", "psicologia", "lavajato", "mecanica", "fotografia", "tatuagem", "diarista", "domiciliar", "advocacia"].indexOf(business.id));
 }
 
-/** Foto de perfil fixa do estúdio de unhas (logo do negócio e foto da dona). */
+/** Foto de perfil da dona do estúdio de unhas. Não é a logo do negócio. */
 const MANICURE_PROFILE_PHOTO = path.resolve(__dirname, "../../../assets/demo/manicure-perfil.webp");
 
 function versionedAssetUrl(url: string, version: string): string {
@@ -1225,10 +1227,7 @@ async function uploadDemoAssets(
   const coverPublicId = imageSpecPublicId(shopId, COVER_IMAGE_SPEC);
   const assetVersion = `${Date.now()}-${randomUUID()}`;
 
-  const logoBuffer =
-    business.id === "manicure" ? await readFile(MANICURE_PROFILE_PHOTO) : asset.logo.buffer;
-
-  const uploadedLogo = await storage.uploadBuffer(logoFolder, LOGO_IMAGE_SPEC.cloudinaryPublicId, logoBuffer, "image/webp", {
+  const uploadedLogo = await storage.uploadBuffer(logoFolder, LOGO_IMAGE_SPEC.cloudinaryPublicId, asset.logo.buffer, "image/webp", {
     publicId: logoPublicId,
     overwrite: true,
     invalidate: true,
@@ -1239,7 +1238,22 @@ async function uploadDemoAssets(
     invalidate: true,
   });
 
+  // A foto da dona vai para um arquivo próprio em `avatars/`, separado da logo.
+  let avatarUrl: string | undefined;
+  if (business.id === "manicure") {
+    const fileName = `user-${ownerIdFor(business)}-demo`;
+    const uploadedAvatar = await storage.uploadBuffer(
+      "avatars",
+      `${fileName}.webp`,
+      await readFile(MANICURE_PROFILE_PHOTO),
+      "image/webp",
+      { publicId: `avatars/${fileName}`, overwrite: true, invalidate: true },
+    );
+    avatarUrl = versionedAssetUrl(uploadedAvatar.publicUrl, assetVersion);
+  }
+
   return {
+    avatarUrl,
     // O `publicId` físico continua fixo por tenant. A query de versão na URL
     // invalida cache e garante uma URL nova quando logo/banner são trocados.
     logoUrl: versionedAssetUrl(uploadedLogo.publicUrl, assetVersion),
@@ -1267,8 +1281,8 @@ async function applyUploadedAssets(
       logoPublicId: upload.logoPublicId,
     },
   });
-  if (business.id === "manicure") {
-    await tx.user.update({ where: { id: owner }, data: { avatarUrl: upload.logoUrl } });
+  if (upload.avatarUrl) {
+    await tx.user.update({ where: { id: owner }, data: { avatarUrl: upload.avatarUrl } });
   }
   await tx.barbershopPageTheme.upsert({
     where: { barbershopId: shopId },
