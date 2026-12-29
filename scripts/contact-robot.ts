@@ -2,12 +2,13 @@
 import "reflect-metadata";
 import { container } from "tsyringe";
 
-async function main(): Promise<number> {
+export async function runContactRobot(): Promise<number> {
   if (!process.env.DATABASE_URL) {
     console.log("::warning::Falta o segredo ROBOT_DATABASE_URL. O robô não rodou aqui.");
     return 0;
   }
-  const { OutreachLeadRepository } = await import("@/modules/outreach/infra/repositories/OutreachLeadRepository");
+  const { OutreachLeadRepository } =
+    await import("@/modules/outreach/infra/repositories/OutreachLeadRepository");
   const { runExternalRobot } = await import("@/modules/outreach/services/externalRobot");
   container.registerSingleton("OutreachLeadRepository", OutreachLeadRepository);
 
@@ -17,10 +18,12 @@ async function main(): Promise<number> {
   return failures.length ? 1 : 0;
 }
 
-main().then(
-  (code) => process.exit(code),
-  (error: unknown) => {
-    console.error(error);
-    process.exit(1);
-  }
-);
+if (require.main === module) {
+  runContactRobot().then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+      console.error(error);
+      process.exit(1);
+    }
+  );
+}

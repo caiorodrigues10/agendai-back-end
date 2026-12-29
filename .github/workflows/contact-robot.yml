@@ -14,18 +14,17 @@ concurrency:
 jobs:
   robo:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsx scripts/contact-robot.ts
+      - name: Acionar robô no Web Service gratuito
         env:
-          DATABASE_URL: ${{ secrets.ROBOT_DATABASE_URL }}
-          NODE_ENV: production
-          DB_POOL_MAX: "3"
-          OUTREACH_FINDER_MAX_MB: "4000"
+          CONTACT_ROBOT_URL: ${{ secrets.CONTACT_ROBOT_URL }}
+          CONTACT_ROBOT_TOKEN: ${{ secrets.CONTACT_ROBOT_TOKEN }}
+        run: |
+          if [ -z "$CONTACT_ROBOT_URL" ] || [ -z "$CONTACT_ROBOT_TOKEN" ]; then
+            echo "CONTACT_ROBOT_URL e CONTACT_ROBOT_TOKEN precisam estar configurados nos secrets do repositório."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-all-errors --connect-timeout 30 --max-time 180 \
+            -X POST "$CONTACT_ROBOT_URL/run" \
+            -H "x-robot-token: $CONTACT_ROBOT_TOKEN"
