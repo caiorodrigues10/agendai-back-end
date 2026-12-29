@@ -7,6 +7,7 @@ import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings
 import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
 import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
 import { guardDeliveryRisk } from "@/modules/outreach/services/riskGuard";
+import { robotRunsOutside } from "@/modules/outreach/services/externalRobot";
 import { findContactsStep } from "@/modules/outreach/services/contactFinder";
 import { importOvertureStep } from "@/modules/outreach/services/overtureImport";
 import { importReceitaStep } from "@/modules/outreach/services/receitaImport";
@@ -28,7 +29,7 @@ const logger = getModuleLogger("queue:outreach");
 let _importing = false;
 
 async function runBaseImports(): Promise<void> {
-  if (_importing) return;
+  if (_importing || (await robotRunsOutside())) return;
   _importing = true;
   for (const step of [importReceitaStep, importOvertureStep]) {
     await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
@@ -115,9 +116,11 @@ export async function startOutreachWorker(): Promise<void> {
       if (busy) return;
       busy = true;
       // Um passo com falha não impede os outros.
-      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep(), () => {
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, async () => {
+        if (!(await robotRunsOutside())) await findContactsStep();
+      }, () => {
         // Demoram muitos minutos: rodam à parte, um por vez para poupar memória.
-        void runBaseImports();
+        void runBaseImports().catch((err: unknown) => reportError(classify(err, "fila"), err));
         return Promise.resolve();
       }]) {
         await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
