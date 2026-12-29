@@ -5,6 +5,7 @@
  * separa barbearia e manicure; o restante fica em Salão de cabelo ou Studio de
  * beleza (estética), conforme a atividade registrada. Quando a Receita publica um mês novo, repete. Só adiciona à lista.
  */
+import { getSitesStatus } from "./siteImport";
 import { Readable } from "node:stream";
 import { createInflateRaw } from "node:zlib";
 import { container } from "tsyringe";
@@ -79,7 +80,7 @@ interface State {
 /** O que o painel mostra. */
 export async function getFinderStatus() {
   const settings = await table();
-  const [receita, map, link, open] = await Promise.all([STATE_ID, "finder2", LINK_ID, "overture"].map((id) => settings.findUnique({ where: { id } })));
+  const [receita, map, link, open] = await Promise.all([STATE_ID, "finder2", LINK_ID, "overture2"].map((id) => settings.findUnique({ where: { id } })));
   const state = (receita?.data ?? {}) as State;
   const osm = (map?.data ?? {}) as { next?: number; lastRunAt?: number };
   const overture = (open?.data ?? {}) as { release?: string; file?: number; files?: number; added?: number; lastRunAt?: number; error?: string | null };
@@ -102,6 +103,7 @@ export async function getFinderStatus() {
       error: overture.error ?? null,
     },
     map: { statesDone: osm.next ?? 0, lastRunAt: osm.lastRunAt ?? null },
+    sites: await getSitesStatus(),
     link: (link?.data as { link?: string } | undefined)?.link ?? null,
   };
 }

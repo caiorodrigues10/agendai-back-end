@@ -6,6 +6,7 @@
 import { findContactsStep } from "./contactFinder";
 import { importOvertureStep } from "./overtureImport";
 import { importReceitaStep } from "./receitaImport";
+import { readSitesStep } from "./siteImport";
 
 const HEARTBEAT_ID = "finder-externo";
 
@@ -89,5 +90,6 @@ export async function runRobotForever(
     loop("Mapa", () => findContactsStep()),
     loop("Receita", () => importReceitaStep()),
     loop("Overture", () => importOvertureStep()),
+    loop("Sites", () => readSitesStep()),
   ]);
 }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 const steps = vi.hoisted(() => ({ map: vi.fn(), receita: vi.fn(), overture: vi.fn() }));
+vi.mock("./siteImport", () => ({ readSitesStep: vi.fn() }));
 vi.mock("./contactFinder", () => ({ findContactsStep: steps.map }));
 vi.mock("./receitaImport", () => ({ importReceitaStep: steps.receita }));
 vi.mock("./overtureImport", () => ({ importOvertureStep: steps.overture }));

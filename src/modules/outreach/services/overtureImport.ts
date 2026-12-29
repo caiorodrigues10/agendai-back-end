@@ -9,12 +9,13 @@ import { categoryOf } from "./contactFinder";
 import { MemoryPause, memoryPause } from "./finderMemory";
 import { normalizeLeadPhone } from "./outreachText";
 import { saveContacts, type ReceitaContact } from "./receitaImport";
+import { queueSites, siteUrl, type Site } from "./siteImport";
 
 const logger = getModuleLogger("outreach:overture");
 const CATALOG = "https://stac.overturemaps.org/catalog.json";
 const BUCKET = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com";
-const STATE_ID = "overture";
-const COLUMNS = ["names", "phones", "basic_category", "taxonomy", "addresses", "operating_status"];
+const STATE_ID = "overture2";
+const COLUMNS = ["names", "phones", "websites", "basic_category", "taxonomy", "addresses", "operating_status"];
 // Retângulo que cobre o Brasil: oeste, leste, sul, norte.
 const [WEST, EAST, SOUTH, NORTH] = [-74, -34, -34, 6];
 const TURN_MS = 4 * 60_000;
@@ -26,6 +27,7 @@ const MAX_CRASHES = 3;
 interface Place {
   names?: { primary?: string | null } | null;
   phones?: string[] | null;
+  websites?: string[] | null;
   basic_category?: string | null;
   taxonomy?: { primary?: string | null } | null;
   addresses?: Array<{ country?: string | null }> | null;
@@ -70,6 +72,15 @@ export function pickPlace(place: Place): Omit<ReceitaContact, "company">[] {
     return phone?.length === 13 ? [phone] : [];
   });
   return [...new Set(phones)].map((phone) => ({ phone, category, name: place.names?.primary?.slice(0, 160) ?? null }));
+}
+
+/** Lugar do ramo sem celular na base, mas com site próprio. */
+export function pickSite(place: Place): Site[] {
+  if (place.addresses?.[0]?.country !== "BR" || /closed/.test(place.operating_status ?? "")) return [];
+  const category = categoryFor(place);
+  const url = place.websites?.map(siteUrl).find((u): u is string => Boolean(u));
+  if (!category || !url || pickPlace(place).length) return [];
+  return [{ url, category, name: place.names?.primary?.slice(0, 160) ?? null }];
 }
 
 const text = async (url: string) => {
@@ -125,6 +136,9 @@ export async function openPlaces(source: Source) {
   const decoders = zstd ? { ...compressors, ZSTD: (input: Uint8Array) => zstd(input) } : compressors;
   const file = remember(source);
   const metadata = await parquetMetadataAsync(file);
+  // Pede só as colunas que o arquivo tem.
+  const present = new Set(metadata.schema.map((field) => field.name));
+  const columns = COLUMNS.filter((name) => present.has(name));
   let start = 0;
   const groups = metadata.row_groups.flatMap((group) => {
     const rows = Number(group.num_rows);
@@ -141,7 +155,7 @@ export async function openPlaces(source: Source) {
     groups,
     release: file.clear,
     read: (range: Range) =>
-      parquetReadObjects({ file, metadata, compressors: decoders, columns: COLUMNS, useOffsetIndex: true, ...range }) as Promise<Place[]>,
+      parquetReadObjects({ file, metadata, compressors: decoders, columns, useOffsetIndex: true, ...range }) as Promise<Place[]>,
   };
 }
 
@@ -185,7 +199,9 @@ export async function importOvertureStep(now = Date.now()): Promise<void> {
         const group = places.groups[index];
         for (let from = group.rowStart + (state.row ?? 0); from < group.rowEnd && Date.now() < until; from += SLICE_ROWS) {
           const to = Math.min(from + SLICE_ROWS, group.rowEnd);
-          const contacts = (await places.read({ rowStart: from, rowEnd: to })).flatMap(pickPlace);
+          const rows = await places.read({ rowStart: from, rowEnd: to });
+          const contacts = rows.flatMap(pickPlace);
+          await queueSites(rows.flatMap(pickSite));
           const added = await saveContacts(contacts, "Overture Maps");
           await save({ row: to - group.rowStart, added: (state.added ?? 0) + added, crashes: 0, lastRunAt: now });
           // Só pausa depois de salvar: cada tentativa avança.
