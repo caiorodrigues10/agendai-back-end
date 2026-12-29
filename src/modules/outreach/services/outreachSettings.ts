@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { AppError } from "@/shared/errors/AppError";
-import { defaultProfile } from "./outreachProfiles";
+import { defaultProfile, withSiteLink } from "./outreachProfiles";
 import { hasOwnNumber, listOwnNumbers, NUMBER_PREFIX } from "./outreachNumbers";
 const db = async () => (await import("@/libs/prismaClient")).prisma;
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
@@ -74,7 +74,7 @@ export async function getOutreachSettings(id = "global"): Promise<OutreachSettin
   const profile = defaultProfile(id);
   const merged = { ...EMPTY, ...data, extraImages, overrideCampaigns: data?.overrideCampaigns ?? Boolean(data?.firstMessage) };
   if (!profile) return merged;
-  return { ...merged, firstMessage: merged.firstMessage || profile.firstMessage, followUpMessage: merged.followUpMessage || profile.followUpMessage, overrideCampaigns: true };
+  return { ...merged, firstMessage: withSiteLink(merged.firstMessage || profile.firstMessage), followUpMessage: merged.followUpMessage || profile.followUpMessage, overrideCampaigns: true };
 }
 
 export async function saveOutreachSettings(data: OutreachSettings, id = "global"): Promise<OutreachSettings> {
