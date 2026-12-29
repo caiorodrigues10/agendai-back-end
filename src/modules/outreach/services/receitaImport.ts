@@ -11,6 +11,7 @@ import { container } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { ImportLeadsUseCase } from "../useCases/ImportLeadsUseCase";
 import { categoryOf, type FoundContact } from "./contactFinder";
+import { memoryPause } from "./finderMemory";
 import { normalizeLeadPhone } from "./outreachText";
 
 const logger = getModuleLogger("outreach:receita");
@@ -30,6 +31,16 @@ const RETRY_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 // A cada tantas linhas salva o que achou e anota onde parou.
 const BATCH_LINES = 250_000;
+// Quedas seguidas, sem salvar nada, antes de pular um arquivo.
+const MAX_CRASHES = 3;
+
+/**
+ * Copia o texto. Um pedaço recortado da linha mantém na memória o bloco inteiro
+ * de onde saiu, e o robô guarda milhares deles até salvar o lote.
+ */
+const copy = (text: string) => Buffer.from(text, "latin1").toString("latin1");
+
+class MemoryPause extends Error {}
 
 const table = async () => (await import("@/libs/prismaClient")).prisma.outreachSetting;
 
@@ -63,6 +74,8 @@ interface State {
   lastRunAt?: number;
   added?: number;
   error?: string | null;
+  /** Leituras iniciadas que terminaram em queda do serviço. */
+  crashes?: number;
 }
 
 /** O que o painel mostra. */
@@ -142,7 +155,7 @@ export function parseLine(line: string): ReceitaContact[] {
   if (!line.includes("960250")) return [];
   const col = line.trim().slice(1, -1).split('";"');
   if (col[5] !== "02" || !`${col[11]},${col[12]}`.includes("960250")) return [];
-  const name = col[4]?.trim().slice(0, 160) ?? "";
+  const name = copy(col[4]?.trim().slice(0, 160) ?? "");
   const activity = col[11]?.startsWith("960250") ? col[11] : `${col[12]}`.split(",").find((c) => c.startsWith("960250"));
   const category = categoryOf({ name }) ?? (activity === "9602502" ? "cat-beautystudio" : "cat-hairsalon");
   const found: ReceitaContact[] = [];
@@ -152,7 +165,7 @@ export function parseLine(line: string): ReceitaContact[] {
     if (digits.length === 8 && /^[6-9]/.test(digits)) digits = `9${digits}`;
     if (digits.length !== 9) continue;
     const phone = normalizeLeadPhone(`${ddd}${digits}`);
-    if (phone?.length === 13 && !found.some((f) => f.phone === phone)) found.push({ phone, category, name: name || null, company: col[0] });
+    if (phone?.length === 13 && !found.some((f) => f.phone === phone)) found.push({ phone, category, name: name || null, company: copy(col[0]) });
   }
   return found;
 }
@@ -239,9 +252,16 @@ export async function importReceitaStep(now = Date.now()): Promise<void> {
     try {
       const link = ((await settings.findUnique({ where: { id: LINK_ID } }))?.data as { link?: string } | undefined)?.link;
       const { month, url } = await latestMonth(link ? rootFromLink(link) : null);
-      if (month !== state.month) await save({ month, next: 0, line: 0 });
+      if (month !== state.month) await save({ month, next: 0, line: 0, crashes: 0 });
       const index = state.next ?? 0;
       if (index >= FILES) return await save({ error: null });
+      const pause = memoryPause();
+      if (pause) throw new MemoryPause(pause);
+      // Se o serviço vive caindo no mesmo arquivo, segue para o próximo em vez de travar.
+      if ((state.crashes ?? 0) >= MAX_CRASHES) {
+        return await save({ next: index + 1, line: 0, crashes: 0, error: `Arquivo ${index} pulado: o serviço caiu ${MAX_CRASHES} vezes ao ler` });
+      }
+      await save({ crashes: (state.crashes ?? 0) + 1 });
 
       logger.info({ month, file: index, fromLine: state.line ?? 0 }, "Lendo arquivo da Receita");
       const file = `${url}/Estabelecimentos${index}.zip`;
@@ -252,14 +272,20 @@ export async function importReceitaStep(now = Date.now()): Promise<void> {
         response.body as unknown as AsyncIterable<Uint8Array>,
         async (contacts, linesRead) => {
           const added = await saveContacts(contacts);
-          await save({ line: linesRead, added: (state.added ?? 0) + added, error: null });
+          await save({ line: linesRead, added: (state.added ?? 0) + added, error: null, crashes: 0 });
+          // Só pausa depois de salvar: cada tentativa avança pelo menos um lote.
+          const full = memoryPause();
+          if (full) throw new MemoryPause(full);
         },
         state.line ?? 0
       );
-      await save({ next: index + 1, line: 0 });
+      await save({ next: index + 1, line: 0, crashes: 0 });
       logger.info({ month, file: index, added: state.added }, "Arquivo da Receita concluído");
     } catch (error) {
-      await save({ error: (error as Error).message.slice(0, 300) });
+      // Erro tratado não é queda do serviço.
+      await save({ error: (error as Error).message.slice(0, 300), crashes: 0 });
+      // Pausa por memória é proteção, não falha: fica no quadro do painel.
+      if (error instanceof MemoryPause) return logger.warn(error.message);
       throw error;
     }
   } finally {

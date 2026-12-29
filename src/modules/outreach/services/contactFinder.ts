@@ -7,6 +7,7 @@
 import { container } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { ImportLeadsUseCase } from "../useCases/ImportLeadsUseCase";
+import { memoryPause } from "./finderMemory";
 import { normalizeLeadPhone } from "./outreachText";
 
 const logger = getModuleLogger("outreach:finder");
@@ -62,7 +63,7 @@ export function pickContacts(elements: Array<{ tags?: Tags }>): FoundContact[] {
 }
 
 async function fetchState(uf: string): Promise<Array<{ tags?: Tags }>> {
-  const query = `[out:json][timeout:60];area["ISO3166-2"="BR-${uf}"]->.a;nwr["shop"~"^(hairdresser|beauty)$"](area.a);out tags;`;
+  const query = `[out:json][timeout:60];area["ISO3166-2"="BR-${uf}"]->.a;nwr["shop"~"^(hairdresser|beauty)$"][~"^(contact:)?(phone|mobile|whatsapp)$"~"."](area.a);out tags;`;
   let failure = "";
   for (const url of SERVERS) {
     try {
@@ -90,6 +91,10 @@ export async function findContactsStep(now = Date.now()): Promise<void> {
   const saved = (row?.data ?? {}) as { next?: number; lastRunAt?: number };
   // A folga evita que o ciclo de 5 min empurre a busca para 65 min.
   if (now - (saved.lastRunAt ?? 0) < INTERVAL_MS - 60_000) return;
+
+  // Sem memória livre, o estado fica para o próximo ciclo.
+  const pause = memoryPause();
+  if (pause) return logger.warn(pause);
 
   const index = (saved.next ?? 0) % STATES.length;
   const uf = STATES[index];

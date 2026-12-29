@@ -102,4 +102,27 @@ describe("base da Receita", () => {
     expect(execute).toHaveBeenCalledTimes(1);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ category: "global" }));
   });
+
+  const month = () =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      init?.method === "PROPFIND"
+        ? new Response("<d:href>/x/2026-12/</d:href>", { status: 207 })
+        : new Response(new Uint8Array(zip(line("1", "BARBEARIA X", "988887777")))));
+
+  it("pausa sem baixar quando falta memória", async () => {
+    table.row = null;
+    vi.stubEnv("OUTREACH_FINDER_MAX_MB", "1");
+    const fetch = month();
+    await importReceitaStep(1_800_000_000_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect((table.row as { data: unknown } | null)?.data).toMatchObject({ error: expect.stringContaining("pausado por memória") });
+    vi.unstubAllEnvs();
+  });
+
+  it("pula o arquivo que derrubou o serviço 3 vezes", async () => {
+    table.row = { data: { month: "2026-12", next: 2, line: 500, crashes: 3 } };
+    month();
+    await importReceitaStep(1_800_000_000_000);
+    expect(table.row?.data).toMatchObject({ next: 3, line: 0, crashes: 0 });
+  });
 });
