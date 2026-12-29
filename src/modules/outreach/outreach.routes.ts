@@ -1,3 +1,4 @@
+import { getFinderStatus, rootFromLink, saveReceitaLink } from "./services/receitaImport";
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
 import { loadOutreachConfig, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
 import { wakeBlockedCampaigns } from "./services/wakeCampaigns";
@@ -113,6 +114,17 @@ export async function outreachRoutes(app: FastifyInstance) {
     async (req, reply) =>
       reply.send({ success: true, data: await saveOutreachSettings(outreachSettingsSchema.parse(req.body), category(req)) })
   );
+
+  // Robô de contatos: progresso e endereço da base da Receita
+  app.get("/admin/outreach/finder", { preHandler: read }, async (_req, reply) =>
+    reply.send({ success: true, data: await getFinderStatus() })
+  );
+  app.put("/admin/outreach/finder", { preHandler: manage }, async (req, reply) => {
+    const { link } = z.object({ link: z.string().max(300) }).parse(req.body);
+    if (!rootFromLink(link)) throw new AppError("Cole o link de compartilhamento de arquivos.receitafederal.gov.br", 422);
+    await saveReceitaLink(link.trim());
+    return reply.send({ success: true, data: await getFinderStatus() });
+  });
 
   // Limite diário por categoria
   const limitView = async (id: string) => {

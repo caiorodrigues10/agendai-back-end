@@ -19,13 +19,14 @@ export const STATES = [
 // A instância principal pede volume baixo de uso automático: 1 consulta por hora fica bem abaixo.
 const INTERVAL_MS = 60 * 60_000;
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
-const STATE_ID = "finder";
+// Chave nova: recomeça a volta pelos estados com o filtro ampliado.
+const STATE_ID = "finder2";
 
 type Tags = Record<string, string | undefined>;
 export interface FoundContact {
   phone: string;
   name: string | null;
-  category: "global" | "cat-nailstudio";
+  category: "global" | "cat-nailstudio" | "cat-hairsalon" | "cat-beautystudio";
 }
 
 const PHONE_KEYS = ["contact:whatsapp", "whatsapp", "contact:mobile", "mobile", "contact:phone", "phone"];
@@ -53,9 +54,10 @@ function mobileOf(tags: Tags): string | null {
 
 export function pickContacts(elements: Array<{ tags?: Tags }>): FoundContact[] {
   return elements.flatMap(({ tags = {} }) => {
-    const category = categoryOf(tags);
-    const phone = category && mobileOf(tags);
-    return category && phone ? [{ phone, category, name: tags.name?.slice(0, 160) ?? null }] : [];
+    // Sem nome que indique o ramo, vale o tipo marcado no mapa.
+    const category = categoryOf(tags) ?? (tags.shop === "hairdresser" ? "cat-hairsalon" : "cat-beautystudio");
+    const phone = mobileOf(tags);
+    return phone ? [{ phone, category, name: tags.name?.slice(0, 160) ?? null }] : [];
   });
 }
 
@@ -98,7 +100,7 @@ export async function findContactsStep(now = Date.now()): Promise<void> {
   const contacts = pickContacts(await fetchState(uf));
   const importer = container.resolve(ImportLeadsUseCase);
   let added = 0;
-  for (const category of ["global", "cat-nailstudio"] as const) {
+  for (const category of ["global", "cat-nailstudio", "cat-hairsalon", "cat-beautystudio"] as const) {
     const leads = contacts.filter((c) => c.category === category);
     if (leads.length) added += (await importer.execute({ category, leads, source: `OpenStreetMap ${uf}` })).imported;
   }

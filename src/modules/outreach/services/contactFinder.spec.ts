@@ -15,8 +15,8 @@ describe("robô de contatos", () => {
     expect(run({ shop: "hairdresser", hairdresser: "barber", phone: "+55 11 3333-4444;+55 11 97777-1111" })[0]?.phone).toBe("5511977771111");
   });
 
-  it("ignora outros ramos, fixo e quem não tem telefone", () => {
-    expect(run({ shop: "hairdresser", name: "Salão da Ana", phone: "11988887777" })).toEqual([]);
+  it("separa os salões sem ramo no nome e ignora fixo e sem telefone", () => {
+    expect(run({ shop: "hairdresser", name: "Salão da Ana", phone: "11988887777" })[0]?.category).toBe("cat-hairsalon");
     expect(run({ shop: "hairdresser", name: "Barbearia Fixa", phone: "1133334444" })).toEqual([]);
     expect(run({ shop: "beauty", name: "Esmalteria" })).toEqual([]);
   });

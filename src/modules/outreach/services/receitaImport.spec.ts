@@ -3,7 +3,13 @@ import { execFileSync } from "node:child_process";
 import { deflateRawSync } from "node:zlib";
 import { container } from "tsyringe";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { importReceitaStep, parseLine, readContacts } from "./receitaImport";
+import { importReceitaStep, parseLine, readContacts, rootFromLink, type ReceitaContact } from "./receitaImport";
+
+async function all(source: AsyncIterable<Uint8Array>, skip = 0, batch = 1000) {
+  const found: ReceitaContact[] = [];
+  await readContacts(source, async (contacts) => { found.push(...contacts); }, skip, batch);
+  return found;
+}
 
 const table = vi.hoisted(() => ({ row: null as null | { data: unknown }, waiting: 0 }));
 vi.mock("@/libs/prismaClient", () => ({
@@ -48,13 +54,27 @@ describe("base da Receita", () => {
 
   it("lê o zip em pedaços e descarta telefone de contador", async () => {
     const text = [line("1", "BARBEARIA A", "911111111"), ...["2", "3", "4"].map((c) => line(c, "BARBEARIA B", "922222222"))].join("\n");
-    expect((await readContacts(pieces(zip(text)))).map((c) => c.phone)).toEqual(["5511911111111"]);
+    expect((await all(pieces(zip(text)))).map((c) => c.phone)).toEqual(["5511911111111"]);
   });
 
   it("lê um zip de verdade, no formato ZIP64", async () => {
     const script = "import io,sys,zipfile\nb=io.BytesIO()\nz=zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED)\nwith z.open('K3241.ESTABELE','w',force_zip64=True) as f: f.write(sys.stdin.buffer.read())\nz.close()\nsys.stdout.buffer.write(b.getvalue())";
     const file = execFileSync("python3", ["-c", script], { input: Buffer.from(line("1", "BARBEARIA Z", "933333333"), "latin1") });
-    expect(await readContacts(pieces(file))).toHaveLength(1);
+    expect(await all(pieces(file))).toHaveLength(1);
+  });
+
+  it("retoma da linha em que parou", async () => {
+    const text = [1, 2, 3].map((n) => line(`${n}`, "BARBEARIA", `9${n}${n}${n}${n}${n}${n}${n}${n}`)).join("\n");
+    const marks: number[] = [];
+    await readContacts(pieces(zip(text)), async (_c, read) => { marks.push(read); }, 0, 1);
+    expect(marks).toEqual([1, 2, 3]);
+    expect(await all(pieces(zip(text)), 2)).toHaveLength(1);
+  });
+
+  it("aceita só link da própria Receita", () => {
+    expect(rootFromLink("https://arquivos.receitafederal.gov.br/index.php/s/AbCdEf123456?dir=/Dados/Cadastros/CNPJ/2026-12"))
+      .toBe("https://arquivos.receitafederal.gov.br/public.php/dav/files/AbCdEf123456/Dados/Cadastros/CNPJ");
+    expect(rootFromLink("https://exemplo.com/s/AbCdEf123456")).toBeNull();
   });
 
   it("salva o arquivo do mês e avança para o próximo", async () => {
