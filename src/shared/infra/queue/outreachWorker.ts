@@ -7,6 +7,7 @@ import { beatOutreachWorker } from "@/modules/outreach/services/outreachSettings
 import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/outreachQueueView";
 import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
 import { guardDeliveryRisk } from "@/modules/outreach/services/riskGuard";
+import { findContactsStep } from "@/modules/outreach/services/contactFinder";
 import { releaseStuckSends } from "@/modules/outreach/services/stuckSends";
 import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
 import { DelayedError, Job, Worker } from "bullmq";
@@ -101,7 +102,7 @@ export async function startOutreachWorker(): Promise<void> {
       if (busy) return;
       busy = true;
       // Um passo com falha não impede os outros.
-      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk]) {
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep()]) {
         await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
       }
       busy = false;
