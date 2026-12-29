@@ -1,8 +1,9 @@
 /**
  * Robô de contatos, segunda fonte: a base pública de CNPJ da Receita Federal.
  * Lê um dos 10 arquivos de estabelecimentos por vez, direto da internet (sem
- * gravar em disco), e salva os celulares de barbearias e de manicure e pedicure
- * ativas. Quando a Receita publica um mês novo, repete. Só adiciona à lista.
+ * gravar em disco), e salva os celulares de empresas de beleza ativas. O nome
+ * separa barbearia e manicure; o restante fica em Salão de cabelo ou Studio de
+ * beleza (estética), conforme a atividade registrada. Quando a Receita publica um mês novo, repete. Só adiciona à lista.
  */
 import { Readable } from "node:stream";
 import { createInflateRaw } from "node:zlib";
@@ -17,7 +18,10 @@ const logger = getModuleLogger("outreach:receita");
 // Compartilhamentos públicos da Receita. O endereço já mudou antes, por isso há um reserva.
 const HOST = "https://arquivos.receitafederal.gov.br/public.php/dav/files";
 const ROOTS = [`${HOST}/YggdBLfdninEJX9`, `${HOST}/gn672Ad4CF8N6TK/Dados/Cadastros/CNPJ`];
-const STATE_ID = "receita";
+// Chave nova: relê desde o primeiro arquivo com o filtro ampliado.
+const STATE_ID = "receita2";
+// Trava dos salões genéricos, para a lista não encher o banco do sistema.
+const MAX_WAITING = 100_000;
 const FILES = 10;
 const PAUSE_MS = 30 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -70,7 +74,12 @@ export async function* unzipSingle(source: AsyncIterable<Uint8Array>): AsyncGene
   yield* input.pipe(inflate) as AsyncIterable<Buffer>;
 }
 
-export type ReceitaContact = FoundContact & { company: string };
+const GENERIC = ["cat-hairsalon", "cat-beautystudio"] as const;
+
+export type ReceitaContact = Omit<FoundContact, "category"> & {
+  category: FoundContact["category"] | (typeof GENERIC)[number];
+  company: string;
+};
 
 /** Uma linha do arquivo de estabelecimentos (colunas no layout oficial). */
 export function parseLine(line: string): ReceitaContact[] {
@@ -79,27 +88,31 @@ export function parseLine(line: string): ReceitaContact[] {
   const col = line.trim().slice(1, -1).split('";"');
   if (col[5] !== "02" || !`${col[11]},${col[12]}`.includes("960250")) return [];
   const name = col[4]?.trim().slice(0, 160) ?? "";
-  const category = categoryOf({ name });
-  if (!category) return [];
+  const activity = col[11]?.startsWith("960250") ? col[11] : `${col[12]}`.split(",").find((c) => c.startsWith("960250"));
+  const category = categoryOf({ name }) ?? (activity === "9602502" ? "cat-beautystudio" : "cat-hairsalon");
   for (const [ddd, number] of [[col[21], col[22]], [col[23], col[24]]]) {
     let digits = (number ?? "").replace(/\D/g, "");
     // Cadastros antigos têm o celular sem o 9 da frente.
     if (digits.length === 8 && /^[6-9]/.test(digits)) digits = `9${digits}`;
     if (digits.length !== 9) continue;
     const phone = normalizeLeadPhone(`${ddd}${digits}`);
-    if (phone?.length === 13) return [{ phone, category, name, company: col[0] }];
+    if (phone?.length === 13) return [{ phone, category, name: name || null, company: col[0] }];
   }
   return [];
 }
 
 export async function readContacts(zip: AsyncIterable<Uint8Array>): Promise<ReceitaContact[]> {
-  const found = new Map<string, ReceitaContact & { companies: Set<string> }>();
+  const found = new Map<string, ReceitaContact & { second?: string; shared?: boolean }>();
   let rest = "";
   const add = (line: string) => {
     for (const contact of parseLine(line)) {
       const known = found.get(contact.phone);
-      if (known) known.companies.add(contact.company);
-      else found.set(contact.phone, { ...contact, companies: new Set([contact.company]) });
+      // Guarda só o necessário: um arquivo tem muitos contatos e a memória é curta.
+      if (!known) found.set(contact.phone, contact);
+      else if (contact.company !== known.company) {
+        if (known.second && known.second !== contact.company) known.shared = true;
+        known.second = contact.company;
+      }
     }
   };
   for await (const chunk of unzipSingle(zip)) {
@@ -109,7 +122,7 @@ export async function readContacts(zip: AsyncIterable<Uint8Array>): Promise<Rece
   }
   add(rest);
   // O mesmo telefone em 3 ou mais empresas costuma ser de contador, não do salão.
-  return [...found.values()].filter((c) => c.companies.size < 3);
+  return [...found.values()].filter((c) => !c.shared);
 }
 
 let running = false;
@@ -141,10 +154,18 @@ export async function importReceitaStep(now = Date.now()): Promise<void> {
     const contacts = await readContacts(response.body as unknown as AsyncIterable<Uint8Array>);
 
     const importer = container.resolve(ImportLeadsUseCase);
+    const { prisma } = await import("@/libs/prismaClient");
     let added = 0;
-    for (const category of ["global", "cat-nailstudio"] as const) {
+    for (const category of ["global", "cat-nailstudio", ...GENERIC] as const) {
       const leads = contacts.filter((c) => c.category === category).map(({ phone, name }) => ({ phone, name }));
-      if (leads.length) added += (await importer.execute({ category, leads, source: "Receita Federal" })).imported;
+      // Em lotes, para não montar tudo na memória de uma vez.
+      for (let i = 0; i < leads.length; i += 5_000) {
+        if (category === "cat-hairsalon" || category === "cat-beautystudio") {
+          const waiting = await prisma.outreachLead.count({ where: { status: "NEW", category: { in: [...GENERIC] } } });
+          if (waiting >= MAX_WAITING) break;
+        }
+        added += (await importer.execute({ category, leads: leads.slice(i, i + 5_000), source: "Receita Federal" })).imported;
+      }
     }
     // Só avança depois de salvar: se cair no meio, o mesmo arquivo é lido de novo.
     await save({ month, next: index + 1, lastRunAt: now });

@@ -5,9 +5,10 @@ import { container } from "tsyringe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { importReceitaStep, parseLine, readContacts } from "./receitaImport";
 
-const table = vi.hoisted(() => ({ row: null as null | { data: unknown } }));
+const table = vi.hoisted(() => ({ row: null as null | { data: unknown }, waiting: 0 }));
 vi.mock("@/libs/prismaClient", () => ({
   prisma: {
+    outreachLead: { count: async () => table.waiting },
     outreachSetting: {
       findUnique: async () => table.row,
       upsert: async ({ create }: { create: { data: unknown } }) => { table.row = { data: create.data }; },
@@ -40,7 +41,8 @@ describe("base da Receita", () => {
     expect(parseLine(line("2", "ANA NAILS DESIGNER", "977776666"))[0]?.category).toBe("cat-nailstudio");
     expect(parseLine(line("3", "BARBEARIA FECHADA", "988887777", "08"))).toEqual([]);
     expect(parseLine(line("4", "BARBEARIA FIXA", "33334444"))).toEqual([]);
-    expect(parseLine(line("5", "SALAO DA ANA", "988887777"))).toEqual([]);
+    expect(parseLine(line("5", "SALAO DA ANA", "988887777"))[0]?.category).toBe("cat-hairsalon");
+    expect(parseLine(line("7", "", "988887777", "02", "9602502"))[0]).toMatchObject({ category: "cat-beautystudio", name: null });
     expect(parseLine(line("6", "BARBEARIA", "988887777", "02", "4781400"))).toEqual([]);
   });
 
@@ -65,5 +67,19 @@ describe("base da Receita", () => {
     await importReceitaStep(1_800_000_000_000);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ category: "global", source: "Receita Federal" }));
     expect(table.row?.data).toMatchObject({ month: "2026-12", next: 1 });
+  });
+
+  it("para de somar salões genéricos quando a lista já está cheia", async () => {
+    table.row = null;
+    table.waiting = 100_000;
+    const execute = vi.fn(async () => ({ imported: 1 }));
+    vi.spyOn(container, "resolve").mockReturnValue({ execute } as never);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      init?.method === "PROPFIND"
+        ? new Response("<d:href>/x/2026-12/</d:href>", { status: 207 })
+        : new Response(new Uint8Array(zip([line("1", "SALAO DA ANA", "988887777"), line("2", "BARBEARIA X", "977776666")].join("\n")))));
+    await importReceitaStep(1_800_000_000_000);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ category: "global" }));
   });
 });
