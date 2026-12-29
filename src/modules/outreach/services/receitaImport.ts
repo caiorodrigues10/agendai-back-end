@@ -11,7 +11,7 @@ import { container } from "tsyringe";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { ImportLeadsUseCase } from "../useCases/ImportLeadsUseCase";
 import { categoryOf, type FoundContact } from "./contactFinder";
-import { memoryPause } from "./finderMemory";
+import { MemoryPause, memoryPause } from "./finderMemory";
 import { normalizeLeadPhone } from "./outreachText";
 
 const logger = getModuleLogger("outreach:receita");
@@ -39,8 +39,6 @@ const MAX_CRASHES = 3;
  * de onde saiu, e o robô guarda milhares deles até salvar o lote.
  */
 const copy = (text: string) => Buffer.from(text, "latin1").toString("latin1");
-
-class MemoryPause extends Error {}
 
 const table = async () => (await import("@/libs/prismaClient")).prisma.outreachSetting;
 
@@ -81,9 +79,10 @@ interface State {
 /** O que o painel mostra. */
 export async function getFinderStatus() {
   const settings = await table();
-  const [receita, map, link] = await Promise.all([STATE_ID, "finder2", LINK_ID].map((id) => settings.findUnique({ where: { id } })));
+  const [receita, map, link, open] = await Promise.all([STATE_ID, "finder2", LINK_ID, "overture"].map((id) => settings.findUnique({ where: { id } })));
   const state = (receita?.data ?? {}) as State;
   const osm = (map?.data ?? {}) as { next?: number; lastRunAt?: number };
+  const overture = (open?.data ?? {}) as { release?: string; file?: number; files?: number; added?: number; lastRunAt?: number; error?: string | null };
   return {
     receita: {
       month: state.month ?? null,
@@ -93,6 +92,14 @@ export async function getFinderStatus() {
       added: state.added ?? 0,
       lastRunAt: state.lastRunAt || null,
       error: state.error ?? null,
+    },
+    overture: {
+      release: overture.release ?? null,
+      filesDone: overture.file ?? 0,
+      files: overture.files ?? 0,
+      added: overture.added ?? 0,
+      lastRunAt: overture.lastRunAt ?? null,
+      error: overture.error ?? null,
     },
     map: { statesDone: osm.next ?? 0, lastRunAt: osm.lastRunAt ?? null },
     link: (link?.data as { link?: string } | undefined)?.link ?? null,
@@ -214,7 +221,7 @@ export async function readContacts(
   await flush();
 }
 
-async function saveContacts(contacts: ReceitaContact[]): Promise<number> {
+export async function saveContacts(contacts: Omit<ReceitaContact, "company">[], source = "Receita Federal"): Promise<number> {
   const importer = container.resolve(ImportLeadsUseCase);
   const { prisma } = await import("@/libs/prismaClient");
   let added = 0;
@@ -226,7 +233,7 @@ async function saveContacts(contacts: ReceitaContact[]): Promise<number> {
         const waiting = await prisma.outreachLead.count({ where: { status: "NEW", category: { in: [...GENERIC] } } });
         if (waiting >= MAX_WAITING) break;
       }
-      added += (await importer.execute({ category, leads: leads.slice(i, i + 5_000), source: "Receita Federal" })).imported;
+      added += (await importer.execute({ category, leads: leads.slice(i, i + 5_000), source })).imported;
     }
   }
   return added;

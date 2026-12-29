@@ -15,6 +15,9 @@ function limitMb(): number {
   return server > 0 && server < totalmem() ? Math.floor((server * 0.8) / MB) : DEFAULT_LIMIT_MB;
 }
 
+/** Interrompe a leitura sem contar como falha. */
+export class MemoryPause extends Error {}
+
 /** Texto da pausa quando a memória passou do limite; `null` quando pode seguir. */
 export function memoryPause(): string | null {
   const used = Math.round(process.memoryUsage().rss / MB);

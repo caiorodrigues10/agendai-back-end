@@ -8,6 +8,7 @@ import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/
 import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
 import { guardDeliveryRisk } from "@/modules/outreach/services/riskGuard";
 import { findContactsStep } from "@/modules/outreach/services/contactFinder";
+import { importOvertureStep } from "@/modules/outreach/services/overtureImport";
 import { importReceitaStep } from "@/modules/outreach/services/receitaImport";
 import { releaseStuckSends } from "@/modules/outreach/services/stuckSends";
 import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
@@ -23,6 +24,17 @@ import { jobCorrelationId, runWithCorrelationId } from "@/shared/utils/correlati
 import { shouldRunWorkers } from "@/shared/config/processRole";
 
 const logger = getModuleLogger("queue:outreach");
+
+let _importing = false;
+
+async function runBaseImports(): Promise<void> {
+  if (_importing) return;
+  _importing = true;
+  for (const step of [importReceitaStep, importOvertureStep]) {
+    await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
+  }
+  _importing = false;
+}
 
 let _worker: Worker<OutreachJobData> | null = null;
 let _beat: NodeJS.Timeout | null = null;
@@ -103,9 +115,10 @@ export async function startOutreachWorker(): Promise<void> {
       if (busy) return;
       busy = true;
       // Um passo com falha não impede os outros.
-      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep(), async () => {
-        // Um arquivo demora muitos minutos: roda à parte para não segurar as outras rotinas.
-        void importReceitaStep().catch((err: unknown) => reportError(classify(err, "fila"), err));
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep(), () => {
+        // Demoram muitos minutos: rodam à parte, um por vez para poupar memória.
+        void runBaseImports();
+        return Promise.resolve();
       }]) {
         await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
       }
