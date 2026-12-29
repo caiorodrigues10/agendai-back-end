@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BusinessSegment, Prisma, PrismaClient } from "@prisma/client";
 import { IHashProvider } from "@/shared/container/providers/HashProvider/IHashProvider";
@@ -1205,6 +1205,9 @@ function businessesIndexOf(business: DemoShowcaseManifestBusiness): number {
   return Math.max(0, ["barbearia", "cilios", "manicure", "maquiagem", "spa", "petshop", "fisioterapia", "nutricao", "psicologia", "lavajato", "mecanica", "fotografia", "tatuagem", "diarista", "domiciliar", "advocacia"].indexOf(business.id));
 }
 
+/** Foto de perfil fixa do estúdio de unhas (logo do negócio e foto da dona). */
+const MANICURE_PROFILE_PHOTO = path.resolve(__dirname, "../../../assets/demo/manicure-perfil.webp");
+
 function versionedAssetUrl(url: string, version: string): string {
   const separator = url.includes("?") ? "&" : "?";
   return `${url}${separator}v=${encodeURIComponent(version)}`;
@@ -1222,7 +1225,10 @@ async function uploadDemoAssets(
   const coverPublicId = imageSpecPublicId(shopId, COVER_IMAGE_SPEC);
   const assetVersion = `${Date.now()}-${randomUUID()}`;
 
-  const uploadedLogo = await storage.uploadBuffer(logoFolder, LOGO_IMAGE_SPEC.cloudinaryPublicId, asset.logo.buffer, "image/webp", {
+  const logoBuffer =
+    business.id === "manicure" ? await readFile(MANICURE_PROFILE_PHOTO) : asset.logo.buffer;
+
+  const uploadedLogo = await storage.uploadBuffer(logoFolder, LOGO_IMAGE_SPEC.cloudinaryPublicId, logoBuffer, "image/webp", {
     publicId: logoPublicId,
     overwrite: true,
     invalidate: true,
@@ -1261,6 +1267,9 @@ async function applyUploadedAssets(
       logoPublicId: upload.logoPublicId,
     },
   });
+  if (business.id === "manicure") {
+    await tx.user.update({ where: { id: owner }, data: { avatarUrl: upload.logoUrl } });
+  }
   await tx.barbershopPageTheme.upsert({
     where: { barbershopId: shopId },
     create: {
