@@ -8,6 +8,7 @@ import { reconcileSendWindow, recordNextRun } from "@/modules/outreach/services/
 import { recoverLostReplies } from "@/modules/outreach/services/inboundRecovery";
 import { guardDeliveryRisk } from "@/modules/outreach/services/riskGuard";
 import { findContactsStep } from "@/modules/outreach/services/contactFinder";
+import { importReceitaStep } from "@/modules/outreach/services/receitaImport";
 import { releaseStuckSends } from "@/modules/outreach/services/stuckSends";
 import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
 import { DelayedError, Job, Worker } from "bullmq";
@@ -102,7 +103,10 @@ export async function startOutreachWorker(): Promise<void> {
       if (busy) return;
       busy = true;
       // Um passo com falha não impede os outros.
-      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep()]) {
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, () => findContactsStep(), async () => {
+        // Um arquivo demora muitos minutos: roda à parte para não segurar as outras rotinas.
+        void importReceitaStep().catch((err: unknown) => reportError(classify(err, "fila"), err));
+      }]) {
         await step().catch((err: unknown) => reportError(classify(err, "fila"), err));
       }
       busy = false;

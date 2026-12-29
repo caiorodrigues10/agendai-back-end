@@ -29,10 +29,10 @@ export interface FoundContact {
 }
 
 const PHONE_KEYS = ["contact:whatsapp", "whatsapp", "contact:mobile", "mobile", "contact:phone", "phone"];
-const NAILS = /manicure|pedicure|esmalt|\bunhas?\b|\bnails?\b/i;
+const NAILS = /manicure|pedicure|esmalt|\bunhas?\b|nail/i;
 const BARBER = /barbe|barber/i;
 
-function categoryOf(tags: Tags): FoundContact["category"] | null {
+export function categoryOf(tags: Tags): FoundContact["category"] | null {
   const name = tags.name ?? "";
   if (/\bnails\b/.test(tags.beauty ?? "") || NAILS.test(name)) return "cat-nailstudio";
   if (/barber/.test(tags.hairdresser ?? "") || BARBER.test(name)) return "global";
