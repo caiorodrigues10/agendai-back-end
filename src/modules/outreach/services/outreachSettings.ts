@@ -91,7 +91,7 @@ export async function getActiveCategory(): Promise<string> {
 export async function requireActiveCategory(expected?: string): Promise<string> {
   const active = await getActiveCategory();
   // Com número próprio a categoria não depende da categoria ativa do número principal.
-  if (await hasOwnNumber(expected)) return active;
+  if (expected && (await hasOwnNumber(expected))) return expected;
   if (expected && active !== expected) {
     throw new AppError("Ative a categoria da campanha antes de iniciar o envio.", 409, undefined, "OUTREACH_CATEGORY_INACTIVE");
   }
