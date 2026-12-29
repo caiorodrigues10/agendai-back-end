@@ -206,7 +206,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "UNISSEX" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Cabelo", icon: "scissors" },
@@ -250,7 +250,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "FEMININO" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Unhas naturais", icon: "sparkles" },
@@ -296,7 +296,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
     // Em petshop não há público por gênero: quem agenda é o tutor, o pet é o
     // atendido. A coluna fica nula.
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     // O MVP de pets nasceu aqui: o petshop abre a ficha de pet, como a
     // veterinária (antes só a veterinária tinha a ficha ligada).
     auxiliaryProfile: "pet",
@@ -343,7 +343,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "FEMININO" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Estética facial", icon: "smile" },
@@ -379,7 +379,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "FEMININO" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Cílios", icon: "eye" },
@@ -416,7 +416,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "FEMININO" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Facial", icon: "smile" },
@@ -452,7 +452,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "UNISSEX" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Massagem", icon: "heart" },
@@ -488,7 +488,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: true, suggested: "FEMININO" },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Maquiagem", icon: "palette" },
@@ -526,7 +526,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     complianceNote:
       "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
     catalog: {
@@ -566,7 +566,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     complianceNote:
       "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
     catalog: {
@@ -605,7 +605,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     complianceNote:
       "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
     catalog: {
@@ -718,7 +718,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     auxiliaryProfile: "vehicle",
     catalog: {
       serviceCategories: [
@@ -757,7 +757,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Ensaio", icon: "camera" },
@@ -794,7 +794,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [
         { name: "Tatuagem", icon: "penTool" },
@@ -831,7 +831,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [{ name: "Sessões", icon: "briefcase" }],
       services: [
@@ -865,7 +865,7 @@ export const SEGMENT_CONFIGS: Record<BusinessSegment, SegmentConfig> = {
       revenue: "Faturamento",
     },
     targetAudience: { applies: false, suggested: null },
-    suggestedOperationMode: "APPOINTMENTS_ONLY",
+    suggestedOperationMode: "HYBRID",
     catalog: {
       serviceCategories: [{ name: "Aulas", icon: "music" }],
       services: [

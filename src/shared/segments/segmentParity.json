@@ -209,7 +209,7 @@
         "applies": true,
         "suggested": "UNISSEX"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -348,7 +348,7 @@
         "applies": true,
         "suggested": "FEMININO"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -487,7 +487,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": "pet",
       "advertisingRestricted": false,
@@ -626,7 +626,7 @@
         "applies": true,
         "suggested": "FEMININO"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -719,7 +719,7 @@
         "applies": true,
         "suggested": "FEMININO"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -819,7 +819,7 @@
         "applies": true,
         "suggested": "FEMININO"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -912,7 +912,7 @@
         "applies": true,
         "suggested": "UNISSEX"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1005,7 +1005,7 @@
         "applies": true,
         "suggested": "FEMININO"
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1112,7 +1112,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1219,7 +1219,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1319,7 +1319,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": "O sistema organiza agenda e relacionamento com clientes. Não é prontuário clínico e não substitui documentação profissional regulada.",
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1622,7 +1622,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": "vehicle",
       "advertisingRestricted": false,
@@ -1729,7 +1729,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1829,7 +1829,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -1929,7 +1929,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
@@ -2025,7 +2025,7 @@
         "applies": false,
         "suggested": null
       },
-      "suggestedOperationMode": "APPOINTMENTS_ONLY",
+      "suggestedOperationMode": "HYBRID",
       "complianceNote": null,
       "auxiliaryProfile": null,
       "advertisingRestricted": false,
