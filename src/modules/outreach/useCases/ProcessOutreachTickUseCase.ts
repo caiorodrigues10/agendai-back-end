@@ -241,7 +241,7 @@ export class ProcessOutreachTickUseCase {
     if (await this.breakerTripped(campaignId, cfg)) {
       await this.campaigns.pause(
         campaignId,
-        `${cfg.breakerFailures} falhas seguidas — verifique a instância/número antes de retomar`
+        `${cfg.breakerFailures} falhas seguidas — volta sozinha em 2 h; confira o número`
       );
       logger.warn({ campaignId }, "Campanha de divulgação pausada automaticamente (disjuntor)");
       return done("disjuntor acionado");

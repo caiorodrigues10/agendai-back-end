@@ -25,12 +25,12 @@ async function checkNumber(channel: string | undefined, now: number): Promise<vo
   const message = `${missing} de ${sends.length} mensagens das últimas 24 h não têm confirmação de entrega. Pode ser bloqueio do número ou falha no aviso da Evolution. Confira no celular antes de retomar.`;
   if (await setHealth("risk", channel, message)) await reportError("fila", message);
 
-  // Pausa uma vez por dia: se você retomar, a decisão fica valendo.
-  const first = await getRedisConnection().set(`outreach:risk-paused:${channel || "main"}`, "1", "EX", 86_400, "NX");
+  // Pausa no máximo a cada 4 h: 2 h parado e 2 h enviando antes de conferir de novo.
+  const first = await getRedisConnection().set(`outreach:risk-paused:${channel || "main"}`, "1", "EX", 4 * 3_600, "NX");
   if (!first) return;
   await (await db()).outreachCampaign.updateMany({
     where: { status: "RUNNING", ...categoryWhere(await sendScope(channel ?? "global")) },
-    data: { status: "PAUSED", pauseReason: "Muitas mensagens sem confirmação de entrega: confira o número antes de retomar" },
+    data: { status: "PAUSED", pauseReason: "Muitas mensagens sem confirmação de entrega: volta sozinha em 2 h" },
   });
 }
 

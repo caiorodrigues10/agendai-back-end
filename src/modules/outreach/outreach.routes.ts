@@ -1,6 +1,7 @@
 import { getFinderStatus, rootFromLink, saveReceitaLink } from "./services/receitaImport";
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
 import { loadOutreachConfig, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
+import { deleteCampaign } from "./services/deleteCampaign";
 import { wakeBlockedCampaigns } from "./services/wakeCampaigns";
 import { startOfLocalDay } from "./services/outreachConfig";
 import type { IOutreachCampaignRepository } from "./repositories/IOutreachCampaignRepository";
@@ -278,6 +279,14 @@ export async function outreachRoutes(app: FastifyInstance) {
       ],
     },
     controller.listRecipients.bind(controller)
+  );
+  app.delete(
+    "/admin/outreach/campaigns/:id",
+    { preHandler: [...manage, validateSchema(outreachIdParamsSchema, "params")] },
+    async (req, reply) => {
+      await deleteCampaign((req.params as { id: string }).id);
+      return reply.send({ success: true, data: null });
+    }
   );
   app.post(
     "/admin/outreach/campaigns/:id/start",
