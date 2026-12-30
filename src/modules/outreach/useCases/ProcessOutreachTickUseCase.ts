@@ -164,7 +164,7 @@ export class ProcessOutreachTickUseCase {
       await this.campaigns.refreshCounts(campaignId);
       // Modo contínuo: a campanha fica ligada e puxa os contatos cadastrados depois do início.
       if (this.leads && process.env.OUTREACH_CONTINUOUS?.trim() !== "false") {
-        const ids = await this.leads.findEligibleIds({ limit: 5_000, category });
+        const ids = await this.leads.findEligibleIds({ limit: 5_000, category, excludeCampaignId: campaignId });
         if (ids.length > 0) await this.campaigns.addRecipients(campaignId, ids);
         const added = await this.campaigns.findNextPendingRecipient(campaignId);
         return later(added ? 1_000 : 10 * MINUTE_MS, added ? "novos contatos" : "aguardando novos contatos");

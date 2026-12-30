@@ -1,6 +1,6 @@
 /**
- * Coloca na fila os contatos novos das campanhas em andamento, mesmo que ainda
- * haja pendentes. Eles entram no fim da fila.
+ * Fila em lotes: cada campanha em andamento tem no máximo um lote em aberto.
+ * O próximo só entra quando o anterior acaba.
  */
 const BATCH = 5_000;
 
@@ -13,7 +13,11 @@ export async function topUpQueue(): Promise<void> {
   });
 
   for (const { id: campaignId, category } of running) {
-    // Só quem ainda não está nesta campanha; um lote por vez para poupar memória.
+    const open = await prisma.outreachCampaignRecipient.count({
+      where: { campaignId, status: { in: ["PENDING", "SENDING"] } },
+    });
+    if (open > 0) continue;
+    // Só quem ainda não está nesta campanha.
     const leads = await prisma.outreachLead.findMany({
       where: { status: "NEW", category: category ?? "global", recipients: { none: { campaignId } } },
       orderBy: { createdAt: "asc" },

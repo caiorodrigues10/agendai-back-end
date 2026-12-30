@@ -31,7 +31,13 @@ export interface IOutreachLeadRepository {
   list(query: IListLeadsQuery, scope?: OutreachScope): Promise<IPaginated<IOutreachLead>>;
 
   /** IDs de leads NEW elegíveis para uma campanha (opcionalmente restritos a `leadIds`). */
-  findEligibleIds(params: { leadIds?: string[]; limit: number; category?: string }): Promise<string[]>;
+  findEligibleIds(params: {
+    leadIds?: string[];
+    limit: number;
+    category?: string;
+    /** Ignora quem já é destinatário desta campanha. */
+    excludeCampaignId?: string;
+  }): Promise<string[]>;
 
   countByStatus(scope?: OutreachScope): Promise<Partial<Record<OutreachLeadStatus, number>>>;
 
