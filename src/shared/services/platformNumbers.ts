@@ -3,6 +3,8 @@
  * extras se chamam <principal>-bot2, -bot3... Cada dono continua no número em que
  * falou por último.
  */
+import { createHash } from "node:crypto";
+
 const db = async () => (await import("@/libs/prismaClient")).prisma.outreachSetting;
 const base = () => process.env.EVOLUTION_INSTANCE_NAME?.trim() || null;
 
@@ -82,4 +84,22 @@ export async function instanceForShop(barbershopId: string, isOpen: (name: strin
   const chosen = connected[load.indexOf(Math.min(...load))]!;
   await save(shopKey(barbershopId), chosen);
   return chosen;
+}
+
+/** Números extras conectados agora. Na dúvida, lista vazia: o envio fica no principal. */
+export async function openExtraNumbers(isOpen: (name: string) => Promise<boolean>): Promise<string[]> {
+  if (!base()) return [];
+  try {
+    const extras = await listExtraNumbers();
+    const open = await Promise.all(extras.map((name) => isOpen(name).catch(() => false)));
+    return extras.filter((_, index) => open[index]);
+  } catch {
+    return [];
+  }
+}
+
+/** Divide os clientes entre os números; o mesmo telefone cai sempre no mesmo. */
+export function pickNumberForClient(phone: string, numbers: string[]): string | undefined {
+  if (!numbers.length) return undefined;
+  return numbers[createHash("sha1").update(phoneKey(phone)).digest().readUInt32BE(0) % numbers.length];
 }

@@ -5,6 +5,8 @@ import { buildManageLinkBlock, withStaffName } from "../services/manageLinkBlock
 import { inject, injectable } from "tsyringe";
 import { hasOwnerBotAccess } from "@/modules/whatsappOwnerBot/ownerBotSubscription";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { openExtraNumbers, pickNumberForClient } from "@/shared/services/platformNumbers";
+import { getPlatformNumberStatus } from "@/shared/services/platformConnection";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import type { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import type { IAppointmentResponseDTO } from "../dtos/IAppointmentDTO";
@@ -193,6 +195,8 @@ export class SendAppointmentRemindersUseCase {
     >();
 
     const access = new Map<string, boolean>();
+    // Consultados uma vez por rodada, só quando há lembrete a enviar.
+    let extraNumbers: Promise<string[]> | undefined;
 
     for (const appt of appointments) {
       try {
@@ -240,7 +244,13 @@ export class SendAppointmentRemindersUseCase {
           continue;
         }
 
-        const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
+        extraNumbers ??= openExtraNumbers(
+          async (name) => (await getPlatformNumberStatus(name)).state === "open"
+        );
+        // Com números extras conectados, o lembrete sai por eles; sem nenhum, pelo principal.
+        const instanceName =
+          pickNumberForClient(appt.whatsapp, await extraNumbers) ??
+          process.env.EVOLUTION_INSTANCE_NAME?.trim();
         if (!instanceName) {
           failed++;
           continue;
