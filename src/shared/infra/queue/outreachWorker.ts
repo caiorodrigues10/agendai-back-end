@@ -11,6 +11,7 @@ import { robotRunsOutside } from "@/modules/outreach/services/externalRobot";
 import { findContactsStep } from "@/modules/outreach/services/contactFinder";
 import { importOvertureStep } from "@/modules/outreach/services/overtureImport";
 import { importReceitaStep } from "@/modules/outreach/services/receitaImport";
+import { topUpQueue } from "@/modules/outreach/services/topUpQueue";
 import { releaseStuckSends } from "@/modules/outreach/services/stuckSends";
 import { markAlive, reportDowntime } from "@/modules/outreach/services/uptime";
 import { DelayedError, Job, Worker } from "bullmq";
@@ -116,7 +117,7 @@ export async function startOutreachWorker(): Promise<void> {
       if (busy) return;
       busy = true;
       // Um passo com falha não impede os outros.
-      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, async () => {
+      for (const step of [releaseStuckSends, recoverLostReplies, guardDeliveryRisk, topUpQueue, async () => {
         if (!(await robotRunsOutside())) await findContactsStep();
       }, () => {
         // Demoram muitos minutos: rodam à parte, um por vez para poupar memória.

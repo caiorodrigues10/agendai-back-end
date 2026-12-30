@@ -1,3 +1,4 @@
+import { connectPlatformNumber, disconnectPlatformNumber } from "@/shared/services/platformConnection";
 import { FastifyInstance } from "fastify";
 import { AdminDashboardController } from "@/modules/admin/controllers/AdminDashboardController";
 import { AdminBarbershopController } from "@/modules/admin/controllers/AdminBarbershopController";
@@ -221,6 +222,14 @@ export async function adminRoutes(app: FastifyInstance) {
 
   // ─── WhatsApp (controle) ───────────────────────────────────────────────
   app.get("/admin/whatsapp/overview", { preHandler: whatsappRead }, whatsappController.overview.bind(whatsappController));
+  app.post("/admin/whatsapp/platform/connect", {
+    preHandler: whatsappManage,
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (_request, reply) => reply.send({ success: true, data: await connectPlatformNumber() }));
+  app.post("/admin/whatsapp/platform/disconnect", {
+    preHandler: whatsappManage,
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (_request, reply) => reply.send({ success: true, data: await disconnectPlatformNumber() }));
   app.get("/admin/whatsapp/instances", {
     preHandler: [...whatsappRead, validateSchema(whatsappPaginationQuerySchema, "query")],
   }, whatsappController.instances.bind(whatsappController));
