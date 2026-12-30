@@ -1,3 +1,4 @@
+import { instanceForShop } from "@/shared/services/platformNumbers";
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const logger = getModuleLogger("owner-bot");
@@ -40,12 +41,16 @@ async function fetchConnectedPhone(
  * Número do bot da plataforma: o que está conectado na Evolution.
  * OWNER_BOT_PHONE vale só como reserva, se a Evolution não responder.
  */
-export async function resolveOwnerBotPhone(): Promise<string | null> {
+export async function resolveOwnerBotPhone(barbershopId?: string): Promise<string | null> {
   const fallback = process.env.OWNER_BOT_PHONE?.trim().replace(/\D/g, "") || null;
   const baseUrl = process.env.EVOLUTION_API_URL?.trim().replace(/\/+$/, "");
   const apiKey = process.env.EVOLUTION_API_KEY?.trim();
-  const instance = process.env.EVOLUTION_INSTANCE_NAME?.trim();
+  let instance = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!baseUrl || !apiKey || !instance) return fallback;
+  if (barbershopId) {
+    const isOpen = async (name: string) => Boolean(await fetchConnectedPhone(baseUrl, apiKey, name));
+    instance = (await instanceForShop(barbershopId, isOpen).catch(() => null)) ?? instance;
+  }
 
   const key = `${baseUrl}|${instance}`;
   if (!cache || cache.key !== key || cache.expiresAt <= Date.now()) {

@@ -2,6 +2,7 @@
  * Conexão do número da plataforma (assistente do dono) pelo painel de admin.
  */
 import { AppError } from "@/shared/errors/AppError";
+import { listExtraNumbers, removeExtraNumber } from "@/shared/services/platformNumbers";
 import { extractPairingCode, extractQrBase64 } from "@/shared/services/evolutionApiService";
 
 async function call(path: string, method = "GET", body?: unknown) {
@@ -17,10 +18,12 @@ async function call(path: string, method = "GET", body?: unknown) {
   return { ok: res.ok, status: res.status, json: (await res.json().catch(() => null)) as unknown };
 }
 
-function instanceName(): string {
+async function instanceName(requested?: string): Promise<string> {
   const name = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!name) throw new AppError("Defina EVOLUTION_INSTANCE_NAME no servidor", 503);
-  return name;
+  if (!requested || requested === name) return name;
+  if (!(await listExtraNumbers()).includes(requested)) throw new AppError("Número não encontrado", 404);
+  return requested;
 }
 
 const webhookUrl = () => {
@@ -28,8 +31,8 @@ const webhookUrl = () => {
   return api ? `${api}/api/webhooks/evolution/platform` : null;
 };
 
-export async function getPlatformNumberStatus() {
-  const name = process.env.EVOLUTION_INSTANCE_NAME?.trim() || null;
+export async function getPlatformNumberStatus(requested?: string) {
+  const name = process.env.EVOLUTION_INSTANCE_NAME?.trim() ? await instanceName(requested) : null;
   const status = { instanceName: name, state: "unconfigured", phone: null as string | null, webhookOk: null as boolean | null };
   if (!name || !process.env.EVOLUTION_API_URL?.trim() || !process.env.EVOLUTION_API_KEY?.trim()) return status;
   const id = encodeURIComponent(name);
@@ -74,11 +77,11 @@ async function applyWebhook(name: string): Promise<boolean> {
   return res.ok;
 }
 
-export async function connectPlatformNumber(phoneNumber?: string) {
-  const name = instanceName();
+export async function connectPlatformNumber(phoneNumber?: string, requested?: string) {
+  const name = await instanceName(requested);
   const number = phoneNumber?.replace(/\D/g, "") || undefined;
   if (number && (number.length < 12 || number.length > 13)) throw new AppError("Informe o número com DDD", 400);
-  const current = await getPlatformNumberStatus();
+  const current = await getPlatformNumberStatus(name);
   if (current.state === "unreachable") throw new AppError("Evolution indisponível. Tente novamente.", 503);
   if (current.state === "open") {
     return { qrBase64: null, pairingCode: null, webhookRegistered: await applyWebhook(name) };
@@ -104,8 +107,19 @@ export async function connectPlatformNumber(phoneNumber?: string) {
   };
 }
 
-export async function disconnectPlatformNumber() {
-  const res = await call(`/instance/logout/${encodeURIComponent(instanceName())}`, "DELETE");
+export async function removePlatformNumber(requested: string) {
+  const name = await instanceName(requested);
+  if (name === process.env.EVOLUTION_INSTANCE_NAME?.trim()) throw new AppError("O número principal não pode ser removido", 409);
+  // A Evolution recusa apagar um número conectado: desconecta antes (falha aqui é esperada se já estiver fora).
+  await call(`/instance/logout/${encodeURIComponent(name)}`, "DELETE");
+  const res = await call(`/instance/delete/${encodeURIComponent(name)}`, "DELETE");
+  if (!res.ok && res.status !== 404) throw new AppError("Não foi possível remover o número", 502);
+  await removeExtraNumber(name);
+  return { removed: true };
+}
+
+export async function disconnectPlatformNumber(requested?: string) {
+  const res = await call(`/instance/logout/${encodeURIComponent(await instanceName(requested))}`, "DELETE");
   if (!res.ok) throw new AppError("Não foi possível desconectar o número", 502);
   return { loggedOut: true };
 }

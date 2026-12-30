@@ -1,3 +1,4 @@
+import { instanceForPhone } from "@/shared/services/platformNumbers";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezonePlugin from "dayjs/plugin/timezone";
@@ -145,7 +146,7 @@ export async function runTeamReminders(now: Date = new Date()): Promise<number> 
           staff: (shop.users ?? []).map((user) => user.phone ?? "").filter(Boolean),
           photoIds: photos.ids,
           async sendText(phone, text) {
-            const ok = await sendWhatsAppMessage(phone, text, { platform: true });
+            const ok = await sendWhatsAppMessage(phone, text, { platform: true, instanceName: await instanceForPhone(phone) });
             if (ok) delivered += 1;
             return ok;
           },
@@ -157,7 +158,7 @@ export async function runTeamReminders(now: Date = new Date()): Promise<number> 
                 phone,
                 photo.base64,
                 `Foto de referência: ${item.customerName} (${item.time})`,
-                { platform: true },
+                { platform: true, instanceName: await instanceForPhone(phone) },
                 photo.mimeType
               );
               if (ok) delivered += 1;

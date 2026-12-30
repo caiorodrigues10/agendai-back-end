@@ -1,3 +1,4 @@
+import { instanceForPhone } from "@/shared/services/platformNumbers";
 import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { normalizeWhatsAppPhone } from "@/shared/services/evolutionApiService";
@@ -53,6 +54,7 @@ export async function queueOwnerAlert(
       phone,
       message: alert.message,
       platform: true,
+      instanceName: await instanceForPhone(phone),
       deduplicationKey: `${alert.key}:${destinationHash.slice(0, 16)}`,
       notificationType: "MANUAL",
       barbershopId,

@@ -11,6 +11,7 @@ import {
 } from "./linkCode";
 import { shopAllowsPhone } from "./authorizedPhones";
 import { resolveOwnerBotPhone } from "./botPhone";
+import { rememberOwnerNumber } from "@/shared/services/platformNumbers";
 import {
   addExtraNumber,
   listDevices,
@@ -98,7 +99,7 @@ export class OwnerBotController {
 
     const profile = getOwnerBotSegmentProfile(shop.businessSegment);
     const logs = await this.repo.listActionLogs(resolvedBarbershopId, { limit: 20 });
-    const botPhone = await resolveOwnerBotPhone();
+    const botPhone = await resolveOwnerBotPhone(resolvedBarbershopId);
 
     reply.send({
       success: true,
@@ -263,6 +264,10 @@ export class OwnerBotController {
       reply.send({ success: true, data: { ignored: "instância não é a da plataforma" } });
       return;
     }
+
+    await rememberOwnerNumber(event.phone, event.instanceName).catch((err) =>
+      logger.warn({ err: ownerBotSafeLogError(err) }, "Número do dono não registrado")
+    );
 
     try {
       const mentionedPhone = extractOwnerBotPhone(event.text);

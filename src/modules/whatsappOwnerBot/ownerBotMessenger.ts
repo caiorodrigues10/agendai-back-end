@@ -1,6 +1,7 @@
 import { sendWhatsAppMessageDetailed } from "@/shared/services/evolutionApiService";
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { instanceForPhone } from "@/shared/services/platformNumbers";
 import { BOT_MARK, salonScope } from "./salonBot";
 import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
@@ -24,10 +25,11 @@ export class EvolutionOwnerBotMessenger implements OwnerBotMessenger {
     const settings = await getPlatformWhatsAppSettings();
     if (!settings.ownerBotGloballyEnabled || settings.outboundPaused) return false;
     const salon = salonScope.getStore();
+    const instanceName = salon ? salon.instanceName : await instanceForPhone(phone);
     const result = await sendWhatsAppMessageDetailed(
       phone,
       salon ? BOT_MARK + text : text,
-      salon ? { instanceName: salon.instanceName } : { platform: true }
+      salon ? { instanceName } : { platform: true, instanceName }
     );
     if (!result.ok) {
       if (retryReply && !salon) {
@@ -37,6 +39,7 @@ export class EvolutionOwnerBotMessenger implements OwnerBotMessenger {
           phone,
           message: text,
           platform: true,
+          instanceName,
         }).catch((err) =>
           logger.error(
             { err: ownerBotSafeLogError(err) },

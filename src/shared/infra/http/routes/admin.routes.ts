@@ -1,4 +1,5 @@
-import { connectPlatformNumber, disconnectPlatformNumber, getPlatformNumberStatus } from "@/shared/services/platformConnection";
+import { addExtraNumber, listExtraNumbers } from "@/shared/services/platformNumbers";
+import { connectPlatformNumber, disconnectPlatformNumber, getPlatformNumberStatus, removePlatformNumber } from "@/shared/services/platformConnection";
 import { FastifyInstance } from "fastify";
 import { AdminDashboardController } from "@/modules/admin/controllers/AdminDashboardController";
 import { AdminBarbershopController } from "@/modules/admin/controllers/AdminBarbershopController";
@@ -222,16 +223,22 @@ export async function adminRoutes(app: FastifyInstance) {
 
   // ─── WhatsApp (controle) ───────────────────────────────────────────────
   app.get("/admin/whatsapp/overview", { preHandler: whatsappRead }, whatsappController.overview.bind(whatsappController));
-  app.get("/admin/whatsapp/platform/status", { preHandler: whatsappRead }, async (_request, reply) =>
-    reply.send({ success: true, data: await getPlatformNumberStatus() }));
+  app.get("/admin/whatsapp/platform/status", { preHandler: whatsappRead }, async (request, reply) =>
+    reply.send({ success: true, data: await getPlatformNumberStatus((request.query as { instance?: string }).instance) }));
+  app.get("/admin/whatsapp/platform/numbers", { preHandler: whatsappRead }, async (_request, reply) =>
+    reply.send({ success: true, data: await listExtraNumbers() }));
+  app.post("/admin/whatsapp/platform/numbers", { preHandler: whatsappManage }, async (_request, reply) =>
+    reply.send({ success: true, data: await addExtraNumber() }));
+  app.post("/admin/whatsapp/platform/remove", { preHandler: whatsappManage }, async (request, reply) =>
+    reply.send({ success: true, data: await removePlatformNumber((request.body as { instance: string }).instance) }));
   app.post("/admin/whatsapp/platform/connect", {
     preHandler: whatsappManage,
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
-  }, async (_request, reply) => reply.send({ success: true, data: await connectPlatformNumber((_request.body as { phoneNumber?: string } | null)?.phoneNumber) }));
+  }, async (_request, reply) => reply.send({ success: true, data: await connectPlatformNumber((_request.body as { phoneNumber?: string } | null)?.phoneNumber, (_request.body as { instance?: string } | null)?.instance) }));
   app.post("/admin/whatsapp/platform/disconnect", {
     preHandler: whatsappManage,
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
-  }, async (_request, reply) => reply.send({ success: true, data: await disconnectPlatformNumber() }));
+  }, async (_request, reply) => reply.send({ success: true, data: await disconnectPlatformNumber((_request.body as { instance?: string } | null)?.instance) }));
   app.get("/admin/whatsapp/instances", {
     preHandler: [...whatsappRead, validateSchema(whatsappPaginationQuerySchema, "query")],
   }, whatsappController.instances.bind(whatsappController));

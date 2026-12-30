@@ -1,3 +1,4 @@
+import { instanceForPhone } from "@/shared/services/platformNumbers";
 import { prisma } from "@/libs/prismaClient";
 import { enqueueWhatsApp, type WhatsAppJobData } from "@/shared/infra/queue";
 import { getModuleLogger } from "@/shared/utils/logger";
@@ -348,6 +349,7 @@ async function notifyOwnerCancellationInternal(
         message,
         // O aviso ao dono sai SEMPRE pela instância da plataforma.
         platform: true,
+        instanceName: await instanceForPhone(phone),
         deduplicationKey: buildOwnerCancellationKey(appointmentId, destinationHash),
         notificationType: OWNER_CANCELLATION_NOTIFICATION_TYPE,
         barbershopId,
