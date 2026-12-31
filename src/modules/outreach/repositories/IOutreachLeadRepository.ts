@@ -7,6 +7,8 @@ import type {
 } from "../dtos/IOutreachDTO";
 
 export interface INewOutreachLead {
+  score?: number;
+  signals?: string[];
   category?: string;
   phone: string;
   name: string | null;
@@ -20,7 +22,8 @@ export interface IOutreachLeadRepository {
   findByAnyPhone(phones: string[]): Promise<IOutreachLead | null>;
 
   /** Status dos leads que já existem para os telefones informados. */
-  findStatusesByPhones(phones: string[]): Promise<Array<{ phone: string; status: OutreachLeadStatus }>>;
+  findStatusesByPhones(phones: string[]): Promise<Array<{ phone: string; status: OutreachLeadStatus; signals?: string[] }>>;
+  updateSignals?(phones: string[], signals: string[], score: number): Promise<void>;
 
   /** Cria os leads novos ignorando telefones duplicados. Retorna quantos foram criados. */
   createMany(leads: INewOutreachLead[]): Promise<number>;

@@ -1,3 +1,4 @@
+import { getMinLevel } from "../../services/funnel";
 import { categoryWhere } from "../../services/outreachScope";
 import type { OutreachScope } from "../../services/outreachNumbers";
 import { Prisma } from "@/libs/prismaClient";
@@ -24,11 +25,15 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
 
   async findStatusesByPhones(
     phones: string[]
-  ): Promise<Array<{ phone: string; status: OutreachLeadStatus }>> {
+  ): Promise<Array<{ phone: string; status: OutreachLeadStatus; signals: string[] }>> {
     return prisma.outreachLead.findMany({
       where: { phone: { in: phones } },
-      select: { phone: true, status: true },
+      select: { phone: true, status: true, signals: true },
     });
+  }
+
+  async updateSignals(phones: string[], signals: string[], score: number): Promise<void> {
+    await prisma.outreachLead.updateMany({ where: { phone: { in: phones } }, data: { signals, score } });
   }
 
   async createMany(leads: INewOutreachLead[]): Promise<number> {
@@ -50,6 +55,7 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
     const where: Prisma.OutreachLeadWhereInput = {
       ...categoryWhere(scope),
       ...(query.status ? { status: query.status } : {}),
+      ...(query.level !== undefined ? { score: query.level } : {}),
       ...(query.search
         ? {
             OR: [
@@ -72,9 +78,10 @@ export class OutreachLeadRepository implements IOutreachLeadRepository {
   }
 
   async findEligibleIds(params: { leadIds?: string[]; limit: number; category?: string; excludeCampaignId?: string }): Promise<string[]> {
+    const min = await getMinLevel();
     const rows = await prisma.outreachLead.findMany({
-      where: { status: "NEW", category: params.category ?? "global", ...(params.leadIds ? { id: { in: params.leadIds } } : {}), ...(params.excludeCampaignId ? { recipients: { none: { campaignId: params.excludeCampaignId } } } : {}) },
-      orderBy: { createdAt: "asc" },
+      where: { status: "NEW", score: { gte: min }, category: params.category ?? "global", ...(params.leadIds ? { id: { in: params.leadIds } } : {}), ...(params.excludeCampaignId ? { recipients: { none: { campaignId: params.excludeCampaignId } } } : {}) },
+      orderBy: [{ score: "desc" }, { createdAt: "asc" }],
       take: params.limit,
       select: { id: true },
     });

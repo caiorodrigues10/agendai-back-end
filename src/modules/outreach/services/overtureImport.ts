@@ -6,6 +6,7 @@
 import * as zlib from "node:zlib";
 import { getModuleLogger } from "@/shared/utils/logger";
 import { categoryOf } from "./contactFinder";
+import { markClosed } from "./funnel";
 import { MemoryPause, memoryPause } from "./finderMemory";
 import { normalizeLeadPhone } from "./outreachText";
 import { saveContacts, type ReceitaContact } from "./receitaImport";
@@ -14,8 +15,8 @@ import { queueSites, siteUrl, type Site } from "./siteImport";
 const logger = getModuleLogger("outreach:overture");
 const CATALOG = "https://stac.overturemaps.org/catalog.json";
 const BUCKET = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com";
-const STATE_ID = "overture2";
-const COLUMNS = ["names", "phones", "websites", "basic_category", "taxonomy", "addresses", "operating_status"];
+const STATE_ID = "overture3";
+const COLUMNS = ["names", "phones", "websites", "basic_category", "taxonomy", "addresses", "operating_status", "confidence", "sources"];
 // Retângulo que cobre o Brasil: oeste, leste, sul, norte.
 const [WEST, EAST, SOUTH, NORTH] = [-74, -34, -34, 6];
 const TURN_MS = 4 * 60_000;
@@ -32,6 +33,16 @@ interface Place {
   taxonomy?: { primary?: string | null } | null;
   addresses?: Array<{ country?: string | null }> | null;
   operating_status?: string | null;
+  confidence?: number | null;
+  sources?: Array<{ update_time?: string | null }> | null;
+}
+
+const YEAR_MS = 365 * 24 * 60 * 60_000;
+
+/** Existência quase certa e cadastro mexido no último ano. */
+export function isStrong(place: Place, now = Date.now()): boolean {
+  const updated = Math.max(0, ...(place.sources ?? []).map((s) => Date.parse(s.update_time ?? "") || 0));
+  return (place.confidence ?? 0) >= 0.8 && now - updated <= YEAR_MS;
 }
 
 interface State {
@@ -71,7 +82,17 @@ export function pickPlace(place: Place): Omit<ReceitaContact, "company">[] {
     if (phone?.length === 12) phone = `${phone.slice(0, 4)}9${phone.slice(4)}`;
     return phone?.length === 13 ? [phone] : [];
   });
-  return [...new Set(phones)].map((phone) => ({ phone, category, name: place.names?.primary?.slice(0, 160) ?? null }));
+  const strong = isStrong(place) ? { signals: ["overture_forte"] } : {};
+  return [...new Set(phones)].map((phone) => ({ phone, category, name: place.names?.primary?.slice(0, 160) ?? null, ...strong }));
+}
+
+/** Celulares de um lugar do Brasil marcado como fechado de vez. */
+export function closedPhones(place: Place): string[] {
+  if (place.addresses?.[0]?.country !== "BR" || place.operating_status !== "permanently_closed") return [];
+  return (place.phones ?? []).flatMap((raw) => {
+    const phone = normalizeLeadPhone(raw);
+    return phone?.length === 13 ? [phone] : [];
+  });
 }
 
 /** Lugar do ramo sem celular na base, mas com site próprio. */
@@ -201,6 +222,7 @@ export async function importOvertureStep(now = Date.now()): Promise<void> {
           const to = Math.min(from + SLICE_ROWS, group.rowEnd);
           const rows = await places.read({ rowStart: from, rowEnd: to });
           const contacts = rows.flatMap(pickPlace);
+          await markClosed(rows.flatMap(closedPhones));
           await queueSites(rows.flatMap(pickSite));
           const added = await saveContacts(contacts, "Overture Maps");
           await save({ row: to - group.rowStart, added: (state.added ?? 0) + added, crashes: 0, lastRunAt: now });

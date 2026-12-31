@@ -1,6 +1,7 @@
 import { inject, injectable } from "tsyringe";
-import type { IImportLeadsInput, IImportLeadsResult } from "../dtos/IOutreachDTO";
+import type { IImportLeadRow, IImportLeadsInput, IImportLeadsResult } from "../dtos/IOutreachDTO";
 import type { IOutreachLeadRepository } from "../repositories/IOutreachLeadRepository";
+import { levelOf, mergeSignals, signalOf } from "../services/funnel";
 import { getActiveCategory } from "../services/outreachSettings";
 import { normalizeLeadPhone, parseLeadLines } from "../services/outreachText";
 
@@ -14,9 +15,10 @@ export class ImportLeadsUseCase {
   ) {}
 
   async execute(input: IImportLeadsInput): Promise<IImportLeadsResult> {
-    const rows = [...(input.leads ?? []), ...(input.text ? parseLeadLines(input.text) : [])];
+    const rows: IImportLeadRow[] = [...(input.leads ?? []), ...(input.text ? parseLeadLines(input.text) : [])];
 
-    const byPhone = new Map<string, { phone: string; name: string | null }>();
+    const byPhone = new Map<string, { phone: string; name: string | null; signals: string[] }>();
+    const origin = signalOf(input.source);
     let invalid = 0;
     for (const row of rows) {
       const phone = normalizeLeadPhone(row.phone);
@@ -24,7 +26,7 @@ export class ImportLeadsUseCase {
         invalid++;
         continue;
       }
-      if (!byPhone.has(phone)) byPhone.set(phone, { phone, name: row.name?.trim() || null });
+      if (!byPhone.has(phone)) byPhone.set(phone, { phone, name: row.name?.trim() || null, signals: [origin, ...(row.signals ?? [])].sort() });
     }
 
     const phones = Array.from(byPhone.keys());
@@ -43,6 +45,20 @@ export class ImportLeadsUseCase {
         else alreadyExisted++;
       }
 
+      // Quem já existia ganha os sinais novos; agrupa para gravar de uma vez.
+      const changes = new Map<string, { phones: string[]; signals: string[] }>();
+      for (const lead of existing) {
+        const signals = mergeSignals(lead.signals ?? [], byPhone.get(lead.phone)?.signals ?? []);
+        if (!signals) continue;
+        const key = signals.join(",");
+        const group = changes.get(key) ?? { phones: [], signals };
+        group.phones.push(lead.phone);
+        changes.set(key, group);
+      }
+      for (const { phones: same, signals } of changes.values()) {
+        await this.leads.updateSignals?.(same, signals, levelOf(signals));
+      }
+
       const toCreate = chunk
         .filter((phone) => !existingPhones.has(phone))
         .map((phone) => ({
@@ -50,6 +66,8 @@ export class ImportLeadsUseCase {
           category,
           name: byPhone.get(phone)!.name,
           source: input.source ?? null,
+          signals: byPhone.get(phone)!.signals,
+          score: levelOf(byPhone.get(phone)!.signals),
         }));
 
       imported += await this.leads.createMany(toCreate);

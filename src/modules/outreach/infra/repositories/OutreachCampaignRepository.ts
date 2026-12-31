@@ -1,3 +1,4 @@
+import { getMinLevel } from "../../services/funnel";
 import { categoryWhere } from "../../services/outreachScope";
 import type { OutreachScope } from "../../services/outreachNumbers";
 import { prisma } from "@/libs/prismaClient";
@@ -203,8 +204,8 @@ export class OutreachCampaignRepository implements IOutreachCampaignRepository {
 
   async findNextPendingRecipient(campaignId: string): Promise<IOutreachRecipientWithLead | null> {
     return prisma.outreachCampaignRecipient.findFirst({
-      where: { campaignId, status: "PENDING" },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      where: { campaignId, status: "PENDING", lead: { score: { gte: await getMinLevel() } } },
+      orderBy: [{ lead: { score: "desc" } }, { createdAt: "asc" }, { id: "asc" }],
       include: { lead: { select: LEAD_SELECT } },
     });
   }

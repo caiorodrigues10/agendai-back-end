@@ -56,7 +56,7 @@ export class StartCampaignUseCase {
     });
     if (leadIds.length === 0) {
       throw new AppError(
-        "Nenhum lead elegível (status NEW) para esta campanha",
+        "Nenhum contato novo no nível escolhido no funil para esta campanha",
         409,
         undefined,
         "OUTREACH_NO_LEADS"

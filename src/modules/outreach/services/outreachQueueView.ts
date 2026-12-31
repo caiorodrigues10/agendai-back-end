@@ -1,3 +1,4 @@
+import { getMinLevel } from "./funnel";
 import { loadOutreachConfig } from "./numberLimit";
 import { paceMs } from "./pacing";
 import { z } from "zod";
@@ -105,9 +106,9 @@ export async function getQueueView(channel?: string) {
   const failures = failed.map((r) => ({ id: r.id, name: r.lead.name, phone: r.lead.phone, error: r.error }));
   if (!campaign) return { campaign: null, nextAt: null, reason: null, pending: 0, upcoming: [], failures };
 
-  const where = { campaignId: campaign.id, status: "PENDING" as const };
+  const where = { campaignId: campaign.id, status: "PENDING" as const, lead: { score: { gte: await getMinLevel() } } };
   const [rows, pending, sentToday, raw] = await Promise.all([
-    prisma.outreachCampaignRecipient.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 10, include }),
+    prisma.outreachCampaignRecipient.findMany({ where, orderBy: [{ lead: { score: "desc" } }, { createdAt: "asc" }, { id: "asc" }], take: 10, include }),
     prisma.outreachCampaignRecipient.count({ where }),
     container.resolve<IOutreachCampaignRepository>("OutreachCampaignRepository").countSentSince(startOfLocalDay(new Date(), cfg), { category }),
     getRedisConnection().get(nextKey(campaign.id)).catch(() => null),

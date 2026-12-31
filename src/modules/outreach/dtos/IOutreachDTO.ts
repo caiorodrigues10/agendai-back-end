@@ -9,6 +9,8 @@ export type OutreachRecipientStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" 
 
 export interface IOutreachLead {
   category?: string;
+  score?: number;
+  signals?: string[];
   id: string;
   phone: string;
   name: string | null;
@@ -81,6 +83,8 @@ export interface IPaginated<T> {
 export interface IImportLeadRow {
   phone: string;
   name?: string | null;
+  /** Sinais extras da fonte, para o funil. */
+  signals?: string[];
 }
 
 export interface IImportLeadsInput {
@@ -103,6 +107,7 @@ export interface IListLeadsQuery {
   limit: number;
   status?: OutreachLeadStatus;
   search?: string;
+  level?: number;
 }
 
 export interface IListRecipientsQuery {

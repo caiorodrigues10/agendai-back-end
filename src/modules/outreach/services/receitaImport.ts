@@ -80,7 +80,7 @@ interface State {
 /** O que o painel mostra. */
 export async function getFinderStatus() {
   const settings = await table();
-  const [receita, map, link, open] = await Promise.all([STATE_ID, "finder2", LINK_ID, "overture2"].map((id) => settings.findUnique({ where: { id } })));
+  const [receita, map, link, open] = await Promise.all([STATE_ID, "finder3", LINK_ID, "overture3"].map((id) => settings.findUnique({ where: { id } })));
   const state = (receita?.data ?? {}) as State;
   const osm = (map?.data ?? {}) as { next?: number; lastRunAt?: number };
   const overture = (open?.data ?? {}) as { release?: string; file?: number; files?: number; added?: number; lastRunAt?: number; error?: string | null };
@@ -228,7 +228,7 @@ export async function saveContacts(contacts: Omit<ReceitaContact, "company">[], 
   const { prisma } = await import("@/libs/prismaClient");
   let added = 0;
   for (const category of ["global", "cat-nailstudio", ...GENERIC] as const) {
-    const leads = contacts.filter((c) => c.category === category).map(({ phone, name }) => ({ phone, name }));
+    const leads = contacts.filter((c) => c.category === category).map(({ phone, name, signals }) => ({ phone, name, ...(signals ? { signals } : {}) }));
     // Em lotes, para não montar tudo na memória de uma vez.
     for (let i = 0; i < leads.length; i += 5_000) {
       if (category === "cat-hairsalon" || category === "cat-beautystudio") {

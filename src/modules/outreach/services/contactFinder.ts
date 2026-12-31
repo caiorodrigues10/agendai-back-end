@@ -21,13 +21,14 @@ export const STATES = [
 const INTERVAL_MS = 60 * 60_000;
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 // Chave nova: recomeça a volta pelos estados com o filtro ampliado.
-const STATE_ID = "finder2";
+const STATE_ID = "finder3";
 
 type Tags = Record<string, string | undefined>;
 export interface FoundContact {
   phone: string;
   name: string | null;
   category: "global" | "cat-nailstudio" | "cat-hairsalon" | "cat-beautystudio";
+  signals?: string[];
 }
 
 const PHONE_KEYS = ["contact:whatsapp", "whatsapp", "contact:mobile", "mobile", "contact:phone", "phone"];

@@ -48,6 +48,7 @@ export const outreachImportLeadsBodySchema = z
 export const outreachListLeadsQuerySchema = outreachPaginationQuerySchema.extend({
   status: z.enum(["NEW", "SENT", "REPLIED", "OPTED_OUT", "INVALID"]).optional(),
   search: z.string().trim().max(80).optional(),
+  level: z.coerce.number().int().min(0).max(3).optional(),
 });
 
 export const outreachCampaignBodySchema = z

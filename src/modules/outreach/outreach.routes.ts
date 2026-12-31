@@ -1,3 +1,4 @@
+import { getFunnel, saveMinLevel } from "./services/funnel";
 import { getFinderStatus, rootFromLink, saveReceitaLink } from "./services/receitaImport";
 import { getCategoryLimit, saveCategoryLimit } from "./services/categoryLimit";
 import { loadOutreachConfig, saveSchedule, getSavedSchedule, removeSchedule } from "./services/numberLimit";
@@ -125,6 +126,18 @@ export async function outreachRoutes(app: FastifyInstance) {
     if (!rootFromLink(link)) throw new AppError("Cole o link de compartilhamento de arquivos.receitafederal.gov.br", 422);
     await saveReceitaLink(link.trim());
     return reply.send({ success: true, data: await getFinderStatus() });
+  });
+
+  // Funil: quantos contatos por nível e qual nível recebe mensagem
+  app.get("/admin/outreach/funnel", { preHandler: read }, async (req, reply) => {
+    const channel = await channelOf(req);
+    return reply.send({ success: true, data: await getFunnel(channel) });
+  });
+  app.put("/admin/outreach/funnel", { preHandler: manage }, async (req, reply) => {
+    const { minLevel } = z.object({ minLevel: z.union([z.literal(1), z.literal(2), z.literal(3)]) }).parse(req.body);
+    await saveMinLevel(minLevel);
+    await wakeBlockedCampaigns();
+    return reply.send({ success: true, data: await getFunnel(await channelOf(req)) });
   });
 
   // Limite diário por categoria
