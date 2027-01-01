@@ -7,6 +7,7 @@ import { runOwnerAlerts } from "@/modules/whatsappOwnerBot/ownerAlerts";
 import { runOwnerTips } from "@/modules/whatsappOwnerBot/ownerTips";
 import { runOwnerBotPushes } from "@/modules/whatsappOwnerBot/ownerBotPush";
 import { runTeamReminders } from "@/modules/whatsappOwnerBot/teamReminder";
+import { runWeeklyAgendas } from "@/modules/whatsappOwnerBot/weeklyAgenda";
 
 type CronLogger = {
   info: (obj: object | string, msg?: string) => void;
@@ -42,6 +43,8 @@ export function scheduleOwnerBotPush(log: CronLogger): void {
               if (team > 0) log.info({ team }, "Avisos de atendimento enviados à equipe");
               const alerts = await runOwnerAlerts(now);
               if (alerts > 0) log.info({ alerts }, "Alertas enviados aos donos");
+              const weekly = await runWeeklyAgendas(now);
+              if (weekly > 0) log.info({ weekly }, "Agendas da semana enviadas");
               const tips = await runOwnerTips(now);
               if (tips > 0) log.info({ tips }, "Dicas enviadas aos donos");
             }
