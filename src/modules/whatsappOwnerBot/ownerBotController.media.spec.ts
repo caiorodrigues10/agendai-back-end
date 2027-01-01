@@ -78,6 +78,9 @@ function buildRequest(body: unknown) {
   } as never;
 }
 
+// A importação vem desligada por padrão; estes testes cobrem o fluxo ligado.
+process.env.OWNER_BOT_FILE_IMPORT = "on";
+
 describe("webhook do assistente — mídia e remoteJid", () => {
   const originalSecret = process.env.EVOLUTION_WEBHOOK_SECRET;
   const originalInstance = process.env.EVOLUTION_INSTANCE_NAME;

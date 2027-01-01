@@ -175,6 +175,12 @@ type AppointmentAction = "CANCEL" | "RESCHEDULE" | "CHECK_IN" | "COMPLETE" | "NO
 const appointmentSnapshot = (item: { date: Date | string; time: string; status: string }) =>
   `${(item.date instanceof Date ? item.date.toISOString() : String(item.date)).slice(0, 10)}|${item.time}|${item.status}`;
 
+/** Importação de planilha/foto pelo WhatsApp: desligada, salvo `OWNER_BOT_FILE_IMPORT=on`. */
+const fileImportEnabled = () => process.env.OWNER_BOT_FILE_IMPORT === "on";
+
+const FILE_IMPORT_DISABLED_MESSAGE =
+  "O cadastro por planilha ou foto pelo WhatsApp está desativado. Para cadastrar suas informações, acesse o painel do AgendaJá.";
+
 export class OwnerBotService {
   private clientReply: typeof replyToClient;
   private repo: OwnerBotRepository;
@@ -490,8 +496,9 @@ export class OwnerBotService {
       return;
     }
 
-    // 2+ vínculos: pedir escolha de salão, sem baixar/processar.
-    if (links.length > 1) {
+    // 2+ vínculos: pedir escolha de salão, sem baixar/processar. Com a
+    // importação desligada não há o que escolher.
+    if (links.length > 1 && fileImportEnabled()) {
       const state = (await this.store.getState(phone)) ?? { updatedAt: this.now().getTime() };
       const pending = state.pendingMediaImport;
       const expired = pending && Date.now() - pending.createdAt > 10 * 60 * 1000;
@@ -612,6 +619,26 @@ export class OwnerBotService {
           status: "BLOCKED",
           request: { messageId: messageId, mediaType: media.type },
           errorMessage: "assinatura/trial inativo",
+        })
+        .catch(() => undefined);
+      return;
+    }
+
+    // 3b. Importação por arquivo ou foto desligada (padrão). Nada é baixado.
+    //     Respeita o envio pausado e a instância, como o restante do fluxo.
+    if (!fileImportEnabled() && media.type !== "audio") {
+      const settings = await getPlatformWhatsAppSettings().catch(() => null);
+      if (!settings?.ownerBotGloballyEnabled || settings.outboundPaused) return;
+      if (!isPlatformInstance(instanceName)) return;
+      await this.reply(phone, FILE_IMPORT_DISABLED_MESSAGE);
+      await this.repo
+        .logAction({
+          barbershopId: link.barbershopId,
+          userId: link.userId,
+          action: "IMPORT_MEDIA_REJECTED",
+          status: "BLOCKED",
+          request: { messageId: messageId, mediaType: media.type },
+          errorMessage: "importação pelo WhatsApp desativada",
         })
         .catch(() => undefined);
       return;

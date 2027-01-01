@@ -106,6 +106,9 @@ function base64Response(payload: Buffer, mimetype: string, fileName: string) {
   };
 }
 
+// A importação vem desligada por padrão; estes testes cobrem o fluxo ligado.
+process.env.OWNER_BOT_FILE_IMPORT = "on";
+
 describe("bot do WhatsApp — entrega .xls, .ods e PDF ao pipeline", () => {
   const originalUrl = process.env.EVOLUTION_API_URL;
   const originalKey = process.env.EVOLUTION_API_KEY;

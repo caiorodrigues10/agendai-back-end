@@ -142,6 +142,9 @@ async function sendMedia(
   });
 }
 
+// A importação vem desligada por padrão; estes testes cobrem o fluxo ligado.
+process.env.OWNER_BOT_FILE_IMPORT = "on";
+
 describe("importação por mídia — log de ações", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -573,5 +576,25 @@ describe("importação por mídia — ordem das checagens antes do download", ()
         source: "WHATSAPP_OWNER_BOT",
       })
     );
+  });
+});
+
+describe("importação por mídia — desligada", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.platformSettings.ownerBotGloballyEnabled = true;
+    mocks.platformSettings.outboundPaused = false;
+    process.env.EVOLUTION_INSTANCE_NAME = "agendai-plataforma";
+    delete process.env.OWNER_BOT_FILE_IMPORT;
+  });
+
+  it.each(["document", "image"] as const)("recusa %s sem baixar nem importar", async (type) => {
+    const { service, sent } = buildService();
+
+    await sendMedia(service, { ...MEDIA_DOCUMENT, type });
+
+    expect(sent.join(" ")).toContain("está desativado");
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 });
