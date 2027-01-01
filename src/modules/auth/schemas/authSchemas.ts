@@ -1,3 +1,4 @@
+import { THEME_PRESET_KEYS } from "@/shared/femininePresets";
 import { z } from "zod";
 import { BusinessSegment, TargetAudience } from "@prisma/client";
 import { isValidCpf, normalizeCpf, isValidCnpj, normalizeCnpj } from "@/shared/utils/cpfUtils";
@@ -49,6 +50,7 @@ const registerBaseSchema = z.object({
   businessSegment: z.nativeEnum(BusinessSegment).optional(),
   // Texto livre "Qual é o seu tipo de negócio?" — só faz sentido em OTHER.
   businessSegmentOther: z.string().max(80).optional(),
+  themePreset: z.enum(THEME_PRESET_KEYS).optional(),
   // Público só faz sentido em segmentos de beleza; em PETSHOP é ignorado.
   targetAudience: z.nativeEnum(TargetAudience).nullable().optional(),
   whatsapp: phoneBR,

@@ -1,3 +1,4 @@
+import { signupTheme } from "@/shared/femininePresets";
 import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { registerGoogleRepository } from "@/modules/auth/infra/persistence/registerGoogleRepository";
 import { inject, injectable } from "tsyringe";
@@ -35,6 +36,7 @@ const logger = getModuleLogger("register-google");
 const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
 
 export interface IRegisterGoogleDTO {
+  themePreset?: string;
   idToken: string;
   ownerName: string;
   cpf: string;
@@ -171,6 +173,9 @@ export class RegisterGoogleUseCase {
         });
 
         await seedBarbershopDefaults(tx, barbershop.id, segment, data.schedule);
+
+        const theme = signupTheme(barbershop.businessSegment ?? data.businessSegment ?? "BARBERSHOP", data.themePreset);
+        if (theme) await tx.barbershopPageTheme.create({ data: { barbershopId: barbershop.id, ...theme } });
 
         const created = await tx.user.create({
           data: {
