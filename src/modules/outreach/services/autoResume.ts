@@ -1,6 +1,6 @@
 /**
  * Campanha pausada pelo próprio sistema (sem confirmação ou falhas seguidas)
- * volta sozinha depois de 2 h. Pausa manual não volta.
+ * volta sozinha depois de 15 min. Pausa manual não volta.
  */
 import { container } from "tsyringe";
 import { getRedisConnection } from "@/shared/infra/queue/redisConnection";
@@ -9,7 +9,7 @@ import { ResumeCampaignUseCase } from "../useCases/ResumeCampaignUseCase";
 import { getModuleLogger } from "@/shared/utils/logger";
 
 const logger = getModuleLogger("outreach:auto-resume");
-export const RESUME_AFTER_MS = 2 * 3_600_000;
+export const RESUME_AFTER_MS = 15 * 60_000;
 const AUTO_REASONS = ["sem confirmação de entrega", "falhas seguidas"];
 const key = (id: string) => `outreach:paused-at:${id}`;
 

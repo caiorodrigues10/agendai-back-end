@@ -24,7 +24,7 @@ const paused = (pauseReason: string) => [{ id: "c1", category: "global", status:
 describe("retomada automática", () => {
   beforeEach(() => { store.clear(); execute.mockClear(); state.value = "open"; });
 
-  it("volta depois de 2 h, e de novo em cada pausa", async () => {
+  it("volta depois de 15 min, e de novo em cada pausa", async () => {
     findMany.mockResolvedValue(paused("5 falhas seguidas"));
     for (const start of [0, 10 * RESUME_AFTER_MS, 20 * RESUME_AFTER_MS]) {
       await autoResumeCampaigns(start);
