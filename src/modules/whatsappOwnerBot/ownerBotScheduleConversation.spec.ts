@@ -5,7 +5,7 @@ import { InMemoryOwnerBotStore } from "./ownerBotStore";
 
 const PHONE = "551199999999";
 
-function setup(slots: string[] | null = null) {
+function setup(slots: string[] | null = null, addons: unknown[] = []) {
   const sent: string[] = [];
   const createAppointment = vi.fn(async (input: Record<string, string>) => ({
     ...input,
@@ -45,6 +45,7 @@ function setup(slots: string[] | null = null) {
       listServices: async () => [{ id: "service-1", name: "Corte" }],
       shopTimezone: async () => "America/Sao_Paulo",
       checkSlot,
+      listAddons: async () => addons,
       ...(slots && { availableSlots: async () => slots.map((time) => ({ time })) }),
       createAppointment,
       rescheduleAppointment,
@@ -143,5 +144,31 @@ describe("conversa de agendamento, do Agendar à confirmação", () => {
     await say("1");
     expect(rescheduleAppointment).toHaveBeenCalledTimes(2);
     expect(rescheduleAppointment.mock.calls[1][1]).toMatchObject({ time: "18:00" });
+  });
+});
+
+describe("agendamento com adicionais", () => {
+  const addons = [{ addonId: "a1", name: "Hidratação", unitPrice: 20, durationMinutes: 15 }];
+
+  it("oferece, soma no horário e envia na criação", async () => {
+    const { say, createAppointment, checkSlot } = setup(null, addons);
+    await say("Agendar");
+    expect(await say("Corte")).toContain("Algum adicional?");
+    expect(await say("5")).toContain("Não entendi");
+    expect(await say("1")).toContain("Para que dia?");
+    await say("amanhã");
+    await say("17:30");
+    expect(checkSlot.mock.calls.at(-1)).toContainEqual(["a1"]);
+    await say("Adilson");
+    expect(await say("***1424", "5511984981424")).toContain("Corte + Hidratação");
+    await say("1");
+    expect(createAppointment.mock.calls[0][0]).toMatchObject({ addonIds: ["a1"] });
+  });
+
+  it("pular segue sem adicional", async () => {
+    const { say } = setup(null, addons);
+    await say("Agendar");
+    await say("Corte");
+    expect(await say("pular")).toContain("Para que dia?");
   });
 });

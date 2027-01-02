@@ -1,4 +1,5 @@
 import { formatBRL } from "./money";
+import { askedQueue, byQueue, chooseQueueText, queueLabel } from "./queueByArea";
 import { todayInTimezone } from "../dateParser";
 import { ownerBotSupports } from "../segmentProfiles";
 import type { OwnerBotCommand, OwnerBotCommandContext } from "./types";
@@ -101,14 +102,31 @@ const callNextCommand: OwnerBotCommand = {
   keywords: ["chamar", "proximo"],
   description: "Chamar o próximo da fila",
   examples: ["chamar próximo", "chama o próximo"],
-  async run(ctx) {
+  async run(ctx, entities) {
     if (!ownerBotSupports(ctx.segment, "COMPLETE")) {
       return { text: "Essa ação não está disponível para este tipo de estabelecimento." };
     }
     const today = todayInTimezone(ctx.now, ctx.timezone);
     const open = await ctx.actions.openDay(ctx.actor.barbershopId, today, ctx.timezone);
-    const next = open.queue.find((item) => item.status === "WAITING");
-    if (!next) return { text: "Não há ninguém esperando na fila. ✅" };
+    const groups = byQueue(
+      open.queue.filter((item) => item.status === "WAITING"),
+      (item) => item.serviceArea,
+      ctx.segment
+    );
+    const asked = askedQueue(entities?.raw ?? ctx.raw ?? "");
+    if (!asked && groups.length > 1) {
+      return {
+        text: chooseQueueText(groups.map((g) => ({ key: g.key, first: g.items[0].customerName }))),
+      };
+    }
+    const next = (asked ? groups.find((g) => g.key === asked) : groups[0])?.items[0];
+    if (!next) {
+      return {
+        text: asked
+          ? `Não há ninguém esperando em ${queueLabel(asked)}. ✅`
+          : "Não há ninguém esperando na fila. ✅",
+      };
+    }
 
     // Se a fila mudar antes do "sim", o resumo muda e o robô pergunta de novo.
     const summary = `Chamar ${next.customerName} (${next.serviceName}) para o atendimento`;

@@ -1,3 +1,4 @@
+import type { OwnerBotAddon } from "./types";
 import {
   normalizeWhatsAppPhone,
   downloadEvolutionMedia,
@@ -2600,12 +2601,47 @@ export class OwnerBotService {
       flow.serviceId = item.id;
       flow.serviceName = item.label;
       flow.servicePrice = services.find((service) => service.id === item.id)?.price;
+      flow.addons = undefined;
+      flow.addonOptions = undefined;
       if (flow.kind === "WALK_IN") {
         flow.step = "CLIENT_NAME";
         await this.saveState(phone, state);
         await this.reply(phone, OWNER_BOT_MESSAGES.askClientName());
         return true;
       }
+      if (flow.kind === "SCHEDULE") {
+        const options = await this.serviceAddons(context.barbershopId, item.id);
+        if (options.length) {
+          flow.addonOptions = options;
+          flow.step = "ADDONS";
+          state.lastList = undefined;
+          await this.saveState(phone, state);
+          await this.reply(phone, this.addonsQuestion(options));
+          return true;
+        }
+      }
+      flow.step = "DATE";
+      await this.saveState(phone, state);
+      await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
+      return true;
+    }
+
+    if (flow.step === "ADDONS") {
+      const answer = normalizeText(text).trim();
+      if (answer === "voltar") {
+        await this.startServiceStep(context, state, "SCHEDULE", phone);
+        return true;
+      }
+      const options = flow.addonOptions ?? [];
+      const skip = /^(pular|nao|n|nenhum|sem|sem adicional)$/.test(answer);
+      const numbers = /^[\d\s,e+]+$/.test(answer) ? (answer.match(/\d+/g) ?? []).map(Number) : [];
+      const valid = numbers.length > 0 && numbers.every((n) => n >= 1 && n <= options.length);
+      if (!skip && !valid) {
+        if (this.isOtherRequest(context, intent, text)) return false;
+        await this.reply(phone, `Não entendi. ${this.addonsQuestion(options)}`);
+        return true;
+      }
+      flow.addons = skip ? [] : options.filter((_, index) => numbers.includes(index + 1));
       flow.step = "DATE";
       await this.saveState(phone, state);
       await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
@@ -2864,7 +2900,8 @@ export class OwnerBotService {
         serviceId ?? "",
         flow.date ?? "",
         time,
-        current
+        current,
+        ...(flow.addons?.length ? [flow.addons.map((addon) => addon.addonId)] : [])
       );
       return null;
     } catch (error) {
@@ -2909,7 +2946,8 @@ export class OwnerBotService {
         serviceId,
         date,
         staffId,
-        flow.kind === "RESCHEDULE" ? flow.appointmentId : undefined
+        flow.kind === "RESCHEDULE" ? flow.appointmentId : undefined,
+        ...(flow.addons?.length ? [flow.addons.map((addon) => addon.addonId)] : [])
       );
       times = slots.map((slot) => slot.time);
     } catch (error) {
@@ -2944,14 +2982,34 @@ export class OwnerBotService {
     return `${date} ${time}` < now;
   }
 
+  /** Falha ao ler os adicionais não impede o agendamento. */
+  private async serviceAddons(barbershopId: string, serviceId: string): Promise<OwnerBotAddon[]> {
+    try {
+      return (await this.actions.listAddons?.(barbershopId, serviceId)) ?? [];
+    } catch (error) {
+      logger.warn({ err: ownerBotSafeLogError(error) }, "Não foi possível listar os adicionais");
+      return [];
+    }
+  }
+
+  private addonsQuestion(options: OwnerBotAddon[]): string {
+    const lines = options.map((addon, index) => {
+      const minutes = addon.durationMinutes ? `, +${addon.durationMinutes} min` : "";
+      return `${index + 1}. ${addon.name} — + ${formatPrice(addon.unitPrice)}${minutes}`;
+    });
+    return `Algum adicional?\n${lines.join("\n")}\n\nResponda com os números (ex.: *1 e 2*) ou *pular*.`;
+  }
+
   private scheduleSummary(context: OwnerBotLinkContext, flow: OwnerBotFlow): string {
     const labels = getOwnerBotLabels(context.segment);
     const serviceName = flow.serviceName ?? labels.service;
     return [
       `${flow.clientName ?? "cliente"}`,
-      serviceName,
+      [serviceName, ...(flow.addons ?? []).map((addon) => addon.name)].join(" + "),
       `${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`,
-      ...(flow.servicePrice ? [formatPrice(flow.servicePrice)] : []),
+      ...(flow.servicePrice
+        ? [formatPrice((flow.addons ?? []).reduce((sum, addon) => sum + addon.unitPrice, flow.servicePrice))]
+        : []),
     ].join(" — ");
   }
 
@@ -3048,9 +3106,20 @@ export class OwnerBotService {
         const price = (await this.actions.listServices(context.barbershopId)).find(
           (service) => service.id === flow.serviceId
         )?.price;
-        if (price !== undefined && flow.servicePrice !== undefined && price !== flow.servicePrice) {
+        const current = flow.addons?.length
+          ? await this.serviceAddons(context.barbershopId, flow.serviceId ?? "")
+          : [];
+        const addons = (flow.addons ?? []).map(
+          (addon) => current.find((item) => item.addonId === addon.addonId) ?? addon
+        );
+        const addonsChanged = addons.some((addon, i) => addon.unitPrice !== flow.addons?.[i].unitPrice);
+        if (
+          addonsChanged ||
+          (price !== undefined && flow.servicePrice !== undefined && price !== flow.servicePrice)
+        ) {
           await this.releaseOperation(operationId);
           flow.servicePrice = price;
+          if (flow.addons) flow.addons = addons;
           flow.summary = this.scheduleSummary(context, flow);
           await this.saveState(phone, state);
           await this.reply(
@@ -3071,6 +3140,7 @@ export class OwnerBotService {
               whatsapp: flow.clientPhone ?? "",
               date: flow.date ?? "",
               time: flow.time ?? "",
+              addonIds: flow.addons?.map((addon) => addon.addonId),
             },
             actor
           );

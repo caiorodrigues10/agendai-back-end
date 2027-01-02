@@ -121,6 +121,7 @@ export type OwnerBotFlowKind =
 export type OwnerBotFlowStep =
   | "APPOINTMENT"
   | "SERVICE"
+  | "ADDONS"
   | "DATE"
   | "TIME"
   | "CLIENT_NAME"
@@ -136,6 +137,13 @@ export type OwnerBotFlowStep =
   | "REMINDER_CONFIRM"
   | "FIELD"
   | "SELECT";
+
+export type OwnerBotAddon = {
+  addonId: string;
+  name: string;
+  unitPrice: number;
+  durationMinutes: number;
+};
 
 export type OwnerBotFlow = {
   kind: OwnerBotFlowKind;
@@ -160,6 +168,9 @@ export type OwnerBotFlow = {
   field?: OwnerBotFlowField;
   serviceId?: string;
   servicePrice?: number;
+  /** Adicionais oferecidos e escolhidos no agendamento. */
+  addonOptions?: OwnerBotAddon[];
+  addons?: OwnerBotAddon[];
   /** Nome do serviço escolhido (usado no resumo da confirmação). */
   serviceName?: string;
   appointmentId?: string;

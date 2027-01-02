@@ -8,6 +8,7 @@ export type OpenQueueItem = {
   status: "WAITING" | "IN_CHAIR";
   customerName: string;
   serviceName: string;
+  serviceArea?: string | null;
   price: number;
   appointmentId: string | null;
 };
@@ -37,7 +38,7 @@ export async function loadOpenDay(barbershopId: string, date: string, timezone: 
         status: { in: ["WAITING", "IN_CHAIR", "COMPLETED"] },
       },
       orderBy: { joinedAt: "asc" },
-      include: { service: { select: { name: true, price: true } } },
+      include: { service: { select: { name: true, price: true, area: true } } },
     });
     const appointments = await prisma.appointment.findMany({
       where: { barbershopId, date: new Date(date), status: { in: ["CONFIRMED", "CHECKED_IN"] } },
@@ -59,6 +60,7 @@ export async function loadOpenDay(barbershopId: string, date: string, timezone: 
           status: item.status as "WAITING" | "IN_CHAIR",
           customerName: item.customerName,
           serviceName: item.service?.name ?? "serviço",
+          serviceArea: item.service?.area ?? null,
           price: Number(item.service?.price ?? 0),
           appointmentId: item.appointmentId,
         })),

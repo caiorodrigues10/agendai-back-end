@@ -4,6 +4,7 @@ import { maskPhone } from "../messages";
 import { askedDate } from "./askedDate";
 import { askedArea, freeTimes, freeTimesByArea } from "./freeTimes";
 import { groupByArea } from "../areaSummary";
+import { askedQueue, byQueue, chooseQueueText, queueLabel } from "./queueByArea";
 import {
   findByIdOrName,
   numberedList,
@@ -183,9 +184,17 @@ export const agendaCommands: OwnerBotCommand[] = [
     keywords: ["proximo", "cliente"],
     description: "Próximo cliente da fila",
     examples: ["próximo cliente", "quem é o próximo"],
-    async run(ctx) {
+    async run(ctx, entities) {
       const waiting = await ctx.actions.listWaitingQueue(ctx.actor.barbershopId);
-      const next = waiting[0];
+      const groups = byQueue(waiting, (item) => item.serviceArea, ctx.segment);
+      const asked = askedQueue(entities?.raw ?? ctx.raw ?? "");
+      if (!asked && groups.length > 1) {
+        return {
+          text: chooseQueueText(groups.map((g) => ({ key: g.key, first: g.items[0].customerName }))),
+        };
+      }
+      const next = asked ? groups.find((g) => g.key === asked)?.items[0] : waiting[0];
+      if (asked && !next) return { text: `Não há ninguém esperando em ${queueLabel(asked)}. ✅` };
       if (next) {
         return {
           text: `Próximo da ${ctx.labels.queue}: ${next.customerName} (${next.serviceName ?? ctx.labels.service}).\n\nEnvie "chamar próximo" para chamar.`,
@@ -388,15 +397,42 @@ export const agendaCommands: OwnerBotCommand[] = [
       const metrics = await ctx.actions.queueMetrics(ctx.actor.barbershopId);
       const avgWait = metrics?.averageWaitMinutes ?? metrics?.avgWaitMinutes ?? null;
 
-      const lines = waiting
-        .slice(0, 8)
-        .map(
-          (item, index) =>
-            `${index + 1}. ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
-        );
+      // Quanto esperaria quem entrasse agora, pela mesma conta dos avisos ao cliente.
+      const waitFor = await ctx.actions.queueWait?.(ctx.actor.barbershopId);
+      const services = waitFor ? await ctx.actions.listServices(ctx.actor.barbershopId) : [];
+      const offered = byQueue(
+        services.filter((s) => s.area && s.active !== false),
+        (s) => s.area,
+        ctx.segment
+      ).map((g) => g.key);
+      const groups = byQueue(waiting, (item) => item.serviceArea, ctx.segment);
+      const keys = (["HAIR", "NAILS", "LASH", "OTHER"] as const).filter(
+        (key) => offered.includes(key) || groups.some((g) => g.key === key)
+      );
+      const split = keys.length > 1;
+      const inQueue = (key: string) => groups.find((g) => g.key === key)?.items ?? [];
+      // A numeração segue a ordem mostrada; quem não coube vai para o fim da lista.
+      const shown = split ? keys.flatMap((key) => inQueue(key).slice(0, 5)) : waiting.slice(0, 8);
+      const ordered = [...shown, ...waiting.filter((item) => !shown.includes(item))];
+      const line = (item: (typeof waiting)[number]) =>
+        `${ordered.indexOf(item) + 1}. ${item.customerName} (${item.serviceName ?? ctx.labels.service})`;
+      const arriving = (area: string | null) =>
+        waitFor ? `Quem chegar agora espera cerca de ${waitFor(area)} min.` : "";
 
-      const waitText =
-        typeof avgWait === "number" ? `Espera média: ${Math.round(avgWait)} min.` : "";
+      const lines = split
+        ? keys.flatMap((key) => [
+            `\n*${queueLabel(key)}*: ${inQueue(key).length} esperando. ${arriving(key === "OTHER" ? null : key)}`.trimEnd(),
+            ...inQueue(key).slice(0, 5).map(line),
+          ])
+        : shown.map(line);
+
+      const waitText = split
+        ? ""
+        : waitFor
+          ? arriving(keys[0] && keys[0] !== "OTHER" ? keys[0] : null)
+          : typeof avgWait === "number"
+            ? `Espera média: ${Math.round(avgWait)} min.`
+            : "";
 
       return {
         text: truncateAgenda(
@@ -405,14 +441,14 @@ export const agendaCommands: OwnerBotCommand[] = [
               waiting.length === 1 ? "pessoa" : "pessoas"
             }.`,
             waitText,
-            lines.length ? `\n${lines.join("\n")}` : "",
+            lines.length ? `${split ? "" : "\n"}${lines.join("\n")}` : "",
           ]
             .filter(Boolean)
             .join("\n")
         ),
         list: {
           kind: "QUEUE",
-          items: waiting.map((item) => ({
+          items: ordered.map((item) => ({
             id: item.id,
             label: `${item.customerName} (${item.serviceName ?? ctx.labels.service})`,
           })),

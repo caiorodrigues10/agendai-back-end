@@ -1,3 +1,7 @@
+import type { OwnerBotAddon } from "./types";
+import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
+import { GetQueueWaitEstimateUseCase } from "@/modules/queue/useCases/getQueueWaitEstimate/GetQueueWaitEstimateUseCase";
+import { projectLine } from "@/modules/queue/utils/queueArea";
 import { createHmac, randomUUID } from "node:crypto";
 import type { ReservationPaymentMethod } from "@/modules/productReservations/productReservationSchemas";
 import { container } from "tsyringe";
@@ -197,7 +201,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     serviceId: string,
     date: string,
     staffId?: string,
-    excludeAppointmentId?: string
+    excludeAppointmentId?: string,
+    addonIds?: string[]
   ): Promise<Array<{ time: string; staffId: string | null; durationMinutes: number }>>;
   /** Lança AppError se o salão está fechado ou o horário está ocupado. */
   checkSlot(
@@ -205,7 +210,8 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
     serviceId: string,
     date: string,
     time: string,
-    current?: { appointmentId: string; staffId?: string | null }
+    current?: { appointmentId: string; staffId?: string | null },
+    addonIds?: string[]
   ): Promise<void>;
   createAppointment(
     input: {
@@ -217,6 +223,7 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
       time: string;
       petId?: string | null;
       petName?: string | null;
+      addonIds?: string[];
     },
     actor: OwnerBotActor
   ): Promise<IAppointmentResponseDTO>;
@@ -228,6 +235,9 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
   ): Promise<IAppointmentResponseDTO>;
   checkIn(appointmentId: string, actor: OwnerBotActor): Promise<{ queueItemId: string }>;
   openDay(barbershopId: string, date: string, timezone: string): Promise<OpenDay>;
+  /** Devolve a espera de quem entrasse agora em cada modalidade. */
+  queueWait?(barbershopId: string): Promise<(area: string | null) => number>;
+  listAddons?(barbershopId: string, serviceId: string): Promise<OwnerBotAddon[]>;
   completeQueueItem(
     queueItemId: string,
     actor: OwnerBotActor,
@@ -910,6 +920,24 @@ export function createOwnerBotActions(): OwnerBotActions {
       }));
     },
 
+    async queueWait(barbershopId) {
+      return requestContext.run({ barbershopId }, async () => {
+        const [estimate, shop] = await Promise.all([
+          container.resolve(GetQueueWaitEstimateUseCase).execute(barbershopId),
+          prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { businessSegment: true } }),
+        ]);
+        const line = projectLine(estimate.items, shop?.businessSegment, estimate.staff);
+        return (area: string | null) => line.next(area);
+      });
+    },
+
+    async listAddons(barbershopId, serviceId) {
+      const all = await requestContext.run({ barbershopId }, () =>
+        appointmentQueriesRepository.listServiceAddons(barbershopId)
+      );
+      return all.filter((addon) => addon.serviceId === serviceId);
+    },
+
     async listWaitingQueue(barbershopId) {
       return container.resolve(ListQueueUseCase).execute(barbershopId, {
         statuses: ["WAITING"],
@@ -932,16 +960,16 @@ export function createOwnerBotActions(): OwnerBotActions {
       }));
     },
 
-    async availableSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId) {
+    async availableSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId, addonIds) {
       // Quem pergunta é o salão: vale serviço interno e não há antecedência mínima.
       return requestContext.run({ barbershopId }, () =>
         container
           .resolve(GetAvailableSlotsUseCase)
-          .execute(barbershopId, serviceId, date, staffId, { internal: true, excludeAppointmentId })
+          .execute(barbershopId, serviceId, date, staffId, { internal: true, excludeAppointmentId, addonIds })
       );
     },
 
-    async checkSlot(barbershopId, serviceId, date, time, current) {
+    async checkSlot(barbershopId, serviceId, date, time, current, addonIds) {
       await requestContext.run({ barbershopId }, async () => {
         // Na remarcação, o próprio agendamento não conta como conflito.
         await assertAppointmentBookable(
@@ -953,6 +981,7 @@ export function createOwnerBotActions(): OwnerBotActions {
             time,
             customerName: "",
             whatsapp: "",
+            addonIds,
           },
           undefined,
           current && { excludeAppointmentId: current.appointmentId }
