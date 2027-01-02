@@ -1,3 +1,4 @@
+import { occupiedMinutes, OCCUPANCY_SELECT } from "@/modules/appointments/utils/occupiedMinutes";
 import { prisma, type AppTx } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
 import { assertPublicShopOperationalAccess } from "@/shared/utils/assertPublicShopOperationalAccess";
@@ -327,19 +328,19 @@ export async function assertAppointmentBookable(
     select: {
       time: true,
       staffId: true,
-      service: { select: { avgTimeMinutes: true } },
+      ...OCCUPANCY_SELECT,
     },
   });
 
   const requestStart = timeToMinutes(data.time);
   const requestDuration = durationMinutes;
 
-  const overlapping = existing.filter((a: { time: string; staffId: string | null; service: { avgTimeMinutes: number } | null }) =>
+  const overlapping = existing.filter((a) =>
     overlaps(
       requestStart,
       requestDuration,
       timeToMinutes(a.time),
-      a.service?.avgTimeMinutes ?? 30
+      occupiedMinutes(a)
     )
   );
 

@@ -1,3 +1,4 @@
+import { occupiedMinutes, OCCUPANCY_SELECT } from "@/modules/appointments/utils/occupiedMinutes";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 import { AppError } from "@/shared/errors/AppError";
@@ -241,19 +242,15 @@ export class AppointmentRepository implements IAppointmentRepository {
       select: {
         time: true,
         staffId: true,
-        service: { select: { avgTimeMinutes: true } },
+        ...OCCUPANCY_SELECT,
       },
     });
 
     return records.map(
-      (r: {
-        time: string;
-        staffId: string | null;
-        service: { avgTimeMinutes: number } | null;
-      }) => ({
+      (r) => ({
         time: r.time,
         staffId: r.staffId ?? null,
-        durationMinutes: r.service?.avgTimeMinutes ?? 30,
+        durationMinutes: occupiedMinutes(r),
       })
     );
   }

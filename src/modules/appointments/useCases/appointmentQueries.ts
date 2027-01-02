@@ -1,3 +1,4 @@
+import { occupiedMinutes, type Occupancy } from "@/modules/appointments/utils/occupiedMinutes";
 import { fitsAreaHours } from "@/modules/barbershops/utils/serviceAreas";
 import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
 import { expandCalendarBlocks } from "../utils/calendarBlocks";
@@ -196,14 +197,10 @@ export class GetAvailableSlotsUseCase {
     // candidato × profissional. Esta rota é pública e pode ser consultada
     // várias vezes enquanto o cliente navega pelo calendário.
     const appointmentIntervals = appointments.map(
-      (item: {
-        staffId: string | null;
-        time: string;
-        service: { avgTimeMinutes: number } | null;
-      }) => ({
+      (item: Occupancy & { staffId: string | null; time: string }) => ({
         staffId: item.staffId,
         start: timeToMinutes(item.time),
-        duration: item.service?.avgTimeMinutes ?? 30,
+        duration: occupiedMinutes(item),
       })
     );
     const blockIntervals = expandCalendarBlocks(

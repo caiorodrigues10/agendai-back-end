@@ -1,3 +1,4 @@
+import { occupiedMinutes, OCCUPANCY_SELECT } from "@/modules/appointments/utils/occupiedMinutes";
 import { AppError } from "@/shared/errors/AppError";
 import { getModuleLogger } from "@/shared/utils/logger";
 import type { AppTx } from "@/libs/prismaClient";
@@ -172,14 +173,14 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
       next.setUTCDate(next.getUTCDate() + 1);
       const confirmed = await tx.appointment.findMany({
         where: { barbershopId: data.barbershopId, date: { gte: day, lt: next }, status: 'CONFIRMED' },
-        select: { staffId: true, time: true, service: { select: { avgTimeMinutes: true } } },
+        select: { staffId: true, time: true, ...OCCUPANCY_SELECT },
       });
       const toMinutes = (value: string) => { const [h, m] = value.split(':').map(Number); return h * 60 + m; };
       const start = toMinutes(data.time);
       const hasConflict = (staffId: string) => confirmed.some((item) => {
         if (item.staffId !== staffId && item.staffId !== null) return false;
         const otherStart = toMinutes(item.time);
-        const otherDuration = item.service?.avgTimeMinutes ?? 30;
+        const otherDuration = occupiedMinutes(item);
         return start < otherStart + otherDuration && otherStart < start + durationMinutes;
       });
       const available = eligibleStaff.filter((member: { id: string }) => !hasConflict(member.id));

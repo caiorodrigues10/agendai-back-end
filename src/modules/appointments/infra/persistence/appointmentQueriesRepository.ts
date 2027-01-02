@@ -1,3 +1,4 @@
+import { OCCUPANCY_SELECT } from "@/modules/appointments/utils/occupiedMinutes";
 import { staffAreaWhere } from "@/modules/barbershops/utils/serviceAreas";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
@@ -68,7 +69,7 @@ export const appointmentQueriesRepository = {
         ...(excludeId ? { id: { not: excludeId } } : {}),
         ...(staffId ? { OR: [{ staffId }, { staffId: null }] } : {}),
       },
-      select: { time: true, staffId: true, service: { select: { avgTimeMinutes: true } } },
+      select: { time: true, staffId: true, ...OCCUPANCY_SELECT },
     });
   },
   listCalendarBlock({
