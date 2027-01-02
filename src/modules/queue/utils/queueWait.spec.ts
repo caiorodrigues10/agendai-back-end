@@ -69,8 +69,8 @@ describe("duas profissionais na mesma modalidade", () => {
     expect(line.next("NAILS")).toBe(30);
   });
 
-  it("não conta a dona sem modalidade marcada", () => {
+  it("conta a dona sem modalidade marcada", () => {
     const owner = { id: "dona", serviceAreas: [], role: "OWNER" };
-    expect(projectLine(nails, "NAIL_STUDIO", [owner, employee("ana")]).starts).toEqual([0, 40]);
+    expect(projectLine(nails, "NAIL_STUDIO", [owner, employee("ana")]).starts).toEqual([0, 0]);
   });
 });

@@ -34,8 +34,8 @@ const BEAUTY = new Set(["HAIR_SALON", "NAIL_STUDIO", "LASH_BROW_STUDIO", "BEAUTY
 
 /**
  * Minutos até cada item começar. No salão de beleza, cada profissional atende um
- * por vez, e duas na mesma modalidade atendem em paralelo. A dona sem modalidade
- * marcada não conta quando há outras profissionais. Nos outros segmentos, cada
+ * por vez, e duas na mesma modalidade atendem em paralelo. A dona conta como as
+ * outras: sem modalidade marcada, atende todas. Nos outros segmentos, cada
  * fila atende um por vez. Sem equipe informada, é a soma da própria fila. `next` diz quanto esperaria quem entrasse agora.
  */
 export function projectLine<T extends { serviceArea?: string | null; serviceAvgTimeMinutes?: number | null }>(
@@ -46,12 +46,10 @@ export function projectLine<T extends { serviceArea?: string | null; serviceAvgT
   const areaFree = new Map<string, number>();
   const staffFree = new Map<string, number>();
   const parallel = BEAUTY.has(segment ?? "");
-  const working = parallel ? staff.filter((s) => s.role !== "OWNER" || s.serviceAreas?.length) : staff;
   const pick = (area: string) => {
     const does = (s: QueueStaff) =>
       area === "OTHER" || !s.serviceAreas?.length || s.serviceAreas.includes(area);
-    const first = working.filter(does);
-    const able = first.length ? first : staff.filter(does);
+    const able = staff.filter(does);
     const free = (s: QueueStaff) =>
       Math.max(staffFree.get(s.id) ?? 0, parallel ? 0 : areaFree.get(area) ?? 0);
     // Empate: fica com quem atende menos modalidades, e o generalista segue livre.
