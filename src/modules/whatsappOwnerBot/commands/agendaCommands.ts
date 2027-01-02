@@ -18,6 +18,22 @@ const listByArea = (groups: Array<{ label: string; times: string[] }>) =>
     .map((group) => `*${group.label}*\n${group.times.length ? listTimes(group.times) : "sem vagas"}`)
     .join("\n\n");
 
+/** Linhas da agenda, separadas quando há duas ou mais modalidades. */
+async function agendaLines<T extends { serviceId?: string | null }>(
+  ctx: OwnerBotCommandContext,
+  items: T[],
+  line: (item: T, index: number) => string
+): Promise<string> {
+  const services = await ctx.actions.listServices(ctx.actor.barbershopId);
+  const areaOf = new Map(services.map((service) => [service.id, service.area]));
+  const groups = groupByArea(items, (item) => areaOf.get(item.serviceId ?? ""));
+  if (!groups) return items.map(line).join("\n");
+  let index = 0;
+  return groups
+    .map((group) => `*${group.label}*\n${group.items.map((item) => line(item, index++)).join("\n")}`)
+    .join("\n");
+}
+
 /**
  * Comandos de agenda, fila e lista de espera.
  *
@@ -137,15 +153,17 @@ export const agendaCommands: OwnerBotCommand[] = [
         byDate.set(key, list);
       }
 
-      const blocks = [...byDate.entries()].map(([date, items]) => {
-        const lines = items
-          .sort((a, b) => a.time.localeCompare(b.time))
-          .map(
+      const blocks = await Promise.all(
+        [...byDate.entries()].map(async ([date, items]) => {
+          const lines = await agendaLines(
+            ctx,
+            items.sort((a, b) => a.time.localeCompare(b.time)),
             (item) =>
               `• ${item.time} ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
           );
-        return `${shortDate(date)}:\n${lines.join("\n")}`;
-      });
+          return `${shortDate(date)}:\n${lines}`;
+        })
+      );
 
       return {
         text: truncateAgenda(`Agenda da semana:\n\n${blocks.join("\n\n")}`),
@@ -339,14 +357,14 @@ export const agendaCommands: OwnerBotCommand[] = [
         };
       }
 
-      const lines = mine
-        .sort((a, b) => a.time.localeCompare(b.time))
-        .map(
-          (item, index) =>
-            `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
-        );
+      const lines = await agendaLines(
+        ctx,
+        mine.sort((a, b) => a.time.localeCompare(b.time)),
+        (item, index) =>
+          `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service})`
+      );
       return {
-        text: truncateAgenda(`Agenda de ${match.item.name} hoje:\n${lines.join("\n")}`),
+        text: truncateAgenda(`Agenda de ${match.item.name} hoje:\n${lines}`),
         suggestions: [`comissão do ${match.item.name}`, "agenda de hoje"],
       };
     },

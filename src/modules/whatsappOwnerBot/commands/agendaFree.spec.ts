@@ -76,3 +76,34 @@ describe("agenda do dono com modalidades", () => {
     expect(lash.text).not.toContain("*Cabelo*");
   });
 });
+
+describe("agenda por modalidade", () => {
+  const items = [
+    { date: new Date("2026-12-23T00:00:00Z"), time: "09:00", customerName: "Bia", serviceId: "corte", staffId: "s1", status: "SCHEDULED" },
+    { date: new Date("2026-12-23T00:00:00Z"), time: "10:00", customerName: "Lia", serviceId: "cilios", staffId: "s1", status: "SCHEDULED" },
+  ];
+  const areaContext = () => {
+    const ctx = context([]);
+    ctx.actions.listServices.mockResolvedValue([
+      { id: "corte", area: "HAIR" },
+      { id: "cilios", area: "LASH" },
+    ]);
+    ctx.actions.listAppointments.mockResolvedValue(items);
+    ctx.actions.listAppointmentsRange.mockResolvedValue(items);
+    ctx.actions.listStaff = vi.fn(async () => [{ id: "s1", name: "Ana" }]);
+    return ctx;
+  };
+
+  it("separa a agenda da semana", async () => {
+    const period = { kind: "week", label: "semana", from: new Date("2026-12-23T03:00:00Z"), to: new Date("2026-12-29T03:00:00Z") };
+    const out = await command("agenda.week").run(areaContext(), { period, raw: "agenda da semana" } as any);
+    expect(out.text).toContain("*Cabelo*\n• 09:00 Bia");
+    expect(out.text).toContain("*Cílios e sobrancelha*\n• 10:00 Lia");
+  });
+
+  it("separa a agenda de um profissional", async () => {
+    const out = await command("agenda.staff").run(areaContext(), { staffName: "Ana", raw: "agenda da Ana" } as any);
+    expect(out.text).toContain("*Cabelo*\n1. 09:00");
+    expect(out.text).toContain("*Cílios e sobrancelha*\n2. 10:00");
+  });
+});
