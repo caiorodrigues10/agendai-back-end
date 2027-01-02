@@ -26,6 +26,10 @@ export interface IQueueItemResponseDTO {
   petId?: string | null;
   petName?: string | null;
   serviceName?: string | null;
+  /** Adicionais do atendimento: nomes, soma dos preços e dos minutos. */
+  addonNames?: string[];
+  addonsTotal?: number;
+  addonsMinutes?: number;
   /** Modalidade do serviço; cada uma tem sua fila. */
   serviceArea?: string | null;
   /** Duração média do serviço em minutos (paralista True do service.avgTimeMinutes). */

@@ -1,3 +1,4 @@
+import { queueAddonTotals } from "@/modules/queue/utils/queueAddons";
 import { prisma } from "@/libs/prismaClient";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { publishRealtime } from "@/shared/services/realtimeService";
@@ -59,9 +60,9 @@ export async function loadOpenDay(barbershopId: string, date: string, timezone: 
           id: item.id,
           status: item.status as "WAITING" | "IN_CHAIR",
           customerName: item.customerName,
-          serviceName: item.service?.name ?? "serviço",
+          serviceName: [item.service?.name ?? "serviço", ...queueAddonTotals(item.addons).names].join(" + "),
           serviceArea: item.service?.area ?? null,
-          price: Number(item.service?.price ?? 0),
+          price: Number(item.service?.price ?? 0) + queueAddonTotals(item.addons).price,
           appointmentId: item.appointmentId,
         })),
       appointments: appointments.map((item) => ({

@@ -257,6 +257,7 @@ export interface OwnerBotActions extends OwnerBotInvoiceActions {
       serviceId: string;
       customerName: string;
       whatsapp: string;
+      addonIds?: string[];
     },
     actor: OwnerBotActor
   ): Promise<IQueueItemResponseDTO>;
@@ -1101,6 +1102,7 @@ export function createOwnerBotActions(): OwnerBotActions {
         customerId: randomUUID(),
         customerName: input.customerName,
         whatsapp: input.whatsapp,
+        addonIds: input.addonIds,
         addedByStaff: true,
       });
     },

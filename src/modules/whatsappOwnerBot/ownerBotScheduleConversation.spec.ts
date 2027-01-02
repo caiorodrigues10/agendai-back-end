@@ -16,6 +16,7 @@ function setup(slots: string[] | null = null, addons: unknown[] = []) {
     if (time === "10:00") throw new AppError("Horário indisponível (todos os profissionais ocupados)", 409);
   });
   const rescheduleAppointment = vi.fn(async (..._args: unknown[]) => ({}));
+  const joinQueue = vi.fn(async (..._args: unknown[]) => ({}));
   const link = {
     id: "link-1",
     userId: "user-1",
@@ -48,6 +49,7 @@ function setup(slots: string[] | null = null, addons: unknown[] = []) {
       listAddons: async () => addons,
       ...(slots && { availableSlots: async () => slots.map((time) => ({ time })) }),
       createAppointment,
+      joinQueue,
       rescheduleAppointment,
       listAppointments: async () => [
         {
@@ -70,7 +72,7 @@ function setup(slots: string[] | null = null, addons: unknown[] = []) {
     await service.handleIncoming({ messageId: `m${++id}`, phone: PHONE, text, mentionedPhone });
     return sent[sent.length - 1];
   };
-  return { say, createAppointment, checkSlot, rescheduleAppointment };
+  return { say, createAppointment, checkSlot, rescheduleAppointment, joinQueue };
 }
 
 describe("conversa de agendamento, do Agendar à confirmação", () => {
@@ -170,5 +172,41 @@ describe("agendamento com adicionais", () => {
     await say("Agendar");
     await say("Corte");
     expect(await say("pular")).toContain("Para que dia?");
+  });
+});
+
+describe("encaixe com adicionais", () => {
+  const addons = [{ addonId: "a1", name: "Hidratação", unitPrice: 20, durationMinutes: 15 }];
+
+  it("oferece o adicional, não pede dia e envia para a fila", async () => {
+    const { say, joinQueue } = setup(null, addons);
+    await say("encaixe");
+    expect(await say("Corte")).toContain("Algum adicional?");
+    expect(await say("1")).not.toContain("Para que dia?");
+    await say("Adilson");
+    const summary = await say("***1424", "5511984981424");
+    expect(summary).toContain("Corte + Hidratação");
+    expect(summary).not.toContain(" às ");
+    await say("1");
+    expect(joinQueue.mock.calls[0][0]).toMatchObject({ addonIds: ["a1"] });
+  });
+
+  it("pular entra na fila sem adicional", async () => {
+    const { say, joinQueue } = setup(null, addons);
+    await say("encaixe");
+    await say("Corte");
+    await say("pular");
+    await say("Adilson");
+    await say("***1424", "5511984981424");
+    await say("1");
+    expect(joinQueue.mock.calls[0][0]).not.toHaveProperty("addonIds");
+  });
+});
+
+describe("frases que abrem o encaixe", () => {
+  it.each(["encaixe", "fazer um encaixe", "colocar na fila", "entrar na fila"])("%s", async (text) => {
+    const { say } = setup();
+    await say(text);
+    expect(await say("Corte")).toContain("nome");
   });
 });

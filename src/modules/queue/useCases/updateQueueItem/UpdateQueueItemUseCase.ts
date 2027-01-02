@@ -79,7 +79,8 @@ export class UpdateQueueItemUseCase {
     const service = nextStatus === "completed"
       ? await this.serviceRepository?.findById(item.serviceId, item.barbershopId)
       : null;
-    const completionPrice = details?.finalPrice ?? service?.price ?? item.finalPrice ?? 0;
+    const servicePrice = service?.price == null ? undefined : service.price + (item.addonsTotal ?? 0);
+    const completionPrice = details?.finalPrice ?? servicePrice ?? item.finalPrice ?? 0;
     const isFiadoCompletion = nextStatus === "completed" && details?.paymentMethod === "fiado";
     if (isFiadoCompletion && completionPrice <= 0) {
       throw new AppError("Informe um valor maior que zero para registrar o fiado", 400);

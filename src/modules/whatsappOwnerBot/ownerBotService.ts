@@ -2603,13 +2603,7 @@ export class OwnerBotService {
       flow.servicePrice = services.find((service) => service.id === item.id)?.price;
       flow.addons = undefined;
       flow.addonOptions = undefined;
-      if (flow.kind === "WALK_IN") {
-        flow.step = "CLIENT_NAME";
-        await this.saveState(phone, state);
-        await this.reply(phone, OWNER_BOT_MESSAGES.askClientName());
-        return true;
-      }
-      if (flow.kind === "SCHEDULE") {
+      if (flow.kind === "SCHEDULE" || flow.kind === "WALK_IN") {
         const options = await this.serviceAddons(context.barbershopId, item.id);
         if (options.length) {
           flow.addonOptions = options;
@@ -2620,16 +2614,14 @@ export class OwnerBotService {
           return true;
         }
       }
-      flow.step = "DATE";
-      await this.saveState(phone, state);
-      await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
+      await this.askAfterService(state, flow, phone);
       return true;
     }
 
     if (flow.step === "ADDONS") {
       const answer = normalizeText(text).trim();
       if (answer === "voltar") {
-        await this.startServiceStep(context, state, "SCHEDULE", phone);
+        await this.startServiceStep(context, state, flow.kind === "WALK_IN" ? "WALK_IN" : "SCHEDULE", phone);
         return true;
       }
       const options = flow.addonOptions ?? [];
@@ -2642,9 +2634,7 @@ export class OwnerBotService {
         return true;
       }
       flow.addons = skip ? [] : options.filter((_, index) => numbers.includes(index + 1));
-      flow.step = "DATE";
-      await this.saveState(phone, state);
-      await this.reply(phone, OWNER_BOT_MESSAGES.askDate());
+      await this.askAfterService(state, flow, phone);
       return true;
     }
 
@@ -2982,6 +2972,18 @@ export class OwnerBotService {
     return `${date} ${time}` < now;
   }
 
+  /** Quem entra na fila já está aqui: vai direto ao nome, sem dia nem hora. */
+  private async askAfterService(
+    state: OwnerBotConversationState,
+    flow: OwnerBotFlow,
+    phone: string
+  ): Promise<void> {
+    const walkIn = flow.kind === "WALK_IN";
+    flow.step = walkIn ? "CLIENT_NAME" : "DATE";
+    await this.saveState(phone, state);
+    await this.reply(phone, walkIn ? OWNER_BOT_MESSAGES.askClientName() : OWNER_BOT_MESSAGES.askDate());
+  }
+
   /** Falha ao ler os adicionais não impede o agendamento. */
   private async serviceAddons(barbershopId: string, serviceId: string): Promise<OwnerBotAddon[]> {
     try {
@@ -3006,7 +3008,7 @@ export class OwnerBotService {
     return [
       `${flow.clientName ?? "cliente"}`,
       [serviceName, ...(flow.addons ?? []).map((addon) => addon.name)].join(" + "),
-      `${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`,
+      ...(flow.kind === "WALK_IN" ? [] : [`${formatDateLabel(flow.date ?? "")} às ${flow.time ?? ""}`]),
       ...(flow.servicePrice
         ? [formatPrice((flow.addons ?? []).reduce((sum, addon) => sum + addon.unitPrice, flow.servicePrice))]
         : []),
@@ -3102,7 +3104,7 @@ export class OwnerBotService {
       }
 
       // Preço mudou desde a pergunta: mostra o novo e pede outro "sim".
-      if (flow.kind === "SCHEDULE") {
+      if (flow.kind === "SCHEDULE" || (flow.kind === "WALK_IN" && flow.addons?.length)) {
         const price = (await this.actions.listServices(context.barbershopId)).find(
           (service) => service.id === flow.serviceId
         )?.price;
@@ -3124,7 +3126,7 @@ export class OwnerBotService {
           await this.saveState(phone, state);
           await this.reply(
             phone,
-            `O preço mudou desde a pergunta. Nada foi agendado ainda.\n\n${OWNER_BOT_MESSAGES.askConfirmation(flow.summary)}`
+            `O preço mudou desde a pergunta. Nada foi ${flow.kind === "WALK_IN" ? "colocado na fila" : "agendado"} ainda.\n\n${OWNER_BOT_MESSAGES.askConfirmation(flow.summary)}`
           );
           return;
         }
@@ -3171,6 +3173,7 @@ export class OwnerBotService {
               serviceId: flow.serviceId ?? "",
               customerName: flow.clientName ?? "",
               whatsapp: flow.clientPhone ?? "",
+              ...(flow.addons?.length ? { addonIds: flow.addons.map((addon) => addon.addonId) } : {}),
             },
             actor
           );

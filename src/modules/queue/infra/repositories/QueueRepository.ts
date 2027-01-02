@@ -6,6 +6,7 @@ import { IJoinQueueDTO } from "../../dtos/IJoinQueueDTO";
 import { IQueueItemResponseDTO, QueueStatus } from "../../dtos/IQueueItemResponseDTO";
 import { IQueueRepository } from "../../repositories/IQueueRepository";
 import { isActiveQueueDuplicate } from "../../utils/queueDuplicate";
+import { queueAddonTotals } from "../../utils/queueAddons";
 import { commissionAmount } from "@/modules/financial/ledger/commissionMath";
 import {
   consumePromotionUsages,
@@ -62,6 +63,7 @@ export class QueueRepository implements IQueueRepository {
         activeIdentityKey: data.activeIdentityKey ?? null,
         petId: data.petId ?? null,
         petName: data.petName ?? null,
+        ...(data.addons?.length ? { addons: data.addons.map((addon) => ({ ...addon })) } : {}),
         status: "WAITING",
       },
       include: {
@@ -179,6 +181,7 @@ export class QueueRepository implements IQueueRepository {
           clientId: true,
           customerName: true,
           appointmentId: true,
+          addons: true,
           appointment: { select: { clientPackageId: true } },
         },
       });
@@ -205,7 +208,8 @@ export class QueueRepository implements IQueueRepository {
           channel: "OWNER",
         });
         if (pricing.result.appliedPromotions.length > 0) {
-          finalPrice = pricing.result.total;
+          // A promoção é só do serviço; os adicionais entram por cima.
+          finalPrice = pricing.result.total + queueAddonTotals(queueItem.addons).price;
           await consumePromotionUsages(tx, {
             barbershopId: queueItem.barbershopId,
             appointmentId: null,
@@ -393,6 +397,9 @@ export class QueueRepository implements IQueueRepository {
   }
 
   private mapToDTO(item: any): IQueueItemResponseDTO {
+    const addons = queueAddonTotals(item.addons);
+    const serviceName: string | null = item.service?.name ?? null;
+    const avgTime: number | null = item.service?.avgTimeMinutes ?? null;
     return {
       id: item.id,
       barbershopId: item.barbershopId,
@@ -420,9 +427,12 @@ export class QueueRepository implements IQueueRepository {
       paymentMethod: item.paymentMethod ?? null,
       petId: item.petId ?? null,
       petName: item.petName ?? null,
-      serviceName: item.service?.name ?? null,
+      serviceName: serviceName && [serviceName, ...addons.names].join(" + "),
+      addonNames: addons.names,
+      addonsTotal: addons.price,
+      addonsMinutes: addons.minutes,
       serviceArea: item.service?.area ?? null,
-      serviceAvgTimeMinutes: item.service?.avgTimeMinutes ?? null,
+      serviceAvgTimeMinutes: avgTime === null ? null : avgTime + addons.minutes,
     };
   }
 }

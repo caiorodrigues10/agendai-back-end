@@ -17,6 +17,9 @@ import { computeIdentityKey } from "../../utils/identityKey";
 import { isPlaceholderWhatsApp } from "../../utils/queueDuplicate";
 import { publishRealtime } from "@/shared/services/realtimeService";
 import { resolvePetSnapshot } from "@/modules/clients/utils/resolvePetSnapshot";
+import { loadAddonSelection } from "@/modules/appointments/utils/addonSelection";
+import { prisma } from "@/libs/prismaClient";
+import { withShopContext } from "@/shared/utils/withShopContext";
 
 @injectable()
 export class JoinQueueUseCase {
@@ -72,6 +75,14 @@ export class JoinQueueUseCase {
     // Snapshot do pet (MVP petshop): valida no tenant e grava o nome do banco.
     const pet = await resolvePetSnapshot(data.barbershopId, data.petId);
 
+    const addons = data.addonIds?.length
+      ? (
+          await withShopContext(undefined, data.barbershopId, () =>
+            loadAddonSelection(prisma, data.barbershopId, data.serviceId, data.addonIds!, !data.addedByStaff)
+          )
+        ).map(({ addonId, name, unitPrice, durationMinutes }) => ({ addonId, name, unitPrice, durationMinutes }))
+      : undefined;
+
     const whatsappDigits = data.whatsapp.replace(/\D/g, "");
     const customerId = data.customerId ?? randomUUID();
     const activeIdentityKey = computeIdentityKey(data.whatsapp, data.customerName, customerId);
@@ -103,6 +114,7 @@ export class JoinQueueUseCase {
         addedByStaff: data.addedByStaff ?? false,
         petId: pet.petId,
         petName: pet.petName,
+        addons,
       });
     } catch (error: unknown) {
       if (

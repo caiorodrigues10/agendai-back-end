@@ -38,7 +38,7 @@ export const OWNER_BOT_ESSENTIALS = [
   "Ver o dia: *agenda*",
   "Ver vagas: *horários livres*",
   "Outro dia: *horários livres sexta*",
-  "Marcar: *agendar* (se o serviço tiver adicional, eu pergunto)",
+  "Marcar: *agendar* ou *encaixe* (se o serviço tiver adicional, eu pergunto)",
   "Mudar: *remarcar*",
   "Desmarcar: *cancelar*",
   "",

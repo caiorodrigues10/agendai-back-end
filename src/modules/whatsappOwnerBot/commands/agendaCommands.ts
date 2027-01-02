@@ -850,6 +850,18 @@ export const agendaCommands: OwnerBotCommand[] = [
     },
   },
   {
+    id: "appointment.walkin",
+    category: "AGENDA",
+    risk: "WRITE",
+    triggers: [/\b(encaixe|encaixar|walk[\s-]?in|entrar na fila)\b|\b(colocar|coloca|botar|bota|adicionar|adiciona)\b.*\bna fila\b/],
+    keywords: ["encaixe", "encaixar"],
+    description: "Colocar na fila quem chegou sem hora",
+    examples: ["encaixe", "colocar na fila"],
+    async run() {
+      return { text: "", flow: { kind: "WALK_IN", step: "SERVICE" } };
+    },
+  },
+  {
     id: "appointment.checkin",
     category: "AGENDA",
     risk: "WRITE",

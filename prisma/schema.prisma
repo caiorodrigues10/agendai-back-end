@@ -1038,6 +1038,8 @@ model QueueItem {
   /// Pet escolhido ao entrar na fila (MVP petshop). petName é snapshot do nome.
   petId                  String?     @db.Uuid
   petName                String?     @db.VarChar(120)
+  /// Adicionais escolhidos ao entrar na fila (snapshot de nome, preço e tempo).
+  addons                 Json?
 
   barbershop           Barbershop        @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   service              Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
