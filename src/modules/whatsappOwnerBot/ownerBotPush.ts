@@ -1,4 +1,6 @@
 import { groupByArea, loadAreaByService } from "./areaSummary";
+import { revenueByArea } from "@/modules/profit/areaRevenue";
+import { shopDayRange } from "@/modules/financial/ledger/shopTime";
 import dayjs from "dayjs";
 import type { BusinessSegment } from "@prisma/client";
 import utc from "dayjs/plugin/utc";
@@ -53,6 +55,7 @@ export type OwnerBotPushDeps = {
   messenger?: OwnerBotMessenger;
   actions?: OwnerBotActions;
   loadAreas?: typeof loadAreaByService;
+  loadAreaRevenue?: typeof revenueByArea;
   hasAccess?: (barbershopId: string) => Promise<boolean>;
   now?: () => Date;
   getTimezone?: (barbershopId: string) => Promise<string>;
@@ -84,6 +87,7 @@ export class OwnerBotPushService {
   private messenger: OwnerBotMessenger;
   private actions: OwnerBotActions;
   private loadAreas: typeof loadAreaByService;
+  private loadAreaRevenue: typeof revenueByArea;
   private hasAccess: (barbershopId: string) => Promise<boolean>;
   private now: () => Date;
   private getTimezone: (barbershopId: string) => Promise<string>;
@@ -95,6 +99,7 @@ export class OwnerBotPushService {
     this.messenger = deps.messenger ?? new EvolutionOwnerBotMessenger();
     this.actions = deps.actions ?? createOwnerBotActions();
     this.loadAreas = deps.loadAreas ?? loadAreaByService;
+    this.loadAreaRevenue = deps.loadAreaRevenue ?? revenueByArea;
     this.hasAccess = deps.hasAccess ?? hasOwnerBotAccess;
     this.now = deps.now ?? (() => new Date());
     this.getTimezone = deps.getTimezone ?? getShopTimezone;
@@ -258,6 +263,16 @@ export class OwnerBotPushService {
       if (groups) {
         lines.push(`• Agendamentos: ${groups.map((g) => `${g.label} ${g.items.length}`).join(" · ")}`);
       }
+    }
+
+    try {
+      const rows = await this.loadAreaRevenue(barbershopId, shopDayRange(today, timezone));
+      if (rows.length) {
+        lines.push("", "Serviços concluídos por modalidade:");
+        lines.push(...rows.map((row) => `• ${row.label}: ${formatBRL(row.revenue)} (${row.count})`));
+      }
+    } catch (err) {
+      logger.warn({ err: ownerBotSafeLogError(err), barbershopId }, "Falha no faturamento por modalidade");
     }
 
     lines.push("", 'Ficou atendimento aberto? Envie "encerrar todas".');

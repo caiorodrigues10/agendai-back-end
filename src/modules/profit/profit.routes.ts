@@ -4,6 +4,7 @@ import { authorize } from "@/shared/infra/http/middlewares/authorize";
 import { checkSubscription } from "@/shared/infra/http/middlewares/checkSubscription";
 import { setRlsContext } from "@/shared/infra/http/middlewares/setRlsContext";
 import { requirePermission } from "@/shared/infra/http/middlewares/requirePermission";
+import { getRevenueByArea } from "./areaRevenue";
 import { ProfitController } from "./profitController";
 
 export async function profitRoutes(app: FastifyInstance) {
@@ -42,6 +43,12 @@ export async function profitRoutes(app: FastifyInstance) {
     "/barbershops/:barbershopId/profit/trend",
     { preHandler: viewGuard },
     controller.getTrend.bind(controller)
+  );
+
+  app.get(
+    "/barbershops/:barbershopId/profit/by-area/:period",
+    { preHandler: viewGuard },
+    getRevenueByArea
   );
 
   app.get(

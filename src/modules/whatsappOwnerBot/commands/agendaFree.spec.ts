@@ -60,3 +60,19 @@ describe("agenda do dono no WhatsApp", () => {
     expect(ctx.actions.availableSlots).toHaveBeenCalledWith("shop-1", "curto", "2026-12-24");
   });
 });
+
+describe("agenda do dono com modalidades", () => {
+  it("separa os horários livres e atende o pedido de uma só", async () => {
+    const ctx = context(["09:00"]);
+    ctx.actions.listServices.mockResolvedValue([
+      { id: "corte", avgTimeMinutes: 30, area: "HAIR" },
+      { id: "fio", avgTimeMinutes: 60, area: "LASH" },
+    ]);
+    ctx.periods = { day: { from: ctx.now, label: "hoje" } };
+    const all = await command("agenda.free").run(ctx, { raw: "horários livres" } as any);
+    expect(all.text).toContain("*Cabelo*");
+    expect(all.text).toContain("*Cílios e sobrancelha*");
+    const lash = await command("agenda.free").run(ctx, { raw: "horários livres de cílios" } as any);
+    expect(lash.text).not.toContain("*Cabelo*");
+  });
+});

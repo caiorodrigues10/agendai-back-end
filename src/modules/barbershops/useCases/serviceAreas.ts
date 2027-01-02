@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { requestContext } from "@/shared/infra/http/requestContext";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { assertShopAccess } from "../utils/assertShopAccess";
@@ -66,4 +68,30 @@ export async function updateServiceAreas(request: FastifyRequest, reply: Fastify
     ),
   ]);
   return reply.send({ success: true, data: await read(id) });
+}
+
+/** Página pública: só as modalidades e os horários, sem nada da equipe. */
+export async function getPublicServiceAreas(request: FastifyRequest, reply: FastifyReply) {
+  const { id } = request.params as { id: string };
+  if (!z.string().uuid().safeParse(id).success) {
+    return reply.status(404).send({ success: false, message: "Salão não encontrado" });
+  }
+  const [shop, rows] = await requestContext.run({ barbershopId: id }, () =>
+    Promise.all([
+      prisma.barbershop.findUnique({ where: { id }, select: { serviceAreas: true, active: true } }),
+      prisma.areaSchedule.findMany({ where: { barbershopId: id }, orderBy: { dayOfWeek: "asc" } }),
+    ])
+  );
+  const offered = shop?.active ? shop.serviceAreas : [];
+  return reply.send({
+    success: true,
+    data: {
+      areas: offered.map((area) => ({
+        area,
+        schedule: rows
+          .filter((r) => r.area === area)
+          .map(({ dayOfWeek, isOpen, openTime, closeTime }) => ({ dayOfWeek, isOpen, openTime, closeTime })),
+      })),
+    },
+  });
 }

@@ -2,7 +2,8 @@ import { ownerBotToday } from "./periods";
 import { formatBRL } from "./money";
 import { maskPhone } from "../messages";
 import { askedDate } from "./askedDate";
-import { freeTimes } from "./freeTimes";
+import { askedArea, freeTimes, freeTimesByArea } from "./freeTimes";
+import { groupByArea } from "../areaSummary";
 import {
   findByIdOrName,
   numberedList,
@@ -11,6 +12,11 @@ import {
   suggestionsLine,
 } from "./helpers";
 import type { OwnerBotCommand, OwnerBotCommandContext } from "./types";
+
+const listByArea = (groups: Array<{ label: string; times: string[] }>) =>
+  groups
+    .map((group) => `*${group.label}*\n${group.times.length ? listTimes(group.times) : "sem vagas"}`)
+    .join("\n\n");
 
 /**
  * Comandos de agenda, fila e lista de espera.
@@ -48,12 +54,19 @@ export const agendaCommands: OwnerBotCommand[] = [
       const appointments = await ctx.actions.listAppointments(ctx.actor.barbershopId, date);
       const marked = appointments.filter((item) => item.status !== "CANCELLED");
       // Hoje, o que já foi concluído sai da lista (continua salvo no sistema).
-      const active = isToday ? marked.filter((item) => item.status !== "COMPLETED") : marked;
+      const pending = isToday ? marked.filter((item) => item.status !== "COMPLETED") : marked;
+      // Com duas ou mais modalidades, a lista sai agrupada (a numeração segue a ordem mostrada).
+      const services = pending.length ? await ctx.actions.listServices(ctx.actor.barbershopId) : [];
+      const areaOf = new Map(services.map((service) => [service.id, service.area]));
+      const groups = groupByArea(pending, (item) => areaOf.get(item.serviceId ?? ""));
+      const active = groups ? groups.flatMap((group) => group.items) : pending;
 
       if (!active.length) {
-        const free = await freeTimes(ctx, date);
-        const availability =
-          free === null
+        const byArea = await freeTimesByArea(ctx, date);
+        const free = byArea ? null : await freeTimes(ctx, date);
+        const availability = byArea
+          ? `\n\nHorários livres ${day}:\n${listByArea(byArea)}`
+          : free === null
             ? ""
             : free.length
               ? `\n\nHorários livres ${day}:\n${listTimes(free)}`
@@ -66,7 +79,8 @@ export const agendaCommands: OwnerBotCommand[] = [
 
       const lines = active.map((item, index) => {
         const status = statusLabel(item.status);
-        return `${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service}) [${status}]`;
+        const header = groups?.find((group) => group.items[0] === item);
+        return `${header ? `*${header.label}*\n` : ""}${index + 1}. ${item.time} — ${item.customerName} (${item.serviceName ?? ctx.labels.service}) [${status}]`;
       });
 
       return {
@@ -242,7 +256,14 @@ export const agendaCommands: OwnerBotCommand[] = [
       const asked = askedDate(entities.raw, today);
       const date = asked ?? ownerBotToday(ctx.timezone, period.from);
       const label = asked && asked !== today ? shortDate(asked) : period.label;
-      const free = await freeTimes(ctx, date);
+      const byArea = await freeTimesByArea(ctx, date, askedArea(entities.raw));
+      if (byArea?.some((group) => group.times.length)) {
+        return {
+          text: `🟢 Horários livres (${label}):\n\n${listByArea(byArea)}\n\nPara marcar, envie "agendar".`,
+          suggestions: ["agendar", "agenda de hoje"],
+        };
+      }
+      const free = byArea ? [] : await freeTimes(ctx, date);
 
       if (!free?.length) {
         return {

@@ -143,6 +143,7 @@ export type OwnerBotServiceItem = {
   avgTimeMinutes: number;
   active?: boolean;
   categoryName?: string | null;
+  area?: "HAIR" | "NAILS" | "LASH" | null;
 };
 
 export type OwnerBotStaffItem = {
@@ -839,6 +840,7 @@ export function createOwnerBotActions(): OwnerBotActions {
         price: service.price,
         avgTimeMinutes: service.avgTimeMinutes ?? 30,
         active: service.active,
+        area: service.area ?? null,
       }));
     },
 
