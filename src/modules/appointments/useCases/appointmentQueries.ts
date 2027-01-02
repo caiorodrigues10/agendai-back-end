@@ -142,7 +142,7 @@ export class GetAvailableSlotsUseCase {
       shop ? { shop, schedules: scheduleRows } : undefined
     );
     if (!dayState.open) return [];
-    const staff = await appointmentQueriesRepository.listUserForStaff(barbershopId, staffId);
+    const staff = await appointmentQueriesRepository.listUserForStaff(barbershopId, staffId, service.area);
     if (!staff.length)
       throw new AppError("Nenhum profissional disponível neste estabelecimento", 409);
     const [appointments, blocks, policy] = await Promise.all([

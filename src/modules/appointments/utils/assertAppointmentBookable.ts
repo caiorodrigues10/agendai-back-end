@@ -6,7 +6,7 @@ import {
   previousWeekday,
   serviceWindowsForDate,
 } from "@/modules/barbershops/utils/shopOpenState";
-import { fitsAreaHours } from "@/modules/barbershops/utils/serviceAreas";
+import { attendsAreas, fitsAreaHours, staffAreaWhere } from "@/modules/barbershops/utils/serviceAreas";
 import type { ICreateAppointmentDTO } from "../dtos/IAppointmentDTO";
 import {
   shopDateTimeInstant,
@@ -230,6 +230,35 @@ export async function assertAppointmentBookable(
         })
       ).map((row) => row.area)
     : [service?.area];
+  // Profissionais que atendem a modalidade.
+  if (areas.some(Boolean)) {
+    if (data.staffId) {
+      const member = await db.user.findFirst({
+        where: { id: data.staffId, barbershopId: data.barbershopId },
+        select: { serviceAreas: true },
+      });
+      if (!attendsAreas(member?.serviceAreas, areas)) {
+        throw new AppError("O profissional escolhido não atende esta modalidade", 400);
+      }
+    }
+  }
+  const areaStaffIds =
+    !data.staffId && areas.some(Boolean)
+      ? (
+          await db.user.findMany({
+            where: {
+              barbershopId: data.barbershopId,
+              active: true,
+              role: { in: ["OWNER", "EMPLOYEE"] },
+              ...staffAreaWhere(areas),
+            },
+            select: { id: true },
+          })
+        ).map((member) => member.id)
+      : null;
+  if (areaStaffIds && !areaStaffIds.length) {
+    throw new AppError("Nenhum profissional atende esta modalidade", 409);
+  }
   for (const area of new Set(areas)) {
     if (!area) continue;
     const rows = await db.areaSchedule.findMany({
@@ -319,7 +348,7 @@ export async function assertAppointmentBookable(
       throw new AppError("Horário indisponível para este profissional", 409);
     }
   } else {
-    const eligible = await countEligibleStaff(data.barbershopId, db);
+    const eligible = areaStaffIds?.length ?? (await countEligibleStaff(data.barbershopId, db));
     // Quem está de folga/bloqueado conta como ocupado, junto com quem já tem cliente.
     const busyStaff = new Set<string>(blockedStaff);
     let nullStaffBookings = 0;
@@ -327,7 +356,10 @@ export async function assertAppointmentBookable(
       if (a.staffId) busyStaff.add(a.staffId);
       else nullStaffBookings += 1;
     }
-    const busyCount = Math.min(eligible, busyStaff.size + nullStaffBookings);
+    const busyEligible = areaStaffIds
+      ? areaStaffIds.filter((id) => busyStaff.has(id)).length
+      : busyStaff.size;
+    const busyCount = Math.min(eligible, busyEligible + nullStaffBookings);
     if (busyCount >= eligible) {
       console.warn(
         JSON.stringify({

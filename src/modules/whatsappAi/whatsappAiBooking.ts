@@ -26,7 +26,7 @@ import { normalizeAiText } from "./whatsappAiIntent";
 import { advanceManage, type ManageAction, type ManagedAppointment } from "./whatsappAiManage";
 import { listPublicStaffRepository } from "@/modules/barbershops/infra/persistence/listPublicStaffRepository";
 import { PublicAppointmentManagementUseCase } from "@/modules/appointments/useCases/publicManagement/PublicAppointmentManagementUseCase";
-import { SERVICE_AREA_LABELS } from "@/modules/barbershops/utils/serviceAreas";
+import { attendsAreas, SERVICE_AREA_LABELS } from "@/modules/barbershops/utils/serviceAreas";
 import { createPublicAppointmentToken } from "@/modules/appointments/services/publicAppointmentToken";
 import {
   getClientChangePolicy,
@@ -126,7 +126,7 @@ export type BookingGateway = {
     staffId?: string,
     excludeAppointmentId?: string
   ): Promise<string[]>;
-  listStaff?(barbershopId: string): Promise<BookingStaff[]>;
+  listStaff?(barbershopId: string, serviceIds?: string[]): Promise<BookingStaff[]>;
   /** Próximos horários confirmados ligados a este número. */
   listAppointments?(barbershopId: string, phone: string, timezone: string): Promise<ManagedAppointment[]>;
   cancel?(barbershopId: string, appointmentId: string): Promise<void>;
@@ -286,8 +286,19 @@ export const prismaBookingGateway: BookingGateway = {
     );
     return { imageId: uploaded.id, uploadSessionId: uploaded.uploadSessionId };
   },
-  async listStaff(barbershopId) {
-    return listPublicStaffRepository.listUser(barbershopId);
+  async listStaff(barbershopId, serviceIds = []) {
+    const staff = await listPublicStaffRepository.listUser(barbershopId);
+    const areas = serviceIds.length
+      ? (
+          await prisma.service.findMany({
+            where: { id: { in: serviceIds }, barbershopId },
+            select: { area: true },
+          })
+        ).map((service) => service.area)
+      : [];
+    return staff
+      .filter((member) => attendsAreas(member.serviceAreas, areas))
+      .map(({ id, name }) => ({ id, name }));
   },
   async listAppointments(barbershopId, phone, timezone) {
     const variants = aiPhoneCandidates(phone);
@@ -509,7 +520,10 @@ async function askStaff(result: BookingReply, gateway: BookingGateway): Promise<
   if (booking.staffOptions) {
     return result;
   }
-  const options = await gateway.listStaff(booking.barbershopId);
+  const options = await gateway.listStaff(
+    booking.barbershopId,
+    (booking.cart ?? []).map((service) => service.id)
+  );
   if (options.length < 2) return result;
   const summary = result.reply.split(`\n\n${DATE_QUESTION}`)[0];
   const more = (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING ? "\nPara incluir outro serviço, envie *mais*." : "";

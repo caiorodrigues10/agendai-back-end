@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitsAreaHours, unionWeek } from "./serviceAreas";
+import { fitsAreaHours, unionWeek, attendsAreas, staffAreaWhere } from "./serviceAreas";
 
 const week = (openTime: string, closeTime: string, closed: number[] = []) =>
   Array.from({ length: 7 }, (_, dayOfWeek) => ({
@@ -26,5 +26,14 @@ describe("modalidades do salão", () => {
     expect(fitsAreaHours(rows, 2, 9 * 60, 60)).toBe(false);
     expect(fitsAreaHours(rows, 1, 14 * 60, 60)).toBe(false);
     expect(fitsAreaHours([], 1, 9 * 60, 60)).toBe(true);
+  });
+});
+
+describe("profissionais por modalidade", () => {
+  it("sem marcação atende tudo; com marcação só o que marcou", () => {
+    expect(attendsAreas([], ["LASH"])).toBe(true);
+    expect(attendsAreas(["NAILS"], ["NAILS", null])).toBe(true);
+    expect(attendsAreas(["NAILS"], ["NAILS", "HAIR"])).toBe(false);
+    expect(staffAreaWhere([null])).toEqual({});
   });
 });

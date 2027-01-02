@@ -1,6 +1,8 @@
 import { joinQueueRepository } from "@/modules/queue/infra/persistence/joinQueueRepository";
 import { inject, injectable } from "tsyringe";
 import { randomUUID } from "node:crypto";
+import { fitsAreaHours, SERVICE_AREA_LABELS } from "@/modules/barbershops/utils/serviceAreas";
+import { minutesInTimeZone, weekdayInTimeZone } from "@/modules/barbershops/utils/shopOpenState";
 import { IQueueRepository } from "../../repositories/IQueueRepository";
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { IJoinQueueDTO } from "../../dtos/IJoinQueueDTO";
@@ -31,6 +33,8 @@ export class JoinQueueUseCase {
     await assertPublicShopOperationalAccess(data.barbershopId);
     await assertOperationEnabled(data.barbershopId, "queue");
 
+    // Aberto na mão pelo dono vale mais que o horário cadastrado.
+    let followsClock = false;
     if (!data.addedByStaff) {
       const { getShopOpenState } = await import("@/modules/barbershops/utils/getShopOpenState");
       const state = await getShopOpenState(data.barbershopId);
@@ -45,11 +49,24 @@ export class JoinQueueUseCase {
       if (state.queueClosed) {
         throw new AppError("Fila encerrada por hoje", 403);
       }
+      followsClock = state.reason !== "MANUAL_OPEN";
     }
 
     const service = await joinQueueRepository.findService(data.serviceId, data.barbershopId);
     if (!service) {
       throw new AppError("Serviço inválido para este estabelecimento", 400);
+    }
+
+    if (followsClock && service.area) {
+      const [rows, shop] = await joinQueueRepository.findAreaHours(data.barbershopId, service.area);
+      const zone = shop?.timezone || "America/Sao_Paulo";
+      const now = new Date();
+      if (!fitsAreaHours(rows, weekdayInTimeZone(now, zone), minutesInTimeZone(now, zone), 1)) {
+        throw new AppError(
+          `${SERVICE_AREA_LABELS[service.area]} não está atendendo neste horário`,
+          403
+        );
+      }
     }
 
     // Snapshot do pet (MVP petshop): valida no tenant e grava o nome do banco.

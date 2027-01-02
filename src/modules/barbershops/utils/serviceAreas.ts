@@ -20,6 +20,10 @@ const day = z.object({
 export type AreaDay = z.infer<typeof day>;
 
 export const serviceAreasSchema = z.object({
+  staff: z
+    .array(z.object({ id: z.string().uuid(), areas: z.array(z.enum(SERVICE_AREAS)).max(3) }))
+    .max(200)
+    .optional(),
   areas: z
     .array(
       z.object({
@@ -71,4 +75,20 @@ export function fitsAreaHours(
     rows.find((r) => r.dayOfWeek === previousWeekday(dayOfWeek))
   );
   return windows.some((w) => start >= w.start && start + duration <= w.end);
+}
+
+/** Profissional sem marcação atende tudo. */
+export function attendsAreas(
+  memberAreas: readonly string[] | null | undefined,
+  areas: ReadonlyArray<string | null | undefined>
+): boolean {
+  if (!memberAreas?.length) return true;
+  return areas.every((area) => !area || memberAreas.includes(area));
+}
+
+/** Filtro Prisma dos profissionais que atendem todas as modalidades pedidas. */
+export function staffAreaWhere(areas: ReadonlyArray<ServiceAreaKey | null | undefined>) {
+  const wanted = [...new Set(areas.filter((a): a is ServiceAreaKey => Boolean(a)))];
+  if (!wanted.length) return {};
+  return { OR: [{ serviceAreas: { isEmpty: true } }, { serviceAreas: { hasEvery: wanted } }] };
 }

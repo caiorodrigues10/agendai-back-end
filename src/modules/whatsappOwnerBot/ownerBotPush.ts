@@ -1,3 +1,4 @@
+import { groupByArea, loadAreaByService } from "./areaSummary";
 import dayjs from "dayjs";
 import type { BusinessSegment } from "@prisma/client";
 import utc from "dayjs/plugin/utc";
@@ -51,6 +52,7 @@ export type OwnerBotPushDeps = {
   repo?: OwnerBotRepository;
   messenger?: OwnerBotMessenger;
   actions?: OwnerBotActions;
+  loadAreas?: typeof loadAreaByService;
   hasAccess?: (barbershopId: string) => Promise<boolean>;
   now?: () => Date;
   getTimezone?: (barbershopId: string) => Promise<string>;
@@ -81,6 +83,7 @@ export class OwnerBotPushService {
   private repo: OwnerBotRepository;
   private messenger: OwnerBotMessenger;
   private actions: OwnerBotActions;
+  private loadAreas: typeof loadAreaByService;
   private hasAccess: (barbershopId: string) => Promise<boolean>;
   private now: () => Date;
   private getTimezone: (barbershopId: string) => Promise<string>;
@@ -91,6 +94,7 @@ export class OwnerBotPushService {
     this.repo = deps.repo ?? new OwnerBotRepository();
     this.messenger = deps.messenger ?? new EvolutionOwnerBotMessenger();
     this.actions = deps.actions ?? createOwnerBotActions();
+    this.loadAreas = deps.loadAreas ?? loadAreaByService;
     this.hasAccess = deps.hasAccess ?? hasOwnerBotAccess;
     this.now = deps.now ?? (() => new Date());
     this.getTimezone = deps.getTimezone ?? getShopTimezone;
@@ -177,6 +181,15 @@ export class OwnerBotPushService {
     return dayjs(lastAt).tz(timezone).format("YYYY-MM-DD") === localDay;
   }
 
+  /** Falha ao ler as modalidades não impede o resumo. */
+  private async areasOf(barbershopId: string) {
+    try {
+      return await this.loadAreas(barbershopId);
+    } catch {
+      return new Map() as Awaited<ReturnType<typeof loadAreaByService>>;
+    }
+  }
+
   private async sendBriefing(barbershopId: string, timezone: string): Promise<boolean> {
     const today = dayjs(this.now()).tz(timezone).format("YYYY-MM-DD");
     const appointments = await this.actions.listAppointments(barbershopId, today);
@@ -196,10 +209,15 @@ export class OwnerBotPushService {
     const lines = [`Bom dia! ☀️ Hoje você tem ${countText}${hearingText}.`];
     if (active.length) {
       lines.push("");
-      for (const item of active.slice(0, 10)) {
-        lines.push(
-          `• ${item.time} — ${item.customerName}${item.serviceName ? ` (${item.serviceName})` : ""}`
-        );
+      const shown = active.slice(0, 10);
+      const line = (item: (typeof shown)[number]) =>
+        `• ${item.time} — ${item.customerName}${item.serviceName ? ` (${item.serviceName})` : ""}`;
+      const areas = await this.areasOf(barbershopId);
+      const groups = groupByArea(shown, (item) => areas.get(item.serviceId ?? ""));
+      if (groups) {
+        for (const group of groups) lines.push(`*${group.label}*`, ...group.items.map(line));
+      } else {
+        lines.push(...shown.map(line));
       }
       if (active.length > 10) lines.push(`… e mais ${active.length - 10}.`);
     } else {
@@ -229,6 +247,17 @@ export class OwnerBotPushService {
     // Comissão por atendimento não existe onde o gate do segmento a remove.
     if (isModuleEnabled(segment, "commissions")) {
       lines.push(`• Comissões: ${formatBRL(figures.commissions)}`);
+    }
+
+    const areas = await this.areasOf(barbershopId);
+    if (areas.size) {
+      const done = (await this.actions.listAppointments(barbershopId, today)).filter(
+        (item) => item.status !== "CANCELLED" && item.status !== "NO_SHOW"
+      );
+      const groups = groupByArea(done, (item) => areas.get(item.serviceId ?? ""));
+      if (groups) {
+        lines.push(`• Agendamentos: ${groups.map((g) => `${g.label} ${g.items.length}`).join(" · ")}`);
+      }
     }
 
     lines.push("", 'Ficou atendimento aberto? Envie "encerrar todas".');

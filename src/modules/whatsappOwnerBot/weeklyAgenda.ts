@@ -6,6 +6,8 @@ import { evaluateBarbershopAccess } from "@/shared/services/barbershopAccessPoli
 import { getPlatformWhatsAppSettings } from "@/shared/services/platformWhatsAppSettings";
 import { isDemoTenant } from "@/modules/appointments/services/notifyClientCancellation";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { groupByArea } from "./areaSummary";
+import type { ServiceAreaKey } from "@/modules/barbershops/utils/serviceAreas";
 import { EvolutionOwnerBotMessenger } from "./ownerBotMessenger";
 import { ownerBotSafeLogError } from "./ownerBotPrivacy";
 
@@ -30,6 +32,7 @@ export type WeeklyAppointment = {
   customerName: string;
   serviceName?: string | null;
   staffName?: string | null;
+  area?: ServiceAreaKey | null;
 };
 
 export function buildWeeklyAgenda(monday: string, items: WeeklyAppointment[]): string[] {
@@ -39,16 +42,24 @@ export function buildWeeklyAgenda(monday: string, items: WeeklyAppointment[]): s
     `📅 *Agenda da semana* (${start.format("DD/MM")} a ${start.add(6, "day").format("DD/MM")})`,
     `Total: ${total}.`,
   ];
+  const totals = groupByArea(items, (item) => item.area);
+  if (totals) lines.push(totals.map((g) => `${g.label}: ${g.items.length}`).join(" · "));
+  const line = (item: WeeklyAppointment) => {
+    const service = item.serviceName ? ` (${item.serviceName})` : "";
+    const staff = item.staffName ? ` com ${item.staffName}` : "";
+    return `• ${item.time} — ${item.customerName}${service}${staff}`;
+  };
   DAY_NAMES.forEach((name, index) => {
     const date = start.add(index, "day");
     const day = date.format("YYYY-MM-DD");
     const list = items.filter((item) => item.day === day).sort((a, b) => a.time.localeCompare(b.time));
     lines.push("", `*${name}, ${date.format("DD/MM")}*`);
     if (!list.length) lines.push("Sem agendamentos.");
-    for (const item of list) {
-      const service = item.serviceName ? ` (${item.serviceName})` : "";
-      const staff = item.staffName ? ` com ${item.staffName}` : "";
-      lines.push(`• ${item.time} — ${item.customerName}${service}${staff}`);
+    const groups = totals && groupByArea(list, (item) => item.area);
+    if (groups) {
+      for (const group of groups) lines.push(`_${group.label}_`, ...group.items.map(line));
+    } else {
+      lines.push(...list.map(line));
     }
   });
 
@@ -132,7 +143,7 @@ export async function runWeeklyAgendas(now: Date = new Date()): Promise<number> 
           date: true,
           time: true,
           customerName: true,
-          service: { select: { name: true } },
+          service: { select: { name: true, area: true } },
           staff: { select: { name: true } },
         },
       });
@@ -143,6 +154,7 @@ export async function runWeeklyAgendas(now: Date = new Date()): Promise<number> 
           time: item.time,
           customerName: item.customerName,
           serviceName: item.service?.name,
+          area: item.service?.area,
           staffName: item.staff?.name,
         }))
       );

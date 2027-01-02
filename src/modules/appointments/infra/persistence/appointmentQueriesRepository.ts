@@ -1,3 +1,4 @@
+import { staffAreaWhere } from "@/modules/barbershops/utils/serviceAreas";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
 import { CALENDAR_BLOCK_SELECT, calendarBlockWhere } from "../../utils/calendarBlocks";
@@ -29,13 +30,18 @@ export const appointmentQueriesRepository = {
   listSchedule(where: NonNullable<Prisma.ScheduleFindManyArgs["where"]>) {
     return prisma.schedule.findMany({ where });
   },
-  listUserForStaff(barbershopId: string, staffId: string | undefined) {
+  listUserForStaff(
+    barbershopId: string,
+    staffId: string | undefined,
+    area?: "HAIR" | "NAILS" | "LASH" | null
+  ) {
     return prisma.user.findMany({
       where: {
         barbershopId,
         active: true,
         role: { in: ["OWNER", "EMPLOYEE"] },
         ...(staffId ? { id: staffId } : {}),
+        ...staffAreaWhere([area]),
       },
       select: { id: true },
       orderBy: { id: "asc" },

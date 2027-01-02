@@ -4,11 +4,17 @@ import { assertShopAccess } from "../utils/assertShopAccess";
 import { serviceAreasSchema, unionWeek } from "../utils/serviceAreas";
 
 async function read(barbershopId: string) {
-  const [shop, rows] = await Promise.all([
+  const [shop, rows, staff] = await Promise.all([
     prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { serviceAreas: true } }),
     prisma.areaSchedule.findMany({ where: { barbershopId }, orderBy: { dayOfWeek: "asc" } }),
+    prisma.user.findMany({
+      where: { barbershopId, active: true, role: { in: ["OWNER", "EMPLOYEE"] } },
+      select: { id: true, name: true, serviceAreas: true },
+      orderBy: [{ staffOrder: "asc" }, { createdAt: "asc" }],
+    }),
   ]);
   return {
+    staff: staff.map((m) => ({ id: m.id, name: m.name, areas: m.serviceAreas })),
     areas: (shop?.serviceAreas ?? []).map((area) => ({
       area,
       schedule: rows
@@ -27,9 +33,17 @@ export async function getServiceAreas(request: FastifyRequest, reply: FastifyRep
 export async function updateServiceAreas(request: FastifyRequest, reply: FastifyReply) {
   const { id } = request.params as { id: string };
   assertShopAccess(request.user, id);
-  const { areas } = serviceAreasSchema.parse(request.body);
+  const { areas, staff = [] } = serviceAreasSchema.parse(request.body);
+  const offered = areas.map((a) => a.area!);
   await prisma.$transaction([
     prisma.barbershop.update({ where: { id }, data: { serviceAreas: areas.map((a) => a.area!) } }),
+    // Só equipe deste salão; modalidade que o salão não oferece é descartada.
+    ...staff.map((member) =>
+      prisma.user.updateMany({
+        where: { id: member.id, barbershopId: id },
+        data: { serviceAreas: (member.areas ?? []).filter((a) => offered.includes(a)) },
+      })
+    ),
     prisma.areaSchedule.deleteMany({ where: { barbershopId: id } }),
     prisma.areaSchedule.createMany({
       data: areas.flatMap((a) =>

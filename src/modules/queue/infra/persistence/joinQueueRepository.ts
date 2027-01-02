@@ -8,8 +8,14 @@ export const joinQueueRepository = {
         barbershopId: dataBarbershopId,
         active: true,
       },
-      select: { id: true },
+      select: { id: true, area: true },
     });
+  },
+  findAreaHours(barbershopId: string, area: "HAIR" | "NAILS" | "LASH") {
+    return Promise.all([
+      prisma.areaSchedule.findMany({ where: { barbershopId, area } }),
+      prisma.barbershop.findUnique({ where: { id: barbershopId }, select: { timezone: true } }),
+    ]);
   },
   findQueueItemForExistingByKey(dataBarbershopId: string, activeIdentityKey: string) {
     return prisma.queueItem.findFirst({
