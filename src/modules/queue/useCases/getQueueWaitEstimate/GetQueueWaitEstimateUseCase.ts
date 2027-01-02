@@ -1,5 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { IQueueRepository } from "@/modules/queue/repositories/IQueueRepository";
+import { sameQueue } from "@/modules/queue/utils/queueArea";
 import { IQueueItemResponseDTO } from "@/modules/queue/dtos/IQueueItemResponseDTO";
 
 export interface QueueWaitEstimate {
@@ -8,7 +9,21 @@ export interface QueueWaitEstimate {
   /** Soma de service.avgTimeMinutes de cada item da frente, em minutos */
   estimatedWaitMinutes: number;
   /** Snapshot ordenado (joinedAt ASC) — útil para testes */
-  items: Pick<IQueueItemResponseDTO, "id" | "customerName" | "serviceName" | "serviceAvgTimeMinutes" | "joinedAt">[];
+  items: Pick<IQueueItemResponseDTO, "id" | "customerName" | "serviceName" | "serviceArea" | "serviceAvgTimeMinutes" | "joinedAt">[];
+}
+
+/** Recorta a estimativa para a fila da modalidade do atendimento. */
+export function estimateForArea(
+  estimate: QueueWaitEstimate,
+  area?: string | null,
+  segment?: string | null
+): QueueWaitEstimate {
+  const items = sameQueue(estimate.items, area, segment);
+  return {
+    items,
+    peopleAhead: items.length,
+    estimatedWaitMinutes: items.reduce((acc, item) => acc + (Number(item.serviceAvgTimeMinutes) || 0), 0),
+  };
 }
 
 /**
@@ -30,6 +45,7 @@ export class GetQueueWaitEstimateUseCase {
       id: i.id,
       customerName: i.customerName,
       serviceName: i.serviceName ?? null,
+      serviceArea: i.serviceArea ?? null,
       serviceAvgTimeMinutes: i.serviceAvgTimeMinutes ?? null,
       joinedAt: i.joinedAt,
     }));

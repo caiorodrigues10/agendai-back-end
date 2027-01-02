@@ -26,6 +26,8 @@ export interface IQueueItemResponseDTO {
   petId?: string | null;
   petName?: string | null;
   serviceName?: string | null;
+  /** Modalidade do serviço; cada uma tem sua fila. */
+  serviceArea?: string | null;
   /** Duração média do serviço em minutos (paralista True do service.avgTimeMinutes). */
   serviceAvgTimeMinutes?: number | null;
 }

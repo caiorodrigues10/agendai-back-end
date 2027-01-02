@@ -413,6 +413,7 @@ export class QueueRepository implements IQueueRepository {
       petId: item.petId ?? null,
       petName: item.petName ?? null,
       serviceName: item.service?.name ?? null,
+      serviceArea: item.service?.area ?? null,
       serviceAvgTimeMinutes: item.service?.avgTimeMinutes ?? null,
     };
   }

@@ -18,6 +18,7 @@ import {
 import { DEFAULT_SHOP_TIMEZONE } from "@/shared/utils/dateUtils";
 import {
   GetQueueWaitEstimateUseCase,
+  estimateForArea,
   type QueueWaitEstimate,
 } from "@/modules/queue/useCases/getQueueWaitEstimate/GetQueueWaitEstimateUseCase";
 
@@ -187,7 +188,7 @@ export class SendAppointmentRemindersUseCase {
     // repetir a query para o segundo envio (mensagem de fila) do mesmo agendamento.
     const shopCache = new Map<
       string,
-      { evolutionInstanceName?: string | null; timezone: string; location: string }
+      { evolutionInstanceName?: string | null; segment?: string | null; timezone: string; location: string }
     >();
     const estimates = new Map<
       string,
@@ -221,11 +222,14 @@ export class SendAppointmentRemindersUseCase {
           ]);
           shop = {
             evolutionInstanceName: fetched?.evolutionInstanceName ?? null,
+            segment: fetched?.businessSegment ?? null,
             timezone,
             location: buildLocationBlock(fetched?.address, fetched?.city),
           };
           shopCache.set(appt.barbershopId, shop);
         }
+
+        const areaEstimate = estimateForArea(estimate, appt.serviceArea, shop.segment);
 
         // "Hoje" no fuso DESTE salão (a janela do repositório é larga).
         const apptSource = appt.date instanceof Date ? appt.date : new Date(appt.date);
@@ -263,7 +267,7 @@ export class SendAppointmentRemindersUseCase {
           phone: appt.whatsapp,
           message: eve
             ? buildEveReminderMessage(appt, extras)
-            : buildReminderMessage(appt, estimate, now, extras),
+            : buildReminderMessage(appt, areaEstimate, now, extras),
           instanceName,
           deduplicationKey: reminderKey(eve ? "reminder-eve" : "reminder", appt),
           notificationType: "APPOINTMENT_REMINDER",
@@ -280,9 +284,9 @@ export class SendAppointmentRemindersUseCase {
         // confirmar o envio — nunca no enfileiramento.
         sent++;
 
-        if (!eve && estimate.peopleAhead > 0) {
+        if (!eve && areaEstimate.peopleAhead > 0) {
           try {
-            const queueMsg = buildQueueUpdateMessage(appt, estimate, now, shop.timezone);
+            const queueMsg = buildQueueUpdateMessage(appt, areaEstimate, now, shop.timezone);
             await enqueueWhatsApp({
               phone: appt.whatsapp,
               message: queueMsg,

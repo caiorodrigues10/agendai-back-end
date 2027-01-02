@@ -19,3 +19,14 @@ describe("occupiedMinutes", () => {
     expect(occupiedMinutes({ service: null })).toBe(30);
   });
 });
+
+describe("serviços adicionais", () => {
+  it("somam ao tempo do serviço, na quantidade escolhida", () => {
+    expect(
+      occupiedMinutes({
+        service: { avgTimeMinutes: 30 },
+        addons: [{ durationMinutes: 15, quantity: 2 }],
+      })
+    ).toBe(60);
+  });
+});

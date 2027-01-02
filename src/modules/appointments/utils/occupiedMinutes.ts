@@ -1,6 +1,7 @@
 /** Campos necessários para saber quanto tempo um agendamento ocupa. */
 export const OCCUPANCY_SELECT = {
   comboId: true,
+  addons: { select: { durationMinutes: true, quantity: true } },
   items: { select: { durationMinutes: true } },
   combo: {
     select: {
@@ -13,6 +14,7 @@ export const OCCUPANCY_SELECT = {
 
 export interface Occupancy {
   comboId?: string | null;
+  addons?: Array<{ durationMinutes: number; quantity: number }> | null;
   items?: Array<{ durationMinutes: number }> | null;
   combo?: {
     durationMinutes: number | null;
@@ -26,6 +28,14 @@ export interface Occupancy {
  * `serviceId` de um combo aponta só para o primeiro serviço dele.
  */
 export function occupiedMinutes(appointment: Occupancy): number {
+  const addons = (appointment.addons ?? []).reduce(
+    (total, addon) => total + addon.durationMinutes * addon.quantity,
+    0
+  );
+  return baseMinutes(appointment) + addons;
+}
+
+function baseMinutes(appointment: Occupancy): number {
   if (appointment.comboId) {
     const booked = (appointment.items ?? []).reduce((total, item) => total + item.durationMinutes, 0);
     if (booked > 0) return booked;

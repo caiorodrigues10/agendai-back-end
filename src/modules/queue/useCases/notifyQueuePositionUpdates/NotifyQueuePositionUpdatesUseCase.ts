@@ -3,6 +3,7 @@ import { IQueueRepository } from "@/modules/queue/repositories/IQueueRepository"
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { queueAreaKey, sameQueue } from "@/modules/queue/utils/queueArea";
 import { isPlaceholderWhatsApp } from "@/modules/queue/utils/queueDuplicate";
 
 const logger = getModuleLogger('queue:notify');
@@ -67,7 +68,9 @@ export async function notifyCustomerJoinedQueue(
   const instanceName = process.env.EVOLUTION_INSTANCE_NAME?.trim();
   if (!instanceName) return;
 
-  const waiting = await queueRepository.findWaitingByBarbershop(item.barbershopId);
+  const everyone = await queueRepository.findWaitingByBarbershop(item.barbershopId);
+  const joined = everyone.find((w) => w.id === item.id);
+  const waiting = joined ? sameQueue(everyone, joined.serviceArea, shop?.businessSegment) : everyone;
   const index = waiting.findIndex((w) => w.id === item.id);
   const position = index >= 0 ? index + 1 : Math.max(waiting.length, 1);
   let estimatedWaitMinutes = 0;
@@ -141,8 +144,16 @@ export class NotifyQueuePositionUpdatesUseCase {
     let notified = 0;
     let failed = 0;
 
-    for (let i = 0; i < waiting.length; i++) {
-      const item = waiting[i];
+    // Posição e espera contam só quem está na mesma fila (modalidade).
+    const lines = new Map<string, typeof waiting>();
+    for (const entry of waiting) {
+      const key = queueAreaKey(entry.serviceArea, shop?.businessSegment);
+      lines.set(key, [...(lines.get(key) ?? []), entry]);
+    }
+
+    for (const item of waiting) {
+      const line = lines.get(queueAreaKey(item.serviceArea, shop?.businessSegment))!;
+      const i = line.indexOf(item);
       const position = i + 1;
       const lastNotified = item.lastNotifiedPosition ?? null;
 
@@ -153,7 +164,7 @@ export class NotifyQueuePositionUpdatesUseCase {
         continue;
       }
 
-      const estimatedWaitMinutes = this.calcEstimatedWaitAhead(waiting, i);
+      const estimatedWaitMinutes = this.calcEstimatedWaitAhead(line, i);
 
       const message =
         position === 1

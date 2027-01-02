@@ -20,7 +20,7 @@ import {
 
 type AppointmentWithRelations = Prisma.AppointmentGetPayload<{
   include: {
-    service: { select: { name: true; price: true } };
+    service: { select: { name: true; price: true; area: true } };
     staff: { select: { name: true } };
     barbershop: { select: { name: true } };
     productReservations: true;
@@ -40,6 +40,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
     barbershopName: record.barbershop?.name ?? null,
     serviceId: record.serviceId,
     serviceName: record.service?.name ?? null,
+    serviceArea: record.service?.area ?? null,
     servicePrice: record.service?.price ?? null,
     staffId: record.staffId ?? null,
     staffName: record.staff?.name ?? null,
@@ -104,7 +105,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
 }
 
 const include = {
-  service: { select: { name: true, price: true } },
+  service: { select: { name: true, price: true, area: true } },
   staff: { select: { name: true } },
   barbershop: { select: { name: true } },
   productReservations: true,

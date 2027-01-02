@@ -95,6 +95,7 @@ export interface IAppointmentResponseDTO {
   barbershopName?: string | null;
   serviceId: string;
   serviceName: string | null;
+  serviceArea?: string | null;
   servicePrice: number | null;
   staffId: string | null;
   staffName: string | null;

@@ -1,3 +1,4 @@
+import { queueAreaWhere } from "@/modules/queue/utils/queueArea";
 import { prisma } from "@/libs/prismaClient";
 import { ProductType } from "@prisma/client";
 import { supportsQueue } from "@/shared/utils/operationMode";
@@ -352,7 +353,7 @@ export const prismaInfoGateway: InfoGateway = {
   async queue(barbershopId, phone) {
     const shop = await prisma.barbershop.findUnique({
       where: { id: barbershopId },
-      select: { operationMode: true },
+      select: { operationMode: true, businessSegment: true },
     });
     if (!shop || !supportsQueue(shop.operationMode as never)) {
       return { enabled: false, waitingCount: 0, mine: null };
@@ -375,7 +376,7 @@ export const prismaInfoGateway: InfoGateway = {
               status: true,
               joinedAt: true,
               estimatedStartAt: true,
-              service: { select: { name: true } },
+              service: { select: { name: true, area: true } },
             },
             orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
           }),
@@ -385,13 +386,14 @@ export const prismaInfoGateway: InfoGateway = {
 
     let position: number | null = null;
     if (own.status === "WAITING") {
-      // Mesma ordem da fila do salão: chegada, depois id.
+      // Mesma ordem da fila do salão (chegada, depois id), só na modalidade dela.
       const ahead = await prisma.queueItem.count({
         where: {
           barbershopId,
           status: "WAITING",
           archivedAt: null,
           OR: [{ joinedAt: { lt: own.joinedAt } }, { joinedAt: own.joinedAt, id: { lt: own.id } }],
+          AND: [{ service: queueAreaWhere(own.service?.area, shop.businessSegment) }],
         },
       });
       position = ahead + 1;
