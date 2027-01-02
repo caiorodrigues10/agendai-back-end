@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { appointmentQueriesRepository } from "../infra/persistence/appointmentQueriesRepository";
 import { resolveOwnerBotPhone } from "@/modules/whatsappOwnerBot/botPhone";
 import { FastifyRequest, FastifyReply } from "fastify";
 import { container } from "tsyringe";
@@ -103,8 +105,15 @@ export class AppointmentController {
     reply.send(slots);
   }
 
+  /** Rota pública — adicionais liberados online, por serviço. */
+  async publicAddons(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const { barbershopId } = z.object({ barbershopId: z.string().uuid() }).parse(request.query);
+    const data = await appointmentQueriesRepository.listServiceAddons(barbershopId);
+    reply.send({ success: true, data: data.map(({ commissionable: _c, ...addon }) => addon) });
+  }
+
   async slots(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    let query: { barbershopId: string; date: string; serviceId: string; staffId?: string };
+    let query: { barbershopId: string; date: string; serviceId: string; staffId?: string; addonIds?: string[] };
     try {
       query = slotsQuerySchema.parse(request.query);
     } catch (error) {
@@ -120,7 +129,8 @@ export class AppointmentController {
       query.barbershopId,
       query.serviceId,
       query.date,
-      query.staffId
+      query.staffId,
+      { addonIds: query.addonIds }
     );
     reply.send({ success: true, data: slots });
   }

@@ -19,6 +19,7 @@ export interface ICreateAppointmentDTO {
    * serviços componentes, a duração (soma) e o profissional elegível.
    */
   comboId?: string | null;
+  addonIds?: string[];
   /**
    * Cupom (promoção por código). O cliente envia **só o código** — o desconto
    * é recalculado no servidor.
@@ -93,6 +94,7 @@ export interface IAppointmentResponseDTO {
   id: string;
   barbershopId: string;
   barbershopName?: string | null;
+  addons?: { name: string; quantity: number }[];
   serviceId: string;
   serviceName: string | null;
   serviceArea?: string | null;

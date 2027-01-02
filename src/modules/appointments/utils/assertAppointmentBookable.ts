@@ -158,6 +158,24 @@ export async function assertAppointmentBookable(
     durationMinutes = service.avgTimeMinutes;
   }
 
+  // Adicionais ocupam a agenda: os escolhidos agora ou, na remarcação, os já gravados.
+  if (data.addonIds?.length) {
+    if (isCombo || !data.serviceId) {
+      throw new AppError("Adicionais valem só para serviço avulso", 400);
+    }
+    const { loadAddonSelection } = await import("./addonSelection");
+    const picked = await loadAddonSelection(
+      db, data.barbershopId, data.serviceId, data.addonIds, data.source === "PUBLIC"
+    );
+    durationMinutes += picked.reduce((total, addon) => total + addon.durationMinutes, 0);
+  } else if (options?.excludeAppointmentId) {
+    const saved = await db.appointmentAddon?.findMany({
+      where: { barbershopId: data.barbershopId, appointmentId: options.excludeAppointmentId },
+      select: { durationMinutes: true, quantity: true },
+    });
+    durationMinutes += (saved ?? []).reduce((total, a) => total + a.durationMinutes * a.quantity, 0);
+  }
+
   if (data.staffId) {
     const staff = await db.user.findFirst({
       where: {

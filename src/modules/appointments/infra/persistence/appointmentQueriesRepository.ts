@@ -2,9 +2,27 @@ import { OCCUPANCY_SELECT } from "@/modules/appointments/utils/occupiedMinutes";
 import { staffAreaWhere } from "@/modules/barbershops/utils/serviceAreas";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/libs/prismaClient";
+import { withShopContext } from "@/shared/utils/withShopContext";
+import { listAddonLinks } from "../../utils/addonSelection";
 import { CALENDAR_BLOCK_SELECT, calendarBlockWhere } from "../../utils/calendarBlocks";
 
 export const appointmentQueriesRepository = {
+  listServiceAddons(barbershopId: string, serviceId?: string, publicOnly = true) {
+    return withShopContext(undefined, barbershopId, () =>
+      listAddonLinks(prisma, barbershopId, { serviceId, publicOnly })
+    );
+  },
+
+  async listAddonMinutes(barbershopId: string, appointmentId: string) {
+    const rows = await withShopContext(undefined, barbershopId, async () =>
+      prisma.appointmentAddon.findMany({
+        where: { barbershopId, appointmentId },
+        select: { durationMinutes: true, quantity: true },
+      })
+    );
+    return rows.reduce((total, row) => total + row.durationMinutes * row.quantity, 0);
+  },
+
   findBarbershopForShop(barbershopId: string) {
     return prisma.barbershop.findUnique({
       where: { id: barbershopId },

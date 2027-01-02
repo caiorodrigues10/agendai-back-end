@@ -25,6 +25,7 @@ type AppointmentWithRelations = Prisma.AppointmentGetPayload<{
     barbershop: { select: { name: true } };
     productReservations: true;
     items: true;
+    addons: { select: { nameSnapshot: true; quantity: true } };
     _count: {
       select: {
         referenceImages: { where: { status: "ATTACHED" } };
@@ -39,6 +40,7 @@ function mapToDTO(record: AppointmentWithRelations): IAppointmentResponseDTO {
     barbershopId: record.barbershopId,
     barbershopName: record.barbershop?.name ?? null,
     serviceId: record.serviceId,
+    addons: (record.addons ?? []).map((a) => ({ name: a.nameSnapshot, quantity: a.quantity })),
     serviceName: record.service?.name ?? null,
     serviceArea: record.service?.area ?? null,
     servicePrice: record.service?.price ?? null,
@@ -110,6 +112,7 @@ const include = {
   barbershop: { select: { name: true } },
   productReservations: true,
   items: { orderBy: { sortOrder: "asc" } },
+  addons: { select: { nameSnapshot: true, quantity: true } },
   // Só a CONTAGEM das imagens anexadas (para o indicador do card). As URLs
   // assinadas continuam sendo geradas sob demanda, na rota da galeria.
   _count: {

@@ -3,7 +3,7 @@ import { IQueueRepository } from "@/modules/queue/repositories/IQueueRepository"
 import { IBarbershopRepository } from "@/modules/barbershops/repositories/IBarbershopRepository";
 import { enqueueWhatsApp } from "@/shared/infra/queue";
 import { getModuleLogger } from "@/shared/utils/logger";
-import { queueAreaKey, sameQueue } from "@/modules/queue/utils/queueArea";
+import { projectLine, queueAreaKey, sameQueue } from "@/modules/queue/utils/queueArea";
 import { isPlaceholderWhatsApp } from "@/modules/queue/utils/queueDuplicate";
 
 const logger = getModuleLogger('queue:notify');
@@ -28,7 +28,7 @@ export function buildQueueJoinedMessage(
   position: number,
   estimatedWaitMinutes: number
 ): string {
-  if (position <= 1) {
+  if (position <= 1 && estimatedWaitMinutes === 0) {
     return (
       `Olá ${customerName}! Você entrou na fila${shopLabel ? ` da *${shopLabel}*` : ""} e é o próximo.\n\n` +
       `Aguarde ser chamado — avisamos por aqui. 💈`
@@ -73,11 +73,9 @@ export async function notifyCustomerJoinedQueue(
   const waiting = joined ? sameQueue(everyone, joined.serviceArea, shop?.businessSegment) : everyone;
   const index = waiting.findIndex((w) => w.id === item.id);
   const position = index >= 0 ? index + 1 : Math.max(waiting.length, 1);
-  let estimatedWaitMinutes = 0;
-  const aheadUntil = index >= 0 ? index : waiting.length;
-  for (let j = 0; j < aheadUntil; j++) {
-    estimatedWaitMinutes += Number(waiting[j].serviceAvgTimeMinutes) || 0;
-  }
+  const staff = (await queueRepository.findQueueStaff?.(item.barbershopId)) ?? [];
+  const { starts } = projectLine(everyone, shop?.businessSegment, staff);
+  const estimatedWaitMinutes = starts[everyone.findIndex((w) => w.id === item.id)] ?? 0;
 
   const shopLabel = shop?.name?.trim() || "";
   await enqueueWhatsApp({
@@ -151,6 +149,9 @@ export class NotifyQueuePositionUpdatesUseCase {
       lines.set(key, [...(lines.get(key) ?? []), entry]);
     }
 
+    const staff = (await this.queueRepository.findQueueStaff?.(barbershopId)) ?? [];
+    const { starts } = projectLine(waiting, shop?.businessSegment, staff);
+
     for (const item of waiting) {
       const line = lines.get(queueAreaKey(item.serviceArea, shop?.businessSegment))!;
       const i = line.indexOf(item);
@@ -159,12 +160,15 @@ export class NotifyQueuePositionUpdatesUseCase {
 
       if (lastNotified === position) continue;
 
+      const estimatedWaitMinutes = starts[waiting.indexOf(item)];
+      // 1º da própria fila, mas o profissional está com alguém que chegou antes:
+      // ainda não é a vez.
+      if (position === 1 && estimatedWaitMinutes > 0) continue;
+
       if (isPlaceholderWhatsApp(item.whatsapp)) {
         await this.queueRepository.markNotifiedPosition(item.id, position);
         continue;
       }
-
-      const estimatedWaitMinutes = this.calcEstimatedWaitAhead(line, i);
 
       const message =
         position === 1
@@ -198,17 +202,6 @@ export class NotifyQueuePositionUpdatesUseCase {
     }
 
     return { notified, failed };
-  }
-
-  private calcEstimatedWaitAhead(
-    waiting: { serviceAvgTimeMinutes?: number | null }[],
-    currentIndex: number
-  ): number {
-    let total = 0;
-    for (let j = 0; j < currentIndex; j++) {
-      total += Number(waiting[j].serviceAvgTimeMinutes) || 0;
-    }
-    return total;
   }
 
   private buildYouAreNextMessage(customerName: string, shopLabel: string): string {

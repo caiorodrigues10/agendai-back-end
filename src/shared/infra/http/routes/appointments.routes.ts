@@ -45,6 +45,7 @@ export async function appointmentsRoutes(app: FastifyInstance) {
     appointments.createPublic.bind(appointments),
   )
   app.post('/appointments/public/session', appointments.publicSession.bind(appointments));
+  app.get('/appointments/public/addons', appointments.publicAddons.bind(appointments));
   app.get('/appointments/public/manage', appointments.publicManage.bind(appointments));
   app.post('/appointments/public/cancel', appointments.publicCancel.bind(appointments));
   app.get('/appointments/public/slots', appointments.publicRescheduleSlots.bind(appointments));

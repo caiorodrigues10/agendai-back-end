@@ -208,6 +208,13 @@ export function promotionsReply(offers: AiOffersInfo, timezone: string): string 
 
 // ─── Fila ────────────────────────────────────────────────────────────────────
 
+const QUEUE_AREA_LABELS: Record<string, string> = {
+  HAIR: "Cabelo",
+  NAILS: "Manicure e pedicure",
+  LASH: "Cílios e sobrancelha",
+  OTHER: "Outros",
+};
+
 export function queueReply(info: AiQueueInfo, timezone: string): string {
   if (!info.enabled) {
     return `Aqui o atendimento é só com horário marcado, então não temos fila. Quer agendar? 📅`;
@@ -219,7 +226,10 @@ export function queueReply(info: AiQueueInfo, timezone: string): string {
       info.waitingCount === 0
         ? "Hoje a fila está vazia."
         : `Hoje há ${info.waitingCount} ${info.waitingCount === 1 ? "pessoa aguardando" : "pessoas aguardando"}.`;
-    return `Você não está na fila agora. ${now}\n\nPara entrar, envie *entrar na fila*. 🙌`;
+    const byArea = (info.waitingByArea ?? [])
+      .map((row) => `\n• ${QUEUE_AREA_LABELS[row.area] ?? row.area}: ${row.count}`)
+      .join("");
+    return `Você não está na fila agora. ${now}${byArea}\n\nPara entrar, envie *entrar na fila*. 🙌`;
   }
 
   if (mine.status === "IN_CHAIR") {

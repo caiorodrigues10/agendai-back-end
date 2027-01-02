@@ -1,6 +1,6 @@
 import { inject, injectable } from "tsyringe";
 import { IQueueRepository } from "@/modules/queue/repositories/IQueueRepository";
-import { sameQueue } from "@/modules/queue/utils/queueArea";
+import { projectLine, sameQueue, type QueueStaff } from "@/modules/queue/utils/queueArea";
 import { IQueueItemResponseDTO } from "@/modules/queue/dtos/IQueueItemResponseDTO";
 
 export interface QueueWaitEstimate {
@@ -8,6 +8,7 @@ export interface QueueWaitEstimate {
   peopleAhead: number;
   /** Soma de service.avgTimeMinutes de cada item da frente, em minutos */
   estimatedWaitMinutes: number;
+  staff?: QueueStaff[];
   /** Snapshot ordenado (joinedAt ASC) — útil para testes */
   items: Pick<IQueueItemResponseDTO, "id" | "customerName" | "serviceName" | "serviceArea" | "serviceAvgTimeMinutes" | "joinedAt">[];
 }
@@ -22,7 +23,9 @@ export function estimateForArea(
   return {
     items,
     peopleAhead: items.length,
-    estimatedWaitMinutes: items.reduce((acc, item) => acc + (Number(item.serviceAvgTimeMinutes) || 0), 0),
+    estimatedWaitMinutes: items.length
+      ? projectLine(estimate.items, segment, estimate.staff).next(area)
+      : 0,
   };
 }
 
@@ -60,6 +63,7 @@ export class GetQueueWaitEstimateUseCase {
     // Referência mantida no retorno para testes de Math.max (sem classe Date de util)
     void referenceNow;
 
-    return { peopleAhead, estimatedWaitMinutes, items };
+    const staff = (await this.queueRepository.findQueueStaff?.(barbershopId)) ?? [];
+    return { peopleAhead, estimatedWaitMinutes, items, ...(staff.length && { staff }) };
   }
 }

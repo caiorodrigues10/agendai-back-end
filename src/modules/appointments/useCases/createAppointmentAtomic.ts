@@ -18,6 +18,7 @@ import {
   attachReferenceImagesInTx,
 } from "../referenceImages/services/attachReferenceImages";
 import { assertReferenceImagesAvailable } from "@/shared/segments/referenceImagesPolicy";
+import { loadAddonSelection, mirrorAddons } from "../utils/addonSelection";
 import type { ICreateAppointmentDTO, IAppointmentResponseDTO } from "../dtos/IAppointmentDTO";
 import type { IAppointmentRepository } from "../repositories/IAppointmentRepository";
 import { createdAppointmentInclude, mapCreatedAppointment } from "../mappers/mapCreatedAppointment";
@@ -232,6 +233,17 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
       channel,
     });
 
+    if (data.addonIds?.length && data.clientPackageId) {
+      throw new AppError("Adicionais não entram em sessão de pacote", 400);
+    }
+    const addons = data.addonIds?.length
+      ? await loadAddonSelection(
+          tx, data.barbershopId, pricing.primaryServiceId, data.addonIds, data.source === "PUBLIC"
+        )
+      : [];
+    const addonCents = addons.reduce((total, addon) => total + Math.round(addon.unitPrice * 100), 0);
+    const withAddons = (value: number) => (Math.round(value * 100) + addonCents) / 100;
+
     const pricingSnapshot = buildPricingSnapshot(pricing);
     const primaryOffer = pricing.result.lines.flatMap((line) => line.appliedOffers)[0] ?? null;
 
@@ -257,9 +269,9 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
         meetingLink: data.meetingLink ?? null,
         source: data.source ?? "APP",
         // ─── Snapshot de preço (imutável) ───────────────────────────────
-        listPrice: pricing.result.listTotal,
+        listPrice: withAddons(pricing.result.listTotal),
         discountAmount: pricing.result.discountTotal,
-        totalPrice: pricing.result.total,
+        totalPrice: withAddons(pricing.result.total),
         comboId: pricing.combo?.id ?? null,
         comboName: pricing.combo?.name ?? null,
         promotionId: pricing.result.appliedPromotions[0]?.promotionId ?? null,
@@ -300,6 +312,21 @@ function persistAppointment(data: ICreateAppointmentDTO, deps?: AppointmentAtomi
           commissionPercent: row.commissionPercent,
           commissionAmount: row.commissionAmount,
           sortOrder: row.sortOrder,
+        })),
+      });
+    }
+
+    if (addons.length) {
+      await mirrorAddons(tx, data.barbershopId, addons);
+      await tx.appointmentAddon.createMany({
+        data: addons.map((addon) => ({
+          barbershopId: data.barbershopId,
+          appointmentId: record.id,
+          addonId: addon.addonId,
+          nameSnapshot: addon.name,
+          unitPrice: addon.unitPrice,
+          durationMinutes: addon.durationMinutes,
+          commissionable: addon.commissionable,
         })),
       });
     }

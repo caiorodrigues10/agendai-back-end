@@ -10,7 +10,7 @@ vi.mock("@/libs/prismaClient", () => ({
     serviceCombo: { findMany: vi.fn() },
     service: { findMany: vi.fn() },
     barbershop: { findUnique: vi.fn() },
-    queueItem: { count: vi.fn(), findFirst: vi.fn() },
+    queueItem: { count: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(async () => []) },
     loyaltyProgram: { findUnique: vi.fn() },
     loyaltyAccount: { findUnique: vi.fn() },
     loyaltyLedgerEntry: { findMany: vi.fn() },

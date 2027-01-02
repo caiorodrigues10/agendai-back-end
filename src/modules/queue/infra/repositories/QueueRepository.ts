@@ -377,6 +377,14 @@ export class QueueRepository implements IQueueRepository {
     return items.map((i) => this.mapToDTO(i));
   }
 
+  async findQueueStaff(barbershopId: string) {
+    return prisma.user.findMany({
+      where: { barbershopId, active: true, role: { in: ["OWNER", "EMPLOYEE"] } },
+      select: { id: true, serviceAreas: true },
+      orderBy: { id: "asc" },
+    });
+  }
+
   async markNotifiedPosition(id: string, position: number): Promise<void> {
     await prisma.queueItem.update({
       where: { id },

@@ -113,6 +113,7 @@ export class GetAvailableSlotsUseCase {
       internal?: boolean;
       /** Remarcação de combo: duração e modalidades do combo inteiro. */
       bookedComboId?: string;
+      addonIds?: string[];
     } = {}
   ) {
     const shop = await appointmentQueriesRepository.findBarbershopForShop(barbershopId);
@@ -152,7 +153,18 @@ export class GetAvailableSlotsUseCase {
           options.bookedComboId
         )
       : null;
-    const duration = combo?.durationMinutes ?? service.avgTimeMinutes;
+    let duration = combo?.durationMinutes ?? service.avgTimeMinutes;
+    if (options.addonIds?.length) {
+      const offered = await appointmentQueriesRepository.listServiceAddons(
+        barbershopId, serviceId, !options.internal
+      );
+      duration += offered
+        .filter((addon) => options.addonIds!.includes(addon.addonId))
+        .reduce((total, addon) => total + addon.durationMinutes, 0);
+    } else if (options.excludeAppointmentId) {
+      duration +=
+        (await appointmentQueriesRepository.listAddonMinutes?.(barbershopId, options.excludeAppointmentId)) ?? 0;
+    }
     const areas = [...new Set(combo ? combo.areas : [service.area])];
     const found = await appointmentQueriesRepository.listUserForStaff(
       barbershopId,

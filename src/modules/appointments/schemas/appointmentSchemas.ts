@@ -36,6 +36,8 @@ export const createAppointmentSchema = z
     /** Combo reservado — o servidor resolve serviços, duração e preço. */
     comboId: z.string().uuid("comboId inválido").optional().nullable(),
     /** Cupom (promoção por código). O preço é sempre calculado no servidor. */
+    /** Adicionais do serviço — preço e duração são resolvidos no servidor. */
+    addonIds: z.array(z.string().uuid("adicional inválido")).max(10).optional(),
     couponCode: z.string().trim().min(1).max(30).optional().nullable(),
     staffId: z.string().uuid("staffId inválido").optional().nullable(),
     customerName: z.string().min(2, "Nome obrigatório").max(200),
@@ -98,6 +100,12 @@ export const availabilityQuerySchema = z.object({
 
 export const slotsQuerySchema = availabilityQuerySchema.extend({
   serviceId: z.string().uuid("serviceId inválido"),
+  /** Adicionais escolhidos, separados por vírgula. */
+  addonIds: z
+    .string()
+    .transform((value) => value.split(",").filter(Boolean))
+    .pipe(z.array(z.string().uuid()).max(10))
+    .optional(),
 });
 
 export const rescheduleSlotsQuerySchema = z.object({

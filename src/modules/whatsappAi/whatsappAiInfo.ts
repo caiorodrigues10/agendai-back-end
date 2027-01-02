@@ -1,4 +1,4 @@
-import { queueAreaWhere } from "@/modules/queue/utils/queueArea";
+import { queueAreaKey, queueAreaWhere } from "@/modules/queue/utils/queueArea";
 import { prisma } from "@/libs/prismaClient";
 import { ProductType } from "@prisma/client";
 import { supportsQueue } from "@/shared/utils/operationMode";
@@ -72,6 +72,8 @@ export type AiQueueInfo = {
   /** Salão sem fila (só horário marcado). */
   enabled: boolean;
   waitingCount: number;
+  /** Só para quem está fora da fila e quando há mais de uma modalidade esperando. */
+  waitingByArea?: { area: string; count: number }[];
   mine: {
     status: "WAITING" | "IN_CHAIR";
     /** 1 = próximo. Null quando já está na cadeira. */
@@ -382,7 +384,28 @@ export const prismaInfoGateway: InfoGateway = {
           }),
     ]);
 
-    if (!own) return { enabled: true, waitingCount, mine: null };
+    if (!own) {
+      const counts = new Map<string, number>();
+      if (waitingCount > 0) {
+        const rows = await prisma.queueItem.findMany({
+          where: { barbershopId, status: "WAITING", archivedAt: null },
+          select: { service: { select: { area: true } } },
+        });
+        for (const row of rows) {
+          const key = queueAreaKey(row.service?.area, shop.businessSegment);
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+      }
+      const waitingByArea = ["HAIR", "NAILS", "LASH", "OTHER"]
+        .filter((area) => counts.has(area))
+        .map((area) => ({ area, count: counts.get(area)! }));
+      return {
+        enabled: true,
+        waitingCount,
+        ...(waitingByArea.length > 1 && { waitingByArea }),
+        mine: null,
+      };
+    }
 
     let position: number | null = null;
     if (own.status === "WAITING") {

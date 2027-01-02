@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/shared/infra/queue", () => ({ enqueueWhatsApp: vi.fn(async () => undefined) }));
 
 import { enqueueWhatsApp } from "@/shared/infra/queue";
+import { projectLine } from "@/modules/queue/utils/queueArea";
 import { estimateForArea } from "@/modules/queue/useCases/getQueueWaitEstimate/GetQueueWaitEstimateUseCase";
 import { NotifyQueuePositionUpdatesUseCase } from "@/modules/queue/useCases/notifyQueuePositionUpdates/NotifyQueuePositionUpdatesUseCase";
 
@@ -38,5 +39,22 @@ describe("espera por modalidade", () => {
     expect(repo.markNotifiedPosition.mock.calls).toEqual([["unha1", 1], ["cilios1", 1], ["unha2", 2]]);
     const last = vi.mocked(enqueueWhatsApp).mock.calls[2][0].message;
     expect(last).toContain("40 min");
+  });
+});
+
+describe("profissional em duas modalidades", () => {
+  const two = [entry("unha", "NAILS", 40), entry("cilios", "LASH", 90)];
+
+  it("não atende as duas filas ao mesmo tempo", () => {
+    const staff = [{ id: "ana", serviceAreas: ["NAILS", "LASH"] }];
+    expect(projectLine(two, "NAIL_STUDIO", staff).starts).toEqual([0, 40]);
+  });
+
+  it("filas seguem em paralelo quando cada uma tem a sua profissional", () => {
+    const staff = [
+      { id: "ana", serviceAreas: [] },
+      { id: "bia", serviceAreas: ["NAILS"] },
+    ];
+    expect(projectLine(two, "NAIL_STUDIO", staff).starts).toEqual([0, 0]);
   });
 });
