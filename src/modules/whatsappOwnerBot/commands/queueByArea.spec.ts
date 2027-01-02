@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { closeDayCommands } from "./closeDayCommands";
 import { agendaCommands } from "./agendaCommands";
+import { howToCommands } from "./howToCommands";
+import { OWNER_BOT_ESSENTIALS } from "../messages";
 
 const person = (id: string, customerName: string, serviceArea: string) => ({
   id,
@@ -49,5 +51,17 @@ describe("fila por modalidade no robô do gestor", () => {
     expect(text).toMatch(/Cabelo\*: 1 esperando\. Quem chegar agora espera cerca de 25 min/);
     expect(text).toMatch(/Manicure e pedicure\*: 1 esperando\. Quem chegar agora espera cerca de 40 min/);
     expect(list?.items.map((item) => item.id)).toEqual(["2", "1"]);
+  });
+});
+
+describe("tutorial", () => {
+  const ask = async (raw: string) => (await howToCommands[0].run(context(raw), { raw } as never)).text;
+
+  it("ensina a escolher a fila e os adicionais", async () => {
+    expect(OWNER_BOT_ESSENTIALS).toContain("chamar próximo de cabelo");
+    expect(OWNER_BOT_ESSENTIALS).toContain("adicional");
+    expect(await ask("como chamar o proximo")).toContain("de manicure");
+    expect(await ask("como funciona o adicional")).toContain("pular");
+    expect(howToCommands[0].triggers[0].test("como funciona o adicional")).toBe(true);
   });
 });

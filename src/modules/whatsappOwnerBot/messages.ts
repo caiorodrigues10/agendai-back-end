@@ -16,6 +16,7 @@ export const OWNER_BOT_QUEUE_GUIDE = [
   "",
   "🚪 Desistiu? *tirar da fila*",
   "👀 Quem espera? *fila*",
+  "💇 Mais de uma fila? *chamar próximo de cabelo*, *de manicure* ou *de cílios*",
 ].join("\n");
 
 /** Reservas de produto: aparece no *menu*. */
@@ -37,7 +38,7 @@ export const OWNER_BOT_ESSENTIALS = [
   "Ver o dia: *agenda*",
   "Ver vagas: *horários livres*",
   "Outro dia: *horários livres sexta*",
-  "Marcar: *agendar*",
+  "Marcar: *agendar* (se o serviço tiver adicional, eu pergunto)",
   "Mudar: *remarcar*",
   "Desmarcar: *cancelar*",
   "",
@@ -66,6 +67,7 @@ export const OWNER_BOT_MESSAGES = {
       "*remarcar* — mudar data ou hora",
       "*check-in* — registrar a chegada do cliente",
       "*chamar próximo* — chamar quem é o próximo da fila",
+      "*chamar próximo de cabelo* (ou manicure, cílios) — quando há mais de uma fila",
       "*encerrar* — finalizar um atendimento",
       "*tirar da fila* — remover quem foi embora, sem cobrar",
       "*encerrar todas* — fechar tudo o que ficou aberto hoje",
