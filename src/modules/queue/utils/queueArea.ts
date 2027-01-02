@@ -28,12 +28,15 @@ export function queueAreaWhere(area?: string | null, segment?: string | null) {
   return MAIN_AREA[segment ?? ""] === key ? { OR: [own, { area: null }] } : own;
 }
 
-export interface QueueStaff { id: string; serviceAreas?: string[] | null }
+export interface QueueStaff { id: string; serviceAreas?: string[] | null; role?: string }
+
+const BEAUTY = new Set(["HAIR_SALON", "NAIL_STUDIO", "LASH_BROW_STUDIO", "BEAUTY_STUDIO"]);
 
 /**
- * Minutos até cada item começar. Cada modalidade atende um por vez e um mesmo
- * profissional não atende dois ao mesmo tempo. Sem equipe informada, é a soma
- * da própria fila. `next` diz quanto esperaria quem entrasse agora.
+ * Minutos até cada item começar. No salão de beleza, cada profissional atende um
+ * por vez, e duas na mesma modalidade atendem em paralelo. A dona sem modalidade
+ * marcada não conta quando há outras profissionais. Nos outros segmentos, cada
+ * fila atende um por vez. Sem equipe informada, é a soma da própria fila. `next` diz quanto esperaria quem entrasse agora.
  */
 export function projectLine<T extends { serviceArea?: string | null; serviceAvgTimeMinutes?: number | null }>(
   line: T[],
@@ -42,11 +45,15 @@ export function projectLine<T extends { serviceArea?: string | null; serviceAvgT
 ) {
   const areaFree = new Map<string, number>();
   const staffFree = new Map<string, number>();
+  const parallel = BEAUTY.has(segment ?? "");
+  const working = parallel ? staff.filter((s) => s.role !== "OWNER" || s.serviceAreas?.length) : staff;
   const pick = (area: string) => {
-    const able = staff.filter(
-      (s) => area === "OTHER" || !s.serviceAreas?.length || s.serviceAreas.includes(area)
-    );
-    const free = (s: QueueStaff) => Math.max(staffFree.get(s.id) ?? 0, areaFree.get(area) ?? 0);
+    const does = (s: QueueStaff) =>
+      area === "OTHER" || !s.serviceAreas?.length || s.serviceAreas.includes(area);
+    const first = working.filter(does);
+    const able = first.length ? first : staff.filter(does);
+    const free = (s: QueueStaff) =>
+      Math.max(staffFree.get(s.id) ?? 0, parallel ? 0 : areaFree.get(area) ?? 0);
     // Empate: fica com quem atende menos modalidades, e o generalista segue livre.
     const who = able.sort(
       (a, b) => free(a) - free(b) || (a.serviceAreas?.length || 9) - (b.serviceAreas?.length || 9)

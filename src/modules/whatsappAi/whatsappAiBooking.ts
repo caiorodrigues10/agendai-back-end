@@ -1,5 +1,5 @@
 /**
- * Agendamento guiado pelo WhatsApp: para quem → serviço → profissional → dia → horário → confirmação.
+ * Agendamento guiado pelo WhatsApp: para quem → serviço → profissional → adicionais → dia → horário → confirmação.
  *
  * Cria o agendamento de verdade, com o mesmo caso de uso da página pública.
  * Para criança ou outro adulto, o agendamento fica ligado ao responsável.
@@ -17,6 +17,7 @@ import {
 import { prisma } from "@/libs/prismaClient";
 import { requestContext } from "@/shared/infra/http/requestContext";
 import { getModuleLogger } from "@/shared/utils/logger";
+import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
 import { AppointmentRepository } from "@/modules/appointments/infra/repositories/AppointmentRepository";
 import { CreatePublicAppointmentUseCase } from "@/modules/appointments/useCases/appointmentCreation";
 import { GetAvailableSlotsUseCase } from "@/modules/appointments/useCases/appointmentQueries";
@@ -59,6 +60,7 @@ export type BookingStep =
   | "phone"
   | "service"
   | "staff"
+  | "addons"
   | "date"
   | "time"
   | "photo"
@@ -94,6 +96,8 @@ export type AiBooking = {
   staffOptions?: BookingStaff[];
   /** Profissional escolhido; ausente = sem preferência. */
   staff?: BookingStaff;
+  /** Adicionais mostrados ao cliente. */
+  addonOptions?: BookingAddon[];
   manageAction?: ManageAction;
   appointments?: ManagedAppointment[];
   target?: ManagedAppointment;
@@ -101,7 +105,15 @@ export type AiBooking = {
 
 export type BookingStaff = { id: string; name: string };
 
-export type BookingService = MenuService & { durationMinutes?: number };
+export type BookingAddon = {
+  serviceId: string;
+  addonId: string;
+  name: string;
+  unitPrice: number;
+  durationMinutes: number;
+};
+
+export type BookingService = MenuService & { durationMinutes?: number; addons?: BookingAddon[] };
 
 export type BookingImage = { messageId: string; remoteJid?: string; instanceName?: string };
 
@@ -124,8 +136,10 @@ export type BookingGateway = {
     serviceId: string,
     date: string,
     staffId?: string,
-    excludeAppointmentId?: string
+    excludeAppointmentId?: string,
+    addonIds?: string[]
   ): Promise<string[]>;
+  listAddons?(barbershopId: string, serviceIds: string[]): Promise<BookingAddon[]>;
   listStaff?(barbershopId: string, serviceIds?: string[]): Promise<BookingStaff[]>;
   /** Próximos horários confirmados ligados a este número. */
   listAppointments?(barbershopId: string, phone: string, timezone: string): Promise<ManagedAppointment[]>;
@@ -143,6 +157,7 @@ export type BookingGateway = {
     staffId?: string;
     referenceImageIds?: string[];
     referenceImageUploadSessionId?: string;
+    addonIds?: string[];
   }): Promise<void>;
 };
 
@@ -352,10 +367,17 @@ export const prismaBookingGateway: BookingGateway = {
       await new PublicAppointmentManagementUseCase().reschedule(session, date, time);
     });
   },
-  async listSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId) {
+  async listAddons(barbershopId, serviceIds) {
+    const all = await requestContext.run({ barbershopId }, () =>
+      appointmentQueriesRepository.listServiceAddons(barbershopId)
+    );
+    return all.filter((addon) => serviceIds.includes(addon.serviceId));
+  },
+  async listSlots(barbershopId, serviceId, date, staffId, excludeAppointmentId, addonIds) {
     const slots = await requestContext.run({ barbershopId }, () =>
       new GetAvailableSlotsUseCase().execute(barbershopId, serviceId, date, staffId, {
         excludeAppointmentId,
+        addonIds,
       })
     );
     return slots.map((slot) => slot.time);
@@ -441,7 +463,56 @@ const DATE_QUESTION = "Para qual dia? Envie *hoje*, *amanhã* ou a data (ex.: 20
 const PHOTO_QUESTION =
   "Se quiser, envie uma *foto* de referência de como você quer. É opcional: para seguir sem foto, envie *pular*.";
 
-const cartTotal = (cart: BookingService[]) => cart.reduce((sum, item) => sum + (item.price ?? 0), 0);
+const addonSum = (item: BookingService, key: "unitPrice" | "durationMinutes") =>
+  (item.addons ?? []).reduce((sum, addon) => sum + addon[key], 0);
+const cartTotal = (cart: BookingService[]) =>
+  cart.reduce((sum, item) => sum + (item.price ?? 0) + addonSum(item, "unitPrice"), 0);
+
+function addonsQuestion(booking: AiBooking): string {
+  const several = (booking.cart?.length ?? 0) > 1;
+  const lines = (booking.addonOptions ?? []).map((addon) => {
+    const service = several ? ` (${booking.cart!.find((item) => item.id === addon.serviceId)?.name})` : "";
+    const minutes = addon.durationMinutes ? `, +${addon.durationMinutes} min` : "";
+    return `${addon.name}${service} — + ${formatPrice(addon.unitPrice)}${minutes}`;
+  });
+  return `Quer incluir algum adicional?\n\n${numbered(lines)}\n\nResponda com os números (ex.: 1 e 2) ou *pular*.`;
+}
+
+/** Antes do dia: oferece os adicionais, porque eles mudam o tempo necessário. */
+async function askAddons(result: BookingReply, gateway: BookingGateway): Promise<BookingReply> {
+  const booking = result.booking;
+  if (booking?.step !== "date" || !gateway.listAddons) return result;
+  let options: BookingAddon[] = [];
+  try {
+    options = await gateway.listAddons(booking.barbershopId, (booking.cart ?? []).map((item) => item.id));
+  } catch (err) {
+    logger.warn({ err, barbershopId: booking.barbershopId }, "Adicionais indisponíveis no WhatsApp");
+  }
+  if (!options.length) return result;
+  const next: AiBooking = { ...booking, addonOptions: options, step: "addons" };
+  const intro = result.reply.split(DATE_QUESTION)[0].trim();
+  const more =
+    (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING ? "\nPara incluir outro serviço, envie *mais*." : "";
+  return { reply: `${intro}\n\n${addonsQuestion(next)}${more}`.trim(), booking: next };
+}
+
+function pickAddons(booking: AiBooking, text: string): BookingReply {
+  const options = booking.addonOptions ?? [];
+  const value = normalizeAiText(text);
+  const skip = /^(pular|nao|n|nenhum|sem|nao quero|sem adicional)$/.test(value);
+  const numbers = (text.match(/\d+/g) ?? []).map(Number);
+  const valid = numbers.length > 0 && numbers.every((n) => n >= 1 && n <= options.length);
+  if (!skip && !valid) {
+    return { reply: `Não entendi. ${addonsQuestion(booking)}`, booking };
+  }
+  const chosen = skip ? [] : options.filter((_, i) => numbers.includes(i + 1));
+  const cart = booking.cart!.map((item) => ({
+    ...item,
+    addons: chosen.filter((addon) => addon.serviceId === item.id),
+  }));
+  const summary = chosen.length ? `Incluí: ${chosen.map((addon) => addon.name).join(", ")} 👍\n\n` : "";
+  return { reply: `${summary}${DATE_QUESTION}`, booking: { ...booking, cart, step: "date" } };
+}
 
 function categoryReply(booking: AiBooking, category: string): BookingReply {
   const options = servicesOfCategory(booking.services ?? [], category);
@@ -557,17 +628,21 @@ const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.
 async function findPlans(booking: AiBooking, date: string, gateway: BookingGateway) {
   const cart = booking.cart!;
   const slots = await Promise.all(
-    cart.map((item) =>
-      booking.staff
+    cart.map((item) => {
+      const ids = (item.addons ?? []).map((addon) => addon.addonId);
+      if (ids.length) {
+        return gateway.listSlots(booking.barbershopId, item.id, date, booking.staff?.id, undefined, ids);
+      }
+      return booking.staff
         ? gateway.listSlots(booking.barbershopId, item.id, date, booking.staff.id)
-        : gateway.listSlots(booking.barbershopId, item.id, date)
-    )
+        : gateway.listSlots(booking.barbershopId, item.id, date);
+    })
   );
   const plans: Record<string, string[]> = {};
   for (const start of slots[0]) {
     const times = [start];
     for (let i = 1; i < cart.length; i++) {
-      const end = toMinutes(times[i - 1]) + (cart[i - 1].durationMinutes ?? 30);
+      const end = toMinutes(times[i - 1]) + (cart[i - 1].durationMinutes ?? 30) + addonSum(cart[i - 1], "durationMinutes");
       const time = slots[i].find((slot) => toMinutes(slot) >= end && toMinutes(slot) < end + 30);
       if (!time) break;
       times.push(time);
@@ -605,7 +680,12 @@ function askConfirmation(booking: AiBooking): BookingReply {
   const cart = booking.cart!;
   const times = booking.plans![booking.time!];
   const lines = cart
-    .map((item, i) => `✂️ ${cart.length > 1 ? `${times[i]} ` : ""}${item.name}${item.price ? ` — ${formatPrice(item.price)}` : ""}`)
+    .map((item, i) => {
+      const extras = (item.addons ?? [])
+        .map((addon) => `\n   + ${addon.name} — ${formatPrice(addon.unitPrice)}`)
+        .join("");
+      return `✂️ ${cart.length > 1 ? `${times[i]} ` : ""}${item.name}${item.price ? ` — ${formatPrice(item.price)}` : ""}${extras}`;
+    })
     .join("\n");
   const total = cartTotal(cart) ? `\n💰 Total: ${formatPrice(cartTotal(cart))}` : "";
   const staff = booking.staff ? `\n💈 Com ${booking.staff.name}` : "";
@@ -636,7 +716,7 @@ export async function advanceBooking(
       needsHuman: true,
     };
   }
-  if (affirmation === "abort") {
+  if (affirmation === "abort" && !(booking.step === "addons" && value === "nao quero")) {
     return {
       reply: `Tudo bem, não marquei nada. Um atendente do ${booking.salonName} pode te ajudar por aqui.${
         /^cancela/.test(value) ? "\n\nPara cancelar um horário já marcado, envie *cancelar* de novo." : ""
@@ -697,13 +777,18 @@ export async function advanceBooking(
       return askService({ ...booking, phone: own }, gateway);
     }
     case "service":
-      return askStaff(pickService(booking, text), gateway);
+      return askAddons(await askStaff(pickService(booking, text), gateway), gateway);
     case "staff":
       if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) {
         // Pergunta o profissional de novo depois do serviço novo.
         return menuReply({ ...booking, staffOptions: undefined });
       }
-      return pickStaff(booking, text);
+      return askAddons(pickStaff(booking, text), gateway);
+    case "addons":
+      if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) {
+        return menuReply({ ...booking, staffOptions: undefined });
+      }
+      return pickAddons(booking, text);
     case "date": {
       if (value === "mais" && (booking.cart?.length ?? 0) < MAX_SERVICES_PER_BOOKING) {
         return menuReply({ ...booking, staffOptions: undefined });
@@ -758,6 +843,7 @@ export async function advanceBooking(
             date: booking.date!,
             time: times[i],
             ...(booking.staff ? { staffId: booking.staff.id } : {}),
+            ...(service.addons?.length ? { addonIds: service.addons.map((addon) => addon.addonId) } : {}),
             ...(i === 0 && booking.photo
               ? {
                   referenceImageIds: [booking.photo.imageId],

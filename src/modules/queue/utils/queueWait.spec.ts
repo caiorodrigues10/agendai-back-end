@@ -58,3 +58,19 @@ describe("profissional em duas modalidades", () => {
     expect(projectLine(two, "NAIL_STUDIO", staff).starts).toEqual([0, 0]);
   });
 });
+
+describe("duas profissionais na mesma modalidade", () => {
+  const nails = [entry("a", "NAILS", 40), entry("b", "NAILS", 30)];
+  const employee = (id: string) => ({ id, serviceAreas: ["NAILS"], role: "EMPLOYEE" });
+
+  it("atendem em paralelo no salão de beleza", () => {
+    const line = projectLine(nails, "NAIL_STUDIO", [employee("ana"), employee("bia")]);
+    expect(line.starts).toEqual([0, 0]);
+    expect(line.next("NAILS")).toBe(30);
+  });
+
+  it("não conta a dona sem modalidade marcada", () => {
+    const owner = { id: "dona", serviceAreas: [], role: "OWNER" };
+    expect(projectLine(nails, "NAIL_STUDIO", [owner, employee("ana")]).starts).toEqual([0, 40]);
+  });
+});

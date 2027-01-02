@@ -380,7 +380,7 @@ export class QueueRepository implements IQueueRepository {
   async findQueueStaff(barbershopId: string) {
     return prisma.user.findMany({
       where: { barbershopId, active: true, role: { in: ["OWNER", "EMPLOYEE"] } },
-      select: { id: true, serviceAreas: true },
+      select: { id: true, serviceAreas: true, role: true },
       orderBy: { id: "asc" },
     });
   }

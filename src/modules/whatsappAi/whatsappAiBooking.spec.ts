@@ -106,3 +106,24 @@ describe("agendamento pelo WhatsApp", () => {
     expect(parseBookingDate("10/12/2026", tz, now)).toBeNull();
   });
 });
+describe("adicionais pelo WhatsApp", () => {
+  it("oferece, soma no total e envia na reserva", async () => {
+    const deps = gateway();
+    deps.listStaff = undefined;
+    deps.listAddons = vi.fn().mockResolvedValue([
+      { serviceId: "s1", addonId: "a1", name: "Nail art", unitPrice: 15, durationMinutes: 20 },
+    ]);
+    const start = startBooking({ id: "shop", name: "Studio", timezone: "America/Sao_Paulo" }).booking!;
+    const now = new Date("2026-12-17T12:00:00Z");
+    let booking = start;
+    const replies: string[] = [];
+    for (const text of ["1", "1", "1", "20/12", "1", "sim"]) {
+      const result = await advanceBooking(booking, text, "5511999999999", deps, now);
+      replies.push(result.reply);
+      booking = result.booking!;
+    }
+    expect(replies[1]).toContain("Nail art");
+    expect(replies[4]).toContain("Nail art");
+    expect(deps.create).toHaveBeenCalledWith(expect.objectContaining({ addonIds: ["a1"] }));
+  });
+});

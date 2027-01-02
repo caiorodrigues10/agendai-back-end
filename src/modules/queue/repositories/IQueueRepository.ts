@@ -71,7 +71,7 @@ export interface IQueueRepository {
    */
   findWaitingByBarbershop(barbershopId: string): Promise<IQueueItemResponseDTO[]>;
   /** Quem atende, para a espera considerar quem cobre mais de uma modalidade. */
-  findQueueStaff?(barbershopId: string): Promise<{ id: string; serviceAreas: string[] }[]>;
+  findQueueStaff?(barbershopId: string): Promise<{ id: string; serviceAreas: string[]; role?: string }[]>;
   /**
    * Grava a última posição notificada para o item (pós-envio bem-sucedido
    * da mensagem de atualização de posição).

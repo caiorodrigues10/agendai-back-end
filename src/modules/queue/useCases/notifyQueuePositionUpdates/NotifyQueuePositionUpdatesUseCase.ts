@@ -37,7 +37,7 @@ export function buildQueueJoinedMessage(
   return (
     `Olá ${customerName}! Você entrou na fila${shopLabel ? ` da *${shopLabel}*` : ""}.\n\n` +
     `Posição: *${position}ª*\n` +
-    `⏱️ Tempo médio estimado: ${estimatedWaitMinutes} min\n\n` +
+    (estimatedWaitMinutes > 0 ? `⏱️ Tempo médio estimado: ${estimatedWaitMinutes} min\n\n` : "\n") +
     `Assim que chegar sua vez, avisamos por aqui. 💈`
   );
 }
@@ -224,7 +224,7 @@ export class NotifyQueuePositionUpdatesUseCase {
     return (
       `📋 Atualização de fila, ${customerName}!\n\n` +
       `${change}Você agora está na posição *${position}ª* da fila${shopLabel ? ` em *${shopLabel}*` : ""}.\n` +
-      `⏱️ Tempo médio estimado até seu atendimento: ${estimatedWaitMinutes} min\n\n` +
+      (estimatedWaitMinutes > 0 ? `⏱️ Tempo médio estimado até seu atendimento: ${estimatedWaitMinutes} min\n\n` : "\n") +
       `Assim que estiver perto, avisamos de novo!`
     );
   }
