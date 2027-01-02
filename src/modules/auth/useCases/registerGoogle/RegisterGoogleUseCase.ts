@@ -1,3 +1,5 @@
+import { saveSignupAreas } from "../../services/signupAreas";
+import type { ServiceAreaKey } from "@/modules/barbershops/utils/serviceAreas";
 import { signupTheme } from "@/shared/femininePresets";
 import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { registerGoogleRepository } from "@/modules/auth/infra/persistence/registerGoogleRepository";
@@ -37,6 +39,7 @@ const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
 
 export interface IRegisterGoogleDTO {
   themePreset?: string;
+  serviceAreas?: ServiceAreaKey[];
   idToken: string;
   ownerName: string;
   cpf: string;
@@ -173,6 +176,7 @@ export class RegisterGoogleUseCase {
         });
 
         await seedBarbershopDefaults(tx, barbershop.id, segment, data.schedule);
+        await saveSignupAreas(tx, barbershop.id, segment, data.serviceAreas, data.schedule);
 
         const theme = signupTheme(barbershop.businessSegment ?? data.businessSegment ?? "BARBERSHOP", data.themePreset);
         if (theme) await tx.barbershopPageTheme.create({ data: { barbershopId: barbershop.id, ...theme } });

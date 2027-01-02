@@ -3,6 +3,7 @@ import { z } from "zod";
 import { BusinessSegment, TargetAudience } from "@prisma/client";
 import { isValidCpf, normalizeCpf, isValidCnpj, normalizeCnpj } from "@/shared/utils/cpfUtils";
 import { segmentAudienceError, segmentOtherError } from "@/shared/segments";
+import { SERVICE_AREAS } from "@/modules/barbershops/utils/serviceAreas";
 import { newPasswordSchema } from "./passwordPolicy";
 
 const phoneBR = z
@@ -75,6 +76,8 @@ const registerBaseSchema = z.object({
   lgpdConsent: z.boolean().refine(v => v === true, "É necessário consentir com o tratamento de dados (LGPD)"),
   recaptchaToken: z.string().optional().default(""),
   schedule: z.array(scheduleItemSchema).min(7).max(7).optional(),
+  // Modalidades marcadas no cadastro; ignoradas fora dos salões de beleza.
+  serviceAreas: z.array(z.enum(SERVICE_AREAS)).max(3).optional(),
 });
 
 export const registerSchema = registerBaseSchema.superRefine(segmentAudienceRefine);

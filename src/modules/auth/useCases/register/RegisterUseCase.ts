@@ -1,3 +1,5 @@
+import { saveSignupAreas } from "../../services/signupAreas";
+import type { ServiceAreaKey } from "@/modules/barbershops/utils/serviceAreas";
 import { signupTheme } from "@/shared/femininePresets";
 import { runTransaction } from "@/shared/infra/persistence/transactions";
 import { registerRepository } from "@/modules/auth/infra/persistence/registerRepository";
@@ -38,6 +40,7 @@ const logger = getModuleLogger("register");
 
 export interface IRegisterDTO {
   themePreset?: string;
+  serviceAreas?: ServiceAreaKey[];
   ownerName: string;
   email: string;
   password: string;
@@ -178,6 +181,7 @@ export class RegisterUseCase {
 
         // Catálogo e horário sugeridos do segmento escolhido
         await seedBarbershopDefaults(tx, barbershop.id, segment, data.schedule);
+        await saveSignupAreas(tx, barbershop.id, segment, data.serviceAreas, data.schedule);
 
         const theme = signupTheme(barbershop.businessSegment ?? data.businessSegment ?? "BARBERSHOP", data.themePreset);
         if (theme) await tx.barbershopPageTheme.create({ data: { barbershopId: barbershop.id, ...theme } });
