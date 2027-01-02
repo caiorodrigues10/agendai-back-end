@@ -20,8 +20,11 @@ export const appointmentQueriesRepository = {
   findService(serviceId: string, barbershopId: string) {
     return prisma.service.findFirst({
       where: { id: serviceId, barbershopId, active: true },
-      select: { avgTimeMinutes: true, publicBookable: true },
+      select: { avgTimeMinutes: true, publicBookable: true, area: true },
     });
+  },
+  listAreaSchedule(barbershopId: string, area: "HAIR" | "NAILS" | "LASH") {
+    return prisma.areaSchedule.findMany({ where: { barbershopId, area } });
   },
   listSchedule(where: NonNullable<Prisma.ScheduleFindManyArgs["where"]>) {
     return prisma.schedule.findMany({ where });

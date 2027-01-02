@@ -283,6 +283,27 @@ model Payment {
   @@map("payments")
 }
 
+enum ServiceArea {
+  HAIR
+  NAILS
+  LASH
+}
+
+model AreaSchedule {
+  id           String      @id @default(uuid()) @db.Uuid
+  barbershopId String      @db.Uuid
+  area         ServiceArea
+  dayOfWeek    Int
+  isOpen       Boolean     @default(false)
+  openTime     String      @db.VarChar(5)
+  closeTime    String      @db.VarChar(5)
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@unique([barbershopId, area, dayOfWeek])
+  @@map("area_schedules")
+}
+
 enum OperationMode {
   QUEUE_ONLY
   APPOINTMENTS_ONLY
@@ -639,6 +660,8 @@ model Barbershop {
   onboardingCompletedAt    DateTime?
 
   schedules                      Schedule[]
+  serviceAreas                   ServiceArea[]                   @default([])
+  areaSchedules                  AreaSchedule[]
   services                       Service[]
   users                          User[]
   pushSubscriptions              PushSubscription[]
@@ -953,6 +976,8 @@ model Service {
   /// continua interno (audiência, diligência, despacho): aparece só na agenda
   /// do advogado e não pode ser reservado pelo portal público.
   publicBookable    Boolean  @default(true)
+  /// Modalidade do salão (cabelo, unhas, cílios). Nulo = segue o horário geral.
+  area              ServiceArea?
 
   barbershop               Barbershop                 @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
   category                 ServiceCategory?           @relation("ServiceToCategory", fields: [categoryId], references: [id], onDelete: SetNull)

@@ -12,4 +12,5 @@ export interface IServiceResponseDTO {
   commissionPercent: number;
   /** Serviço agendável pelo cliente na agenda pública (audiência/diligência não são). */
   publicBookable: boolean;
+  area?: "HAIR" | "NAILS" | "LASH" | null;
 }

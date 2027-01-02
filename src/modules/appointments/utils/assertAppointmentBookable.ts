@@ -6,6 +6,7 @@ import {
   previousWeekday,
   serviceWindowsForDate,
 } from "@/modules/barbershops/utils/shopOpenState";
+import { fitsAreaHours } from "@/modules/barbershops/utils/serviceAreas";
 import type { ICreateAppointmentDTO } from "../dtos/IAppointmentDTO";
 import {
   shopDateTimeInstant,
@@ -123,7 +124,7 @@ export async function assertAppointmentBookable(
           barbershopId: data.barbershopId,
           active: true,
         },
-        select: { id: true, avgTimeMinutes: true, publicBookable: true },
+        select: { id: true, avgTimeMinutes: true, publicBookable: true, area: true },
       });
   if (!data.comboId && !service) {
     throw new AppError("Serviço inválido para este estabelecimento", 400);
@@ -217,6 +218,25 @@ export async function assertAppointmentBookable(
     const ends = slot + durationMinutes;
     if (!windows.some((window) => slot >= window.start && ends <= window.end)) {
       throw new AppError("Horário fora da agenda do estabelecimento", 400);
+    }
+  }
+
+  // Horário da modalidade (combo: todas as modalidades dos serviços dele).
+  const areas = data.comboId
+    ? (
+        await db.service.findMany({
+          where: { id: { in: comboServiceIds }, barbershopId: data.barbershopId },
+          select: { area: true },
+        })
+      ).map((row) => row.area)
+    : [service?.area];
+  for (const area of new Set(areas)) {
+    if (!area) continue;
+    const rows = await db.areaSchedule.findMany({
+      where: { barbershopId: data.barbershopId, area },
+    });
+    if (!fitsAreaHours(rows, dayOfWeek, timeToMinutes(data.time), durationMinutes)) {
+      throw new AppError("Horário fora do atendimento desta modalidade", 400);
     }
   }
 

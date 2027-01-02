@@ -8,4 +8,5 @@ export interface IUpdateServiceDTO {
   active?: boolean;
   commissionPercent?: number;
   publicBookable?: boolean;
+  area?: "HAIR" | "NAILS" | "LASH" | null;
 }

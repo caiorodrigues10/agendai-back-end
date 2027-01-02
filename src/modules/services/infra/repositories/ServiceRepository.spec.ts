@@ -117,6 +117,7 @@ describe("ServiceRepository.listPaginated", () => {
     };
     expect(Object.keys(args.select).sort()).toEqual([
       "active",
+      "area",
       "avgTimeMinutes",
       "barbershopId",
       "categoryId",

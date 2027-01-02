@@ -1,3 +1,4 @@
+import { fitsAreaHours } from "@/modules/barbershops/utils/serviceAreas";
 import { appointmentQueriesRepository } from "@/modules/appointments/infra/persistence/appointmentQueriesRepository";
 import { expandCalendarBlocks } from "../utils/calendarBlocks";
 import { inject, injectable } from "tsyringe";
@@ -196,6 +197,9 @@ export class GetAvailableSlotsUseCase {
     const noticeMinutes = options.internal ? 0 : (policy?.bookingNoticeMinutes ?? 60);
     const now = Date.now() + noticeMinutes * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
+    const areaRows = service.area
+      ? await appointmentQueriesRepository.listAreaSchedule(barbershopId, service.area)
+      : [];
     const seenMinutes = new Set<number>();
     const candidateMinutes: number[] = [];
     for (const window of serviceWindows) {
@@ -213,6 +217,7 @@ export class GetAvailableSlotsUseCase {
         shopDateTimeInstant(date, `${hh}:${mm}`, shop?.timezone || DEFAULT_SHOP_TIMEZONE) ??
         new Date(`${date}T${hh}:${mm}:00-03:00`);
       if (slotInstant.getTime() < now) continue;
+      if (!fitsAreaHours(areaRows, dayOfWeek, minute, service.avgTimeMinutes)) continue;
       const available = staff.find((member: { id: string }) => {
         const appointmentBusy = appointmentIntervals.some(
           (item) =>

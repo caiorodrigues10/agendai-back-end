@@ -19,7 +19,8 @@ export const createServiceSchema = z.object({
    * Serviço agendável pelo cliente (padrão true). Quando false, o serviço é
    * interno — audiência, diligência, despacho — e não aparece na agenda pública.
    */
-  publicBookable: z.boolean().optional()
+  publicBookable: z.boolean().optional(),
+  area: z.enum(["HAIR", "NAILS", "LASH"]).nullable().optional()
 });
 
 export const updateServiceSchema = z.object({
@@ -30,7 +31,8 @@ export const updateServiceSchema = z.object({
   icon: z.string().min(1).max(50).optional(),
   active: z.boolean().optional(),
   commissionPercent: z.number().min(0).max(100).optional(),
-  publicBookable: z.boolean().optional()
+  publicBookable: z.boolean().optional(),
+  area: z.enum(["HAIR", "NAILS", "LASH"]).nullable().optional()
 });
 
 /**

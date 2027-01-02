@@ -27,6 +27,7 @@ const serviceSelect = {
   active: true,
   commissionPercent: true,
   publicBookable: true,
+  area: true,
 } as const;
 
 export class ServiceRepository implements IServiceRepository {

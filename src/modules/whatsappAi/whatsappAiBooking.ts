@@ -26,6 +26,7 @@ import { normalizeAiText } from "./whatsappAiIntent";
 import { advanceManage, type ManageAction, type ManagedAppointment } from "./whatsappAiManage";
 import { listPublicStaffRepository } from "@/modules/barbershops/infra/persistence/listPublicStaffRepository";
 import { PublicAppointmentManagementUseCase } from "@/modules/appointments/useCases/publicManagement/PublicAppointmentManagementUseCase";
+import { SERVICE_AREA_LABELS } from "@/modules/barbershops/utils/serviceAreas";
 import { createPublicAppointmentToken } from "@/modules/appointments/services/publicAppointmentToken";
 import {
   getClientChangePolicy,
@@ -229,16 +230,20 @@ export const prismaBookingGateway: BookingGateway = {
         price: true,
         avgTimeMinutes: true,
         category: { select: { name: true } },
+        area: true,
       },
       orderBy: { name: "asc" },
       take: 100,
     });
+    // Salão com mais de uma modalidade: o robô separa o menu por elas.
+    const mixed = new Set(services.map((s) => s.area).filter(Boolean)).size > 1;
     return services.map((service) => ({
       id: service.id,
       name: service.name,
       price: service.price,
       durationMinutes: service.avgTimeMinutes,
-      categoryName: service.category?.name ?? null,
+      categoryName:
+        mixed && service.area ? SERVICE_AREA_LABELS[service.area] : (service.category?.name ?? null),
     }));
   },
   async acceptsPhoto(barbershopId) {
