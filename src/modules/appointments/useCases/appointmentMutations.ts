@@ -84,7 +84,7 @@ export class UpdateAppointmentUseCase {
               time: updateData.time ?? appointment.time,
             },
             tx,
-            { excludeAppointmentId: id }
+            { excludeAppointmentId: id, bookedComboId: appointment.comboId ?? undefined }
           );
           return tx.appointment.update({
             where: { id },

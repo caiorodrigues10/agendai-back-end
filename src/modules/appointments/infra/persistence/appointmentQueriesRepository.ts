@@ -33,7 +33,7 @@ export const appointmentQueriesRepository = {
   listUserForStaff(
     barbershopId: string,
     staffId: string | undefined,
-    area?: "HAIR" | "NAILS" | "LASH" | null
+    area?: "HAIR" | "NAILS" | "LASH" | null | Array<"HAIR" | "NAILS" | "LASH" | null>
   ) {
     return prisma.user.findMany({
       where: {
@@ -41,7 +41,7 @@ export const appointmentQueriesRepository = {
         active: true,
         role: { in: ["OWNER", "EMPLOYEE"] },
         ...(staffId ? { id: staffId } : {}),
-        ...staffAreaWhere([area]),
+        ...staffAreaWhere(Array.isArray(area) ? area : [area]),
       },
       select: { id: true },
       orderBy: { id: "asc" },

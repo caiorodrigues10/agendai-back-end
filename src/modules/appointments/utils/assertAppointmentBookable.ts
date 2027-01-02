@@ -61,7 +61,7 @@ export async function countEligibleStaff(
 export async function assertAppointmentBookable(
   data: ICreateAppointmentDTO,
   db: DbClient = prisma,
-  options?: { excludeAppointmentId?: string }
+  options?: { excludeAppointmentId?: string; bookedComboId?: string }
 ): Promise<{ durationMinutes: number }> {
   await assertPublicShopOperationalAccess(data.barbershopId);
 
@@ -116,7 +116,19 @@ export async function assertAppointmentBookable(
     }
   }
 
-  const service = data.comboId
+  // Remarcação de combo: vale a duração e as modalidades do combo inteiro.
+  if (!data.comboId && options?.bookedComboId) {
+    const { loadBookedCombo } = await import("./resolveComboBooking");
+    const booked = await loadBookedCombo(db, data.barbershopId, options.bookedComboId);
+    if (booked) {
+      durationMinutes = booked.durationMinutes;
+      comboEligibleStaffIds = booked.eligibleStaffIds;
+      comboServiceIds = booked.serviceIds;
+    }
+  }
+  const isCombo = Boolean(data.comboId) || comboServiceIds.length > 0;
+
+  const service = isCombo
     ? null
     : await db.service.findFirst({
         where: {
@@ -126,7 +138,7 @@ export async function assertAppointmentBookable(
         },
         select: { id: true, avgTimeMinutes: true, publicBookable: true, area: true },
       });
-  if (!data.comboId && !service) {
+  if (!isCombo && !service) {
     throw new AppError("Serviço inválido para este estabelecimento", 400);
   }
 
@@ -141,7 +153,7 @@ export async function assertAppointmentBookable(
     );
   }
 
-  if (!data.comboId && service) {
+  if (!isCombo && service) {
     durationMinutes = service.avgTimeMinutes;
   }
 
@@ -222,7 +234,7 @@ export async function assertAppointmentBookable(
   }
 
   // Horário da modalidade (combo: todas as modalidades dos serviços dele).
-  const areas = data.comboId
+  const areas = isCombo
     ? (
         await db.service.findMany({
           where: { id: { in: comboServiceIds }, barbershopId: data.barbershopId },

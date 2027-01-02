@@ -110,6 +110,8 @@ export class GetAvailableSlotsUseCase {
       excludeAppointmentId?: string;
       /** Equipe do salão: vale serviço interno e não há antecedência mínima. */
       internal?: boolean;
+      /** Remarcação de combo: duração e modalidades do combo inteiro. */
+      bookedComboId?: string;
     } = {}
   ) {
     const shop = await appointmentQueriesRepository.findBarbershopForShop(barbershopId);
@@ -142,7 +144,23 @@ export class GetAvailableSlotsUseCase {
       shop ? { shop, schedules: scheduleRows } : undefined
     );
     if (!dayState.open) return [];
-    const staff = await appointmentQueriesRepository.listUserForStaff(barbershopId, staffId, service.area);
+    const combo = options.bookedComboId
+      ? await (await import("../utils/resolveComboBooking")).loadBookedCombo(
+          (await import("@/libs/prismaClient")).prisma,
+          barbershopId,
+          options.bookedComboId
+        )
+      : null;
+    const duration = combo?.durationMinutes ?? service.avgTimeMinutes;
+    const areas = [...new Set(combo ? combo.areas : [service.area])];
+    const found = await appointmentQueriesRepository.listUserForStaff(
+      barbershopId,
+      staffId,
+      combo ? areas : service.area
+    );
+    const staff = combo?.eligibleStaffIds.length
+      ? found.filter((member: { id: string }) => combo.eligibleStaffIds.includes(member.id))
+      : found;
     if (!staff.length)
       throw new AppError("Nenhum profissional disponível neste estabelecimento", 409);
     const [appointments, blocks, policy] = await Promise.all([
@@ -197,13 +215,15 @@ export class GetAvailableSlotsUseCase {
     const noticeMinutes = options.internal ? 0 : (policy?.bookingNoticeMinutes ?? 60);
     const now = Date.now() + noticeMinutes * 60_000;
     const result: Array<{ time: string; staffId: string | null; durationMinutes: number }> = [];
-    const areaRows = service.area
-      ? await appointmentQueriesRepository.listAreaSchedule(barbershopId, service.area)
-      : [];
+    const areaSchedules = await Promise.all(
+      areas.map((area) =>
+        area ? appointmentQueriesRepository.listAreaSchedule(barbershopId, area) : []
+      )
+    );
     const seenMinutes = new Set<number>();
     const candidateMinutes: number[] = [];
     for (const window of serviceWindows) {
-      for (let minute = window.start; minute + service.avgTimeMinutes <= window.end; minute += 30) {
+      for (let minute = window.start; minute + duration <= window.end; minute += 30) {
         if (seenMinutes.has(minute)) continue;
         seenMinutes.add(minute);
         candidateMinutes.push(minute);
@@ -217,14 +237,14 @@ export class GetAvailableSlotsUseCase {
         shopDateTimeInstant(date, `${hh}:${mm}`, shop?.timezone || DEFAULT_SHOP_TIMEZONE) ??
         new Date(`${date}T${hh}:${mm}:00-03:00`);
       if (slotInstant.getTime() < now) continue;
-      if (!fitsAreaHours(areaRows, dayOfWeek, minute, service.avgTimeMinutes)) continue;
+      if (!areaSchedules.every((rows) => fitsAreaHours(rows, dayOfWeek, minute, duration))) continue;
       const available = staff.find((member: { id: string }) => {
         const appointmentBusy = appointmentIntervals.some(
           (item) =>
             (!item.staffId || item.staffId === member.id) &&
-            overlap(minute, service.avgTimeMinutes, item.start, item.duration)
+            overlap(minute, duration, item.start, item.duration)
         );
-        const slotEnd = slotInstant.getTime() + service.avgTimeMinutes * 60_000;
+        const slotEnd = slotInstant.getTime() + duration * 60_000;
         const blockBusy = blockIntervals.some(
           (block) =>
             (!block.staffId || block.staffId === member.id) &&
@@ -237,7 +257,7 @@ export class GetAvailableSlotsUseCase {
         result.push({
           time: `${hh}:${mm}`,
           staffId: staffId ? available.id : null,
-          durationMinutes: service.avgTimeMinutes,
+          durationMinutes: duration,
         });
     }
     return result;

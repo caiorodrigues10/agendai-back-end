@@ -12,7 +12,7 @@ import { GetBarbershopController }     from "@/modules/barbershops/useCases/getB
 import { UpdateBarbershopController }  from "@/modules/barbershops/useCases/updateBarbershop/UpdateBarbershopController";
 import { DeleteBarbershopController }  from "@/modules/barbershops/useCases/deleteBarbershop/DeleteBarbershopController";
 import { GetScheduleController }       from "@/modules/barbershops/useCases/getSchedule/GetScheduleController";
-import { getPublicServiceAreas, getServiceAreas, updateServiceAreas } from "@/modules/barbershops/useCases/serviceAreas";
+import { getPublicServiceAreas, getServiceAreas, updateServiceAreas, updateStaffAreas } from "@/modules/barbershops/useCases/serviceAreas";
 import { UpdateScheduleController }    from "@/modules/barbershops/useCases/updateSchedule/UpdateScheduleController";
 import { LogoController }              from "@/modules/barbershops/useCases/uploadLogo/LogoController";
 import { PageThemeController }          from "@/modules/barbershops/useCases/pageTheme/PageThemeController";
@@ -64,6 +64,7 @@ export async function barbershopsRoutes(app: FastifyInstance) {
   app.patch("/barbershops/:id",          { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, update.handle.bind(update));
   app.get("/barbershops/:id/area-hours", getPublicServiceAreas);
   app.get("/barbershops/:id/areas", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER", "EMPLOYEE"]), setRlsContext] }, getServiceAreas);
+  app.put("/barbershops/:id/areas/staff/:userId", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, updateStaffAreas);
   app.put("/barbershops/:id/areas", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, updateServiceAreas);
   app.put("/barbershops/:id/schedule",   { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, updateSchedule.handle.bind(updateSchedule));
   app.patch("/barbershops/:id/schedule", { preHandler: [authenticate, authorize(["MASTER_ADMIN", "OWNER"]), checkSubscription, setRlsContext] }, updateSchedule.handle.bind(updateSchedule));

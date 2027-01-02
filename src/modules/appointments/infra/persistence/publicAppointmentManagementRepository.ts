@@ -5,6 +5,7 @@ export const publicAppointmentSelect = {
   id: true,
   barbershopId: true,
   serviceId: true,
+  comboId: true,
   staffId: true,
   customerName: true,
   whatsapp: true,

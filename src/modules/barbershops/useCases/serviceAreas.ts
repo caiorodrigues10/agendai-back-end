@@ -3,7 +3,7 @@ import { requestContext } from "@/shared/infra/http/requestContext";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "@/libs/prismaClient";
 import { assertShopAccess } from "../utils/assertShopAccess";
-import { serviceAreasSchema, unionWeek } from "../utils/serviceAreas";
+import { SERVICE_AREAS, serviceAreasSchema, unionWeek } from "../utils/serviceAreas";
 
 async function read(barbershopId: string) {
   const [shop, rows, staff] = await Promise.all([
@@ -67,6 +67,19 @@ export async function updateServiceAreas(request: FastifyRequest, reply: Fastify
       })
     ),
   ]);
+  return reply.send({ success: true, data: await read(id) });
+}
+
+/** Tela Equipe: muda só as modalidades de uma pessoa, sem mexer nos horários. */
+export async function updateStaffAreas(request: FastifyRequest, reply: FastifyReply) {
+  const { id, userId } = request.params as { id: string; userId: string };
+  assertShopAccess(request.user, id);
+  const { areas } = z.object({ areas: z.array(z.enum(SERVICE_AREAS)).max(3) }).parse(request.body);
+  const shop = await prisma.barbershop.findUnique({ where: { id }, select: { serviceAreas: true } });
+  await prisma.user.updateMany({
+    where: { id: userId, barbershopId: id },
+    data: { serviceAreas: areas.filter((a) => shop?.serviceAreas.includes(a)) },
+  });
   return reply.send({ success: true, data: await read(id) });
 }
 

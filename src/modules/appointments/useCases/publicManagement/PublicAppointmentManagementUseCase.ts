@@ -262,7 +262,10 @@ export class PublicAppointmentManagementUseCase {
             time,
           },
           tx,
-          { excludeAppointmentId: appointment.id }
+          {
+            excludeAppointmentId: appointment.id,
+            bookedComboId: appointment.comboId ?? undefined,
+          }
         );
         return tx.appointment.update({
           where: { id: appointment.id },

@@ -9,7 +9,7 @@ export type AppointmentAtomicDeps = {
   bookable: (
     data: ICreateAppointmentDTO,
     tx: AppTx,
-    options?: { excludeAppointmentId?: string }
+    options?: { excludeAppointmentId?: string; bookedComboId?: string }
   ) => Promise<{ durationMinutes: number }>;
   lock: { acquire: (lockId: number) => Promise<() => Promise<void>> };
   tx: <T>(fn: (tx: AppTx) => Promise<T>) => Promise<T>;

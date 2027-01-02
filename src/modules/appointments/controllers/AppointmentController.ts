@@ -135,7 +135,11 @@ export class AppointmentController {
       appointment.serviceId,
       query.date,
       query.staffId,
-      { excludeAppointmentId: appointment.id, internal: true }
+      {
+        excludeAppointmentId: appointment.id,
+        internal: true,
+        bookedComboId: appointment.comboId ?? undefined,
+      }
     );
     reply.send({ success: true, data: slots });
   }
@@ -152,7 +156,7 @@ export class AppointmentController {
       appointment.serviceId,
       query.date,
       appointment.staffId ?? undefined,
-      { excludeAppointmentId: appointment.id }
+      { excludeAppointmentId: appointment.id, bookedComboId: appointment.comboId ?? undefined }
     );
     reply.send({ success: true, data: slots });
   }

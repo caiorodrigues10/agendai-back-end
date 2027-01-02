@@ -26,6 +26,30 @@ export interface ResolvedComboBooking {
 }
 
 /**
+ * Combo de um agendamento que já existe (remarcação). Não revalida validade
+ * nem status: o cliente já reservou.
+ */
+export async function loadBookedCombo(tx: AppTx, barbershopId: string, comboId: string) {
+  const combo = await tx.serviceCombo.findFirst({
+    where: { id: comboId, barbershopId },
+    select: {
+      durationMinutes: true,
+      eligibleProfessionalIds: true,
+      items: { select: { service: { select: { id: true, avgTimeMinutes: true, area: true } } } },
+    },
+  });
+  if (!combo?.items.length) return null;
+  return {
+    durationMinutes:
+      combo.durationMinutes ??
+      combo.items.reduce((total, item) => total + item.service.avgTimeMinutes, 0),
+    serviceIds: combo.items.map((item) => item.service.id),
+    areas: combo.items.map((item) => item.service.area),
+    eligibleStaffIds: [...combo.eligibleProfessionalIds],
+  };
+}
+
+/**
  * Carrega e valida o combo para a reserva.
  *
  * `at` é o instante do atendimento (fuso do salão) — usado para a validade.
